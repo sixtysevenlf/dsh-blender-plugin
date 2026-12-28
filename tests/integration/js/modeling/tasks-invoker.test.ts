@@ -9,6 +9,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import { validateJsonSchemaValue, type JsonSchemaNode } from '@deepseek-ai/dsh-tools'
 import { createFakeContext } from '../../../helpers/fake-context'
@@ -615,6 +616,23 @@ describe('blender_op task invocation bridge', () => {
     expect(ledgerFiles(home)).toEqual([expectedFile])
     const dir = path.dirname(expectedFile)
     expect(readdirSync(dir)).toEqual([path.basename(expectedFile)])
+    // Capture real, checkpointed sidecars without changing the task history.
+    const writer = new DatabaseSync(expectedFile)
+    let walLeftover: Buffer
+    let shmLeftover: Buffer
+    try {
+      writer.exec('PRAGMA journal_mode=WAL')
+      const current = Number(writer.prepare('PRAGMA user_version').get()!.user_version)
+      writer.exec(`PRAGMA user_version=${current}`)
+      const check = writer.prepare('PRAGMA wal_checkpoint(FULL)').get()!
+      expect(check.busy).toBe(0)
+      expect(check.log).toBeGreaterThan(0)
+      expect(check.checkpointed).toBe(check.log)
+      walLeftover = readFileSync(expectedFile + '-wal')
+      shmLeftover = readFileSync(expectedFile + '-shm')
+    } finally {
+      writer.close()
+    }
     const bytesBefore = readFileSync(expectedFile)
     const statBefore = statSync(expectedFile)
     const filesBefore = listFiles(home).sort()
@@ -633,8 +651,6 @@ describe('blender_op task invocation bridge', () => {
     expect(listFiles(home).sort()).toEqual(filesBefore)
     expect(readdirSync(dir).some((name) => /-(wal|shm|journal)$/.test(name))).toBe(false)
 
-    const walLeftover = Buffer.from('leftover-wal-bytes')
-    const shmLeftover = Buffer.from('leftover-shm-bytes')
     writeFileSync(expectedFile + '-wal', walLeftover)
     writeFileSync(expectedFile + '-shm', shmLeftover)
     const sidecarsBefore = readdirSync(dir).sort()
@@ -650,6 +666,19 @@ describe('blender_op task invocation bridge', () => {
     expect(readFileSync(expectedFile).equals(bytesBefore)).toBe(true)
     expect(readFileSync(expectedFile + '-wal').equals(walLeftover)).toBe(true)
     expect(readFileSync(expectedFile + '-shm').equals(shmLeftover)).toBe(true)
+    expect(readdirSync(dir).sort()).toEqual(sidecarsBefore)
+
+    const corrupt = Buffer.from('leftover-wal-bytes')
+    writeFileSync(expectedFile + '-wal', corrupt)
+    const damaged = readTaskProjection({
+      home,
+      scope: { profile: 'web', sessionId: 'root-1', rootId: 'root-1' },
+      cursor: read.snapshot.cursor,
+    })
+    expect(damaged).toMatchObject({ ok: false, code: 'ledger_unavailable' })
+    expect(readFileSync(expectedFile)).toEqual(bytesBefore)
+    expect(readFileSync(expectedFile + '-wal')).toEqual(corrupt)
+    expect(readFileSync(expectedFile + '-shm')).toEqual(shmLeftover)
     expect(readdirSync(dir).sort()).toEqual(sidecarsBefore)
 
     const traversalHome = home + path.sep + '..' + path.sep + 'escape'
