@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import hashlib
+import inspect
 import json
 import os
 import shutil
@@ -803,3 +804,91 @@ def test_dev_and_explicit_roots_pin_approved_policy_content():
             assert caught.value.code == expected_code, (name, caught.value.code, caught.value.detail)
     finally:
         shutil.rmtree(root, ignore_errors=True)
+
+
+def test_npm_pack_uses_single_selected_cli_without_retry(monkeypatch):
+    root = _repo_temp_dir("np-")
+    try:
+        fake_cli = root / "fake-npm.js"
+        fake_cli.write_text("process.exit(7)\n", encoding="utf-8")
+        monkeypatch.delenv("MODELING_NPM_CLI", raising=False)
+        monkeypatch.setenv("npm_execpath", str(fake_cli))
+        with pytest.raises(AssertionError) as caught:
+            _npm_pack(root / "pack")
+        assert "npm pack failed" in str(caught.value)
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def test_standalone_command_entry_available():
+    result = subprocess.run(
+        [sys.executable, str(Path(__file__)), "--help"],
+        cwd=ROOT,
+        env=os.environ.copy(),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "usage:" in result.stdout.lower(), result.stdout
+
+
+def test_minimal_package_copy_only_includes_required_files():
+    root = _repo_temp_dir("mc-")
+    try:
+        source = root / "source"
+        runtime = source / "blender" / "python" / "dsh_blender_runtime"
+        (runtime / "modeling" / "evaluation").mkdir(parents=True)
+        (runtime / "__init__.py").write_text("", encoding="utf-8")
+        (runtime / "modeling" / "__init__.py").write_text("", encoding="utf-8")
+        (runtime / "modeling" / "evaluation" / "approved_policy.py").write_text("", encoding="utf-8")
+        policy = source / "lib" / "modeling" / "evaluation-policy-v1.json"
+        policy.parent.mkdir(parents=True)
+        policy.write_text("{}", encoding="utf-8")
+        (source / "skills").mkdir()
+        (source / "skills" / "extra.md").write_text("extra", encoding="utf-8")
+        (source / "lib" / "client.js").write_text("extra", encoding="utf-8")
+        destination = _copy_minimal_package(source, root / "dest")
+        assert (destination / "blender/python/dsh_blender_runtime/__init__.py").is_file()
+        assert (destination / "blender/python/dsh_blender_runtime/modeling/evaluation/approved_policy.py").is_file()
+        assert (destination / "lib/modeling/evaluation-policy-v1.json").is_file()
+        assert not (destination / "skills").exists()
+        assert not (destination / "lib/client.js").exists()
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def test_blender_executable_does_not_fallback_to_machine_specific_p0(monkeypatch):
+    root = _repo_temp_dir("bl-")
+    try:
+        fake_root = root / "repo"
+        fake_root.mkdir()
+        binary = "blender-4.2.23-windows-x64/blender.exe" if sys.platform == "win32" else "blender"
+        p0 = root / "p0" / binary
+        p0.parent.mkdir(parents=True)
+        p0.write_text("", encoding="utf-8")
+        monkeypatch.delenv("DSH_BLENDER_EXE", raising=False)
+        monkeypatch.delenv("BLENDER_BIN", raising=False)
+        monkeypatch.setattr(sys.modules[__name__], "ROOT", fake_root)
+        with pytest.raises(AssertionError):
+            _blender_executable()
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def test_real_blender_check_is_not_implicit_pytest_row():
+    module = sys.modules[__name__]
+    assert not hasattr(module, "test_npm_pack_isolated_python_and_blender_load_from_package")
+    assert not hasattr(module, "installed_package")
+    assert list(inspect.signature(test_runtime_tamper_delete_and_no_source_fallback_fail_closed).parameters) == []
+
+
+def test_packaged_policy_core_does_not_require_repo_build_artifact(monkeypatch):
+    monkeypatch.setattr(
+        sys.modules[__name__],
+        "PACKAGED_FILE",
+        ROOT / "lib" / "modeling" / "absent-policy.json",
+    )
+    test_packaged_policy_source_digests_privacy_and_calibration()
