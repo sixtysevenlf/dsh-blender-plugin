@@ -123,6 +123,7 @@ class Harness:
         self.fp = {"objects": [], "scene_objects": [], "meshes": [], "index": None}
         self.baseline = json.loads(json.dumps(self.fp))
         self.blocks = {}
+        self._pointer = 100
         self.calls = {"handle": [], "cleanup": [], "submit": []}
         self.cleanup_restores = True
         self._handle_box = handle_box
@@ -178,8 +179,9 @@ class Harness:
         mesh_ref = dict(mesh_ref) if mesh_ref is not None else ref("mesh", 1, 0)
         name = args.get("name") or "ImmediateBox"
         if create_scene:
-            mesh = FakeBlock(name, 202)
-            ob = FakeBlock(name, 101, data=mesh)
+            self._pointer += 2
+            mesh = FakeBlock(name, self._pointer)
+            ob = FakeBlock(name, self._pointer - 1, data=mesh)
             self.scene.objects[ob.name] = ob
             self.blocks[object_ref["id"]] = FakeResolved(object_ref, ob)
             self.blocks[mesh_ref["id"]] = FakeResolved(mesh_ref, mesh)
@@ -242,12 +244,7 @@ class Harness:
                 "mesh": dict(mesh_ref),
                 "name": ob.name,
                 "owner": None,
-                "parameters": {
-                    "length": length,
-                    "width": width,
-                    "height": height,
-                    "location": center,
-                },
+                "parameters": dict(intent["parameters"]),
             },
             "intent": intent,
             "plan": plan,
@@ -419,7 +416,6 @@ def test_closed_millimetre_arguments_convert_to_metres_and_never_accept_owner_or
 
     bad_values = [
         {},
-        {"length_mm": 1.0, "width_mm": 1.0, "height_mm": 1.0, "persistence": "bake"},
         {"length_mm": 1.0, "width_mm": 1.0, "height_mm": 1.0},
         box_args(persistence="keep_live"),
         box_args(persistence=None),

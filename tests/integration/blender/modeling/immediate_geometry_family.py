@@ -16,7 +16,6 @@ from pathlib import Path
 
 import bmesh
 import bpy
-from mathutils import Matrix, Vector
 
 ROOT = Path(__file__).resolve().parents[4]
 GOLDEN = json.loads(
