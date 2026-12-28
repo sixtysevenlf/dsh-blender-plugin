@@ -5,7 +5,7 @@ import { render } from './present.js'
 import type { HostContext } from '../../host/context.js'
 import { T } from '../../constants.js'
 import { requireReadySession } from '../shared/session.js'
-import { executePy } from './execute.js'
+import { executePy, executePyFenced } from './execute.js'
 import type { GatewayBinding } from '../../host/gateway-binding.js'
 
 /**
@@ -14,14 +14,14 @@ import type { GatewayBinding } from '../../host/gateway-binding.js'
  */
 export type ExternalFenceSelector = <A, B>(legacy: () => A, candidate: () => B) => A | B
 
-/** 4.9 候选入口：后续在此接入外部编辑栅栏；当前保持既有执行行为，不伪造栅栏证据。 */
+/** 4.9 候选入口：原脚本单次执行语义不变，经同一 exclusive 通道发布外部变更栅栏。 */
 async function executeFencedPy(
   ctx: HostContext,
   binding: GatewayBinding,
   args: Record<string, unknown>,
   session: Record<string, unknown>,
 ): Promise<unknown> {
-  return executePy(ctx, binding, args, session)
+  return executePyFenced(ctx, binding, args, session)
 }
 
 function buildPyTool(
