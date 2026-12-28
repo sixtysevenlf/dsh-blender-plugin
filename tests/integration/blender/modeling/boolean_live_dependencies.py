@@ -235,7 +235,7 @@ def live_boolean_preserves_cutter_and_tracks_transform():
     assert stale["stale"] is True and cutter_ref["id"] in stale["changed"]
     observation_after_move = observe.observe(new_target_ref, "evaluated")
     assert observation_after_move["digest"] != observation_before_move["digest"]
-    assert observation_after_move["revisions"][cutter_ref["id"]] == cutter_ref["revision"]
+    assert observation_after_move["revisions"][cutter_ref["id"]]["revision"] == cutter_ref["revision"]
     assert_matches_truth(observation_after_move, evaluated_truth(target))
     assert_bounds(observation_after_move, (0.0, 0.0, 0.0), (0.75, 1.0, 1.0))
     assert observe.observe(new_target_ref, "base")["digest"] == base_digest
@@ -352,20 +352,21 @@ def consume_cutter_requires_explicit_trusted_authorization():
     target_ref, cutter_ref = scene["target_ref"], scene["cutter_ref"]
     cutter_mesh_ref = scene["cutter_mesh_ref"]
     checkpoint = {"id": "cp-cutter-1", "verified": True, "identity": "cutter-identity-fp", "digest": "cutter-digest-fp"}
-    both_scope = resource_scope(target_ref["id"], cutter_ref["id"])
-    target_scope = resource_scope(target_ref["id"])
+    both_ids = [target_ref["id"], cutter_ref["id"]]
+    both_context = trusted(both_ids, exclusive=False, checkpoint=checkpoint)
+    target_context = trusted([target_ref["id"]], exclusive=False, checkpoint=checkpoint)
 
     keep_live = {"target": target_ref, "cutter": cutter_ref, "operation": "difference",
                  "persistence": "keep_live", "consume_cutter": True}
     expect_failure(
-        modifier_stack.dispatch(intents.BOOLEAN_ADD, keep_live, trusted(both_scope["resources"], exclusive=False, checkpoint=checkpoint)),
+        modifier_stack.dispatch(intents.BOOLEAN_ADD, keep_live, both_context),
         intents.BOOLEAN_ADD,
         "invalid_params",
     )
     consuming = {"target": target_ref, "cutter": cutter_ref, "operation": "difference",
                  "persistence": "bake", "consume_cutter": True}
     expect_failure(
-        modifier_stack.dispatch(intents.BOOLEAN_ADD, consuming, trusted(target_scope["resources"], exclusive=False, checkpoint=checkpoint)),
+        modifier_stack.dispatch(intents.BOOLEAN_ADD, consuming, target_context),
         intents.BOOLEAN_ADD,
         "scope_forbidden",
     )
@@ -375,19 +376,19 @@ def consume_cutter_requires_explicit_trusted_authorization():
         expect_failure(
             modifier_stack.dispatch(
                 intents.BOOLEAN_ADD, consuming,
-                trusted(both_scope["resources"], exclusive=False, checkpoint=bad_checkpoint),
+                trusted(both_ids, exclusive=False, checkpoint=bad_checkpoint),
             ),
             intents.BOOLEAN_ADD,
             "unsupported",
         )
-    missing_caller = trusted(both_scope["resources"], exclusive=False, checkpoint=checkpoint)
+    missing_caller = {**both_context}
     del missing_caller["caller"]
     expect_failure(modifier_stack.dispatch(intents.BOOLEAN_ADD, consuming, missing_caller),
                    intents.BOOLEAN_ADD, "caller_identity_required")
     expect_failure(
         modifier_stack.dispatch(
             intents.BOOLEAN_ADD, consuming,
-            trusted(both_scope["resources"], exclusive=False, checkpoint=checkpoint,
+            trusted(both_ids, exclusive=False, checkpoint=checkpoint,
                     session_fact={"id": "session-1", "active": False, "authorized": True}),
         ),
         intents.BOOLEAN_ADD,
@@ -396,7 +397,7 @@ def consume_cutter_requires_explicit_trusted_authorization():
     expect_failure(
         modifier_stack.dispatch(
             intents.BOOLEAN_ADD, consuming,
-            trusted(both_scope["resources"], exclusive=False, checkpoint=checkpoint,
+            trusted(both_ids, exclusive=False, checkpoint=checkpoint,
                     session_fact={"id": "session-1", "active": True, "authorized": False}),
         ),
         intents.BOOLEAN_ADD,
@@ -412,7 +413,7 @@ def consume_cutter_requires_explicit_trusted_authorization():
     expect_failure(
         modifier_stack.dispatch(
             intents.BOOLEAN_ADD, consuming,
-            trusted(both_scope["resources"], exclusive=False, checkpoint=checkpoint),
+            both_context,
         ),
         intents.BOOLEAN_ADD,
         "scope_conflict",
@@ -425,7 +426,7 @@ def consume_cutter_requires_explicit_trusted_authorization():
     consumed = expect_success(
         modifier_stack.dispatch(
             intents.BOOLEAN_ADD, consuming,
-            trusted(both_scope["resources"], exclusive=False, checkpoint=checkpoint),
+            both_context,
         ),
         intents.BOOLEAN_ADD,
         "bake",

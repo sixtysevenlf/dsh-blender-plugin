@@ -139,7 +139,8 @@ def test_boolean_trusted_context_scope_and_checkpoint_rules():
     assert normalized["checkpoint"] == CHECKPOINT
 
     non_consuming_bake = intents.validate_action_args(
-        intents.BOOLEAN_ADD, valid_boolean_args(persistence="bake"))
+        intents.BOOLEAN_ADD,
+        {"target": bake["target"], "cutter": bake["cutter"], "operation": "difference", "persistence": "bake"})
     normalized = intents.validate_trusted_context(
         intents.BOOLEAN_ADD, non_consuming_bake, context(scope=target_only_scope))
     assert normalized["checkpoint"] is None
