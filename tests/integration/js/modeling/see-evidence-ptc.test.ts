@@ -14,6 +14,7 @@ import { validateJsonSchemaValue, valueSchemaSpecToJsonSchema } from '@deepseek-
 import * as plugin from '../../../../src/index.js'
 import type { HostContext } from '../../../../src/host/context.js'
 import { resetDnnHomeCache } from '../../../../src/features/dnn/home.js'
+import { renderStructured } from '../../../../src/surfaces/core/render.js'
 import { resetFrameCache } from '../../../../src/utils/frame-cache.js'
 import {
   VIEW_EVIDENCE_MARKER,
@@ -22,7 +23,7 @@ import {
   type ViewEvidenceCaptureRequest,
   type ViewEvidenceResourceRef,
   type ViewEvidenceSource,
-} from '../../../../src/tools/see/evidence.js'
+} from '../../../../src/tools/see/presenter.js'
 import { TOOL_OUTPUT_SCHEMAS } from '../../../../shared/protocol/tool-surface.generated.js'
 import { createFakeContext } from '../../../helpers/fake-context.js'
 import { startFakeBackend } from '../../../helpers/fake-backend.mjs'
@@ -176,7 +177,7 @@ function makeSource(options: SourceOptions = {}) {
 
 interface Surface {
   home: string
-  run(args: Record<string, unknown>): Promise<Record<string, unknown>>
+  run(name: string, args: Record<string, unknown>): Promise<Record<string, unknown>>
 }
 
 function createSurface(options: {
@@ -198,11 +199,12 @@ function createSurface(options: {
         : undefined
   plugin.apply(fake.ctx, { autoStart: false, tui: false, port: backend.port })
   disposers.push(() => fake.dispose())
-  const tool = fake.tools.find((item) => item.name === 'blender_see')
-  if (!tool || typeof tool.execute !== 'function') throw new Error('missing blender_see')
+  const tools = fake.tools
   return {
     home,
-    async run(args) {
+    async run(name, args) {
+      const tool = tools.find((item) => item.name === name)
+      if (!tool || typeof tool.execute !== 'function') throw new Error('missing ' + name)
       return (await (tool.execute as (args: unknown, exec: unknown) => Promise<unknown>)(
         args,
         {},
@@ -214,6 +216,14 @@ function createSurface(options: {
 function acceptSee(value: Record<string, unknown>): void {
   const schema = valueSchemaSpecToJsonSchema(TOOL_OUTPUT_SCHEMAS.blender_see)
   expect(validateJsonSchemaValue(schema, value)).toEqual([])
+}
+
+function expectAttachmentReturned(value: Record<string, unknown>): void {
+  const images = renderStructured({}, value).filter(
+    (block): block is { type: 'image'; attachment: Record<string, unknown> } =>
+      block.type === 'image',
+  )
+  expect(images.map((block) => block.attachment)).toEqual([value.image])
 }
 
 function evidenceOf(value: Record<string, unknown>): Record<string, unknown> | null {
@@ -325,6 +335,7 @@ describe('blender_see view evidence associations through real plugin.apply', () 
       })
       acceptSee(offOut)
       expect(offOut.image).toBeTruthy()
+      expectAttachmentReturned(offOut)
       expect(String(offOut.text)).not.toContain(VIEW_EVIDENCE_MARKER)
       expect(legacySource.requests).toHaveLength(0)
       const offView = viewRequestSince(offMark)
@@ -353,6 +364,7 @@ describe('blender_see view evidence associations through real plugin.apply', () 
       })
       acceptSee(onOut)
       expect(onOut.image).toBeTruthy()
+      expectAttachmentReturned(onOut)
       expect(String(onOut.text)).toContain('SEE viewport')
       const onView = viewRequestSince(onMark)
       expect(onView).toEqual(offView)
@@ -549,11 +561,13 @@ describe('blender_see view evidence associations through real plugin.apply', () 
     })
     const attachments = makeAttachments()
     let revision = 3
-    let gate: (() => void) | null = null
-    let release: ((value: ViewEvidenceResourceRef) => void) | null = null
+    let gate: () => void = () => {}
+    let release: (value: ViewEvidenceResourceRef) => void = () => {}
     let currentCalls = 0
+    const requests: ViewEvidenceCaptureRequest[] = []
     const source: ViewEvidenceSource = {
       bindViewCapture(request) {
+        requests.push(request)
         return {
           capture_id: request.capture_id,
           session_id: request.session_id,
@@ -565,7 +579,7 @@ describe('blender_see view evidence associations through real plugin.apply', () 
       currentResource() {
         currentCalls += 1
         if (currentCalls === 1) {
-          gate?.()
+          gate()
           return new Promise<ViewEvidenceResourceRef>((resolve) => {
             release = resolve
           })
@@ -591,13 +605,14 @@ describe('blender_see view evidence associations through real plugin.apply', () 
     })
     await entered
     revision = 4
-    release?.({ ...TARGET, revision: 4 })
+    release({ ...TARGET, revision: 4 })
     const raced = await pending
     acceptSee(raced)
     expect(raced.image).toBeTruthy()
     expect(evidenceOf(raced)).toEqual({ attributed: false, reason: 'revision_changed' })
     const viewBody = viewRequestSince(mark)
     expect(viewBody).toMatchObject({ sessionId: 'sess-b', instanceId: 'inst-b' })
+    expect(requests[0]).toMatchObject({ session_id: 'sess-b', instance_id: 'inst-b' })
     expect(evidenceOf(raced)).not.toHaveProperty('target')
 
     resetFrameCache()

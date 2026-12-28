@@ -13,7 +13,7 @@ import {
   type ViewEvidenceOutcome,
   type ViewEvidenceResourceRef,
   type ViewEvidenceSource,
-} from '../../../../src/tools/see/evidence.js'
+} from '../../../../src/tools/see/presenter.js'
 import { encodePng } from '../../../helpers/png-writer.js'
 
 const TARGET: ViewEvidenceResourceRef = {
@@ -92,12 +92,14 @@ function ctxFor(source: unknown): unknown {
 }
 
 function makeSource(overrides: Partial<ViewEvidenceSource> = {}) {
-  const bind = vi.fn(async (_request: ViewEvidenceCaptureRequest) => makeBinding())
-  const current = vi.fn(async (_id: string) => ({ ...TARGET }))
+  const bindImpl =
+    overrides.bindViewCapture ?? (async (_request: ViewEvidenceCaptureRequest) => makeBinding())
+  const currentImpl = overrides.currentResource ?? (async (_id: string) => ({ ...TARGET }))
+  const bind = vi.fn((request: ViewEvidenceCaptureRequest) => bindImpl(request))
+  const current = vi.fn((id: string) => currentImpl(id))
   const source: ViewEvidenceSource = {
     bindViewCapture: bind,
     currentResource: current,
-    ...overrides,
   }
   return { source, bind, current }
 }
