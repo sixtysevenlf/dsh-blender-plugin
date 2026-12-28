@@ -301,4 +301,47 @@ describe('observability documentation contract', () => {
     expect(arch).toContain('runtime/core/observability/collectors.ts')
     expect(arch).toContain('runtime/core/observability/monitor.ts')
   })
+
+  it('documents the offline diagnostics CLI, limits, exit codes and manifests', () => {
+    const tut = read('docs/操作教程.md')
+    const cfg = read('docs/配置参考.md')
+    const text = tut + '\n' + cfg
+    for (const token of [
+      'diagnostics',
+      'summary',
+      'trace',
+      'collect',
+      '--home',
+      '--out',
+      '--json',
+      '--limit',
+      '--help',
+      'lib/runtime/diagnostics/cli.js',
+      'manifest.json',
+      'schemaVersion',
+      'collectPerFileMaxBytes',
+      '1048576',
+      'collectTotalMaxBytes',
+      '10485760',
+      'summaryTailEvents',
+      'summaryTailBytes',
+      '65536',
+      'rawTailBytes',
+      'raw',
+      'unparsed',
+      '.lock',
+      'addon-*.log',
+      'host_rpc_registration_failed',
+      'host_rpc_completed',
+      'host_ui_error',
+      '轮转',
+      '不上报',
+      '离线',
+    ]) {
+      expect(text, token).toContain(token)
+    }
+    expect(text).toMatch(/exit code|退出码/i)
+    expect(text).toMatch(/0.*1.*2/)
+    expect(text).toMatch(/无网络|不发起网络|no network/i)
+  })
 })

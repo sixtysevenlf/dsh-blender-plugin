@@ -161,7 +161,8 @@
     "check:coverage": "node scripts/check-coverage.mjs",
     "typecheck:extension": "pyright -p pyrightconfig.extension.json",
     "test:extension-unit": "node scripts/test.mjs extension-unit",
-    "logs:pretty": "node scripts/pretty-logs.mjs"
+    "logs:pretty": "node scripts/pretty-logs.mjs",
+    "diagnostics": "node lib/runtime/diagnostics/cli.js"
   },
   "exports": {
     ".": {

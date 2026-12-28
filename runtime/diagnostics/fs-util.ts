@@ -1,0 +1,166 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { enforceEventBudget, clipText } from '#shared/observability/bound.js'
+import { redactText, sanitizeValueWithMeta } from '#shared/observability/redact.js'
+
+export interface TailRead {
+  ok: boolean
+  error?: string
+  text: string
+  /** File size at read time. */
+  originalBytes: number
+  /** Bytes actually read from the source file (bounded tail). */
+  bytesRead: number
+  truncated: boolean
+  mtimeMs: number | null
+}
+
+function utf8TailSlice(buf: Buffer, maxBytes: number): Buffer {
+  if (buf.length <= maxBytes) return buf
+  let start = buf.length - maxBytes
+  while (start < buf.length && (buf[start] & 0xc0) === 0x80) start++
+  return buf.subarray(start)
+}
+
+export function clipUtf8Tail(text: string, maxBytes: number): string {
+  const buf = Buffer.from(text, 'utf8')
+  if (buf.length <= maxBytes) return text
+  return utf8TailSlice(buf, maxBytes).toString('utf8')
+}
+
+export function readTailFile(file: string, maxBytes: number): TailRead {
+  try {
+    const stat = fs.statSync(file)
+    if (!stat.isFile()) {
+      return {
+        ok: false,
+        error: 'not a regular file',
+        text: '',
+        originalBytes: 0,
+        bytesRead: 0,
+        truncated: false,
+        mtimeMs: stat.mtimeMs,
+      }
+    }
+    if (stat.size <= maxBytes) {
+      const buf = fs.readFileSync(file)
+      const text = buf.toString('utf8')
+      return {
+        ok: true,
+        text,
+        originalBytes: stat.size,
+        bytesRead: buf.length,
+        truncated: false,
+        mtimeMs: stat.mtimeMs,
+      }
+    }
+    const fd = fs.openSync(file, 'r')
+    try {
+      const buf = Buffer.allocUnsafe(maxBytes)
+      const n = fs.readSync(fd, buf, 0, maxBytes, Math.max(0, stat.size - maxBytes))
+      const slice = utf8TailSlice(buf.subarray(0, n), maxBytes)
+      return {
+        ok: true,
+        text: slice.toString('utf8'),
+        originalBytes: stat.size,
+        bytesRead: slice.length,
+        truncated: true,
+        mtimeMs: stat.mtimeMs,
+      }
+    } finally {
+      fs.closeSync(fd)
+    }
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : String(error),
+      text: '',
+      originalBytes: 0,
+      bytesRead: 0,
+      truncated: false,
+      mtimeMs: null,
+    }
+  }
+}
+
+export function tailLines(read: TailRead): string[] {
+  const lines = read.text.split(/\r?\n/)
+  if (read.truncated && lines.length > 0) lines.shift()
+  return lines.filter((line) => line.length > 0)
+}
+
+export function clipRawTail(text: string, maxBytes: number): string {
+  const redacted = redactText(text)
+  return clipUtf8Tail(redacted, maxBytes)
+}
+
+export function boundRawTail(text: string, maxBytes: number): { text: string; truncated: boolean } {
+  const redacted = redactText(text)
+  const clipped = clipUtf8Tail(redacted, maxBytes)
+  return { text: clipped, truncated: Buffer.byteLength(redacted, 'utf8') > maxBytes }
+}
+
+export function sanitizeJsonLine(line: string): string {
+  try {
+    const parsed = JSON.parse(line) as unknown
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const sanitized = sanitizeValueWithMeta(parsed)
+      const bounded = enforceEventBudget(sanitized.value as Record<string, unknown>)
+      return JSON.stringify(bounded)
+    }
+    const sanitized = sanitizeValueWithMeta(parsed)
+    return JSON.stringify(sanitized.value)
+  } catch {
+    const redacted = redactText(line)
+    return clipText(redacted, 8192).value
+  }
+}
+
+/** Keep the newest tail of already-serialized lines within maxBytes. */
+export function joinBoundedLines(
+  lines: string[],
+  maxBytes: number,
+): { text: string; trimmed: boolean } {
+  if (!lines.length) return { text: '', trimmed: false }
+  const joined = lines.join('\n') + '\n'
+  if (Buffer.byteLength(joined, 'utf8') <= maxBytes) return { text: joined, trimmed: false }
+  const kept: string[] = []
+  let total = 0
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const line = lines[i]
+    const size = Buffer.byteLength(line, 'utf8') + 1
+    if (total + size > maxBytes) break
+    kept.push(line)
+    total += size
+  }
+  if (kept.length) {
+    kept.reverse()
+    return { text: kept.join('\n') + '\n', trimmed: true }
+  }
+  const last = lines[lines.length - 1]
+  const clipped = clipUtf8Tail(last, Math.max(0, maxBytes - 1))
+  return { text: clipped + '\n', trimmed: true }
+}
+
+export function safeSegment(value: string): string {
+  const cleaned = value.replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^\.+$/, '_')
+  return cleaned || '_'
+}
+
+export function isoFromMs(ms: number | null | undefined): string | null {
+  if (typeof ms !== 'number' || !Number.isFinite(ms)) return null
+  try {
+    return new Date(ms).toISOString()
+  } catch {
+    return null
+  }
+}
+
+export function joinOutputPath(...segments: string[]): string {
+  return segments.map((s) => safeSegment(s)).join('/')
+}
+
+export function resolveOutPath(out: string, outputFile: string): string {
+  const parts = outputFile.split('/').map(safeSegment)
+  return path.join(out, ...parts)
+}
