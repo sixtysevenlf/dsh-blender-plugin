@@ -20,8 +20,12 @@ import type {
   OperatorReceipt,
 } from '../operators/types.js'
 import type { TaskActionSession, WithTaskSession } from './actions.js'
-import type { EvaluationEvidenceScope } from './evaluation-evidence.js'
-import type { EvaluationProviderResolver } from './evaluation-provider-resolver.js'
+import {
+  providerForIdentity,
+  selectTaskProvider,
+  type EvaluationProviderResolver,
+  type TaskProviderInput,
+} from './evaluation-provider-resolver.js'
 import { isValidLedgerHome, resolveLedgerFile } from './ledger-path.js'
 import { LedgerServiceError, type LedgerCaller } from './service.js'
 import type { RecoveryProvider } from './rollup.js'
@@ -64,7 +68,6 @@ interface CallState extends Identity {
   op: string
   input: Readonly<Record<string, unknown>>
 }
-type TaskProviderInput = RecoveryProvider | EvaluationProviderResolver
 interface BridgeRuntime {
   ctx: HostContext
   profile: 'web' | 'desktop'
@@ -89,12 +92,6 @@ const ATTEMPT_NAMES: Record<string, string> = {
   modeling_task_reopen: 'reopen',
   modeling_task_revise: 'reviseAcceptance',
 }
-const UNAVAILABLE_PROVIDER: RecoveryProvider = Object.freeze({
-  resolveEvidence: () => undefined,
-  currentResource: () => undefined,
-  currentRuleVersion: () => undefined,
-})
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
@@ -475,7 +472,7 @@ async function invokeEnabled(
     exec,
     storeModule,
     storeFile: runtime.storeFile(current.identity.rootId),
-    provider: providerForInvocation(runtime, current.identity),
+    provider: providerForIdentity(runtime.resolver, runtime.provider, current.identity),
     serviceAudited: false,
     canAssign: (id) => canAssign(runtime, state, id),
     op,
@@ -497,58 +494,6 @@ function invokeTask(
     () => Promise.resolve(rejectedReceipt(op, 'unsupported')),
     () => invokeEnabled(runtime, op, input, exec),
   )
-}
-function isRecoveryProvider(candidate: unknown): candidate is RecoveryProvider {
-  if (!isRecord(candidate)) return false
-  return (
-    typeof candidate.resolveEvidence === 'function' &&
-    typeof candidate.currentResource === 'function' &&
-    typeof candidate.currentRuleVersion === 'function'
-  )
-}
-function isEvaluationResolver(candidate: unknown): candidate is EvaluationProviderResolver {
-  if (!isRecord(candidate)) return false
-  return (
-    typeof candidate.providerFor === 'function' &&
-    typeof candidate.recordExecution === 'function' &&
-    typeof candidate.clear === 'function'
-  )
-}
-function selectProvider(provider: TaskProviderInput | undefined): {
-  recovery: RecoveryProvider
-  resolver: EvaluationProviderResolver | undefined
-} {
-  if (!isRecord(provider)) {
-    return { recovery: UNAVAILABLE_PROVIDER, resolver: undefined }
-  }
-  const resolverLike =
-    typeof provider.providerFor === 'function' ||
-    typeof provider.recordExecution === 'function' ||
-    typeof provider.clear === 'function'
-  if (resolverLike) {
-    return isEvaluationResolver(provider)
-      ? { recovery: UNAVAILABLE_PROVIDER, resolver: provider }
-      : { recovery: UNAVAILABLE_PROVIDER, resolver: undefined }
-  }
-  return {
-    recovery: isRecoveryProvider(provider) ? provider : UNAVAILABLE_PROVIDER,
-    resolver: undefined,
-  }
-}
-function providerForInvocation(runtime: BridgeRuntime, identity: Identity): RecoveryProvider {
-  if (!runtime.resolver) return runtime.provider
-  const scope: EvaluationEvidenceScope = {
-    profile: identity.profile,
-    sessionId: identity.rootId,
-    rootId: identity.rootId,
-  }
-  let resolved: unknown
-  try {
-    resolved = runtime.resolver.providerFor(scope)
-  } catch {
-    return UNAVAILABLE_PROVIDER
-  }
-  return isRecoveryProvider(resolved) ? resolved : UNAVAILABLE_PROVIDER
 }
 function buildBridge(
   ctx: HostContext,
@@ -605,7 +550,7 @@ function buildBridge(
   registerTaskActions(registry, selectors, withSession)
   const invoker = createOperatorInvoker(registry)
   let storePromise: Promise<StoreModule> | undefined
-  const selected = selectProvider(provider)
+  const selected = selectTaskProvider(provider)
   const active: BridgeRuntime = {
     ctx,
     profile,

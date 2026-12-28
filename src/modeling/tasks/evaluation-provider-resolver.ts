@@ -13,6 +13,7 @@ import {
   type RecordedEvaluationEvidence,
 } from './evaluation-evidence.js'
 import type { RevisionProvider } from './freshness.js'
+import type { RecoveryProvider } from './rollup.js'
 
 export interface EvaluationProviderResolver {
   providerFor(scope: EvaluationEvidenceScope): RevisionProvider | undefined
@@ -22,6 +23,73 @@ export interface EvaluationProviderResolver {
     bundle: unknown,
   ): RecordedEvaluationEvidence
   clear(): void
+}
+
+export type TaskProviderInput = RecoveryProvider | EvaluationProviderResolver
+export interface TaskProviderSelection {
+  recovery: RecoveryProvider
+  resolver: EvaluationProviderResolver | undefined
+}
+
+/** 任务调用与只读传输共用的失败关闭适配；不回退旧 provider，也不读取任何缓存。 */
+const FAIL_CLOSED_PROVIDER: RecoveryProvider = Object.freeze({
+  resolveEvidence: () => undefined,
+  currentResource: () => undefined,
+  currentRuleVersion: () => undefined,
+})
+function isRecoveryProvider(candidate: unknown): candidate is RecoveryProvider {
+  if (!isRecord(candidate)) return false
+  return (
+    typeof candidate.resolveEvidence === 'function' &&
+    typeof candidate.currentResource === 'function' &&
+    typeof candidate.currentRuleVersion === 'function'
+  )
+}
+function isEvaluationResolver(candidate: unknown): candidate is EvaluationProviderResolver {
+  if (!isRecord(candidate)) return false
+  return (
+    typeof candidate.providerFor === 'function' &&
+    typeof candidate.recordExecution === 'function' &&
+    typeof candidate.clear === 'function'
+  )
+}
+export function selectTaskProvider(provider: TaskProviderInput | undefined): TaskProviderSelection {
+  if (!isRecord(provider)) {
+    return { recovery: FAIL_CLOSED_PROVIDER, resolver: undefined }
+  }
+  const resolverLike =
+    typeof provider.providerFor === 'function' ||
+    typeof provider.recordExecution === 'function' ||
+    typeof provider.clear === 'function'
+  if (resolverLike) {
+    return isEvaluationResolver(provider)
+      ? { recovery: FAIL_CLOSED_PROVIDER, resolver: provider }
+      : { recovery: FAIL_CLOSED_PROVIDER, resolver: undefined }
+  }
+  return {
+    recovery: isRecoveryProvider(provider) ? provider : FAIL_CLOSED_PROVIDER,
+    resolver: undefined,
+  }
+}
+function scopeForVerifiedIdentity(identity: {
+  profile: 'web' | 'desktop'
+  rootId: string
+}): EvaluationEvidenceScope {
+  return { profile: identity.profile, sessionId: identity.rootId, rootId: identity.rootId }
+}
+export function providerForIdentity(
+  resolver: EvaluationProviderResolver | undefined,
+  fallback: RecoveryProvider,
+  identity: { profile: 'web' | 'desktop'; rootId: string },
+): RecoveryProvider {
+  if (!resolver) return fallback
+  let resolved: unknown
+  try {
+    resolved = resolver.providerFor(scopeForVerifiedIdentity(identity))
+  } catch {
+    return FAIL_CLOSED_PROVIDER
+  }
+  return isRecoveryProvider(resolved) ? resolved : FAIL_CLOSED_PROVIDER
 }
 
 type ScopeResult =
