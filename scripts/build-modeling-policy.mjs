@@ -102,7 +102,7 @@ function readJson(filePath, label) {
   try {
     return JSON.parse(fs.readFileSync(filePath, 'utf8'))
   } catch (error) {
-    throw new Error('invalid JSON for ' + label + ': ' + error.message)
+    throw new Error('invalid JSON for ' + label + ': ' + error.message, { cause: error })
   }
 }
 
@@ -119,7 +119,11 @@ function validateApprovalConfig(config) {
   requireString(obj.source_type, 'approval config source_type', SOURCE_TYPE)
   requireString(obj.user_message_sha256, 'approval config user_message_sha256', USER_MESSAGE_SHA256)
   const scope = requireObject(obj.scope, 'approval config scope', ['rulepack', 'high_risk'])
-  const rulepack = requireObject(scope.rulepack, 'approval config rulepack', ['id', 'version', 'sha256'])
+  const rulepack = requireObject(scope.rulepack, 'approval config rulepack', [
+    'id',
+    'version',
+    'sha256',
+  ])
   requireString(rulepack.id, 'approval config rulepack id', PACK_ID)
   requireString(rulepack.version, 'approval config rulepack version', PACK_VERSION)
   requireString(rulepack.sha256, 'approval config rulepack sha256', PACK_DIGEST)
@@ -128,8 +132,16 @@ function validateApprovalConfig(config) {
     'content_sha256',
     'classification_sha256',
   ])
-  requireString(highRisk.rule_version, 'approval config high_risk rule_version', HIGH_RISK_RULE_VERSION)
-  requireString(highRisk.content_sha256, 'approval config high_risk content_sha256', HIGH_RISK_DIGEST)
+  requireString(
+    highRisk.rule_version,
+    'approval config high_risk rule_version',
+    HIGH_RISK_RULE_VERSION,
+  )
+  requireString(
+    highRisk.content_sha256,
+    'approval config high_risk content_sha256',
+    HIGH_RISK_DIGEST,
+  )
   requireString(
     highRisk.classification_sha256,
     'approval config high_risk classification_sha256',
@@ -161,7 +173,11 @@ function validateHighRiskSource(highRisk) {
   const approval = highRisk.approval
   if (!isPlainObject(approval)) throw new Error('high-risk source approval record is required')
   requireString(approval.state, 'high-risk approval state', 'approved')
-  requireString(approval.origin, 'high-risk approval origin', 'developer_explicit_content_acceptance')
+  requireString(
+    approval.origin,
+    'high-risk approval origin',
+    'developer_explicit_content_acceptance',
+  )
   for (const field of ['approved_by', 'approved_at', 'decision_ref', 'decision_quote']) {
     requireString(approval[field], 'high-risk approval ' + field)
   }
@@ -196,11 +212,8 @@ function writePolicyAtomically(outputPath, text) {
   }
 }
 
-export function buildModelingPolicy(options = {}) {
+export function renderModelingPolicy(options = {}) {
   const root = path.resolve(options.root || DEFAULT_ROOT)
-  const outputPath = path.join(root, ...PACKAGED_POLICY_RELATIVE_PATH.split('/'))
-  fs.rmSync(outputPath, { force: true })
-
   const config = validateApprovalConfig(
     readJson(path.join(root, ...CONFIG_RELATIVE_PATH.split('/')), 'approval config'),
   )
@@ -221,13 +234,25 @@ export function buildModelingPolicy(options = {}) {
   for (const marker of PRIVATE_MARKERS) {
     if (text.includes(marker)) throw new Error('packaged policy contains private marker: ' + marker)
   }
-  writePolicyAtomically(outputPath, text)
   return {
-    output: PACKAGED_POLICY_RELATIVE_PATH,
-    rulepack: PACK_DIGEST,
-    high_risk: HIGH_RISK_DIGEST,
-    classification: CLASSIFICATION_DIGEST,
+    root,
+    text,
+    result: {
+      output: PACKAGED_POLICY_RELATIVE_PATH,
+      rulepack: PACK_DIGEST,
+      high_risk: HIGH_RISK_DIGEST,
+      classification: CLASSIFICATION_DIGEST,
+    },
   }
+}
+
+export function buildModelingPolicy(options = {}) {
+  const root = path.resolve(options.root || DEFAULT_ROOT)
+  const outputPath = path.join(root, ...PACKAGED_POLICY_RELATIVE_PATH.split('/'))
+  fs.rmSync(outputPath, { force: true })
+  const rendered = renderModelingPolicy({ root })
+  writePolicyAtomically(outputPath, rendered.text)
+  return rendered.result
 }
 
 const invokedDirectly =
@@ -237,7 +262,9 @@ if (invokedDirectly) {
     const result = buildModelingPolicy()
     console.log('build-modeling-policy: wrote ' + result.output)
   } catch (error) {
-    console.error('build-modeling-policy: ' + (error && error.message ? error.message : String(error)))
+    console.error(
+      'build-modeling-policy: ' + (error && error.message ? error.message : String(error)),
+    )
     process.exit(1)
   }
 }
