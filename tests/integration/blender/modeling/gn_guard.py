@@ -779,7 +779,7 @@ def compensation_conflict_marks_needs_recovery():
             )
         finally:
             recovery.begin_scoped_transaction = real_begin
-            restore_actions()
+        use_actions(RealGnActions())
         expect_failure(failed, "modeling_gn_add", "modeling_recovery_required")
         assert failed["failure"]["recovery"] == "needs_recovery", failed["failure"]
         assert failed["failure"]["scene_changed"] is True, failed["failure"]

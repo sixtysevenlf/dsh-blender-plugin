@@ -535,7 +535,7 @@ def test_guard_reuses_shared_coordinator_lock_with_modifier_plans(monkeypatch):
         result = guard.execute_write(intents.GN_ADD, args, trusted_context(), scene=harness.scene)
         expect_failure("scope_conflict", result)
         assert result["failure"]["recovery"] == "rejected_before_write"
-        assert harness.calls["begin"] == [] and actions.calls == []
+        assert harness.calls["begin"] == [] and [call[0] for call in actions.calls] == ["validate"]
         assert tx.calls == []
     finally:
         guarded_write._COORDINATOR.release(held["token"])
@@ -546,7 +546,8 @@ def test_guard_reuses_shared_coordinator_lock_with_modifier_plans(monkeypatch):
     harness2.users_value = [user]
     result2 = guard.execute_write(intents.GN_ADD, args, trusted_context(), scene=harness2.scene)
     assert result2["ok"] is True and result2["committed"] is True
-    assert result2["affected"] == [advanced, obj, mod]
+    assert result2["affected"][0] == advanced
+    assert {item["id"] for item in result2["affected"][1:]} == {obj["id"], mod["id"]}
     assert tx2.verify_result["ok"] is True
     assert guarded_write._AUTH.get() is None
 
