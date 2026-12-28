@@ -12,7 +12,7 @@ const GN_HANDLE_KEYS = new Set(
     'inputs outputs interface links link from to id identifier name label type kind direction ' +
     'socket_type index enabled multi_input linked shared tree tree_ref tree_id tree_name ' +
     'object_id modifier_ref target revision generation users controls value default min max ' +
-    'props properties state'
+    'props properties state bpy_identifier in_out minimum maximum default_value property choice'
   ).split(' '),
 )
 const GN_CATALOG_BOOLEAN_KEYS = [
@@ -82,9 +82,14 @@ function safeGnCount(value: unknown): number | null {
 }
 
 function projectGnHandleValue(value: unknown, depth: number, top: boolean): unknown {
-  if (typeof value === 'string') return safeGnToken(value)
+  if (typeof value === 'string') {
+    if (/^[A-Za-z0-9_.-]+:(?:input|output):[A-Za-z0-9_. -]+$/.test(value)) {
+      return safeGnString(value)
+    }
+    return safeGnToken(value)
+  }
   if (typeof value === 'number') {
-    return Number.isFinite(value) && Number.isSafeInteger(value) ? value : null
+    return Number.isFinite(value) && Math.abs(value) <= Number.MAX_SAFE_INTEGER ? value : null
   }
   if (typeof value === 'boolean') return value
   if (depth > 4) return null
@@ -182,7 +187,13 @@ export function projectGnData(value: unknown): Record<string, unknown> | null {
   if (handles === null) {
     const fallback: Record<string, unknown> = {}
     for (const key of [
+      'node',
       'nodes',
+      'modifier_ref',
+      'identifier',
+      'value',
+      'from',
+      'to',
       'sockets',
       'links',
       'interface',
@@ -202,6 +213,10 @@ export function projectGnData(value: unknown): Record<string, unknown> | null {
     if (Object.keys(fallback).length > 0) handles = fallback
   }
   if (handles !== null) out.handles = handles
+  if (isPlainRecord(source.search)) {
+    const search = projectGnCatalog(source.search)
+    if (search) out.search = search
+  }
   if (Object.hasOwn(source, 'catalog')) {
     const catalog = projectGnCatalog(source.catalog)
     if (catalog) out.catalog = catalog
