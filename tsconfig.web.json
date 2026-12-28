@@ -15,7 +15,6 @@
   "include": [
     "src/surfaces/web/**/*.ts",
     "src/features/dnn/client.ts",
-    "src/modeling/web/view/**/*.ts",
-    "src/modeling/web/host-read-transport-contract.ts"
+    "src/modeling/web/view/**/*.ts"
   ]
 }

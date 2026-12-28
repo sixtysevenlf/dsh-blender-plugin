@@ -23,5 +23,5 @@
       "path": "./shared"
     }
   ],
-  "exclude": ["src/surfaces/web", "src/features/dnn/client.ts"]
+  "exclude": ["src/surfaces/web", "src/features/dnn/client.ts", "src/modeling/web/view"]
 }
