@@ -35,6 +35,20 @@ const P_ACTIONS = [
   'modeling_modifier_remove',
   'modeling_observe',
 ]
+const GRAPH_P_ACTIONS = [
+  'modeling_gn_catalog',
+  'modeling_gn_inspect',
+  'modeling_gn_sample',
+  'modeling_gn_create',
+  'modeling_gn_add',
+  'modeling_gn_property',
+  'modeling_gn_default',
+  'modeling_gn_connect',
+  'modeling_gn_expose',
+  'modeling_gn_attach',
+  'modeling_gn_value',
+]
+const ALL_P_ACTIONS = [...P_ACTIONS, ...GRAPH_P_ACTIONS]
 
 describe('python private modeling boundary', () => {
   it('declares target.internalDomains and keeps seven public domains, 43 modules and 38 addresses', async () => {
@@ -103,6 +117,47 @@ describe('python private modeling boundary', () => {
     expect(Object.keys(actions).sort()).toEqual([...P_ACTIONS].sort())
     for (const op of P_ACTIONS) {
       expect(actions[op]).toMatchObject({ op, owner: 'P', tier: 'blender-session' })
+    }
+  })
+
+  it('projects all twenty P actions with 44 modules and 39 addresses without public graph addresses', async () => {
+    expect(counts.publicDomains).toBe(7)
+    expect(counts.modules).toBe(44)
+    expect(counts.addresses).toBe(39)
+    expect(counts.modelingActions).toBe(20)
+    const source = JSON.parse(fs.readFileSync(pkgPath('contracts/source/python.json'), 'utf8'))
+    expect(Object.keys(source.modules)).toHaveLength(44)
+    const addresses = JSON.parse(
+      fs.readFileSync(pkgPath('contracts/derived/addresses.json'), 'utf8'),
+    )
+    expect(Object.keys(addresses.addresses)).toHaveLength(39)
+    expect(Object.keys(addresses.modules)).toHaveLength(44)
+    const rendered = await generated()
+    const registry = rendered.get('blender/python/dsh_blender_runtime/generated/registry.py')!
+    const actions = JSON.parse(registry.split('\nMODELING_ACTIONS = ')[1]) as Record<
+      string,
+      { op: string; owner: string; tier: string; effect: string; roles: string[] }
+    >
+    expect(Object.keys(actions).sort()).toEqual([...ALL_P_ACTIONS].sort())
+    expect(Object.keys(actions).slice(9)).toEqual([...GRAPH_P_ACTIONS])
+    expect(Object.keys(actions).slice(0, 9).sort()).toEqual([...P_ACTIONS].sort())
+    expect((registry.match(/"op": "modeling_/g) ?? []).length).toBe(20)
+    expect((registry.match(/'module':/g) ?? []).length).toBe(44)
+    for (const op of ALL_P_ACTIONS) {
+      const read = [
+        'modeling_observe',
+        'modeling_modifier_list',
+        'modeling_gn_catalog',
+        'modeling_gn_inspect',
+        'modeling_gn_sample',
+      ].includes(op)
+      expect(actions[op], op).toMatchObject({
+        op,
+        owner: 'P',
+        tier: 'blender-session',
+        effect: read ? 'read' : 'write',
+        roles: ['main', 'sub'],
+      })
     }
   })
 })
