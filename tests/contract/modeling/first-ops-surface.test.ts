@@ -284,12 +284,8 @@ describe('4.10 first kernel ops surface', () => {
     expect(MODELING_ACTION_ENUM.slice(17, 28)).toEqual([...GRAPH_P])
     expect(MODELING_ACTION_ENUM.slice(28)).toEqual([EVALUATE])
     expect(MODELING_ACTION_DESCRIPTORS.map((entry) => entry.op)).toEqual([...FULL_UNION])
-    expect(MODELING_ACTION_DESCRIPTORS.slice(0, 17).map((entry) => entry.op)).toEqual([
-      ...FROZEN,
-    ])
-    expect(MODELING_ACTION_DESCRIPTORS.slice(17, 28).map((entry) => entry.op)).toEqual([
-      ...GRAPH_P,
-    ])
+    expect(MODELING_ACTION_DESCRIPTORS.slice(0, 17).map((entry) => entry.op)).toEqual([...FROZEN])
+    expect(MODELING_ACTION_DESCRIPTORS.slice(17, 28).map((entry) => entry.op)).toEqual([...GRAPH_P])
     expect(MODELING_ACTION_DESCRIPTORS.slice(28).map((entry) => entry.op)).toEqual([EVALUATE])
     expect(Object.keys(MODELING_OP_POLICY)).toEqual([...FULL_UNION])
     expect(MODELING_CATALOG.map((entry) => entry.op)).toEqual([...FULL_UNION])
@@ -420,9 +416,14 @@ describe('4.10 first kernel ops surface', () => {
         expect(strict.type, action.op + '.' + name).toBe(expectedTypes[param.type])
         if (
           !Object.hasOwn(param, 'const') &&
-          ['view', 'persistence', 'progress', 'boolean_operation', 'gn_socket', 'gn_direction'].includes(
-            param.type,
-          )
+          [
+            'view',
+            'persistence',
+            'progress',
+            'boolean_operation',
+            'gn_socket',
+            'gn_direction',
+          ].includes(param.type)
         ) {
           expect(prop.enum, action.op + '.' + name).toEqual(types[param.type])
           expect(strict.enum, action.op + '.' + name).toEqual(types[param.type])
@@ -614,7 +615,13 @@ describe('4.10 first kernel ops surface', () => {
         choice: 'ADD',
         shared: true,
       },
-      modeling_gn_default: { target: tree, node: 'n1', socket: 'Value', value: -0.5, shared: false },
+      modeling_gn_default: {
+        target: tree,
+        node: 'n1',
+        socket: 'Value',
+        value: -0.5,
+        shared: false,
+      },
       modeling_gn_connect: {
         target: tree,
         source: 'n1:output:Mesh',
@@ -636,8 +643,14 @@ describe('4.10 first kernel ops surface', () => {
     }
     for (const op of GRAPH_P) {
       const sample = samples[op]
-      expect(validateJsonSchemaValue(schemaOf(MODELING_ACTION_SCHEMAS, op) as JsonSchemaNode, sample), op).toEqual([])
-      expect(validateJsonSchemaValue(schemaOf(MODELING_ACTION_VALIDATION, op) as JsonSchemaNode, sample), op).toEqual([])
+      expect(
+        validateJsonSchemaValue(schemaOf(MODELING_ACTION_SCHEMAS, op) as JsonSchemaNode, sample),
+        op,
+      ).toEqual([])
+      expect(
+        validateJsonSchemaValue(schemaOf(MODELING_ACTION_VALIDATION, op) as JsonSchemaNode, sample),
+        op,
+      ).toEqual([])
       expect(
         validateJsonSchemaValue(schemaOf(MODELING_ACTION_SCHEMAS, op) as JsonSchemaNode, {
           ...sample,

@@ -185,16 +185,7 @@ function action(a: unknown, ids: Set<string>, codes: Set<string>, types: Row) {
   complete(a, ['op', 'owner', 'tier', 'effect', 'roles', 'parameters', 'errors', 'summary'])
   text(a.op)
   text(a.summary)
-  const expectedKeys = [
-    'effect',
-    'errors',
-    'op',
-    'owner',
-    'parameters',
-    'roles',
-    'summary',
-    'tier',
-  ]
+  const expectedKeys = ['effect', 'errors', 'op', 'owner', 'parameters', 'roles', 'summary', 'tier']
   if (a.op === 'modeling_bevel_set') expectedKeys.push('requireOneOf')
   if (a.op === 'modeling_boolean_add') expectedKeys.push('requiresWhenConsuming')
   assert.deepEqual(Object.keys(a).sort(), expectedKeys.sort(), 'action keys: ' + a.op)
@@ -739,7 +730,11 @@ describe('modeling v1 declaration freeze', () => {
         row(p)
         return `${name}${p.required ? '' : '?'}:${p.type}`
       })
-      assert.deepEqual(actual.sort(), graphSignatures[key].split(' ').sort(), 'graph signature ' + key)
+      assert.deepEqual(
+        actual.sort(),
+        graphSignatures[key].split(' ').sort(),
+        'graph signature ' + key,
+      )
       assert.deepEqual(
         [...(a.errors as string[])].sort(),
         [...expectedErrors[key]].sort(),
@@ -747,7 +742,11 @@ describe('modeling v1 declaration freeze', () => {
       )
     }
     assert.equal(data.types.gn_number, 'finite number')
-    assert.deepEqual(data.types.gn_socket, ['NodeSocketInt', 'NodeSocketFloat', 'NodeSocketGeometry'])
+    assert.deepEqual(data.types.gn_socket, [
+      'NodeSocketInt',
+      'NodeSocketFloat',
+      'NodeSocketGeometry',
+    ])
     assert.deepEqual(data.types.gn_direction, ['INPUT', 'OUTPUT'])
     const expectedDomain = [
       'modeling_task_missing',
@@ -814,7 +813,10 @@ describe('modeling v1 declaration freeze', () => {
       ;[x.actions[i], x.actions[j]] = [x.actions[j], x.actions[i]]
     }, 'graph order')
     mutate((x) => delete byOp(x, 'modeling_gn_default').parameters.shared, 'missing shared')
-    mutate((x) => (byOp(x, 'modeling_gn_expose').parameters.minimum.required = true), 'minimum required')
+    mutate(
+      (x) => (byOp(x, 'modeling_gn_expose').parameters.minimum.required = true),
+      'minimum required',
+    )
     mutate((x) => (byOp(x, 'modeling_gn_value').parameters.value.type = 'text'), 'value type')
     mutate((x) => (byOp(x, 'modeling_gn_catalog').effect = 'write'), 'catalog effect')
     mutate((x) => (byOp(x, 'modeling_gn_add').roles = ['main']), 'graph roles')
@@ -824,10 +826,19 @@ describe('modeling v1 declaration freeze', () => {
       const a = byOp(x, 'modeling_gn_default')
       a.errors = a.errors.filter((c: string) => c !== 'input_is_linked')
     }, 'missing input_is_linked')
-    mutate((x) => byOp(x, 'modeling_gn_expose').errors.push('input_is_linked'), 'unexpected input_is_linked')
-    mutate((x) => byOp(x, 'modeling_gn_catalog').errors.push('modeling_coverage_incomplete'), 'read coverage')
+    mutate(
+      (x) => byOp(x, 'modeling_gn_expose').errors.push('input_is_linked'),
+      'unexpected input_is_linked',
+    )
+    mutate(
+      (x) => byOp(x, 'modeling_gn_catalog').errors.push('modeling_coverage_incomplete'),
+      'read coverage',
+    )
     mutate((x) => byOp(x, 'modeling_gn_sample').errors.pop(), 'sample coverage')
-    mutate((x) => byOp(x, 'modeling_gn_property').errors.push('modeling_invalid_order'), 'graph order error')
+    mutate(
+      (x) => byOp(x, 'modeling_gn_property').errors.push('modeling_invalid_order'),
+      'graph order error',
+    )
     mutate((x) => (x.types.gn_number = 'number'), 'gn_number')
     mutate((x) => x.types.gn_socket.pop(), 'gn_socket')
     mutate((x) => (x.types.gn_direction = ['INPUT']), 'gn_direction')
@@ -922,12 +933,9 @@ describe('modeling v1 declaration freeze', () => {
       (x) => (((evaluate(x).parameters as Row).task_id as Row).required = false),
       'optional task',
     )
+    mutate((x) => (((evaluate(x).parameters as Row).target as Row).type = 'text'), 'target type')
     mutate(
-      (x) => (((evaluate(x).parameters as Row).target as Row).type = 'text'),
-      'target type',
-    )
-    mutate(
-      (x) => (evaluate(x).parameters as Row).conclusion = { type: 'text', required: false },
+      (x) => ((evaluate(x).parameters as Row).conclusion = { type: 'text', required: false }),
       'conclusion parameter',
     )
     mutate(
@@ -937,13 +945,7 @@ describe('modeling v1 declaration freeze', () => {
         )),
       'missing coverage error',
     )
-    mutate(
-      (x) => (evaluate(x).errors as string[]).push('scope_conflict'),
-      'extra write error',
-    )
-    mutate(
-      (x) => (evaluate(x).errors as string[]).push('out_of_range'),
-      'extra graph error',
-    )
+    mutate((x) => (evaluate(x).errors as string[]).push('scope_conflict'), 'extra write error')
+    mutate((x) => (evaluate(x).errors as string[]).push('out_of_range'), 'extra graph error')
   })
 })
