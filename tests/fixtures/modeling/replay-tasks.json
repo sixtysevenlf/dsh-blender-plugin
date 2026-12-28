@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "kind": "modeling-replay-task-set",
+  "set_id": "modeling-replay-v1",
+  "version": "1.0.0-proposed",
+  "status": "pending_privacy_authorization",
+  "frozen": false,
+  "synthetic": false,
+  "authorization": {
+    "status": "pending_privacy_authorization",
+    "authorized_by": null,
+    "authorized_at": null,
+    "scope": null,
+    "recorded_ref": null,
+    "note": "尚无用户授权素材。不得读取或纳入未授权私有历史、模型项目或私有资产；本夹具保持空集，不标冻结，不产生样本或版本胜出。"
+  },
+  "baseline": {
+    "id": "pre-refactor-release",
+    "definition": "待批准时确认的 9.4 重构前已发布版本；不得用原型或本轮自测替代。"
+  },
+  "candidate": {
+    "id": "blender-modeling-candidate",
+    "definition": "9.5 待验收的新建模预设与 ops 候选构建；独立真实 Flash 会话。"
+  },
+  "environment_contract": null,
+  "tasks": [],
+  "pending_requirements": [
+    "取得用户对真实历史任务、场景与对话脱敏使用的明确授权后，才能填入经脱敏的任务来源、授权引用、难度、用途、适用宿主、依赖资产与旧基线回答。",
+    "至少覆盖硬表面、软外观/混合与程序化代表任务，并为 DSH Web 与 DSH Desktop 分别给出配对任务或书面排除理由。",
+    "填写冻结环境合同（Blender、宿主、模型、工具、预算、最大轮数）并与已批准决策门内容哈希绑定。",
+    "没有真实批准与冻结记录前，本文件不得改为 frozen，不得用于 9.4/9.5 正式证据。"
+  ]
+}
