@@ -11,12 +11,20 @@ import type {
   TaskEvent,
 } from './types.js'
 
+/** 宿主报告的持久恢复状态；资源处于待恢复时旧证据不可用。 */
+export interface ResourceRecoveryState {
+  resourceId?: string
+  status: string
+  affected?: string[]
+}
+
 /** 受信宿主提供的证据存档、当前资源戳与规则版本查询。 */
 export interface RevisionProvider {
   resolveEvidence(taskId: string, evidenceId: string): EvidenceRecord | undefined
   currentResource(resourceId: string): ResourceStamp | undefined
   currentRuleVersion(taskId: string, kind: string): string | undefined
   isEquivalent?(observed: ResourceStamp, current: ResourceStamp): boolean
+  recoveryState?(resourceId: string): ResourceRecoveryState | undefined
 }
 
 export interface CompletionCheck {
@@ -59,6 +67,7 @@ interface Snapshot {
   resources: Map<string, FullStamp | null>
   rules: Map<string, string | null>
   archives: Map<string, unknown>
+  recovery: Map<string, boolean>
 }
 
 interface EvidenceEntry {
@@ -133,7 +142,13 @@ function isFullStamp(value: unknown): value is FullStamp {
 }
 
 function createSnapshot(provider: RevisionProvider): Snapshot {
-  return { provider, resources: new Map(), rules: new Map(), archives: new Map() }
+  return {
+    provider,
+    resources: new Map(),
+    rules: new Map(),
+    archives: new Map(),
+    recovery: new Map(),
+  }
 }
 
 function readResource(snapshot: Snapshot, resourceId: string): FullStamp | null {
@@ -189,6 +204,21 @@ function matchesArchive(stored: unknown, archived: unknown): boolean {
   } catch {
     return false
   }
+}
+
+/** 只有明确的 undefined/null 表示健康；其余返回值、畸形状态或抛错一律失败关闭。 */
+function recoveryBlocked(snapshot: Snapshot, resourceId: string): boolean {
+  if (typeof snapshot.provider.recoveryState !== 'function') return false
+  if (snapshot.recovery.has(resourceId)) return snapshot.recovery.get(resourceId) ?? true
+  let blocked = true
+  try {
+    const value: unknown = snapshot.provider.recoveryState(resourceId)
+    blocked = value !== undefined && value !== null
+  } catch {
+    blocked = true
+  }
+  snapshot.recovery.set(resourceId, blocked)
+  return blocked
 }
 
 function parseResourceVector(
@@ -292,6 +322,7 @@ export function inspectEvidenceShape(value: unknown): ShapeResult {
 }
 
 function checkResource(snapshot: Snapshot, stamp: FullStamp): EvidenceIssue | null {
+  if (recoveryBlocked(snapshot, stamp.resourceId)) return 'resource-unavailable'
   const live = readResource(snapshot, stamp.resourceId)
   if (!live) return 'resource-unavailable'
   if (

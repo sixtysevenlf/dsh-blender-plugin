@@ -123,6 +123,9 @@ def _sync_name(scene, resolved):
 def commit_change(ref, changed_fields, *, scene=None):
     """Commit a write to a resource and return a receipt with its real dependency vector."""
     scene = resources._scene(scene)
+    from . import recovery
+
+    recovery.assert_resource_writable(ref, scene=scene)
     resolved = resources.resolve(ref, scene=scene, check_revision=True)
     decision = commit_decision(resolved.ref["kind"], changed_fields)
     if "name" in decision["metadata"]:
