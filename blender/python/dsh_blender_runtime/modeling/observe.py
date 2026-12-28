@@ -290,7 +290,7 @@ def observe(ref, view="evaluated", *, scene=None, include_normals=True):
     if view not in VIEWS:
         raise resources.ModelingError("invalid_params", "view must be base or evaluated", {"view": view})
     scene = resources._scene(scene)
-    from . import recovery
+    from . import recovery, revisions as revisions_module
 
     recovery.assert_resource_observable(ref, scene=scene)
     resolved = resources.resolve(ref, scene=scene, check_revision=True)
@@ -310,9 +310,11 @@ def observe(ref, view="evaluated", *, scene=None, include_normals=True):
             else evaluated_coverage([], 0, modifiers_applied=False)
         )
         revisions = dependencies.dependency_vector(resolved.ref, scene=scene)
-        return assemble_observation(
+        observation = assemble_observation(
             resolved.ref, view, revisions, facts, coverage, include_normals=include_normals
         )
+        revisions_module.remember_observation_baselines(resolved.ref, scene=scene)
+        return observation
     ob = resolved.block
     _bpy().context.view_layer.update()
     data = getattr(ob, "data", None)
@@ -336,6 +338,72 @@ def observe(ref, view="evaluated", *, scene=None, include_normals=True):
     else:
         facts, coverage = _evaluated_object_facts(ob, include_normals, modifiers)
     revisions = dependencies.dependency_vector(resolved.ref, scene=scene)
-    return assemble_observation(
+    observation = assemble_observation(
         resolved.ref, view, revisions, facts, coverage, include_normals=include_normals
     )
+    revisions_module.remember_observation_baselines(resolved.ref, scene=scene)
+    return observation
+
+
+def _observation_request(observation):
+    if not isinstance(observation, dict):
+        raise resources.ModelingError("invalid_params", "observation must be a mapping")
+    target = resources.validate_ref(observation.get("target"))
+    view = observation.get("view")
+    if view not in VIEWS:
+        raise resources.ModelingError(
+            "invalid_params", "observation view must be base or evaluated", {"view": view}
+        )
+    recorded = observation.get("revisions")
+    if not isinstance(recorded, dict):
+        raise resources.ModelingError("invalid_params", "observation revisions must be a mapping")
+    digest = observation.get("digest")
+    if not isinstance(digest, str) or len(digest) != 64:
+        raise resources.ModelingError("invalid_params", "observation digest is invalid")
+    return target, view, recorded, digest
+
+
+def _revalidate_failure(reason, code, fence, *, staleness=None):
+    return {
+        "ok": False,
+        "current": False,
+        "stale": True,
+        "reasons": [reason],
+        "code": code,
+        "staleness": staleness,
+        "fence": fence,
+        "observation": None,
+    }
+
+
+def revalidate_observation(observation, *, scene=None):
+    """Revalidate an old observation by fence/dependency check and safe recompute."""
+    target, view, recorded, digest = _observation_request(observation)
+    scene = resources._scene(scene)
+    from . import revisions as revisions_module
+
+    fence = revisions_module.sync_external_changes(scene=scene, source="revalidate")
+    try:
+        resolved = resources.resolve(target, scene=scene, check_revision=False)
+    except resources.ModelingError as error:
+        return _revalidate_failure("target-unavailable", error.code, fence)
+    current = dependencies.dependency_vector(resolved.ref, scene=scene)
+    stale = dependencies.staleness(recorded, current)
+    if stale["stale"]:
+        return _revalidate_failure("dependency-stale", None, fence, staleness=stale)
+    try:
+        fresh = observe(resolved.ref, view, scene=scene)
+    except resources.ModelingError as error:
+        return _revalidate_failure("observation-unavailable", error.code, fence)
+    if fresh["digest"] != digest:
+        return _revalidate_failure("digest-mismatch", None, fence)
+    return {
+        "ok": True,
+        "current": True,
+        "stale": False,
+        "reasons": [],
+        "code": None,
+        "staleness": stale,
+        "fence": fence,
+        "observation": fresh,
+    }
