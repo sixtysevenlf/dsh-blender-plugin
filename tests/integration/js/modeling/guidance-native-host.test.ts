@@ -107,7 +107,7 @@ it.each(['web', 'desktop'])(
       )
     }
     const { provider, surface } = mount(target, ['2.2', '2.3'])
-    expect(surface.catalog?.modules).toHaveLength(16)
+    expect(surface.catalog?.modules).toHaveLength(17)
     const list = await provider.list({ signal: new AbortController().signal })
     expect(list).toHaveLength(1)
     const item = await provider.get(list[0], {})
@@ -122,7 +122,7 @@ it.each(['web', 'desktop'])(
       ),
     ).toContain('一把尺能量到哪里')
     expect(mount(target, []).surface.catalog).toBeUndefined()
-    expect(mount(target, ['2.2']).surface.catalog?.modules).toHaveLength(16)
+    expect(mount(target, ['2.2']).surface.catalog?.modules).toHaveLength(17)
   },
 )
 
@@ -207,13 +207,49 @@ it.each(['web', 'desktop'])('revokes the mount on factory abort on %s', async (t
   expect(surface.catalog).toBeUndefined()
 })
 
-it('matches the 1.5 resource IDs and fails closed for an unreadable package', () => {
+const frozenResources: Record<string, string> = {
+  'hard-surface-and-shading': 'foundation',
+  'organic-soft-procedural': 'foundation',
+  'projection-and-scale': 'foundation',
+  'contact-and-support': 'method',
+  'hard-surface-judgement': 'method',
+  'modeling-task-hygiene': 'method',
+  'procedural-geometry-nodes': 'method',
+  registration: 'method',
+  'surface-sections': 'method',
+  'topology-intent-and-exceptions': 'method',
+  'hard-surface-live-iteration': 'recipe',
+  'independent-review': 'recipe',
+  'mixed-assembly': 'recipe',
+  'procedural-gn-iteration': 'recipe',
+  'reference-reconstruction': 'recipe',
+  'task-init-and-review': 'recipe',
+}
+
+it('keeps the 16 frozen 1.5 resources and registers only approved rule leaves', () => {
   const catalog = loadCatalog(dir)
   if (!catalog.ok) throw Error(catalog.reason)
   const contract = JSON.parse(
     readFileSync(pkgPath('contracts/source/modeling.json'), 'utf8'),
   ).guidance
-  expect(catalog.modules.map((m) => m.id).sort()).toEqual([...contract.resources].sort())
+  expect([...contract.resources].sort()).toEqual(Object.keys(frozenResources).sort())
+  const original = catalog.modules.filter((m) => m.id in frozenResources)
+  expect(original.map((m) => [m.id, m.kind]).sort()).toEqual(Object.entries(frozenResources).sort())
+  const added = catalog.modules.filter((m) => !(m.id in frozenResources))
+  expect(
+    added.map((m) => ({ id: m.id, kind: m.kind, path: m.path, stability: m.stability })),
+  ).toEqual([
+    {
+      id: 'high-risk-v1',
+      kind: 'method',
+      path: 'references/rules/high-risk-v1.md',
+      stability: 'reviewed',
+    },
+  ])
+  expect(catalog.modules).toHaveLength(17)
+  expect(catalog.modules.filter((m) => m.kind === 'foundation')).toHaveLength(3)
+  expect(catalog.modules.filter((m) => m.kind === 'method')).toHaveLength(8)
+  expect(catalog.modules.filter((m) => m.kind === 'recipe')).toHaveLength(6)
   expect(loadCatalog(path.join(dir, 'does-not-exist')).ok).toBe(false)
 })
 
