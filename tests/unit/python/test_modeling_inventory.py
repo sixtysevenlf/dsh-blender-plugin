@@ -57,7 +57,14 @@ def catalog_additions():
     assert CONTRACT_GENERATION.is_file(), "missing contract-generation.json"
     baseline = json.loads(CONTRACT_GENERATION.read_text(encoding="utf-8"))["baseline"]
     assert baseline["sourceCommit"] == "06ae144f9a1ae27522d90ff32699f1ede1f8fb99"
-    additions = baseline["catalogAdditions"]
+    assert baseline["catalogAdditions"] == [{"family": "vision", "op": "vision_infer"}]
+    current = json.loads(CONTRACT_GENERATION.read_text(encoding="utf-8"))["assetBaseline"]
+    assert current["sourceCommit"] == "58e9719355db3465d81fd572d8c8b84bea2771d5"
+    additions = current["catalogAdditions"]
+    assert additions == baseline["catalogAdditions"] + [
+        {"family": "asset", "op": "asset_" + name}
+        for name in ("save", "list", "get", "import", "selftest", "help")
+    ]
     assert isinstance(additions, list) and additions
     pairs = []
     for entry in additions:
@@ -86,12 +93,13 @@ def test_catalog_is_partitioned_by_family_and_name():
     assert len(slots) == len(set(slots)) == 239
     assert {family for family, _ in included} == set(PLAN)
     excluded_families = expected.keys() - PLAN.keys()
-    assert {family for family, _ in excluded} == excluded_families
+    assert "asset" in excluded_families and expected["asset"] == 6
+    assert {family for family, _ in excluded} == excluded_families - {"asset"}
     assert ("vision", "vision_detect") in excluded
     assert all(name.startswith("vision_") for family, name in excluded if family == "vision")
     assert {op for _, op in included} & {op for _, op in excluded} == {"help"}
 
-    # The dev 06ae144 delta stays external to PLAN and disjoint from the historical snapshot.
+    # Both additions are external to PLAN and disjoint from the historical snapshot.
     additions = catalog_additions()
     assert len(additions) == len(set(additions)), "duplicate catalog additions"
     assert set(additions).isdisjoint(slots), "catalog additions overlap historical slots"
@@ -102,6 +110,7 @@ def test_catalog_is_partitioned_by_family_and_name():
     for family, count in added_by_family.items():
         historical_expected[family] -= count
     assert all(count >= 0 for count in historical_expected.values()), additions
+    assert historical_expected.pop("asset") == 0
     assert Counter(family for family, _ in slots) == historical_expected
 
     combined = slots + additions
