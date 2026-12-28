@@ -143,6 +143,122 @@ class FieldSpec:
 
 
 POSITIVE_INT = FieldSpec.positive_integer()
+AMPLITUDE_SPEC = FieldSpec.float()
+
+MATH_OPERATIONS = (
+    "ADD",
+    "SUBTRACT",
+    "MULTIPLY",
+    "DIVIDE",
+    "MULTIPLY_ADD",
+    "POWER",
+    "LOGARITHM",
+    "SQRT",
+    "INVERSE_SQRT",
+    "ABSOLUTE",
+    "EXPONENT",
+    "COMPARE",
+    "MINIMUM",
+    "MAXIMUM",
+    "LESS_THAN",
+    "GREATER_THAN",
+    "SIGN",
+    "ROUND",
+    "FLOOR",
+    "CEIL",
+    "TRUNC",
+    "FRACT",
+    "MODULO",
+    "WRAP",
+    "SNAP",
+    "PINGPONG",
+    "SINE",
+    "COSINE",
+    "TANGENT",
+    "ARCSINE",
+    "ARCCOSINE",
+    "ARCTANGENT",
+    "ARCTAN2",
+    "SINH",
+    "COSH",
+    "TANH",
+    "RADIANS",
+    "DEGREES",
+)
+
+_SOCKET_CONSTRAINTS = {
+    "GeometryNodeMeshGrid": {
+        "Vertices X": POSITIVE_INT,
+        "Vertices Y": POSITIVE_INT,
+        "Size X": FieldSpec.float(),
+        "Size Y": FieldSpec.float(),
+    },
+    "ShaderNodeMath": {
+        "Value": FieldSpec.float(),
+        "Value_001": FieldSpec.float(),
+        "Value_002": FieldSpec.float(),
+    },
+}
+_PROP_CONSTRAINTS = {
+    "ShaderNodeMath": {"operation": FieldSpec.enum(*MATH_OPERATIONS)},
+}
+
+
+def constraint_for_socket(node_type: str, socket_name: str, socket_id: str = "") -> FieldSpec | None:
+    """Business precondition for a known node input socket, or None when unconstrained."""
+    table = _SOCKET_CONSTRAINTS.get(node_type)
+    if not table:
+        return None
+    if socket_name in table:
+        return table[socket_name]
+    return table.get(socket_id)
+
+
+def constraint_for_prop(node_type: str, prop: str) -> FieldSpec | None:
+    """Business precondition for a known node property, or None when unconstrained."""
+    return _PROP_CONSTRAINTS.get(node_type, {}).get(prop)
+
+
+def validate_grid_count(name: str, value: Any) -> int:
+    """Positive integer rows/columns precondition; zero and negatives are rejected."""
+    return validate_value(name, value, POSITIVE_INT)
+
+
+def validate_amplitude(name: str, value: Any) -> float:
+    """Finite amplitude rule that explicitly allows zero."""
+    return validate_value(name, value, AMPLITUDE_SPEC)
+
+
+def validate_math_operation(value: Any) -> str:
+    if not isinstance(value, str):
+        raise reject(
+            "invalid_type",
+            "operation",
+            f"operation must be a string, got {type(value).__name__}",
+            value=value,
+            expected="string",
+            domain=list(MATH_OPERATIONS),
+        )
+    return validate_value("operation", value, FieldSpec.enum(*MATH_OPERATIONS))
+
+
+def validate_constrained(name: str, value: Any, base: FieldSpec, business: FieldSpec | None = None) -> Any:
+    """Validate a value under the stricter of a base rule and a business rule."""
+    spec = merge_specs(base, business) if business is not None else base
+    return validate_value(name, value, spec)
+
+
+def require_dependency(name: str, present: bool, *, dependency: str, expected: str | None = None) -> bool:
+    """Raise a field-structured missing_dependency error when a prerequisite is absent."""
+    if not present:
+        raise reject(
+            "missing_dependency",
+            name,
+            f"{name} dependency {dependency!r} is missing",
+            value=dependency,
+            expected=expected,
+        )
+    return True
 
 
 def merge_specs(base: FieldSpec, extra: FieldSpec) -> FieldSpec:
