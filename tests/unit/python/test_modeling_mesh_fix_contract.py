@@ -286,7 +286,21 @@ def spy_callback(calls):
     return callback
 
 
+def _isolated_check(name):
+    # The session-scoped legacy runtime installs a bpy stub in the pytest process.
+    # Exercise the whole rejection path in an interpreter without that runtime.
+    result = subprocess.run(
+        [sys.executable, "-c", "import runpy, sys; runpy.run_path(sys.argv[1])[sys.argv[2]]()", __file__, name],
+        cwd=str(ROOT), capture_output=True, text=True, encoding="utf-8", check=False,
+    )
+    assert result.returncode == 0, result.stderr
+
+
 def test_untrusted_or_incomplete_context_rejects_before_callback_or_scene():
+    _isolated_check("_check_untrusted_or_incomplete_context_rejects_before_callback_or_scene")
+
+
+def _check_untrusted_or_incomplete_context_rejects_before_callback_or_scene():
     ref = object_ref()
     calls = []
     spy = spy_callback(calls)
@@ -316,6 +330,10 @@ def test_untrusted_or_incomplete_context_rejects_before_callback_or_scene():
 
 
 def test_invalid_arguments_and_missing_callback_fail_closed_without_bpy():
+    _isolated_check("_check_invalid_arguments_and_missing_callback_fail_closed_without_bpy")
+
+
+def _check_invalid_arguments_and_missing_callback_fail_closed_without_bpy():
     ref = object_ref()
     calls = []
     spy = spy_callback(calls)
