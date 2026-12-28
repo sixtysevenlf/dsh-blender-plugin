@@ -11,9 +11,17 @@ export interface PlanCallDeps {
 
 import { prepareEvidencePayload, routeMainPlanOps, routeModulePlanOps } from './plan-call.js'
 import { routeExtRouting } from './ext-routing.js'
+import { isLegacyModelingOp, modelingFailure } from './modeling.js'
 
 async function routePlanCall(E: PlanCallDeps, op: unknown, payload: unknown): Promise<unknown> {
   const o = String(op || 'status')
+  if (isLegacyModelingOp(o)) {
+    return modelingFailure(
+      'unsupported',
+      'legacy /plan cannot call modeling_*; use the closed modeling envelope',
+      { op: o },
+    )
+  }
   const withEvidence = await prepareEvidencePayload(E, o, payload)
   const main = await routeMainPlanOps(E, o, withEvidence)
   if (main.matched) return main.result

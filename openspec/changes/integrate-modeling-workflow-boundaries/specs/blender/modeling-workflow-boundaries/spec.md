@@ -181,3 +181,71 @@ Gateway MUST 仅通过既有 `/plan` 与 `/act` 接受封闭 modeling 请求：�
 - **THEN** 允许并行且各自工作树内串行、一任务一提交；1.8 等待 1.4、1.6、1.7 完成
 - **WHEN** 任一任务试图新增路由、手改生成物、放宽既有 Gate、新增秘密或全局旗标或勾选任务
 - **THEN** 拒绝该改动并报告冲突路径
+
+### Requirement: 受监督 Host↔Gateway modeling 调用复用一次性 IPC 凭据
+
+1.9 MUST 仅对 modeling 的 `/plan`、`/act` 请求由受信 Host 从闭包真实上下文显式标记并提供活跃校验函数，复用现有受监督 child IPC（`bindChildChannel` 与真实会话 `DelegationChannel`）的一次性请求凭据。单个 ticket MUST 绑定 `hostId/agentId/sessionId/role/turn/call/method/path/实际 body`，有效期 5s，断连或退出时清空，且 MUST 单次消费、不可重放或跨模式串用。活跃校验函数 MUST 在签发与消费时重新校验，取消或断连后 MUST NOT 使用。MUST NOT 新增公开路由、工具或长效密钥；凭据 MUST NOT 写入模型参数、回执、URL、日志或磁盘。
+
+#### Scenario: 一次性 ticket 绑定与生命周期
+- **WHEN** 受信 Host 为 modeling 请求签发 ticket，且请求的 caller、method、path 或实际 body 任一变化
+- **THEN** Gateway 证明校验失败；同一 ticket 仅可使用一次，过期（5s）、断连、退出或活跃校验返回 false 后不可再使用，且不能把旧 delegation 凭据与 modeling 凭据互相串用
+- **WHEN** 模型参数、回执、URL、日志或磁盘中出现凭据
+- **THEN** 检查失败；凭据只存在于请求头与受监督 IPC 内存中
+
+#### Scenario: 显式标记与旧路径隔离
+- **WHEN** 未经过受信 wrapper 显式标记的 modeling `/plan` 或 `/act` 请求到达 Gateway
+- **THEN** 不签发证明并被拒绝；非 modeling 请求、旧 `/act` raw py、`/plan` 非 modeling 与旧 delegation 逻辑保持原语义
+
+### Requirement: main 直接证明且 sub 复用真实委派并提供最小 wrapper
+
+main MUST 直接证明本次 modeling 调用且 MUST NOT 映射为假子／父关系；sub MUST 同时复用真实活跃委派并在 Gateway 沿用旧验证关系。Host MUST 暴露最小受信 wrapper `withSupervisedModelingCall({ isLive, link? }, run)` 供 1.8 接入，其中 `isLive` 为闭包活跃校验函数，`link` 仅 sub 传真实活跃委派且 main 禁止传入。
+
+#### Scenario: main 直接证明与 sub 复用旧验证关系
+- **WHEN** main 通过 `withSupervisedModelingCall({ isLive }, run)` 发起 modeling 请求
+- **THEN** proof 直接证明本次调用，不包含也不生成子／父身份，不调用 `bindNativeRelation`；传入 `link` 或伪造子／父关系 MUST 被拒绝
+- **WHEN** sub 通过 `withSupervisedModelingCall({ isLive, link }, run)` 发起 modeling 请求且 `link` 为真实活跃委派
+- **THEN** Gateway 沿用旧 `binding` 校验并绑定原生关系，继续受既有成员与授权门控；缺少真实活跃委派、caller 不匹配或已结束 MUST 被拒绝
+
+### Requirement: gateway-client 与 delegationHeader 兼容 modeling holder 与 /plan
+
+`src/gateway-client/index.ts` MUST 保留普通请求自动注入 `holder` 的行为，并在 modeling 特定路径把 Host 自动添加的 `holder` 绑定到 IPC 证明；`src/contracts/exec-context.ts` 的 `delegationHeader` MUST 覆盖 modeling `/plan` 与 `/act`，使真实 sub 读不再缺授权，同时 MUST NOT 为非 modeling `/plan` 或旧路径新增证明头。Gateway MUST 在证明校验通过后由受信内部提取 `holder` 并传给原 lease gate，同时保持 modeling 输入为闭合 envelope；未经验证的输入 `holder` MUST 一律拒绝，模型自报或无证明伪造 MUST 失败，普通请求 MUST NOT 被破坏。
+
+#### Scenario: 真实客户端 modeling 读写兼容 holder
+- **WHEN** 真实 `createGatewayClient` 在受信 wrapper 内发起 modeling 读或写请求，客户端自动添加 `holder`
+- **THEN** `holder` 被实际 body 指纹绑定到 IPC 证明，Gateway 证明通过后提取并传入原 lease gate，封闭 envelope 校验通过且读写、锁与冲突语义保持
+- **WHEN** 直接 HTTP 请求在无有效证明时携带 `holder`，或模型自报 `holder`
+- **THEN** 请求被拒绝且不进入 lease gate、不产生状态变更
+
+#### Scenario: sub modeling 读覆盖 /plan 且旧路径不变
+- **WHEN** 真实 sub 在活跃委派下经受信 wrapper 发起 modeling `/plan` 读
+- **THEN** `delegationHeader` 为 modeling `/plan` 签发证明，Gateway 沿用旧关系校验并授权；非 modeling `/plan`、`/job`、`/health` 等旧路径不发送 modeling 证明
+- **WHEN** 运行既有 gateway-client 与 delegation 回归
+- **THEN** 普通请求的 `holder` 注入、旧允许路径与旧 delegation 行为保持不变
+
+### Requirement: Gateway modeling 强制证明并拒绝裸 HTTP caller 头
+
+Gateway MUST 仅对 modeling 的 `/plan`、`/act` 请求强制要求受监督 IPC 证明；即使请求携带完整且 owner／matching 的 HTTP caller 头，缺少有效证明也 MUST 被拒绝。Router MUST 在门控前完成证明校验并同步绑定已验证调用，Middleware MUST 原子校验 caller identity、scope 与锁，且 MUST NOT 在取消或断连后使用凭据。证明 MUST 单次消费、不可重放或跨方法／路径／body／caller 串用；失败 MUST 返回既有明确失败 envelope。旧 `/act` raw py、`/plan` 非 modeling 与旧 delegation 逻辑 MUST 保持原样。
+
+#### Scenario: 裸完整 HTTP caller 头被拒绝
+- **WHEN** 直接 HTTP 请求携带完整 Host caller 头、匹配会话与 instanceId，但无有效 modeling 证明、使用旧 delegation 证明、重放已用 ticket 或篡改 method／path／body／caller
+- **THEN** Gateway 在门控前拒绝，不调用 modeling 引擎、不获取锁、不改变会话或租约状态
+- **WHEN** 证明有效但请求随后在 caller、scope、session、py 互斥或 lease 门控失败
+- **THEN** 返回既有结构化拒绝，且不回落旧路径或重放写入
+
+#### Scenario: 旧路径与非 modeling 请求不变
+- **WHEN** 运行旧 `/act` raw py、非 modeling `/plan`、vision、catalog 与旧 delegation 证明请求
+- **THEN** 原授权、执行与错误语义保持不变，不要求 modeling 证明、不新增公开路由或秘密
+
+### Requirement: 1.9 集成测试使用真实客户端、同进程 Router 与真实临时 child IPC
+
+1.9 的集成测试 MUST 使用真实 `createGatewayClient`、同进程 Router 与真实临时 child IPC，仅限本地回环，MUST NOT 去除 auth 或把 mock 凭据当真实。有效请求 MUST 经真实 IPC 测试 fixture 正式签发后继续覆盖读、写、锁、冲突与权限；拒绝案例 MUST 保留确切语义，MUST NOT 把旧成功测试简单改成拒绝。测试 MUST 先提交预期失败再提交实现，且 MUST 覆盖 main 直接证明、sub 真实活跃委派、ticket 绑定与一次性／过期／断连、裸 HTTP caller 头拒绝、holder 绑定与未验证 holder 拒绝、旧路径不变，以及真实 wrapper 签名 `withSupervisedModelingCall({ isLive, link? }, run)`。
+
+#### Scenario: 有效请求正式签发后继续验证读写锁冲突权限
+- **WHEN** 测试经真实临时 child IPC 绑定通道并由 fixture 正式签发 ticket
+- **THEN** 真实 `createGatewayClient` 的 modeling 读写成功路径、py 互斥、lease 冲突、授权与会话错误均继续被验证，而非退化为仅断言拒绝
+- **WHEN** 请求缺少证明、证明被篡改／重放／串用、holder 未验证或 caller 不匹配
+- **THEN** 仍按原拒绝语义失败，且测试明确区分证明失败与 envelope／授权／锁失败
+
+#### Scenario: 真实环境边界与旧路径回归
+- **WHEN** 运行 1.9 的测试与既有回归
+- **THEN** 测试仅使用本地回环与项目内临时 IPC，不联网、不操作用户工程、不伪造真实双端或真实 Blender 证据；旧 delegation、gateway-client、路由门控与 modeling 既有测试保持通过

@@ -22,9 +22,30 @@ export interface ExecContextStore {
   signal?: AbortSignal
   caller?: CallerInfo
   proof?: (port: number, method: string, path: string, body: string) => string
+  /** Trusted modeling proof issuer; set only by withSupervisedModelingCall. */
+  modelingProof?: (port: number, method: string, path: string, body: string) => string
 }
 
 export const EXEC_CTX = new AsyncLocalStorage<ExecContextStore>()
+
+const LEGACY_DELEGATION_PATHS = ['/lease', '/act', '/cmd', '/view', '/frame', '/frame.png']
+
+function isModelingEnvelope(path: string, body?: string): boolean {
+  const pathname = path.split('?')[0]
+  if (pathname !== '/plan' && pathname !== '/act') return false
+  if (!body) return false
+  try {
+    const parsed: unknown = JSON.parse(body)
+    return (
+      typeof parsed === 'object' &&
+      parsed !== null &&
+      !Array.isArray(parsed) &&
+      Object.prototype.hasOwnProperty.call(parsed, 'modeling')
+    )
+  } catch {
+    return false
+  }
+}
 
 export function delegationHeader(
   base: string,
@@ -32,12 +53,11 @@ export function delegationHeader(
   path: string,
   body?: string,
 ): Record<string, string> {
-  const issue = EXEC_CTX.getStore()?.proof
-  if (
-    !issue ||
-    !['/lease', '/act', '/cmd', '/view', '/frame', '/frame.png'].includes(path.split('?')[0])
-  )
-    return {}
+  const store = EXEC_CTX.getStore()
+  const modeling = isModelingEnvelope(path, body)
+  const issue = modeling ? store?.modelingProof : store?.proof
+  if (!issue) return {}
+  if (!modeling && !LEGACY_DELEGATION_PATHS.includes(path.split('?')[0])) return {}
   const url = new URL(base)
   if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || url.username || url.password)
     throw Error('expected a supervised loopback Gateway')
