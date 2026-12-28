@@ -287,7 +287,13 @@ function registerModelingRead(
   fixture: HostFixture,
   home: string,
   env: NodeJS.ProcessEnv,
-  options: { provider?: RevisionProvider; now?: () => number; capabilityTtlMs?: number } = {},
+  options: {
+    provider?: RevisionProvider
+    now?: () => number
+    capabilityTtlMs?: number
+    maxWaitMs?: number
+    pollIntervalMs?: number
+  } = {},
 ) {
   registerModelingReadTransport(fixture.ctx, {
     profile: fixture.profile,
@@ -296,6 +302,8 @@ function registerModelingRead(
     provider: options.provider,
     now: options.now,
     capabilityTtlMs: options.capabilityTtlMs,
+    maxWaitMs: options.maxWaitMs,
+    pollIntervalMs: options.pollIntervalMs,
   })
 }
 
@@ -389,6 +397,9 @@ describe('modeling read transport host fixture (not real dual-device evidence)',
       expect(childOpen.snapshot.roots).toEqual([childId])
       expect(childOpen.snapshot.tree.map((node) => node.id)).toEqual([childId])
       expect(childOpen.snapshot.events.every((event) => event.taskId === childId)).toBe(true)
+      const childJson = JSON.stringify(childOpen.snapshot)
+      expect(childJson).not.toContain(taskId)
+      expect(childJson).not.toContain('只读集成任务')
       expectFailure(
         await fixture.call('open', { sessionId: 'root-1', taskId: 'ghost' }, peer),
         'task_unavailable',
@@ -636,5 +647,81 @@ describe('modeling read transport host fixture (not real dual-device evidence)',
     expect(statSync(file).mtimeMs).toBe(statBefore.mtimeMs)
     expect(readdirSync(dir).sort()).toEqual(filesBefore)
     expect(readdirSync(dir).some((name) => /-(wal|shm|journal)$/.test(name))).toBe(false)
+  })
+
+  it('revalidates long-poll authorization and requires real SessionQuery visibility and peer ids', async () => {
+    let now = 7_000_000
+    const home = tempHome()
+    const fixture = createHostFixture('web')
+    const root = fixture.addMain('root-1')
+    const { tool, env } = await setupBridge(fixture, home)
+    await callCreate(fixture, tool, root, {
+      op: 'modeling_task_create',
+      modeling: { requirements: requirements('持续授权任务') },
+    })
+    registerModelingRead(fixture, home, env, {
+      now: () => now,
+      capabilityTtlMs: 1000,
+      maxWaitMs: 300,
+      pollIntervalMs: 10,
+    })
+    const peer = ownerPeer('browser-peer-1')
+    const anonymousOwner = { principal: { kind: 'owner' }, signal: new AbortController().signal }
+    expectFailure(await fixture.call('status', {}, anonymousOwner), 'forbidden')
+    expectFailure(await fixture.call('open', { sessionId: 'root-1' }, anonymousOwner), 'forbidden')
+
+    const first = expectOk(
+      await fixture.call('open', { sessionId: 'root-1' }, peer),
+    ) as ModelingReadOpenValue
+    const expiryWait = fixture.call(
+      'changes',
+      { token: first.token, cursor: first.snapshot.cursor, waitMs: 120 },
+      peer,
+    )
+    await new Promise((resolve) => setTimeout(resolve, 15))
+    now += 2000
+    expectFailure(await expiryWait, 'capability_expired')
+
+    now = 7_000_000
+    const second = expectOk(
+      await fixture.call('open', { sessionId: 'root-1' }, peer),
+    ) as ModelingReadOpenValue
+    const selectorWait = fixture.call(
+      'changes',
+      { token: second.token, cursor: second.snapshot.cursor, waitMs: 120 },
+      peer,
+    )
+    await new Promise((resolve) => setTimeout(resolve, 15))
+    env[KEY] = JSON.stringify({
+      web: { version: ALPHA2, enable: ['4.1', '4.2', '3.6', '3.7', '3.8'] },
+    })
+    expectFailure(await selectorWait, 'disabled')
+    env[KEY] = envFor('web')[KEY] as string
+
+    const third = expectOk(
+      await fixture.call('open', { sessionId: 'root-1' }, peer),
+    ) as ModelingReadOpenValue
+    const liveWait = fixture.call(
+      'changes',
+      { token: third.token, cursor: third.snapshot.cursor, waitMs: 120 },
+      peer,
+    )
+    await new Promise((resolve) => setTimeout(resolve, 15))
+    fixture.agents.delete('root-1')
+    expectFailure(await liveWait, 'capability_expired')
+
+    const restored = fixture.addMain('root-1')
+    await callCreate(fixture, tool, restored, {
+      op: 'modeling_task_create',
+      modeling: { requirements: requirements('恢复任务') },
+    })
+    fixture.services.sessionQuery = { filterSessions: async () => [] }
+    expectFailure(await fixture.call('open', { sessionId: 'root-1' }, peer), 'session_unavailable')
+    fixture.services.sessionQuery = {
+      filterSessions: async () => [
+        { header: { id: 'root-1', version: 1, createdAt: 1 }, live: true, persisted: false },
+      ],
+    }
+    expect(expectOk(await fixture.call('open', { sessionId: 'root-1' }, peer))).toBeTruthy()
   })
 })
