@@ -557,7 +557,42 @@ def unauthorized_and_inapplicable_rejections_keep_scene_intact():
     assert_clean(scene)
 
 
+def verify_source_contracts():
+    import ast
+
+    mesh_fix = mesh_fix_kernel
+    assert legacy_mesh_fix.ACTIONS == mesh_fix.REPAIR_ACTIONS
+    source = Path(legacy_mesh_fix.__file__).read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    legacy_actions = None
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and any(
+            isinstance(target, ast.Name) and target.id == "ACTIONS" for target in node.targets
+        ):
+            legacy_actions = ast.literal_eval(node.value)
+    assert legacy_actions == mesh_fix.REPAIR_ACTIONS
+    for mode in mesh_fix.DECIMATE_MODES:
+        assert mode in source
+    source_path = Path(mesh_fix.__file__)
+    source = source_path.read_text(encoding="utf-8")
+    assert len(source.splitlines()) < 1000
+    tree = ast.parse(source)
+    for node in tree.body:
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                assert alias.name.split(".")[0] not in {"bpy", "bmesh", "numpy"}
+        if isinstance(node, ast.ImportFrom):
+            assert (node.module or "").split(".")[0] not in {"bpy", "bmesh", "numpy"}
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.ImportFrom) or node.level != 0 or not node.module:
+            continue
+        parts = node.module.split(".")
+        if len(parts) > 1 and parts[0] == "dsh_blender_runtime":
+            assert parts[1] not in {"geometry", "assembly", "render", "export", "animation"}, node.module
+
+
 def main():
+    verify_source_contracts()
     decimate_bakes_new_revision_and_expires_evidence()
     print("PASS decimate_bakes_new_revision_and_expires_evidence")
     noop_decimate_is_rejected_without_advancing_revision()

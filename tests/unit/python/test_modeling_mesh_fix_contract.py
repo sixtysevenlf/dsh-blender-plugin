@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
 """8.5 mesh fix adapter contract: closed schema, layering and trusted rejections (no bpy)."""
 
-import ast
 import json
 import subprocess
 import sys
@@ -17,7 +16,6 @@ if str(PACKAGE_ROOT) not in sys.path:
 from dsh_blender_runtime.modeling import resources  # noqa: E402
 from dsh_blender_runtime.modeling.adapters import mesh_fix  # noqa: E402
 
-LEGACY = ROOT / "blender" / "python" / "dsh_blender_runtime" / "geometry" / "mesh_fix.py"
 EXPECTED_ERRORS = {
     "invalid_params",
     "caller_identity_required",
@@ -66,16 +64,7 @@ def expect_failure(result, code, op):
     return result
 
 
-def test_legacy_action_vocabulary_matches_existing_reliable_algorithm():
-    source = LEGACY.read_text(encoding="utf-8")
-    tree = ast.parse(source)
-    legacy_actions = None
-    for node in tree.body:
-        if isinstance(node, ast.Assign) and any(
-            isinstance(target, ast.Name) and target.id == "ACTIONS" for target in node.targets
-        ):
-            legacy_actions = ast.literal_eval(node.value)
-    assert legacy_actions == mesh_fix.REPAIR_ACTIONS
+def test_legacy_action_vocabulary_is_frozen():
     assert mesh_fix.REPAIR_ACTIONS == (
         "merge_doubles",
         "dissolve_degenerate",
@@ -90,30 +79,12 @@ def test_legacy_action_vocabulary_matches_existing_reliable_algorithm():
         "recalc_normals",
     )
     assert mesh_fix.DECIMATE_MODES == ("COLLAPSE", "UNSUBDIV", "DISSOLVE")
-    for mode in mesh_fix.DECIMATE_MODES:
-        assert mode in source
     assert mesh_fix.PERSISTENCE == "bake"
     assert mesh_fix.ACTIONS == ("modeling_mesh_repair", "modeling_mesh_decimate")
     assert EXPECTED_ERRORS <= set(mesh_fix.MESH_FIX_ERRORS)
 
 
-def test_module_is_layered_bounded_and_imports_without_bpy_side_effects():
-    source_path = Path(mesh_fix.__file__)
-    source = source_path.read_text(encoding="utf-8")
-    assert len(source.splitlines()) < 1000
-    tree = ast.parse(source)
-    for node in tree.body:
-        if isinstance(node, ast.Import):
-            for alias in node.names:
-                assert alias.name.split(".")[0] not in {"bpy", "bmesh", "numpy"}
-        if isinstance(node, ast.ImportFrom):
-            assert (node.module or "").split(".")[0] not in {"bpy", "bmesh", "numpy"}
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.ImportFrom) or node.level != 0 or not node.module:
-            continue
-        parts = node.module.split(".")
-        if len(parts) > 1 and parts[0] == "dsh_blender_runtime":
-            assert parts[1] not in {"geometry", "assembly", "render", "export", "animation"}, node.module
+def test_module_imports_without_bpy_side_effects():
     code = "\n".join(
         [
             "import json, sys",
