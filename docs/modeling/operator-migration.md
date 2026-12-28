@@ -2,6 +2,8 @@
 
 本文件记录[重建 Agent 建模工作流](../../openspec/changes/rebuild-agent-modeling-workflow/tasks.md)各迁移波的消费侧边界、替代关系与回归证据。不同纵向片只追加自己负责的条目；当前记录 9.8 对 DNN 稳定调用面的消费侧适配与跨 change 合流回归，不代替 6.x 的旧建模算子迁移清单，也不把 `vision_*` 纳入 Q19 退役规则。
 
+关联：[旧建模算子迁移与退役台账](operator-retirement-ledger.md) 记录 8.1 版本化旧算子分类、证据与批准状态；[高风险缺陷分类策略](high-risk-policy.md) 记录 `high-risk-v1` 的分类原则与开发者批准边界。本页 9.8 仅记录 DNN 稳定调用面的消费侧适配，不改变上述台账的未验状态或高风险策略的批准范围。
+
 ## 9.8 DNN 稳定调用面的消费侧适配
 
 ### 边界与归属
@@ -9,7 +11,7 @@
 - DNN change 拥有 `runtime/vision/**`、`src/features/dnn/**`、DNN 安装器／设置与推理后端；本任务不改其内部、模型、worker、runner、配置或下载行为。
 - 现行 `vision_*` 保持自己的类别与调用面：经 `blender_op` 的公开稳定计划接口（`action=plan`，参数 `{op, args}`）调用，由 Gateway 的 host-local 分派执行。模型侧可见操作来自生成协议，而不是建模算子表。
 - `vision_*` 不属于建模算子：不进入 `MODELING_ACTION_ENUM`、建模动作描述、建模资源锁、任务账本写入或 Q19 退役清单。建模开关打开或关闭都不改变其可见性与行为。
-- 新 Operator 适配（`src/modeling/operators/adapters.ts` 及其同目录算子壳）只消费公开稳定面：工具侧类型经 `src/tools/op/index.js` 公开导出，建模契约经 `src/contracts/modeling-op.js`，策略选择器经 `src/modeling/rollout.js`；不 import `runtime/vision/**`、`src/features/dnn/**` 或视觉内部模块，也不在适配器里维护第二份视觉 op 名单。
+- 新 Operator 适配（`src/modeling/operators/adapters.ts` 及其同目录算子壳）只消费公开稳定面：工具侧类型经 `src/tools/op/index.ts` 公开导出，建模契约经 `src/contracts/modeling-op.ts`，策略选择器经 `src/modeling/rollout.ts`；不 import `runtime/vision/**`、`src/features/dnn/**` 或视觉内部模块，也不在适配器里维护第二份视觉 op 名单。
 
 ### 调用面与既有行为
 
