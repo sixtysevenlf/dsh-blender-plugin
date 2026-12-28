@@ -49,7 +49,7 @@
 
 ### D1：依赖与职责边界
 
-- **Node 运行依赖**：`pino@10.4.0`、`pino-roll@4.0.0`、`prom-client@15.1.3` 精确锁定在 `dependencies`。不把 `pino-pretty` 放入运行时依赖（CLI 自行输出人类可读文本；需要时开发者可另装）。`pino-roll` 没有类型声明，因此不直接从应用代码导入其 API，只在隔离的 transport 适配器中以 target 字符串 `'pino-roll'` 使用；升级版本必须重跑轮转/打包测试。
+- **Node 运行依赖**：`pino@10.4.0`、`pino-roll@4.0.0`、`prom-client@15.1.3` 精确锁定在 `dependencies`。不把 `pino-pretty` 放入运行时依赖（CLI 自行输出人类可读文本；开发期查看由下方 `devDependencies` 中的 `pino-pretty@13.2.0` 与 `logs:pretty` 脚本负责，生产安装不加载它）。`pino-roll` 没有类型声明，因此不直接从应用代码导入其 API，只在隔离的 transport 适配器中以 target 字符串 `'pino-roll'` 使用；升级版本必须重跑轮转/打包测试。
 - **模块归属**：
   - `shared/observability/`：`types.ts`（`EventLogger`、`LoggerStatus`、`ObservationContext` 等窄接口）、`context.ts`（AsyncLocalStorage）、`redact.ts`（键与文本脱敏，含保留 traceback 帧的 `sanitizeTraceback(text, max=4000)`）、`bound.ts`（截断与预算）、`logger.ts`（pino + pino-roll 适配、ready/emergency/flush/close）。只依赖 Node 内建与 pino/pino-roll；不得导入 `src/` 或 `runtime/` 业务模块。
   - `src/host/observability/`：Host 组合根，按 profile home 创建 Host logger，并把 `EventLogger` 注入 supervisor、gateway-client 与 tools。Host 只通过 `shared/observability` 使用 pino。
@@ -64,6 +64,7 @@
 - **事件 schema**：每行一个 JSON 对象：`ts`（UTC ISO 8601）、`level`（`debug|info|warn|error` 字符串）、`event`（固定 snake_case 事件名）、`service`（`host|gateway|worker|...`）、`pid`，以及可选上下文（`requestId`、`addonRequestId`、`jobId`、`instanceId`、`hostId`、`sessionId`、`agentId`、`agentRole`、`callId`、`turnId`、`route`、`method`、`status`、`outcome`、`durationMs`、`errorCode` 等）。事件字段在规格允许的领域内使用稳定名字，不把整段 error 对象散落为不可检索的字符串。
 - pino 选项：`messageKey:'event'`、自定义 `timestamp` 输出 `"ts":"<ISO>"`、`formatters.level` 输出字符串级别、`base:{service}` 加 `pid`、`mixin` 从当前 ALS 快照取关联字段并扁平化输出（caller 的 `dshSessionId` 映射为 `sessionId`，不记录 displayName/color 等无关信息）。事件调用方传入的 `fields` 与 mixin 合并后统一经过脱敏与有界处理；上下文缺失时不得伪造 ID。
 - `EventLogger` 窄接口：`debug/info/warn/error(event, fields?)`、`child(fields)`（逻辑绑定，不直接透传未经处理的 pino child）、`whenReady(timeoutMs?)`、`flush(timeoutMs?)`、`close(timeoutMs?)`、`status()`。`createNoopLogger()` 供默认注入；真实实现 `createLocalLogger({service, dir, file, level?, maxBytes?, keep?, emergency?})` 返回同接口。
+- **开发期 pretty 查看（`pino-pretty`）**：`pino-pretty@13.2.0` 精确锁定在 `devDependencies`（只在开发环境安装，不得进入运行时 `dependencies`/生产安装依赖）；新增开发脚本 `scripts/pretty-logs.mjs`，通过 `npm run logs:pretty -- <log-file>` 调用（无文件参数时从 stdin 读取，`--help` 退出 0），使用 pino-pretty 把指定 JSONL 日志文件格式化为人类可读输出到 stdout。脚本只读输入、不修改源日志、不引入第二个 writer、不参与生产运行时/诊断 CLI 的数据解析；文件不存在/读取失败退出非 0 并给出原因；敏感信息仍依赖源日志已脱敏，脚本不扩大字段或上传任何内容。JSONL 仍是唯一落盘格式，`diagnostics` CLI 的 `--json`/表格不依赖 pino-pretty；开发文档/ADR 写明用法与生产不安装的边界，测试验证开发脚本能格式化真实日志夹具且运行时依赖不含 pino-pretty。
 - **默认值与环境变量**（由共享配置解析器读取，addon 读取同名变量，非法值回退默认并记录/报告降级原因）：
   - `DSH_BLENDER_LOG_LEVEL`：`debug|info|warn|error`，默认 `info`。默认 info 不打成功 addon 细粒度事件；debug 才开启。
   - `DSH_BLENDER_LOG_MAX_BYTES`：软阈值，整数字节，范围 1024..1073741824，默认 `5000000`。传给 pino-roll 时必须转成带单位的字符串 `<maxBytes>b`（例如 `5000000b`；pino-roll 的数字参数默认按 MB 解释，直接传数字会把 5 MB 当成 5 TB）。
@@ -176,7 +177,7 @@
 
 - 每个领域切片按失败优先补测试：真实 pino-roll 使用临时目录、等待 ready、带超时 flush/close；轮转测试在 Windows/Linux 都可跑（paced 写入 + 明确关闭，不依赖未测 frequency）；应急/降级用“目录位置为文件”等跨平台故障注入；pino-roll 编号隔离验证同父目录不同 writer 子目录互不影响。HTTP 行为用真实 `http`/fake req/res 与集成 app（测试 logger 用真实 pino 到临时目录，默认生产入口不产生测试文件）；abort 用真实 socket destroy 或带 close 事件的 fake res 并断言最终事件/指标恰一次。健康测试用注入时钟与可抛错 collector；worker RPC 用本地 TCP server 发送拆分 UTF-8、提前 FIN、非法行；Python 测试用 stdlib/tempfile/monkeypatch；CLI 用临时 profile home 夹具运行编译产物或 tsx/vitest 导入，断言 stdout、退出码与文件/manifest。
 - 文档归属：T1 落 ADR-0016（记录上述决策、pino-roll 软阈值/就绪/目录/关闭/强杀边界）、`docs/adr/README.md` 索引、`docs/architecture.md` 模块边界与依赖、`docs/配置参考.md` 日志 env/默认值/范围/软阈值；后续各组在 `docs/架构`/操作教程/配置参考中各自增量补自己引入的行为（Host 日志与 supervisor、HTTP 观测与 requestId、addon 通道与分类、job/worker/headless、健康/指标快照、addon 日志 env、Python 业务错误、CLI、presenter/TUI、打包依赖），不把文档集中在最终组。最终组只做全量集成校验和文档契约/行号相关测试的收尾。文档契约测试 `tests/contract/docs-observability.test.ts` 从 T1 起存在，随各组更新断言。
-- 打包：`scripts/install-smoke.mjs` 在干净安装的 prefix 内用装好的 package path 执行一个小型 Node 脚本（或脚本内直接动态 import 安装产物），从无关 cwd 导入日志适配器、写一条事件并等待 flush/close，验证日志在指定临时 profile 目录中为合法 JSONL；同时运行安装后的 `lib/runtime/diagnostics/cli.js --help` 并断言退出 0；检查安装的 package.json dependencies 精确含三个库；保留现有入口/client/addon zip/helper 检查。最终全量 `npm run gate` 在 Windows 原生通过；WSL2 Linux 按 T9.2 执行专项 `observability-logger`/`diagnostics-cli`/`smoke:install` 与 Python addon 日志/锁测试并全部通过；任一平台无法运行即记录未验证原因并停止，不宣称通过。`openspec validate local-observability-foundation --strict` 通过。
+- 打包：`scripts/install-smoke.mjs` 在干净安装的 prefix 内用装好的 package path 执行一个小型 Node 脚本（或脚本内直接动态 import 安装产物），从无关 cwd 导入日志适配器、写一条事件并等待 flush/close，验证日志在指定临时 profile 目录中为合法 JSONL；同时运行安装后的 `lib/runtime/diagnostics/cli.js --help` 并断言退出 0；检查安装的 package.json `dependencies` 精确含三个运行时库且不含 `pino-pretty`，`devDependencies` 精确含 `pino-pretty@13.2.0`（生产安装不加载它）；保留现有入口/client/addon zip/helper 检查。最终全量 `npm run gate` 在 Windows 原生通过；WSL2 Linux 按 T9.2 执行专项 `observability-logger`/`diagnostics-cli`/`smoke:install` 与 Python addon 日志/锁测试并全部通过；任一平台无法运行即记录未验证原因并停止，不宣称通过。`openspec validate local-observability-foundation --strict` 通过。
 
 ## Risks / Trade-offs
 
@@ -203,4 +204,4 @@
 
 ## Open Questions
 
-无阻塞性开放问题。可延后调优的非阻塞项：健康阈值（如队列/停滞/事件循环）与日志默认 5 MB×3 可在真实使用中按数据调整，但不改变接口或规格；`pino-pretty` 仅作为开发者可选工具，不纳入运行时范围。
+无阻塞性开放问题。可延后调优的非阻塞项：健康阈值（如队列/停滞/事件循环）与日志默认 5 MB×3 可在真实使用中按数据调整，但不改变接口或规格；`pino-pretty@13.2.0` 固定在 `devDependencies`，仅用于开发期 `npm run logs:pretty -- <log-file>` 查看，不纳入运行时范围。
