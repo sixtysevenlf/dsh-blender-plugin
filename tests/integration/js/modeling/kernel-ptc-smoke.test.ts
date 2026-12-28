@@ -68,6 +68,16 @@ const H_OPS = MODELING_ACTION_DESCRIPTORS.filter(
 const P_OPS = MODELING_ACTION_DESCRIPTORS.filter(
   (entry) => entry.owner === 'P' && entry.tier === 'blender-session',
 ).map((entry) => entry.op)
+
+function expectOriginalKernel(ops: readonly string[]) {
+  const graph = P_OPS.filter((op) => op.startsWith('modeling_gn_'))
+  const original = P_OPS.filter((op) => !op.startsWith('modeling_gn_'))
+  expect(original).toHaveLength(9)
+  expect(graph).toHaveLength(11)
+  for (const op of original) expect(ops).toContain(op)
+  for (const op of graph) expect(ops).not.toContain(op)
+}
+
 const MAIN: CallerInfo = {
   hostId: HOST_ID,
   dshSessionId: 'root',
@@ -655,7 +665,7 @@ describe('4.10 first kernel ops PTC smoke', () => {
     const pOnly = await createHost(gateway, 'web', rolloutEnv('web', P_ENABLE))
     expect(pOnly.toolNames()).toEqual([...SIX_TOOLS].sort())
     const pEnum = pOnly.opEnum()
-    for (const op of P_OPS) expect(pEnum).toContain(op)
+    expectOriginalKernel(pEnum)
     for (const op of H_OPS) expect(pEnum).not.toContain(op)
     expect(asRecord(asRecord(pOnly.opTool().parameters).properties).modeling).toBeDefined()
     expect(pEnum.indexOf('modeling_observe')).toBeLessThan(pEnum.indexOf('modeling_boolean_add'))
@@ -789,7 +799,8 @@ describe('4.10 first kernel ops PTC smoke', () => {
     const host = await createHost(gateway, 'web', rolloutEnv('web', H_P_ENABLE))
     expect(host.toolNames()).toEqual([...SIX_TOOLS].sort())
     const ops = host.opEnum()
-    for (const op of [...H_OPS, ...P_OPS]) expect(ops).toContain(op)
+    for (const op of H_OPS) expect(ops).toContain(op)
+    expectOriginalKernel(ops)
     expect(new Set(ops).size).toBe(ops.length)
     expect(ops.indexOf('modeling_observe')).toBeLessThan(ops.indexOf('modeling_boolean_add'))
 
