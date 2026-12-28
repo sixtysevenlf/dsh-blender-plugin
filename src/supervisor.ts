@@ -15,6 +15,7 @@ import net from 'node:net'
 import { HOSTNAME, baseUrlForPort } from './constants.js'
 import { asRecord } from './contracts/dynamic.js'
 import { isPaused } from './host/backend/index.js'
+import type { EventLogger, LogFields, LogLevel } from '#shared/observability/types.js'
 import { killBackendByCmd } from './host/backend/process-scan.js'
 import {
   canRestartGateway,
@@ -44,6 +45,7 @@ export interface SupervisorDeps {
   now(): number
   setTimeout(handler: () => void, ms: number): Timer
   clearTimeout(timer: Timer): void
+  logger?: EventLogger
 }
 
 /** Structured refusal: the port belongs to another DSH host (or an unknown service). */
@@ -111,6 +113,25 @@ function alive(child: GatewayChild | null): boolean {
   return !!child && child.exitCode === null && child.signalCode === null
 }
 
+function logLifecycle(
+  state: SupervisorState,
+  level: LogLevel,
+  event: string,
+  fields: LogFields = {},
+): void {
+  try {
+    const logger = state.deps.logger
+    if (!logger) return
+    const payload: LogFields = { port: state.deps.port, ...fields }
+    if (level === 'error') logger.error(event, payload)
+    else if (level === 'warn') logger.warn(event, payload)
+    else if (level === 'debug') logger.debug(event, payload)
+    else logger.info(event, payload)
+  } catch {
+    /* observability must never break supervisor lifecycle */
+  }
+}
+
 function gatewayInUse(
   port: number,
   owner: Record<string, unknown>,
@@ -164,8 +185,14 @@ async function safeHealth(
   signal?: AbortSignal,
 ): Promise<HealthPayload | null> {
   try {
-    return await state.deps.healthProbe(signal)
-  } catch {
+    const health = await state.deps.healthProbe(signal)
+    if (!health) logLifecycle(state, 'warn', 'gateway_probe_failed', { reason: 'unhealthy' })
+    return health
+  } catch (error) {
+    logLifecycle(state, 'warn', 'gateway_probe_failed', {
+      reason: 'health_probe_error',
+      message: error instanceof Error ? error.message : String(error),
+    })
     return null
   }
 }
@@ -215,8 +242,13 @@ async function retrySpawnDuringWait(state: SupervisorState): Promise<void> {
   try {
     const spawned = state.deps.spawnGateway(state.deps.port)
     state.child = spawned
+    logLifecycle(state, 'info', 'gateway_spawn', { pid: spawned.pid ?? null })
     watchChild(state, spawned)
-  } catch {
+  } catch (error) {
+    logLifecycle(state, 'error', 'gateway_spawn', {
+      errorCode: 'spawn_failed',
+      message: error instanceof Error ? error.message : String(error),
+    })
     /* keep probing */
   }
 }
@@ -225,8 +257,23 @@ function watchChild(state: SupervisorState, target: GatewayChild): void {
   const forget = () => {
     if (state.child === target) state.child = null
   }
-  target.once('exit', forget)
-  target.once('error', forget)
+  target.once('exit', (...args: unknown[]) => {
+    forget()
+    logLifecycle(state, 'warn', 'gateway_exited', {
+      pid: target.pid ?? null,
+      code: typeof args[0] === 'number' ? args[0] : null,
+      signal: typeof args[1] === 'string' ? args[1] : null,
+      reason: 'exit',
+    })
+  })
+  target.once('error', (error: unknown) => {
+    forget()
+    logLifecycle(state, 'error', 'gateway_exited', {
+      pid: target.pid ?? null,
+      reason: 'error',
+      message: error instanceof Error ? error.message : String(error),
+    })
+  })
 }
 
 function armWatchdog(state: SupervisorState): void {
@@ -242,6 +289,7 @@ function armWatchdog(state: SupervisorState): void {
 
 async function restartOwnedGateway(state: SupervisorState): Promise<void> {
   if (state.stopped) return
+  logLifecycle(state, 'warn', 'gateway_restart', { reason: 'watchdog_unhealthy' })
   const current = state.child
   state.child = null
   if (current && alive(current)) {
@@ -345,10 +393,15 @@ async function spawnAndWait(state: SupervisorState): Promise<EnsureResult> {
   let spawned: GatewayChild
   try {
     spawned = state.deps.spawnGateway(state.deps.port)
-  } catch {
+  } catch (error) {
+    logLifecycle(state, 'error', 'gateway_spawn', {
+      errorCode: 'spawn_failed',
+      message: error instanceof Error ? error.message : String(error),
+    })
     return failEnsure(state)
   }
   state.child = spawned
+  logLifecycle(state, 'info', 'gateway_spawn', { pid: spawned.pid ?? null })
   watchChild(state, spawned)
   const health = await waitForHealth(state)
   if (state.stopped) return { ok: false }

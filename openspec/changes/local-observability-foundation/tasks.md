@@ -18,7 +18,7 @@
 
 ## 2. Host 侧：日志、探活原因与错误保真
 
-- [ ] 2.1 Host 使用受控本地日志记录插件与 supervisor 生命周期，修复 Gateway 子进程启动输出捕获（不再静默 ignore/写临时目录），并把操作教程的 Host 排障段落落盘。
+- [x] 2.1 Host 使用受控本地日志记录插件与 supervisor 生命周期，修复 Gateway 子进程启动输出捕获（不再静默 ignore/写临时目录），并把操作教程的 Host 排障段落落盘。
   - Red: 先创建 `tests/unit/js/host-observability.test.ts`、`tests/unit/js/supervisor-observability.test.ts` 的失败断言（Host logger、spawn 捕获不 ignore、Host 同步应急写独立 logs/bootstrap/host-emergency.log、supervisor 生命周期事件、既有 spawn 选项/异步错误 console.error 兼容或迁移后的断言）并运行 `npm run test:unit -- -- ...`；实现前必须因 `src/host/observability` 缺失或旧行为不满足断言失败。
   - Scope: `src/host/observability/**`、`src/plugin.ts`、`src/plugin-lifecycle.ts`、`src/supervisor.ts`、`src/host/supervisor-wiring.ts`、`src/host/backend/**`、`eslint.config.mjs`、`config/function-budget-allowlist.json`、`tests/unit/js/host-observability.test.ts`、`tests/unit/js/supervisor-observability.test.ts`、`tests/unit/js/supervisor.test.ts`、`tests/unit/js/src-backend-spawn.test.ts`、`docs/操作教程.md`、`tests/integration/js/contract/release-consistency.test.ts`、`tests/contract/docs-observability.test.ts`。
   - Out: 不做 T2.2 的 gateway-client typed 探活与工具错误映射；不改 Gateway runtime/addon/Python/HTTP/CLI/metrics/health 后端；不改工具 schema、计数或 wire；不把日志写到包目录/系统临时目录。
