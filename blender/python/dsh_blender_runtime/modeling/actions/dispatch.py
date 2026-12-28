@@ -12,6 +12,7 @@ import math
 import re
 
 from .. import intents, modifier_stack, observe, resources
+from . import guarded_write
 
 IMPLEMENTED_ACTIONS = (
     "modeling_observe",
@@ -420,7 +421,10 @@ def _execute_observe(op, value):
 
 
 def _execute_modifier(op, value, trusted, declared, effect):
-    result = modifier_stack.dispatch(op, value, trusted)
+    if effect == "write":
+        result = guarded_write.execute_write(op, value, trusted)
+    else:
+        result = modifier_stack.dispatch(op, value, trusted)
     if not isinstance(result, dict):
         return _failure_result(op, "unsupported", detail="modifier handler returned invalid result")
     out = dict(result)

@@ -44,7 +44,11 @@ def _normalize_committed_refs(committed_refs, record):
         raise resources.ModelingError("invalid_params", "committed refs must be a mapping or list")
     normalized = {}
     order = record.get("order") or sorted(record.get("entries", {}))
+    entries = record.get("entries") if isinstance(record.get("entries"), dict) else {}
     for resource_id in order:
+        entry = entries.get(resource_id) if isinstance(entries, dict) else None
+        if isinstance(entry, dict) and entry.get("post_status") == "missing":
+            continue
         if resource_id not in raw:
             raise resources.ModelingError(
                 "invalid_params", "missing committed ref for checkpoint resource", {"id": resource_id}
@@ -130,7 +134,14 @@ def verify_commit_state(
         raise resources.ModelingError("invalid_params", "digest and dependency inputs must be mappings")
     conflicts = []
     order = record.get("order") or sorted(record.get("entries", {}))
+    entries = record.get("entries") if isinstance(record.get("entries"), dict) else {}
     for resource_id in order:
+        entry = entries.get(resource_id) if isinstance(entries, dict) else None
+        if isinstance(entry, dict) and entry.get("post_status") == "missing":
+            continue
+        if resource_id not in committed:
+            conflicts.append(_conflict(resource_id, "resource_missing", entry.get("ref") if isinstance(entry, dict) else None, None))
+            continue
         conflict = _commit_entry_conflict(
             resource_id,
             record["entries"][resource_id]["ref"],
@@ -155,7 +166,7 @@ def verify_commit_state(
         "committed": True,
         "recovery": None,
         "conflicts": [],
-        "refs": [committed[resource_id] for resource_id in order],
+        "refs": [committed[resource_id] for resource_id in order if resource_id in committed],
         "dependencies": deps,
     }
 
@@ -177,8 +188,23 @@ def verify_post_commit(
     deps = dict(dependencies_by_id) if isinstance(dependencies_by_id, dict) else {}
     conflicts = []
     order = record.get("order") or sorted(record.get("entries", {}))
+    entries = record.get("entries") if isinstance(record.get("entries"), dict) else {}
     for resource_id in order:
-        ref = refs[resource_id]
+        entry = entries.get(resource_id) if isinstance(entries, dict) else None
+        if isinstance(entry, dict) and entry.get("post_status") == "missing":
+            try:
+                resolved_missing = resources.resolve(entry["ref"], scene=scene, check_revision=False)
+            except resources.ModelingError as error:
+                if error.code == "modeling_resource_missing":
+                    continue
+                conflicts.append(_conflict(resource_id, "expected_missing", entry["ref"], None))
+                continue
+            conflicts.append(_conflict(resource_id, "expected_missing", entry["ref"], resolved_missing.ref))
+            continue
+        ref = refs.get(resource_id)
+        if ref is None:
+            conflicts.append(_conflict(resource_id, "resource_missing", entry.get("ref") if isinstance(entry, dict) else None, None))
+            continue
         try:
             resolved = resources.resolve(ref, scene=scene, check_revision=True)
         except resources.ModelingError as error:
