@@ -52,6 +52,19 @@ type Fixture = {
     baseline: Baseline
     changedFiles: string[]
   }
+  python: {
+    counts: {
+      publicDomains: number
+      modules: number
+      compatDomains: number
+      compatDomainMap: number
+      compatModuleMap: number
+      addresses: number
+      modelingActions: number
+      importlinterContracts: number
+      internalDomainsFieldLines: number
+    }
+  }
   projections: Record<string, string>
   exports: Record<string, string>
   controlled: { hostLocal: string; blenderSession: string }
@@ -534,10 +547,18 @@ describe('modeling contract generation', () => {
   it('reads target.internalDomains from python.json and registers INTERNAL_DOMAINS without exposing a new addressable domain', async () => {
     const realPython = readJson('contracts/source/python.json') as PythonSource
     eq(realPython.target.domains, PUBLIC_PY_DOMAINS, 'public domains')
-    eq(Object.keys(realPython.modules).length, 43, 'public modules')
+    eq(Object.keys(realPython.modules).length, fixture.python.counts.modules, 'public modules')
     eq(realPython.compat.domains, COMPAT_PY_DOMAINS, 'compat domains')
-    eq(Object.keys(realPython.compat.domainMap).length, 7, 'compat domainMap')
-    eq(Object.keys(realPython.compat.moduleMap).length, 43, 'compat moduleMap')
+    eq(
+      Object.keys(realPython.compat.domainMap).length,
+      fixture.python.counts.compatDomainMap,
+      'compat domainMap',
+    )
+    eq(
+      Object.keys(realPython.compat.moduleMap).length,
+      fixture.python.counts.compatModuleMap,
+      'compat moduleMap',
+    )
     eq(Object.hasOwn(realPython.modules, 'modeling'), false, 'modeling is not a public module')
 
     const without = await renderPythonRegistryWith((config) => {
@@ -554,7 +575,11 @@ describe('modeling contract generation', () => {
     expect(newRegistry).toContain('\nDOMAINS = ' + JSON.stringify(PUBLIC_PY_DOMAINS) + '\n')
     expect(newRegistry).not.toContain("'modeling.")
     expect(newRegistry).not.toContain("'domain': 'modeling'")
-    eq((newRegistry.match(/'module':/g) ?? []).length, 43, 'registry modules')
+    eq(
+      (newRegistry.match(/'module':/g) ?? []).length,
+      fixture.python.counts.modules,
+      'registry modules',
+    )
     eq(normalizePythonRegistry(newRegistry), normalizePythonRegistry(oldRegistry))
 
     for (const file of [PY_ADDRESSES, PY_ADDRESSES_TS, PY_OPS]) {
@@ -562,8 +587,16 @@ describe('modeling contract generation', () => {
     }
     const addresses = obj(JSON.parse(contentOf(withInternal, PY_ADDRESSES)), 'addresses')
     eq(addresses.domains, PUBLIC_PY_DOMAINS, 'addresses domains')
-    eq(Object.keys(obj(addresses.addresses, 'addresses')).length, 38, 'addresses count')
-    eq(Object.keys(obj(addresses.modules, 'modules')).length, 43, 'addresses modules')
+    eq(
+      Object.keys(obj(addresses.addresses, 'addresses')).length,
+      fixture.python.counts.addresses,
+      'addresses count',
+    )
+    eq(
+      Object.keys(obj(addresses.modules, 'modules')).length,
+      fixture.python.counts.modules,
+      'addresses modules',
+    )
     expect(JSON.stringify(addresses)).not.toContain('modeling')
   })
 
@@ -592,7 +625,7 @@ describe('modeling contract generation', () => {
     const realPython = JSON.parse(realPythonText) as PythonSource
     eq(realPython.target.domains, PUBLIC_PY_DOMAINS, 'public domains')
     eq(realPython.target.internalDomains, internal.values, internal.field)
-    eq(Object.keys(realPython.modules).length, 43, 'public modules')
+    eq(Object.keys(realPython.modules).length, fixture.python.counts.modules, 'public modules')
 
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-modeling-revert-'))
     let renderedReverted: File[]
@@ -603,7 +636,9 @@ describe('modeling contract generation', () => {
       const config = JSON.parse(raw) as PythonSource
       eq(config.target.internalDomains, internal.values, 'isolated internalDomains')
       const fieldLine = '    "internalDomains": ' + JSON.stringify(internal.values) + ',\n'
-      expect(raw.split(fieldLine).length - 1, 'single new field line').toBe(1)
+      expect(raw.split(fieldLine).length - 1, 'single new field line').toBe(
+        fixture.python.counts.internalDomainsFieldLines,
+      )
       const reverted = raw.replace(fieldLine, '')
       const revertedConfig = JSON.parse(reverted) as PythonSource
       eq(Object.hasOwn(revertedConfig.target, 'internalDomains'), false)
@@ -644,21 +679,26 @@ describe('modeling contract generation', () => {
     expect(oldHash).toMatch(/^[0-9a-f]{64}$/)
     expect(oldHash).not.toBe(newHash)
 
-    const realGenerated = fs.readFileSync(pkgPath(...PY_REGISTRY.split('/')), 'utf8')
+    const realResult = await loadReal()
+    eq(realResult.ok, true)
+    eq(realResult.stale, [])
+    const realGenerated = contentOf(filesMap(realResult.files), PY_REGISTRY)
     expect(realGenerated).toContain(
       '\nINTERNAL_DOMAINS = ' + JSON.stringify(internal.values) + '\n',
     )
     expect(realGenerated).toContain('# source-sha256: ' + sourceSha(realPythonText))
     expect(realGenerated).toContain('# Modeling-Source: contracts/source/modeling.json')
-    expect((realGenerated.match(/"op": "modeling_/g) ?? []).length).toBe(9)
+    expect((realGenerated.match(/"op": "modeling_/g) ?? []).length).toBe(
+      fixture.python.counts.modelingActions,
+    )
     const realAddresses = readJson(PY_ADDRESSES) as {
       domains: string[]
       addresses: Record<string, string>
       modules: Record<string, unknown>
     }
     eq(realAddresses.domains, PUBLIC_PY_DOMAINS)
-    eq(Object.keys(realAddresses.addresses).length, 38)
-    eq(Object.keys(realAddresses.modules).length, 43)
+    eq(Object.keys(realAddresses.addresses).length, fixture.python.counts.addresses)
+    eq(Object.keys(realAddresses.modules).length, fixture.python.counts.modules)
     expect(JSON.stringify(realAddresses)).not.toContain('modeling')
   })
 
