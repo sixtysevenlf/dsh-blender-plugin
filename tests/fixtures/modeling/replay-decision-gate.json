@@ -3,17 +3,17 @@
   "kind": "modeling-replay-decision-gate",
   "gate_id": "modeling-replay-v1",
   "version": "1.0.0-proposed",
-  "status": "proposed_unapproved",
-  "frozen": false,
+  "status": "approved",
+  "frozen": true,
   "synthetic": false,
   "approval": {
-    "status": "pending_user_approval",
-    "approver": null,
-    "approver_role": null,
-    "approved_at": null,
-    "approval_ref": null,
-    "gate_content_sha256": null,
-    "statement": null
+    "status": "approved",
+    "approver": { "id": "sixtyseven", "role": "user" },
+    "approver_role": "user",
+    "approved_at": "2026-12-28T12:05:23Z",
+    "approval_ref": "ask_9d5e2e67381583f2ca762dff",
+    "gate_content_sha256": "c5afd5e7c5a25a0f5456a1a8141ea80caa48364249a16fe14f61eb454cb5735f",
+    "statement": "批准原方案，按现有阈值冻结。"
   },
   "policy": {
     "protocol_version": "1.0.0-proposed",
@@ -195,9 +195,9 @@
     "canonicalization": "sorted-keys-json-utf8",
     "content_sha256": "c5afd5e7c5a25a0f5456a1a8141ea80caa48364249a16fe14f61eb454cb5735f"
   },
-  "notes": [
-    "本文件是待用户或明确授权产品负责人审批的提案，未批准、未冻结，不构成正式回放证据或验收结论。",
-    "所有阈值、样本数、评者数与分歧规则均为拟定值，只有真实批准记录绑定内容哈希后才生效。",
-    "尚无用户授权素材时，回放集保持空集与 pending_privacy_authorization，不得标已冻结或任何版本胜出。"
+    "notes": [
+    "本决策门已由用户本人于 2026-12-28 批准并冻结；版本号保留批准时的标识 1.0.0-proposed，策略内容与批准摘要逐字节一致。",
+    "冻结后修改任何阈值、样本数、评者要求或分歧规则都会使内容哈希与批准绑定摘要不一致，必须重新取得批准。",
+    "正式回放集仍须逐任务取得素材授权并冻结；本批准不授权任何具体历史任务、模型调用或版本胜出。"
   ]
 }
