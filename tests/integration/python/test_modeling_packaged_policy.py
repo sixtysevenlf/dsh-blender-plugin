@@ -991,6 +991,89 @@ def test_packaged_policy_core_does_not_require_repo_build_artifact(monkeypatch):
     test_packaged_policy_source_digests_privacy_and_calibration()
 
 
+def _make_directory_link(link, target):
+    if os.name == "nt":
+        result = subprocess.run(
+            ["cmd", "/c", "mklink", "/J", str(link), str(target)],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+        )
+        assert result.returncode == 0, result.stdout + result.stderr
+    else:
+        os.symlink(target, link, target_is_directory=True)
+
+
+def _caught_packaged_error_script():
+    return "\n".join(
+        [
+            "import sys",
+            "from pathlib import Path",
+            "package = Path(sys.argv[1])",
+            "sys.path.insert(0, str(package / 'blender/python'))",
+            "from dsh_blender_runtime.modeling.evaluation import approved_policy",
+            "from dsh_blender_runtime.modeling.evaluation.coverage import EvaluationValidationError",
+            "try:",
+            "    approved_policy.load_packaged_policy()",
+            "except EvaluationValidationError as error:",
+            "    print('PACKAGED_ERROR ' + error.code + ' ' + error.path + ' ' + error.detail)",
+            "except Exception as error:",
+            "    print('OTHER_ERROR ' + type(error).__name__ + ' ' + str(error))",
+            "else:",
+            "    print('UNEXPECTED_OK')",
+        ]
+    )
+
+
+def test_packaged_policy_rejects_symlink_escape_and_hides_machine_paths():
+    root = _repo_temp_dir("sy-")
+    link = None
+    try:
+        build_root = root / "build"
+        _copy_policy_sources(build_root)
+        build_result = _run_policy_build(build_root)
+        assert build_result.returncode == 0, build_result.stdout + build_result.stderr
+        policy_file = build_root / "lib" / "modeling" / "evaluation-policy-v1.json"
+
+        package = _copy_minimal_package(ROOT, root / "escape-package", policy_file)
+        outside = root / "outside"
+        outside.mkdir()
+        shutil.copy2(policy_file, outside / "evaluation-policy-v1.json")
+        shutil.rmtree(package / "lib" / "modeling")
+        link = package / "lib" / "modeling"
+        _make_directory_link(link, outside)
+        project = root / "escape-project"
+        project.mkdir()
+        escape_result = _isolated_python(package, _caught_packaged_error_script(), cwd=project)
+        assert escape_result.returncode == 0, escape_result.stdout + escape_result.stderr
+        escape_output = escape_result.stdout + escape_result.stderr
+        assert "UNEXPECTED_OK" not in escape_output, escape_output
+        assert "PACKAGED_ERROR invalid-value" in escape_output, escape_output
+        assert str(package) not in escape_output, escape_output
+        assert str(root) not in escape_output, escape_output
+
+        missing = _copy_minimal_package(ROOT, root / "missing-package", policy_file)
+        (missing / "lib" / "modeling" / "evaluation-policy-v1.json").unlink()
+        missing_project = root / "missing-project"
+        missing_project.mkdir()
+        missing_result = _isolated_python(missing, _caught_packaged_error_script(), cwd=missing_project)
+        assert missing_result.returncode == 0, missing_result.stdout + missing_result.stderr
+        missing_output = missing_result.stdout + missing_result.stderr
+        assert "UNEXPECTED_OK" not in missing_output, missing_output
+        assert "PACKAGED_ERROR missing-packaged-policy" in missing_output, missing_output
+        assert str(missing) not in missing_output, missing_output
+        assert str(root) not in missing_output, missing_output
+    finally:
+        if link is not None:
+            try:
+                link.rmdir()
+            except OSError:
+                pass
+        shutil.rmtree(root, ignore_errors=True)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(
         description="Verify the packaged approved evaluation policy with isolated Python and Blender 4.2."
