@@ -4,6 +4,7 @@
  * 本模块不 import src/modeling；动作集合、参数与摘要都来自生成表，不维护第二份权威表。
  */
 import type { ParameterSchemaSpec, ValueSchemaSpec } from '@deepseek-ai/dsh-tools'
+import { kernelGroups } from './modeling-op-branches.js'
 import {
   MODELING_ACTION_DESCRIPTORS,
   MODELING_ACTION_ENUM,
@@ -197,6 +198,7 @@ function convertValueSchema(node: RawSchema): ValueSchemaSpec {
 }
 
 function branchDescription(ops: readonly string[]): string {
+  if (ops.length === 0) return '共享最小参数形'
   return ops.map((op) => op + '：' + (DESCRIPTORS.get(op)?.summary ?? '')).join('；')
 }
 
@@ -436,6 +438,11 @@ export function revokeKernelRouteEvidence(evidence: unknown): boolean {
 function trustedKernelEvidence(value: unknown): value is KernelRouteEvidence {
   return typeof value === 'object' && value !== null && ISSUED_KERNEL_EVIDENCE.has(value)
 }
+const GRAPH_KERNEL_PREFIX = 'modeling_gn_'
+/** Only generated P blender-session descriptors with the GN prefix are graph actions. */
+export function isGraphModelingOp(op: string): boolean {
+  return op.startsWith(GRAPH_KERNEL_PREFIX) && isFrozenKernelDescriptor(op) !== undefined
+}
 const FROZEN_KERNEL_OPS = Object.freeze(
   ACTION_ORDER.filter((op) => isFrozenKernelDescriptor(op) !== undefined),
 )
@@ -502,55 +509,8 @@ export function createKernelModelingSurface(
       controlledOutput(legalModelingOps(hostOps), legalOps()),
   })
 }
-function isStrictSubsetSchema(sub: RawSchema, sup: RawSchema): boolean {
-  if (sub.type !== 'object' || sup.type !== 'object') return false
-  if (sub.additionalProperties !== false || sup.additionalProperties !== false) return false
-  if (canonicalJson(sub) === canonicalJson(sup)) return false
-  const req = (schema: RawSchema) =>
-    Array.isArray(schema.required)
-      ? schema.required.filter((key): key is string => typeof key === 'string')
-      : []
-  const subReq = req(sub)
-  if (!req(sup).every((key) => subReq.includes(key))) return false
-  const subProps = isRecord(sub.properties) ? sub.properties : {}
-  const supProps = isRecord(sup.properties) ? sup.properties : {}
-  return Object.keys(subProps).every(
-    (key) =>
-      Object.hasOwn(supProps, key) && canonicalJson(subProps[key]) === canonicalJson(supProps[key]),
-  )
-}
-interface KernelBranchGroup {
-  readonly shape: string
-  readonly schema: RawSchema
-  readonly ops: string[]
-}
-function kernelGroups(ops: readonly string[]): KernelBranchGroup[] {
-  const groups: KernelBranchGroup[] = []
-  const index = new Map<string, number>()
-  for (const op of ops) {
-    const schema = SCHEMAS[op]
-    if (!schema) continue
-    const shape = canonicalJson(schema)
-    const at = index.get(shape)
-    if (at === undefined) {
-      index.set(shape, groups.length)
-      groups.push({ shape, schema, ops: [op] })
-    } else groups[at].ops.push(op)
-  }
-  const merged: KernelBranchGroup[] = []
-  for (const group of groups) {
-    if (groups.some((other) => other !== group && isStrictSubsetSchema(group.schema, other.schema)))
-      continue
-    const combined = groups
-      .filter((other) => other === group || isStrictSubsetSchema(other.schema, group.schema))
-      .flatMap((other) => other.ops)
-    combined.sort((left, right) => ACTION_ORDER.indexOf(left) - ACTION_ORDER.indexOf(right))
-    merged.push({ ...group, ops: combined })
-  }
-  return merged
-}
 function kernelBranches(ops: readonly string[]): ValueSchemaSpec[] {
-  return kernelGroups(ops).map((group) => {
+  return kernelGroups(ops, SCHEMAS, ACTION_ORDER).map((group) => {
     const converted = convertObject(group.schema) as unknown as Record<string, unknown>
     return { ...converted, description: branchDescription(group.ops) } as unknown as ValueSchemaSpec
   })

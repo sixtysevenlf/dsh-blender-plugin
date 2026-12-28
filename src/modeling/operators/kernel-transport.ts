@@ -11,7 +11,11 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
-import { issueKernelRouteEvidence, type KernelRouteEvidence } from '../../contracts/modeling-op.js'
+import {
+  isGraphModelingOp,
+  issueKernelRouteEvidence,
+  type KernelRouteEvidence,
+} from '../../contracts/modeling-op.js'
 import type { GatewayBinding } from '../../host/gateway-binding.js'
 import { callerFromExec } from '../../host/exec-context.js'
 import { activeDelegation, type Delegation } from '../../host/native-delegation.js'
@@ -28,6 +32,7 @@ import {
 import { requireReadySession } from '../../tools/shared/session.js'
 import { MODELING_ACTION_DESCRIPTORS } from '#shared/protocol/tool-surface.generated.js'
 import { createOperatorAdapter, type KernelOperatorContextProvider } from './adapters.js'
+import { graphImplementationOps } from './graph-readiness.js'
 import { createOperatorInvoker, type OperatorCoordinationOptions } from './invoker.js'
 import { rejectedReceipt } from './receipt.js'
 import {
@@ -39,12 +44,18 @@ import {
 import type { OperatorSelectors, WorkflowSelectors } from '../rollout.js'
 import type { OperatorCaller, OperatorDomainResult, OperatorHandler } from './types.js'
 
-const FROZEN_P_OPS = MODELING_ACTION_DESCRIPTORS.filter(
+const P_DESCRIPTORS = MODELING_ACTION_DESCRIPTORS.filter(
   (entry) =>
     entry.owner === 'P' &&
     entry.tier === 'blender-session' &&
     (entry.effect === 'read' || entry.effect === 'write'),
-).map((entry) => entry.op)
+)
+const BASE_P_OPS = P_DESCRIPTORS.filter((entry) => !entry.op.startsWith('modeling_gn_')).map(
+  (entry) => entry.op,
+)
+const GRAPH_P_OPS = P_DESCRIPTORS.filter((entry) => entry.op.startsWith('modeling_gn_')).map(
+  (entry) => entry.op,
+)
 
 export interface KernelReadinessOptions {
   readonly gatewayPath?: string
@@ -151,7 +162,7 @@ function kernelImplementationOps(
     return []
   }
   if (!text.includes('def bound_call(') || !text.includes('def execute(')) return []
-  return FROZEN_P_OPS.filter((op) => text.includes('"' + op + '"') || text.includes("'" + op + "'"))
+  return BASE_P_OPS.filter((op) => text.includes('"' + op + '"') || text.includes("'" + op + "'"))
 }
 
 /** Read the real packaged runtime and kernel implementation; fail closed when unready. */
@@ -162,8 +173,21 @@ export function resolveKernelReadiness(options: KernelReadinessOptions = {}): Ke
   const gatewayPath = options.gatewayPath ?? defaults.gatewayPath
   const dispatchPath = options.kernelPath ?? defaults.kernelPath
   const gateway = gatewayCapabilityReady(gatewayPath, exists, readText)
-  const ops = kernelImplementationOps(dispatchPath, exists, readText)
-  const kernel = ops.length > 0
+  const baseOps = kernelImplementationOps(dispatchPath, exists, readText)
+  let graphOps: string[] = []
+  if (baseOps.length > 0) {
+    let dispatchText: string
+    try {
+      dispatchText = readText(dispatchPath)
+    } catch {
+      dispatchText = ''
+    }
+    if (dispatchText.length > 0) {
+      graphOps = graphImplementationOps(dispatchPath, dispatchText, exists, readText, GRAPH_P_OPS)
+    }
+  }
+  const ops = [...baseOps, ...graphOps]
+  const kernel = baseOps.length > 0
   return { ready: gateway && kernel, gateway, kernel, ops }
 }
 
@@ -424,8 +448,13 @@ function buildKernelTransportBinding(
 ): ModelingOpBinding | undefined {
   const readiness = resolveKernelReadiness(options.readiness)
   if (!readiness.ready) return undefined
+  const baseOps = readiness.ops.filter((op) => !isGraphModelingOp(op))
+  const allowedOps = options.workflow.graphActions(
+    () => baseOps,
+    () => readiness.ops,
+  )
   const evidence: KernelRouteEvidence[] = []
-  for (const op of readiness.ops) {
+  for (const op of allowedOps) {
     const descriptor = actionDescriptor(op)
     if (!descriptor || descriptor.owner !== 'P' || descriptor.tier !== 'blender-session') continue
     if (descriptor.effect !== 'read' && descriptor.effect !== 'write') continue
