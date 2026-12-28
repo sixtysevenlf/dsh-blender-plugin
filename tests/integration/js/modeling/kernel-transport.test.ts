@@ -750,6 +750,97 @@ describe('kernel transport readiness and registration', () => {
     expect(subsetBinding?.kernel?.legalOps()).toEqual(['modeling_observe'])
   })
 
+  it('does no readiness I/O on an inactive kernel and rejects missing write protection', () => {
+    const required = [
+      'guarded_write.py',
+      'modifier_stack.py',
+      'writesets.py',
+      'coordination.py',
+      'checkpoint.py',
+      'recovery.py',
+      'resources.py',
+      'observe.py',
+      'registry.py',
+    ]
+    for (const missing of required) {
+      const partial = resolveKernelReadiness({
+        exists: (file) => path.basename(file) !== missing && existsSync(file),
+      })
+      expect(partial.ready, missing).toBe(false)
+      expect(partial.ops, missing).toEqual([])
+    }
+    let reads = 0
+    const disabled = createKernelTransportBinding({
+      selectors: operatorSelectors('web', {}),
+      workflow: workflowSelectors('web', {}),
+      binding: {} as GatewayBinding,
+      readiness: {
+        exists: () => {
+          reads += 1
+          return false
+        },
+      },
+    })
+    expect(disabled).toBeUndefined()
+    expect(reads).toBe(0)
+  })
+
+  it('never calls an interrupted or ambiguous write a confirmed preflight refusal', async () => {
+    const gateway = await startGateway()
+    const surface = createSurface(gateway, 'web', rolloutEnv('web', ['4.1', '4.2', '4.9', '4.10']))
+    const base = gatewayBindingForTest(gateway)
+    const exec = execMain()
+    const replies = [
+      { ok: false, code: 'py_still_running' },
+      { ok: false, code: 'unexpected_failure' },
+      { ok: true, op: 'wrong_action', result: { ok: true } },
+      { ok: false, code: 'modeling_recovery_required' },
+      { ok: false, code: 'unsupported', scene_changed: true },
+      null,
+    ]
+    let count = 0
+    let current: unknown
+    const client: GatewayClient = {
+      ...base.client,
+      async requestJson<T>(request: Parameters<GatewayClient['requestJson']>[0]) {
+        if (request.path !== '/act') return base.client.requestJson<T>(request)
+        count++
+        if (current === null) throw new Error('transport interrupted')
+        return { ok: true as const, value: current as T }
+      },
+    }
+    const transport = createKernelTransportBinding({
+      selectors: operatorSelectors('web'),
+      workflow: workflowSelectors('web'),
+      binding: { ...base, client },
+    })
+    expect(transport).toBeDefined()
+    for (const [index, reply] of replies.entries()) {
+      current = reply
+      const result = await EXEC_CTX.run({ caller: MAIN, signal: exec.signal as AbortSignal }, () =>
+        transport!.invoke(writeArgs(), exec),
+      )
+      expect(result).toMatchObject({
+        ok: false,
+        failure: {
+          scene_changed: reply?.scene_changed === true ? true : 'unknown',
+          recovery: 'needs_recovery',
+        },
+      })
+      expect(violations(surface.tool('blender_op').output.schema, result)).toEqual([])
+      expect(count).toBe(index + 1)
+    }
+    current = { ok: false, code: 'scope_required' }
+    const rejected = await EXEC_CTX.run({ caller: MAIN }, () =>
+      transport!.invoke(writeArgs(), exec),
+    )
+    expect(rejected).toMatchObject({
+      ok: false,
+      failure: { code: 'scope_forbidden', scene_changed: false, recovery: 'rejected_before_write' },
+    })
+    expect(count).toBe(replies.length + 1)
+  })
+
   it('executes main reads and writes through the real plugin registration chain, Gateway gates and supervised IPC', async () => {
     const gateway = await startGateway()
     const surface = createSurface(gateway, 'web', rolloutEnv('web', ['4.1', '4.2', '4.9', '4.10']))
