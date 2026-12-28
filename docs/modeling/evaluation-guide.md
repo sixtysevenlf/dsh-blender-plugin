@@ -11,7 +11,7 @@
 - **6.8** 规则包提供版本与显式待校准空位；本模块要求每条评估记录声明并匹配当前规则版本 `expectedRuleVersion`，未知或缺失按 fail closed 处理。
 - **3.8** 投影保持既有树、验收摘要、状态、阻塞、证据归属、过期／重开事件与 `summary` 字段不变，只在任务节点增加 `delivery`，在快照增加 `deliveryGate` 只读汇总。
 - **3.14** 可信用户决定服务是唯一签发方；交付聚合只接受真实 `VerifiedHumanDecisionReference`（由 `isVerifiedHumanDecisionReference` 识别）或经 `verifyDecisionGrant` 实际验证的 RS256 DecisionGrant 尝试。
-- **6.9（另树并行，尚未合入本树）** 负责把 Python Evaluation 输出转成账本证据并绑定资源修订／规则版本。本模块定义了可消费接口，但当前生产 `read-api` 不会自动注入 6.9 评估记录；在 6.9 与调用方接入前，投影中的交付门默认 `blocked`，不显示干净通过。
+- **评估与账本**已接入受监督的 `modeling_evaluate` 只读动作。提交证据、检查任务和完成任务时，Host 在当前真实调用权限内重新核对目标、依赖、验收版本和规则。只读面板没有可用的实时来源时会将证据视为不可核验。
 
 不在本任务范围：修改 Python 评估器、DNN 分级模型、账本写动作、`gate_deliver` 实现、自动完成或切换正式推荐。
 
@@ -169,8 +169,30 @@ const snapshot = buildProjectionSnapshot(derived, scope, {
 ```
 
 - 任务节点新增 `delivery`（完整结构化聚合），快照新增 `deliveryGate`（`status`、`clean`、任务计数与汇总原因）。既有 `summary`、树、游标、只读语义与事件序列保持不变。
-- 投影仅消费调用方传入的只读上下文；`readTaskProjection` 当前尚未接入 6.9 的结构化评估记录与可信决定上下文，因此生产读取默认走 `blocked`／`unavailable`，不会自动完成或把任务标 done。
-- **6.9 后续调用界面**：6.9 产出并登记结构化评估证据后，由 Host 组合根将其映射为 `DeliveryEvaluationRecord[]`（与账本 `EvidenceRecord.id/digest` 一致），连同当前规则版本、需求、资源与可信决定来源放入 `DeliveryProjectionContext`；或在受信 Host 调用中直接调用 `aggregateDeliveryGate`。在此之前不存在从账本 `ref` 字符串反解评估记录的隐式路径，也不改变 `gate_deliver`。
+- `readTaskProjection` 只消费获得授权的只读上下文。模型的调用回执、任务里的字符串引用和上一次缓存均不能充当实时修订来源。缺少当前评估或人工决定时，交付门保留 `blocked` 或 `unavailable`。
+- **完整交付评估**仍需在受信 Host 端向 `DeliveryProjectionContext` 提供 `DeliveryEvaluationRecord[]`、规则、用途和授权决定，确保档案与 `EvidenceRecord.id/digest` 一致。若完整交付证据尚未接入，不能从账本 `ref` 反解结论，也不能让 `gate_deliver` 自动放行。
+
+### 真实求值和账本操作
+
+在 `0.4.0-alpha.2` 的目标 profile 同时开启 `4.1`、`4.2`、`3.6`、`3.7`、`4.9`、`4.10`、`6.9`。使用当前会话与已有对象的真实引用。以下函数在 PTC 中接收已核对的会话、任务和目标。
+
+```js
+async function recordGeometry(session, task, target) {
+  const input = { task_id: task.id, acceptance_version: task.acceptance_version }
+  const result = await tools.blender_op({
+    op: 'modeling_evaluate', session_id: session, modeling: { target, ...input },
+  })
+  if (!result.ok) return result.failure
+  const { evidence, verdict, delivery, coverage } = result.domain.evaluation
+  if (!evidence) return { verdict, delivery, coverage }
+  const saved = await tools.blender_op({
+    op: 'modeling_task_evidence', modeling: { ...input, evidence },
+  })
+  return { saved: saved.ok, verdict, delivery, coverage, evidence_id: evidence.id }
+}
+```
+
+这里登记的证据仅说明几何已取样。即使 `saved` 为真，`verdict` 仍可能为 `degraded`，`delivery` 仍可能为 `blocked`。主任务的最终交付必须另行核对所需检查与授权。
 - 输出中的所有文本（finding message、locator 文本、声明理由等）经投影既有 `redactProjectionText` 脱敏，不把绝对路径或凭据带入只读快照。
 
 ## 5. 验证
