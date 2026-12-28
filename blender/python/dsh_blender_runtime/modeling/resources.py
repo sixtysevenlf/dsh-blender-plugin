@@ -725,13 +725,8 @@ def delete(ref_or_block, kind=None, *, scene=None, owner=None):
     return ref
 
 
-def reconcile(*, scene=None):
-    """Repair membership: tombstone vanished resources, reassign duplicate copies, register imports."""
-    scene = _scene(scene)
-    index = _load_index(scene)
-    summary = {"tombstoned": 0, "reassigned": 0, "registered": 0}
+def _reconcile_live_entries(scene, index, summary):
     changed = False
-
     for resource_id in list(index.live_ids()):
         entry = index.entry(resource_id)
         if entry["kind"] == "modifier":
@@ -759,7 +754,11 @@ def reconcile(*, scene=None):
             index.tombstone(resource_id, reason="missing")
             summary["tombstoned"] += 1
             changed = True
+    return changed
 
+
+def _reconcile_grouped_blocks(scene, index, summary):
+    changed = False
     for kind in ("object", "mesh", "material", "node_tree", "scene_setting"):
         grouped = {}
         for block in _kind_blocks(kind, scene):
@@ -797,7 +796,11 @@ def reconcile(*, scene=None):
                     summary["registered"] += 1
                 changed = True
                 _session_remember(scene, resource_id, blocks[0])
+    return changed
 
+
+def _reconcile_modifier_maps(scene, index, summary):
+    changed = False
     for block in _kind_blocks("object", scene):
         owner_ref = _read_namespace(block)
         if owner_ref is None:
@@ -823,7 +826,17 @@ def reconcile(*, scene=None):
                 dirty = True
         if dirty:
             _write_modifier_map(block, mapping)
+    return changed
 
+
+def reconcile(*, scene=None):
+    """Repair membership: tombstone vanished resources, reassign duplicate copies, register imports."""
+    scene = _scene(scene)
+    index = _load_index(scene)
+    summary = {"tombstoned": 0, "reassigned": 0, "registered": 0}
+    changed = _reconcile_live_entries(scene, index, summary)
+    changed = _reconcile_grouped_blocks(scene, index, summary) or changed
+    changed = _reconcile_modifier_maps(scene, index, summary) or changed
     if changed:
         _save_index(scene, index)
     summary["live"] = len(index.live_ids())

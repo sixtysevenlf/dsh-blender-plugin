@@ -177,11 +177,7 @@ def _instance_belongs(instance, ob):
     return getattr(parent, "original", None) is ob
 
 
-def _evaluated_object_facts(ob, include_normals, modifiers):
-    bpy = _bpy()
-    bpy.context.view_layer.update()
-    depsgraph = bpy.context.evaluated_depsgraph_get()
-    ob_eval = ob.evaluated_get(depsgraph)
+def _evaluated_single_mesh(ob_eval, ob, include_normals, modifiers):
     mesh = None
     try:
         mesh = ob_eval.to_mesh()
@@ -198,12 +194,13 @@ def _evaluated_object_facts(ob, include_normals, modifiers):
                     )
                 },
             )
-        single = _mesh_facts(mesh, ob.matrix_world, space="world", include_normals=include_normals)
+        return _mesh_facts(mesh, ob.matrix_world, space="world", include_normals=include_normals)
     finally:
         if mesh is not None:
             ob_eval.to_mesh_clear()
-    if single["vertices"] or single["edges"] or single["faces"]:
-        return single, evaluated_coverage(modifiers, 0)
+
+
+def _collect_instance_parts(depsgraph, ob, modifiers):
     instance_parts = []
     try:
         for instance in depsgraph.object_instances:
@@ -223,8 +220,10 @@ def _evaluated_object_facts(ob, include_normals, modifiers):
                 )
             },
         ) from error
-    if not instance_parts:
-        return single, evaluated_coverage(modifiers, 0)
+    return instance_parts
+
+
+def _instance_geometry_facts(instance_parts, include_normals, modifiers):
     parts = []
     try:
         for instance_object, matrix in instance_parts:
@@ -253,6 +252,21 @@ def _evaluated_object_facts(ob, include_normals, modifiers):
                 )
             },
         ) from error
+    return parts
+
+
+def _evaluated_object_facts(ob, include_normals, modifiers):
+    bpy = _bpy()
+    bpy.context.view_layer.update()
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    ob_eval = ob.evaluated_get(depsgraph)
+    single = _evaluated_single_mesh(ob_eval, ob, include_normals, modifiers)
+    if single["vertices"] or single["edges"] or single["faces"]:
+        return single, evaluated_coverage(modifiers, 0)
+    instance_parts = _collect_instance_parts(depsgraph, ob, modifiers)
+    if not instance_parts:
+        return single, evaluated_coverage(modifiers, 0)
+    parts = _instance_geometry_facts(instance_parts, include_normals, modifiers)
     if not parts:
         raise resources.ModelingError(
             "modeling_coverage_incomplete",
