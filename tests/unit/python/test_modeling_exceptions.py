@@ -723,3 +723,48 @@ def test_degraded_coverage_and_unknown_findings_block_without_waiver():
             reference=parsed_reference(),
             now=fixture()["now"],
         )
+
+
+def test_delivery_policy_rejects_missing_or_unapproved_developer_approval(tmp_path):
+    source_rules = ROOT / "tests" / "fixtures" / "modeling" / "evaluation-rules-v1.json"
+    source_high = ROOT / "tests" / "fixtures" / "modeling" / "high-risk-v1.json"
+
+    def write_case(name, mutate_high):
+        root = tmp_path / name
+        fixture_dir = root / "tests" / "fixtures" / "modeling"
+        fixture_dir.mkdir(parents=True)
+        high = json.loads(source_high.read_text(encoding="utf-8"))
+        mutate_high(high)
+        (fixture_dir / "high-risk-v1.json").write_text(
+            json.dumps(high, ensure_ascii=False, sort_keys=True, separators=(",", ":")), encoding="utf-8"
+        )
+        rules = json.loads(source_rules.read_text(encoding="utf-8"))
+        rules["high_risk_policy"]["content_sha256"] = ev.sha256_json(high)
+        rules["high_risk_policy"]["classification_sha256"] = ev.sha256_json(high["categories"])
+        (fixture_dir / "evaluation-rules-v1.json").write_text(
+            json.dumps(rules, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        return root
+
+    missing = write_case("missing-approval", lambda data: data.pop("approval"))
+    with pytest.raises(ev.EvaluationValidationError) as missing_error:
+        dp.load_delivery_policy(missing)
+    assert missing_error.value.code == "approval-missing"
+    pending = write_case("pending-approval", lambda data: data["approval"].__setitem__("state", "pending"))
+    with pytest.raises(ev.EvaluationValidationError) as pending_error:
+        dp.load_delivery_policy(pending)
+    assert pending_error.value.code == "approval-missing"
+    no_approver = write_case("missing-approver", lambda data: data["approval"].__setitem__("approved_by", " "))
+    with pytest.raises(ev.EvaluationValidationError) as approver_error:
+        dp.load_delivery_policy(no_approver)
+    assert approver_error.value.code == "approval-missing"
+    approved = write_case("approved-copy", lambda data: None)
+    policy = dp.load_delivery_policy(approved)
+    assert policy.rule_version == "high-risk-v1"
+    assert [category.id for category in policy.categories] == [
+        "non-finite-coordinates",
+        "evaluation-unavailable",
+        "watertight-printability-promise-violated",
+        "inconsistent-solid-orientation",
+        "unusable-evaluated-geometry",
+    ]
