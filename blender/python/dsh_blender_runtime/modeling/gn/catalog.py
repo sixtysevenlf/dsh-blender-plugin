@@ -259,35 +259,11 @@ class Catalog:
             )
         matches: list[tuple[int, NodeRecord, tuple[str, ...]]] = []
         for record in self.records:
-            fields = {
-                "label": record.label.casefold(),
-                "keywords": " | ".join(record.keywords).casefold(),
-                "description": record.description.casefold(),
-                "id": record.id.casefold(),
-                "category": record.category.casefold(),
-            }
-            total_score = 0
-            matched: set[str] = set()
-            for token in tokens:
-                token_score = 0
-                token_fields: set[str] = set()
-                for field_name, haystack in fields.items():
-                    if token in haystack:
-                        token_fields.add(field_name)
-                        if field_name == "label":
-                            token_score = max(token_score, 6 if haystack == token else 4)
-                        elif field_name == "keywords":
-                            token_score = max(token_score, 3)
-                        elif field_name == "id":
-                            token_score = max(token_score, 2)
-                        else:
-                            token_score = max(token_score, 1)
-                if not token_fields:
-                    break
-                total_score += token_score
-                matched |= token_fields
-            else:
-                matches.append((total_score, record, tuple(sorted(matched))))
+            scored = _score_record(record, tokens)
+            if scored is None:
+                continue
+            score, matched_fields = scored
+            matches.append((score, record, matched_fields))
         matches.sort(key=lambda item: (-item[0], item[1].id))
         total = len(matches)
         window = matches[offset : offset + limit]
@@ -317,6 +293,37 @@ class Catalog:
             degraded=False,
             reason=None,
         )
+
+
+def _score_record(record: NodeRecord, tokens: list[str]) -> tuple[int, tuple[str, ...]] | None:
+    fields = {
+        "label": record.label.casefold(),
+        "keywords": " | ".join(record.keywords).casefold(),
+        "description": record.description.casefold(),
+        "id": record.id.casefold(),
+        "category": record.category.casefold(),
+    }
+    total_score = 0
+    matched: set[str] = set()
+    for token in tokens:
+        token_score = 0
+        token_fields: set[str] = set()
+        for field_name, haystack in fields.items():
+            if token in haystack:
+                token_fields.add(field_name)
+                if field_name == "label":
+                    token_score = max(token_score, 6 if haystack == token else 4)
+                elif field_name == "keywords":
+                    token_score = max(token_score, 3)
+                elif field_name == "id":
+                    token_score = max(token_score, 2)
+                else:
+                    token_score = max(token_score, 1)
+        if not token_fields:
+            return None
+        total_score += token_score
+        matched |= token_fields
+    return total_score, tuple(sorted(matched))
 
 
 def build_catalog(
