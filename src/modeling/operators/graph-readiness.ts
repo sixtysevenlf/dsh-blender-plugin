@@ -10,6 +10,9 @@ import { actionDescriptor } from './registry.js'
 const GRAPH_DEPENDENCY_FILES = [
   'gn/__init__.py',
   'gn/actions.py',
+  'gn/action_inputs.py',
+  'gn/action_results.py',
+  'gn/checkpoint_graph.py',
   'gn/guard.py',
   'gn/model.py',
   'gn/validation.py',
