@@ -69,7 +69,6 @@ const SIX_TOOLS = [
   'blender_inspect',
 ] as const
 const FENCE = ['4.1', '4.2', '4.9'] as const
-const VIEW = ['4.1', '4.2', '6.7'] as const
 const BOTH = ['4.1', '4.2', '4.9', '6.7'] as const
 const ENV_KEYS = [
   'DSH_HOME',
