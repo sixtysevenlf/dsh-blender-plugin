@@ -1,0 +1,373 @@
+# -*- coding: utf-8 -*-
+"""Pure modeling edit intents, parameter validation and write plans for the modifier slice.
+
+This module mirrors the frozen 1.5 action declarations: only declared fields and
+types are accepted, model-supplied identity/authorization fields are rejected, and
+trusted caller/session/scope/checkpoint facts are validated separately from model
+arguments. It imports no bpy and returns JSON-serializable dictionaries.
+"""
+
+import math
+
+from . import resources
+
+MODIFIER_LIST = "modeling_modifier_list"
+BEVEL_ADD = "modeling_bevel_add"
+BEVEL_SET = "modeling_bevel_set"
+MODIFIER_MOVE = "modeling_modifier_move"
+MODIFIER_ENABLE = "modeling_modifier_enable"
+MODIFIER_REMOVE = "modeling_modifier_remove"
+MODIFIER_BAKE = "modeling_modifier_bake"
+BOOLEAN_ADD = "modeling_boolean_add"
+
+READ_ACTIONS = (MODIFIER_LIST,)
+WRITE_ACTIONS = (
+    BEVEL_ADD,
+    BEVEL_SET,
+    MODIFIER_MOVE,
+    MODIFIER_ENABLE,
+    MODIFIER_REMOVE,
+    MODIFIER_BAKE,
+)
+ACTION_NAMES = (MODIFIER_LIST,) + WRITE_ACTIONS
+PERSISTENCE_VALUES = ("keep_live", "bake")
+BOOLEAN_OPERATIONS = ("difference", "union", "intersect")
+SEGMENTS_MIN = 1
+SEGMENTS_MAX = 64
+ROLES = ("main", "sub")
+
+
+def _require_dict(value, label="args"):
+    if not isinstance(value, dict):
+        raise resources.ModelingError("invalid_params", label + " must be an object")
+    return value
+
+
+def _check_keys(args, required, optional=()):
+    keys = set(args)
+    required_set = set(required)
+    optional_set = set(optional)
+    missing = sorted(required_set - keys)
+    extra = sorted(keys - required_set - optional_set)
+    if missing or extra:
+        raise resources.ModelingError(
+            "invalid_params",
+            "arguments do not match the declared action schema",
+            {"missing": missing, "extra": extra},
+        )
+
+
+def _is_finite_number(value):
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and math.isfinite(float(value))
+    )
+
+
+def _validate_width_mm(value):
+    if not _is_finite_number(value) or float(value) <= 0.0:
+        raise resources.ModelingError("invalid_params", "width_mm must be a finite number > 0", {"width_mm": value})
+    return float(value)
+
+
+def _validate_segments(value):
+    if isinstance(value, bool) or not isinstance(value, int) or not (SEGMENTS_MIN <= value <= SEGMENTS_MAX):
+        raise resources.ModelingError(
+            "invalid_params",
+            "segments must be an integer in [%d, %d]" % (SEGMENTS_MIN, SEGMENTS_MAX),
+            {"segments": value},
+        )
+    return value
+
+
+def _validate_angle_deg(value):
+    if not _is_finite_number(value) or not (0.0 <= float(value) <= 180.0):
+        raise resources.ModelingError("invalid_params", "angle_deg must be a finite number in [0, 180]", {"angle_deg": value})
+    return float(value)
+
+
+def _validate_persistence(value, *, const=None):
+    if value not in PERSISTENCE_VALUES:
+        raise resources.ModelingError("invalid_params", "persistence must be keep_live or bake", {"persistence": value})
+    if const is not None and value != const:
+        raise resources.ModelingError("invalid_params", "persistence must be " + const, {"persistence": value})
+    return value
+
+
+def _validate_bool(value, label):
+    if not isinstance(value, bool):
+        raise resources.ModelingError("invalid_params", label + " must be a boolean", {label: value})
+    return value
+
+
+def _validate_index(value):
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise resources.ModelingError("invalid_params", "index must be an integer >= 0", {"index": value})
+    return value
+
+
+def _validate_resource(value, label, expected_kind=None):
+    ref = resources.validate_ref(value)
+    if expected_kind is not None and ref["kind"] != expected_kind:
+        raise resources.ModelingError(
+            "invalid_params",
+            label + " kind must be " + expected_kind,
+            {"kind": ref["kind"]},
+        )
+    return ref
+
+
+def _validate_target_modifier(args, op, optional=()):
+    return {
+        "target": _validate_resource(args["target"], "target", "object"),
+        "modifier": _validate_resource(args["modifier"], "modifier", "modifier"),
+    }
+
+
+def validate_action_args(op, args):
+    """Validate model arguments against the frozen declaration; return normalized params."""
+    if op not in ACTION_NAMES:
+        raise resources.ModelingError("unsupported", "unsupported modeling action", {"op": op})
+    args = _require_dict(args)
+    if op == MODIFIER_LIST:
+        _check_keys(args, ("target",))
+        return {"target": _validate_resource(args["target"], "target", "object")}
+    if op == BEVEL_ADD:
+        _check_keys(args, ("target", "width_mm", "segments", "angle_deg", "persistence"))
+        return {
+            "target": _validate_resource(args["target"], "target", "object"),
+            "width_mm": _validate_width_mm(args["width_mm"]),
+            "segments": _validate_segments(args["segments"]),
+            "angle_deg": _validate_angle_deg(args["angle_deg"]),
+            "persistence": _validate_persistence(args["persistence"]),
+        }
+    if op == BEVEL_SET:
+        _check_keys(args, ("target", "modifier"), ("width_mm", "segments", "angle_deg"))
+        params = {
+            "target": _validate_resource(args["target"], "target", "object"),
+            "modifier": _validate_resource(args["modifier"], "modifier", "modifier"),
+        }
+        provided = [key for key in ("width_mm", "segments", "angle_deg") if key in args]
+        if not provided:
+            raise resources.ModelingError(
+                "invalid_params",
+                "at least one of width_mm, segments, angle_deg is required",
+                {"requireOneOf": ["width_mm", "segments", "angle_deg"]},
+            )
+        if "width_mm" in args:
+            params["width_mm"] = _validate_width_mm(args["width_mm"])
+        if "segments" in args:
+            params["segments"] = _validate_segments(args["segments"])
+        if "angle_deg" in args:
+            params["angle_deg"] = _validate_angle_deg(args["angle_deg"])
+        return params
+    if op == MODIFIER_MOVE:
+        _check_keys(args, ("target", "modifier", "index"))
+        params = _validate_target_modifier(args, op)
+        params["index"] = _validate_index(args["index"])
+        return params
+    if op == MODIFIER_ENABLE:
+        _check_keys(args, ("target", "modifier", "enabled"))
+        params = _validate_target_modifier(args, op)
+        params["enabled"] = _validate_bool(args["enabled"], "enabled")
+        return params
+    if op == MODIFIER_REMOVE:
+        _check_keys(args, ("target", "modifier"))
+        return _validate_target_modifier(args, op)
+    if op == MODIFIER_BAKE:
+        _check_keys(args, ("target", "modifier", "persistence"))
+        params = _validate_target_modifier(args, op)
+        params["persistence"] = _validate_persistence(args["persistence"], const="bake")
+        return params
+    raise resources.ModelingError("unsupported", "unsupported modeling action", {"op": op})
+
+
+def is_consuming(op, params):
+    """True only for an explicit boolean_add intent that declares consume_cutter."""
+    return op == BOOLEAN_ADD and params.get("consume_cutter") is True
+
+
+def required_scope_ids(op, params):
+    """Resource ids a trusted write scope must cover for this action intent."""
+    ids = [params["target"]["id"]]
+    if params.get("modifier") is not None:
+        ids.append(params["modifier"]["id"])
+    if is_consuming(op, params) and params.get("cutter") is not None:
+        ids.append(params["cutter"]["id"])
+    return ids
+
+
+def _nonblank(value):
+    return isinstance(value, str) and value.strip() != ""
+
+
+def _valid_checkpoint(value):
+    return (
+        isinstance(value, dict)
+        and value.get("verified") is True
+        and _nonblank(value.get("id"))
+        and _nonblank(value.get("identity"))
+        and _nonblank(value.get("digest"))
+    )
+
+
+def validate_trusted_context(op, params, context):
+    """Validate trusted host facts separately from model arguments; fail closed."""
+    if op not in ACTION_NAMES:
+        raise resources.ModelingError("unsupported", "unsupported modeling action", {"op": op})
+    if not isinstance(context, dict):
+        raise resources.ModelingError("caller_identity_required", "trusted caller context is required")
+    caller = context.get("caller")
+    if not isinstance(caller, dict) or not _nonblank(caller.get("id")) or caller.get("role") not in ROLES:
+        raise resources.ModelingError("caller_identity_required", "trusted caller identity is required")
+    session = context.get("session")
+    if not isinstance(session, dict) or not _nonblank(session.get("id")):
+        raise resources.ModelingError("session_required", "an active trusted session is required")
+    if session.get("active") is not True:
+        raise resources.ModelingError("session_not_ready", "session is not active")
+    if session.get("authorized") is not True:
+        raise resources.ModelingError("scope_forbidden", "session is not authorized")
+    normalized = {
+        "caller": {"id": caller["id"], "role": caller["role"]},
+        "session": {"id": session["id"], "active": True, "authorized": True},
+        "scope": None,
+        "checkpoint": None,
+    }
+    if op in READ_ACTIONS:
+        return normalized
+    consuming = is_consuming(op, params)
+    if consuming and params.get("persistence") != "bake":
+        raise resources.ModelingError(
+            "invalid_params",
+            "consume_cutter requires persistence=bake",
+            {"persistence": params.get("persistence")},
+        )
+    scope = context.get("scope")
+    if not isinstance(scope, dict) or not _nonblank(scope.get("id")) or scope.get("kind") not in ("exclusive", "resources"):
+        raise resources.ModelingError("scope_forbidden", "a trusted write scope is required")
+    if scope.get("kind") == "exclusive":
+        normalized["scope"] = {"id": scope["id"], "kind": "exclusive"}
+    else:
+        scope_resources = scope.get("resources")
+        if not isinstance(scope_resources, list) or not all(_nonblank(item) for item in scope_resources):
+            raise resources.ModelingError("scope_forbidden", "resource scope is malformed")
+        missing = [resource_id for resource_id in required_scope_ids(op, params) if resource_id not in scope_resources]
+        if missing:
+            raise resources.ModelingError(
+                "scope_forbidden",
+                "write scope does not cover required resources",
+                {"missing": missing},
+            )
+        normalized["scope"] = {"id": scope["id"], "kind": "resources", "resources": list(scope_resources)}
+    checkpoint = context.get("checkpoint")
+    if _valid_checkpoint(checkpoint):
+        normalized["checkpoint"] = {
+            "id": checkpoint["id"],
+            "verified": True,
+            "identity": checkpoint["identity"],
+            "digest": checkpoint["digest"],
+        }
+    if consuming and normalized["checkpoint"] is None:
+        raise resources.ModelingError(
+            "unsupported",
+            "consume_cutter requires a verified checkpoint fact",
+        )
+    return normalized
+
+
+def _intent_effects(op, params):
+    if op == BEVEL_ADD:
+        effects = ["create_modifier:bevel"]
+        if params.get("persistence") == "bake":
+            effects.append("bake_modifier")
+        return effects
+    if op == BEVEL_SET:
+        return ["update_modifier_parameters"]
+    if op == MODIFIER_MOVE:
+        return ["reorder_modifier_stack"]
+    if op == MODIFIER_ENABLE:
+        return ["toggle_modifier"]
+    if op == MODIFIER_REMOVE:
+        return ["remove_modifier"]
+    if op == MODIFIER_BAKE:
+        return ["bake_modifier"]
+    if op == BOOLEAN_ADD:
+        effects = ["create_modifier:boolean", "reference_cutter"]
+        if params.get("persistence") == "bake":
+            effects.append("bake_modifier")
+        if params.get("consume_cutter") is True:
+            effects.append("consume_cutter")
+        return effects
+    return []
+
+
+def build_edit_intent(op, args):
+    """Build a reviewable EditIntent {verb, targets, parameters, effects, persistence}."""
+    params = validate_action_args(op, args)
+    if op in READ_ACTIONS:
+        return {
+            "verb": op,
+            "targets": [params["target"]],
+            "parameters": {},
+            "effects": ["read_modifier_stack"],
+            "persistence": None,
+        }
+    targets = [params["target"]]
+    if params.get("modifier") is not None:
+        targets.append(params["modifier"])
+    if params.get("cutter") is not None:
+        targets.append(params["cutter"])
+    parameters = {
+        key: value
+        for key, value in params.items()
+        if key not in ("target", "modifier", "cutter")
+    }
+    return {
+        "verb": op,
+        "targets": targets,
+        "parameters": parameters,
+        "effects": _intent_effects(op, params),
+        "persistence": params.get("persistence"),
+    }
+
+
+def build_write_plan(op, args, context):
+    """Validate args and trusted facts, then produce a WritePlan for a write action."""
+    if op not in WRITE_ACTIONS:
+        raise resources.ModelingError("invalid_params", "action has no write plan", {"op": op})
+    params = validate_action_args(op, args)
+    trusted = validate_trusted_context(op, params, context)
+    intent = build_edit_intent(op, args)
+    consuming = is_consuming(op, params)
+    modifier_id = params["modifier"]["id"] if params.get("modifier") is not None else None
+    cutter_id = params["cutter"]["id"] if params.get("cutter") is not None else None
+    reads = [params["target"]["id"]]
+    if modifier_id is not None:
+        reads.append(modifier_id)
+    if cutter_id is not None:
+        reads.append(cutter_id)
+    writes = [params["target"]["id"]]
+    if modifier_id is not None:
+        writes.append(modifier_id)
+    consumes = [cutter_id] if consuming and cutter_id is not None else []
+    deletes = []
+    if consuming and cutter_id is not None:
+        deletes.append(cutter_id)
+    if op in (MODIFIER_REMOVE, MODIFIER_BAKE) and modifier_id is not None:
+        deletes.append(modifier_id)
+    return {
+        "verb": op,
+        "persistence": params.get("persistence"),
+        "targets": intent["targets"],
+        "parameters": intent["parameters"],
+        "effects": intent["effects"],
+        "reads": reads,
+        "writes": writes,
+        "consumes": consumes,
+        "deletes": deletes,
+        "creates_modifier": op in (BEVEL_ADD, BOOLEAN_ADD),
+        "requires_checkpoint": consuming,
+        "consuming": consuming,
+        "exclusive_scope": trusted["scope"]["kind"] == "exclusive",
+    }
