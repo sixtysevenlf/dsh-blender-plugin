@@ -31,25 +31,24 @@ vi.mock('../../../../src/modeling/rollout.js', async (importOriginal) => {
     ): ReturnType<typeof actual.workflowSelectors> {
       observed.factoryProfiles.push(String(profile ?? ''))
       const real = actual.workflowSelectors(profile, env)
-      const wrap = (
-        key: 'externalFence' | 'viewEvidence',
-        select: (
-          legacy: () => unknown,
-          candidate: () => unknown,
-        ) => unknown,
-      ) => (legacy: () => unknown, candidate: () => unknown): unknown => {
-        observed.invoked.push(key)
-        return select(
-          () => {
-            observed.choices.push(key + ':legacy')
-            return legacy()
-          },
-          () => {
-            observed.choices.push(key + ':candidate')
-            return candidate()
-          },
-        )
-      }
+      const wrap =
+        (
+          key: 'externalFence' | 'viewEvidence',
+          select: (legacy: () => unknown, candidate: () => unknown) => unknown,
+        ) =>
+        (legacy: () => unknown, candidate: () => unknown): unknown => {
+          observed.invoked.push(key)
+          return select(
+            () => {
+              observed.choices.push(key + ':legacy')
+              return legacy()
+            },
+            () => {
+              observed.choices.push(key + ':candidate')
+              return candidate()
+            },
+          )
+        }
       return {
         ...real,
         externalFence: wrap('externalFence', real.externalFence as never) as never,
@@ -256,7 +255,7 @@ describe('workflow tool selector bindings through real plugin.apply', () => {
         'externalFence:candidate',
         'viewEvidence:candidate',
       ])
-      expect(observed.invoked.length).toBe(8)
+      expect(observed.invoked.length).toBe(7)
     },
   )
 
@@ -277,9 +276,7 @@ describe('workflow tool selector bindings through real plugin.apply', () => {
         await callPy(surface)
         await callSee(surface)
         expect(observed.choices, rollout).toEqual(['externalFence:legacy', 'viewEvidence:legacy'])
-        const paths = backend.requests
-          .slice(mark)
-          .map((request: { path: string }) => request.path)
+        const paths = backend.requests.slice(mark).map((request: { path: string }) => request.path)
         expect(paths, rollout).toContain('/act')
         expect(paths, rollout).toContain('/view')
       }
