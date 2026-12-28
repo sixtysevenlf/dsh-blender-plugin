@@ -541,7 +541,15 @@ def _execute_evaluation(op, value):
             return _failure_result(op, failure.get("code") if isinstance(failure, dict) else "unsupported")
         out = dict(result)
         out["observations"] = [_normalize_operator_observation(item) for item in result["observations"]]
-        return _json_safe(out)
+        # These two signed-by-content payloads must survive transport byte-for-byte.
+        # Keep ordinary diagnostic truncation everywhere else.
+        safe = _json_safe(out)
+        for name in ("geometry", "verdict"):
+            payload = out["assessment"][name]["payload_json"]
+            if not isinstance(payload, str):
+                return _failure_result(op, "modeling_coverage_incomplete")
+            safe["assessment"][name]["payload_json"] = payload
+        return safe
     except resources.ModelingError as exc:
         return _failure_result(op, exc.code)
     except (TypeError, ValueError, KeyError):
