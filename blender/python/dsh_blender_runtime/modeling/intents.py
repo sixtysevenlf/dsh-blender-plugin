@@ -28,6 +28,7 @@ WRITE_ACTIONS = (
     MODIFIER_ENABLE,
     MODIFIER_REMOVE,
     MODIFIER_BAKE,
+    BOOLEAN_ADD,
 )
 ACTION_NAMES = (MODIFIER_LIST,) + WRITE_ACTIONS
 PERSISTENCE_VALUES = ("keep_live", "bake")
@@ -180,6 +181,31 @@ def validate_action_args(op, args):
         params = _validate_target_modifier(args, op)
         params["persistence"] = _validate_persistence(args["persistence"], const="bake")
         return params
+    if op == BOOLEAN_ADD:
+        _check_keys(args, ("target", "cutter", "operation", "persistence"), ("consume_cutter",))
+        target = _validate_resource(args["target"], "target", "object")
+        cutter = _validate_resource(args["cutter"], "cutter", "object")
+        if target["id"] == cutter["id"]:
+            raise resources.ModelingError("invalid_params", "cutter must differ from target")
+        operation = args["operation"]
+        if operation not in BOOLEAN_OPERATIONS:
+            raise resources.ModelingError(
+                "invalid_params",
+                "operation must be difference, union or intersect",
+                {"operation": operation},
+            )
+        consume_cutter = (
+            _validate_bool(args["consume_cutter"], "consume_cutter")
+            if "consume_cutter" in args
+            else False
+        )
+        return {
+            "target": target,
+            "cutter": cutter,
+            "operation": operation,
+            "persistence": _validate_persistence(args["persistence"]),
+            "consume_cutter": consume_cutter,
+        }
     raise resources.ModelingError("unsupported", "unsupported modeling action", {"op": op})
 
 
@@ -196,6 +222,20 @@ def required_scope_ids(op, params):
     if is_consuming(op, params) and params.get("cutter") is not None:
         ids.append(params["cutter"]["id"])
     return ids
+
+
+def boolean_consumption_requirements(op, params):
+    """Explicit consumption requirements for boolean_add; other actions have none."""
+    if op != BOOLEAN_ADD:
+        raise resources.ModelingError("invalid_params", "boolean consumption applies only to boolean_add", {"op": op})
+    consuming = params.get("consume_cutter") is True
+    return {
+        "consuming": consuming,
+        "persistence_required": "bake" if consuming else None,
+        "requires_checkpoint": consuming,
+        "required_scope_ids": required_scope_ids(op, params),
+        "consumes": [params["cutter"]["id"]] if consuming else [],
+    }
 
 
 def _nonblank(value):
