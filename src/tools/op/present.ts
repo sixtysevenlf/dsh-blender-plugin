@@ -238,6 +238,16 @@ function taskSummary(value: unknown): Record<string, unknown> | null {
   }
 }
 
+const MODELING_ARGS_GUIDANCE =
+  'blender_op 提示：modeling 必须与 op 同级放在顶层参数；若在 args 中，请把 args.modeling 的内容移到顶层 modeling 并保留顶层 op；缺少时按 op 参数 schema 填写顶层 modeling。'
+
+/** 仅对已启用建模回执的 invalid_params 且缺顶层 modeling 调用追加固定纠正说明。 */
+function needsModelingArgsGuidance(args: unknown, value: unknown): boolean {
+  if (!isRecord(args) || Object.hasOwn(args, 'modeling')) return false
+  if (!isRecord(value) || value.ok !== false) return false
+  return isRecord(value.failure) && value.failure.code === 'invalid_params'
+}
+
 /** 新建模回执用安全渲染；旧 envelope/PlanReceipt 保持原呈现。 */
 export function renderOpValue(
   args: unknown,
@@ -248,7 +258,10 @@ export function renderOpValue(
   if (!isModelingReceipt(value, legal)) return renderStructured(args, value)
   const rendered = modeling.render(value)
   const blocks = Array.isArray(rendered) ? rendered : [rendered]
+  const guided = needsModelingArgsGuidance(args, value)
+    ? [...blocks, { type: 'text', text: MODELING_ARGS_GUIDANCE }]
+    : blocks
   const summary = taskSummary(value)
-  if (!summary) return blocks
-  return [...blocks, { type: 'text', text: JSON.stringify({ task: summary }) }]
+  if (!summary) return guided
+  return [...guided, { type: 'text', text: JSON.stringify({ task: summary }) }]
 }
