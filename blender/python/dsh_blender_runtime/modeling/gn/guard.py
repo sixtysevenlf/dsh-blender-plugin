@@ -661,8 +661,8 @@ def execute_write(op, value, trusted, *, scene=None):
                 runtime["actions_module"],
             ),
         )
-    except Exception as failure:
-        return _rejected("modeling_recovery_required", failure)
+    except Exception:
+        return _failure_payload(None, fallback_scene_changed="unknown")
     if isinstance(outcome, dict) and outcome.get("ok") is True:
         return outcome
     if isinstance(outcome, dict) and isinstance(outcome.get("failure"), dict):
@@ -672,4 +672,4 @@ def execute_write(op, value, trusted, *, scene=None):
             fallback_recovery="needs_recovery",
             fallback_scene_changed=True,
         )
-    return _rejected("modeling_recovery_required", "guarded write returned an invalid result")
+    return _failure_payload(None, fallback_scene_changed="unknown")
