@@ -21,6 +21,10 @@
 
 当前 `contracts/source/modeling.json` 的 SHA-256 为 `6822cebdbaa20648effed4920871b1c6f47455ed2f4c038b861f2cad00dcaa1b`。上表初始 17 项声明、`0ea8875bce2466ed7d86a26806fc0a85e778d9f72c4ee2618f1fce8e176683fe` 摘要与 2026-12-26 历史复核文字保留原样；本节记录在其后纯增量加入的 11 个 `modeling_gn_*` 动作与 2 个非前缀领域错误，并集共 28 个动作（Host 8、Blender 会话 20），原有 54 个参数之外新增 38 个参数。全部新增动作归属 P、层级 `blender-session`、角色 `[main, sub]`，按声明顺序前三个 `modeling_gn_catalog`、`modeling_gn_inspect`、`modeling_gn_sample` 为只读，其余为写。`gn_number` 为 `finite number`，`gn_socket` 为 `NodeSocketInt`、`NodeSocketFloat`、`NodeSocketGeometry`，`gn_direction` 为 `INPUT`、`OUTPUT`。只读动作沿用旧 `modeling_modifier_list` 错误集合，`modeling_gn_sample` 另含 `modeling_coverage_incomplete`；写动作沿用旧 `modeling_bevel_add` 错误集合，`modeling_gn_default` 另含 `input_is_linked` 与 `out_of_range`，`modeling_gn_expose` 与 `modeling_gn_value` 另含 `out_of_range`。`input_is_linked` 与 `out_of_range` 是仅有的两个非 `modeling_` 前缀领域码，均归 P 且 `retryable` 为 false。声明仍为 `declaration-only`，不表示新增动作已启用或 Python 处理器已实现。
 
+## 2026-12-29 · 单一只读评估动作
+
+当前 `contracts/source/modeling.json` 的 SHA-256 为 `43b1f1e60e008a9ddd985de875b30b7e9999caa96c7b5d45414464e7960bbe3f`。此前初始 17 项、`0ea8875bce2466ed7d86a26806fc0a85e778d9f72c4ee2618f1fce8e176683fe` 摘要、2026-12-26 复核记录以及 `6822cebdbaa20648effed4920871b1c6f47455ed2f4c038b861f2cad00dcaa1b` 的 28 项并集说明均保留原样；本节记录在其后末尾唯一追加的只读动作 `modeling_evaluate`，完整并集为 29 个动作（Host 8、Blender 会话 21），P 动作共 21 个。该动作归属 P、层级 `blender-session`、效果 `read`、角色 `[main, sub]`，参数按声明顺序精确为 `target:resource`、`task_id:id`、`acceptance_version:revision`，均必填；适用错误集合与原 `modeling_observe` 完全相同，不新增错误码。模型不能提交结论、规则、授权、角色或修订来源；仅签发旧 9 项或旧 20 项 P 证据都不能激活该动作，未签发证据须被拒绝。声明仍为 `declaration-only`。
+
 ## 入口与知识
 
 H 负责 `blender-modeling` 预设和同名原生 Skill，保留现有 `blender-all`。入口为 [SKILL.md](../../skills/blender-modeling/SKILL.md)，目录按 `foundation`、`method`、`recipe` 解析。下面只登记本次冻结的资源 id，正文和标签仍归各文件所有，不预先认定内容验收。
@@ -61,6 +65,7 @@ I 维护权威声明和版本。新名以 `modeling_` 开头，统一由 `blende
 | `modeling_gn_expose` | P | write | `target:resource, name:text, socket_type:gn_socket, direction:gn_direction, default_value?:gn_number, minimum?:gn_number, maximum?:gn_number, shared?:bool` | 创建几何接口或带范围的数值控制 |
 | `modeling_gn_attach` | P | write | `target:resource, tree:resource` | 将已有节点树挂接到另一对象 |
 | `modeling_gn_value` | P | write | `target:resource, tree:resource, identifier:text, value:gn_number` | 为指定对象单独设置节点组实例控制值 |
+| `modeling_evaluate` | P | read | `target:resource, task_id:id, acceptance_version:revision` | 为指定任务与验收版本记录当前对象的几何观察及独立质量判定 |
 
 主 Agent 控制建卡、分配、改验收、重开和完成。子 Agent 只在其分配范围读取、汇报进度和提交证据。`assignee` 只描述分配目标。父项完成要求版本、依赖和所有必需子项有效。进度中的阻塞和待恢复都不能当作完成。
 
