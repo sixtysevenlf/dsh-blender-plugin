@@ -10,8 +10,21 @@ export const MODELING_PROTOCOL_VERSION = 1
 export const MODELING_RESULT_MARKER = 'MODELING_RESULT '
 export const MODELING_TIMEOUT_MS = 120000
 
-type ModelingEffect = 'read' | 'write'
+export type ModelingEffect = 'read' | 'write'
 type RouteKind = 'plan' | 'act'
+
+export interface ModelingBoundContext {
+  readonly caller: { readonly id: string; readonly role: 'main' | 'sub' }
+  readonly session: { readonly id: string; readonly active: true; readonly authorized: true }
+  readonly scope?: { readonly id: string; readonly kind: 'exclusive' }
+}
+
+export interface ModelingContextInput {
+  callerId: unknown
+  role: unknown
+  sessionId: unknown
+  effect: ModelingEffect
+}
 
 const REGISTERED_P = new Map<string, ModelingEffect>()
 for (const descriptor of MODELING_ACTION_DESCRIPTORS) {
@@ -62,6 +75,74 @@ function validIdentifier(value: unknown): value is string {
 
 export function hasModelingField(payload: Record<string, unknown>): boolean {
   return OWN.call(payload, 'modeling')
+}
+
+/** Build the closed Python call context from verified Gateway facts only. */
+export function modelingBoundContext(input: ModelingContextInput): ModelingBoundContext | null {
+  const callerId = input.callerId
+  const sessionId = input.sessionId
+  const role = input.role
+  if (typeof callerId !== 'string' || !validIdentifier(callerId)) return null
+  if (typeof sessionId !== 'string' || !validIdentifier(sessionId)) return null
+  if (role !== 'main' && role !== 'sub') return null
+  if (input.effect !== 'read' && input.effect !== 'write') return null
+  const base = {
+    caller: Object.freeze({ id: callerId, role }),
+    session: Object.freeze({ id: sessionId, active: true as const, authorized: true as const }),
+  }
+  if (input.effect === 'write') {
+    return Object.freeze({
+      ...base,
+      scope: Object.freeze({ id: sessionId, kind: 'exclusive' as const }),
+    })
+  }
+  return Object.freeze(base)
+}
+
+export function modelingCallerRole(input: {
+  callerRole?: unknown
+  parentAgentId?: unknown
+  proofRole?: unknown
+  live: boolean
+}): 'main' | 'sub' | null {
+  if (!input.live) return null
+  if (input.proofRole === 'main' && input.callerRole === 'main' && !input.parentAgentId) {
+    return 'main'
+  }
+  if (input.proofRole === 'subagent' && input.callerRole === 'subagent' && input.parentAgentId) {
+    return 'sub'
+  }
+  return null
+}
+
+function normalizeBoundContext(value: unknown): ModelingBoundContext | null {
+  if (!isRecord(value)) return null
+  if (Object.keys(value).some((key) => key !== 'caller' && key !== 'session' && key !== 'scope')) {
+    return null
+  }
+  const caller = value.caller
+  const session = value.session
+  if (!isRecord(caller) || !exactKeys(caller, ['id', 'role'])) return null
+  if (!isRecord(session) || !exactKeys(session, ['id', 'active', 'authorized'])) return null
+  if (session.active !== true || session.authorized !== true) return null
+  if (typeof caller.id !== 'string' || typeof session.id !== 'string') return null
+  if (!OWN.call(value, 'scope')) {
+    return modelingBoundContext({
+      callerId: caller.id,
+      role: caller.role,
+      sessionId: session.id,
+      effect: 'read',
+    })
+  }
+  const scope = value.scope
+  if (!isRecord(scope) || !exactKeys(scope, ['id', 'kind'])) return null
+  if (scope.kind !== 'exclusive' || scope.id !== session.id) return null
+  return modelingBoundContext({
+    callerId: caller.id,
+    role: caller.role,
+    sessionId: session.id,
+    effect: 'write',
+  })
 }
 
 export type ModelingHolderResult = { ok: true; holder?: string } | { ok: false }
@@ -172,23 +253,51 @@ export function validateModelingRequest(
   }
 }
 
-/** Build the fixed protected Python call; op/input travel only as JSON data. */
-export function modelingInstruction(request: ModelingRequest): string {
+/** Build the fixed protected Python call; op/input and context travel as separate JSON data. */
+export function modelingInstruction(
+  request: ModelingRequest,
+  context: ModelingBoundContext,
+): string {
+  const bound = normalizeBoundContext(context)
+  if (!bound) throw new Error('modeling instruction requires a verified bound context')
   const literal = JSON.stringify(JSON.stringify({ op: request.op, input: request.input }))
+  const contextLiteral = JSON.stringify(JSON.stringify(bound))
   return [
     'import json as _dsh_modeling_json',
     'from dsh_blender_runtime.modeling.actions import dispatch as _dsh_modeling_dispatch',
     '_dsh_modeling_payload = _dsh_modeling_json.loads(' + literal + ')',
-    '_dsh_modeling_result = _dsh_modeling_dispatch.execute(_dsh_modeling_payload["op"], _dsh_modeling_payload["input"])',
+    '_dsh_modeling_context = _dsh_modeling_json.loads(' + contextLiteral + ')',
+    'with _dsh_modeling_dispatch.bound_call(_dsh_modeling_context):',
+    '    _dsh_modeling_result = _dsh_modeling_dispatch.execute(_dsh_modeling_payload["op"], _dsh_modeling_payload["input"])',
     'print("MODELING_RESULT " + _dsh_modeling_json.dumps({"op": _dsh_modeling_payload["op"], "result": _dsh_modeling_result}, ensure_ascii=False))',
   ].join('\n')
 }
 
+const MODELING_SECRET_PATTERN =
+  /\b(?:sk-[A-Za-z0-9_-]{8,}|Bearer\s+[A-Za-z0-9._~+/=-]{8,}|(?:api[_-]?key|token|password|secret)\s*[:=]\s*\S+)/gi
+const MODELING_PATH_PATTERN = /(?:[A-Za-z]:[\\/]|\\\\|\/)[^\s"'`，。；：、]+/g
+
+/** Keep backend errors to a safe code plus a short redacted description. */
+export function safeModelingError(value: unknown): string {
+  const raw =
+    typeof value === 'string'
+      ? value
+      : isRecord(value) && typeof value.message === 'string'
+        ? value.message
+        : 'modeling execution failed'
+  const cleaned = raw
+    .replace(MODELING_SECRET_PATTERN, '[redacted]')
+    .replace(MODELING_PATH_PATTERN, '[path]')
+    .replace(/[\r\n\t]+/g, ' ')
+    .trim()
+  return cleaned ? cleaned.slice(0, 200) : 'modeling execution failed'
+}
+
 function errorText(value: unknown): string {
-  if (typeof value === 'string' && value) return value.slice(0, 300)
+  if (typeof value === 'string' && value) return safeModelingError(value)
   if (isRecord(value)) {
     const message = value.message ?? value.error
-    if (typeof message === 'string' && message) return message.slice(0, 300)
+    if (typeof message === 'string' && message) return safeModelingError(message)
   }
   return 'modeling execution failed'
 }
