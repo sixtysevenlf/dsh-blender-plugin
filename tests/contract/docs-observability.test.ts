@@ -97,4 +97,19 @@ describe('observability documentation contract', () => {
     }
     expect(tut).toMatch(/timeout|connect|malformed|unknown_occupant/)
   })
+  it('documents Host RPC diagnostics and browser UI error reporting boundary', () => {
+    const tut = read('docs/操作教程.md') + '\n' + read('docs/architecture.md') + '\n' + read('docs/配置参考.md')
+    for (const token of [
+      'host_rpc_completed',
+      'host_rpc_registration_failed',
+      'host_ui_error',
+      'ui-event',
+      '/dsh-blender-runtime',
+      'requestId',
+      '开发者工具',
+      'createUiDiagnostics',
+    ]) {
+      expect(tut, token).toContain(token)
+    }
+  })
 })
