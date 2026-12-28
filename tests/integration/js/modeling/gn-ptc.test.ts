@@ -19,6 +19,7 @@
  */
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
+import { isDeepStrictEqual } from 'node:util'
 import { describe, expect, it } from 'vitest'
 import { pkgPath } from '../../../helpers/pkg.js'
 
@@ -247,19 +248,1557 @@ if (
 }
 
 // __GN_PTC_VERIFIER_START__
-function verifyGnSummary(
-  _target: GnTarget,
-  _run: string,
-  _raw: string | Buffer | Json,
-): Json {
-  throw new Error('not-implemented')
+const GN_ACTION_SET = new Set(GN_ACTIONS)
+const EXPECTED_ACTION_COUNTS_SORTED = Object.keys(EXPECTED_ACTION_COUNTS).sort()
+const BASE_RECEIPT_KEYS = [
+  'version',
+  'ok',
+  'op',
+  'persistence',
+  'failure',
+  'summary',
+  'targets',
+  'affected',
+  'observations',
+  'artifacts',
+]
+const EXPECTED_FAILURE_BY_INDEX: Record<number, string> = {
+  32: 'scope_forbidden',
+  35: 'input_is_linked',
+  36: 'out_of_range',
+  37: 'out_of_range',
+  42: 'modeling_revision_conflict',
+  43: 'modeling_revision_conflict',
+}
+const EXPECTED_FAILURES: Record<string, { op: string; code: string; detail: string }> = {
+  sharedScope: {
+    op: 'modeling_gn_property',
+    code: 'scope_forbidden',
+    detail: 'shared node tree write requires an explicit shared scope',
+  },
+  inputIsLinked: {
+    op: 'modeling_gn_default',
+    code: 'input_is_linked',
+    detail: "input socket 'Size X' (Size X) is linked",
+  },
+  outOfRangeValue: {
+    op: 'modeling_gn_value',
+    code: 'out_of_range',
+    detail: 'Span=99.0 is out of range; legal domain: >= 0.5 and <= 12.0',
+  },
+  outOfRangeDefault: {
+    op: 'modeling_gn_default',
+    code: 'out_of_range',
+    detail: 'Vertices X=0 is out of range; legal domain: >= 1',
+  },
+  staleValue: {
+    op: 'modeling_gn_value',
+    code: 'modeling_revision_conflict',
+    detail: 'resource revision mismatch',
+  },
+  staleInspect: {
+    op: 'modeling_gn_inspect',
+    code: 'modeling_revision_conflict',
+    detail: 'resource revision mismatch',
+  },
+}
+const EXPECTED_WRITE_LABELS = [
+  'add-GeometryNodeMeshGrid',
+  'add-GeometryNodeSetPosition',
+  'add-ShaderNodeMath',
+  'property-multiply',
+  'default-vx',
+  'default-vy',
+  'default-sizey',
+  'default-math-value',
+  'expose-geometry',
+  'expose-span',
+  'connect-grid-setpos',
+  'connect-setpos-output',
+  'connect-span-sizex',
+  'default-shared',
+]
+const EXPECTED_LINKS = [
+  { from: 'group_input:output:Socket_1', to: 'n1:input:Size X' },
+  { from: 'n1:output:Mesh', to: 'n2:input:Geometry' },
+  { from: 'n2:output:Geometry', to: 'group_output:input:Socket_0' },
+]
+const EXPECTED_INSPECT_NODES = [
+  {
+    handle: 'group_input',
+    type: 'NodeGroupInput',
+    outputs: ['group_input:output:Socket_1', 'group_input:output:__extend__'],
+  },
+  {
+    handle: 'group_output',
+    type: 'NodeGroupOutput',
+    inputs: ['group_output:input:Socket_0', 'group_output:input:__extend__'],
+  },
+  {
+    handle: 'n1',
+    type: 'GeometryNodeMeshGrid',
+    name: 'Grid',
+    inputs: ['n1:input:Size X', 'n1:input:Size Y', 'n1:input:Vertices X', 'n1:input:Vertices Y'],
+    outputs: ['n1:output:Mesh', 'n1:output:UV Map'],
+  },
+  {
+    handle: 'n2',
+    type: 'GeometryNodeSetPosition',
+    inputs: ['n2:input:Geometry', 'n2:input:Selection', 'n2:input:Position', 'n2:input:Offset'],
+    outputs: ['n2:output:Geometry'],
+  },
+  {
+    handle: 'n3',
+    type: 'ShaderNodeMath',
+    name: 'Math',
+    inputs: ['n3:input:Value', 'n3:input:Value_001', 'n3:input:Value_002'],
+    outputs: ['n3:output:Value'],
+  },
+]
+
+function need(condition: unknown, code: string): asserts condition {
+  if (!condition) {
+    const error = new Error(code) as Error & { code?: string }
+    error.code = code
+    throw error
+  }
 }
 
-function verifyGnPair(
-  _webRaw: string | Buffer | Json,
-  _desktopRaw: string | Buffer | Json,
-): Json {
-  throw new Error('not-implemented')
+const isRecord = (value: unknown): value is Json =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+const isInt = (value: unknown): value is number => Number.isInteger(value)
+const isHex = (value: unknown, length: number): value is string =>
+  typeof value === 'string' && value.length === length && /^[0-9a-f]+$/.test(value)
+const isUuid = (value: unknown): value is string =>
+  typeof value === 'string' &&
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)
+const isSemver = (value: unknown): value is string =>
+  typeof value === 'string' && /^\d+\.\d+\.\d+(?:-[0-9a-z.]+)?$/i.test(value)
+const isInstance = (value: unknown): value is string =>
+  typeof value === 'string' && (/^[0-9a-f]{32}$/i.test(value) || isUuid(value))
+const isCode = (value: unknown): value is string | null =>
+  value === null || (typeof value === 'string' && /^[a-z][a-z0-9_]{1,80}$/.test(value))
+const same = (left: unknown, right: unknown): boolean => isDeepStrictEqual(left, right)
+const tag = (value: unknown) => sha256(String(value)).slice(0, 16)
+const ref = (id: string, kind: string, revision: number) => ({
+  id,
+  kind,
+  revision,
+  generation: 0,
+})
+
+function needRef(value: unknown, kind: string, revision: number, code: string, id?: string): void {
+  need(isRecord(value), code)
+  need(isUuid(value.id), code)
+  need(value.kind === kind && value.revision === revision && value.generation === 0, code)
+  if (id !== undefined) need(value.id === id, code)
+}
+
+function parseGnSummary(raw: string | Buffer | Json): Json {
+  if (Buffer.isBuffer(raw)) return parseGnSummary(raw.toString('utf8'))
+  if (typeof raw !== 'string') {
+    need(isRecord(raw), 'summary-json')
+    return raw
+  }
+  const text: string = raw
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text)
+  } catch {
+    need(false, 'summary-json')
+  }
+  need(isRecord(parsed), 'summary-shape')
+  return parsed
+}
+
+function verifyDesktopShell(parsed: Json, report: Json): void {
+  need(isRecord(parsed.summary), 'desktop-summary-shape')
+  const shell = parsed.summary
+  need(
+    shell.target === 'desktop' &&
+      shell.mode === parsed.mode &&
+      shell.run === parsed.run &&
+      shell.hostVersion === parsed.hostVersion,
+    'desktop-fields',
+  )
+  need(isSemver(parsed.electron) && shell.electron === parsed.electron, 'desktop-fields')
+  need(isSemver(parsed.node) && shell.node === parsed.node, 'desktop-fields')
+  need(isHex(parsed.officialSourceCommit, 40), 'desktop-fields')
+  need(shell.permissionMode === parsed.permissionMode, 'desktop-fields')
+  need(
+    shell.stage === 'done' &&
+      shell.loopback === true &&
+      shell.ready === true &&
+      shell.stopped === true &&
+      !shell.failed,
+    'desktop-fields',
+  )
+  need(shell.keyringIsolated === true, 'desktop-fields')
+  need(shell.visibleWindow === false, 'visible-window-claim')
+  need(shell.modelRequest === false, 'model-request-claim')
+  need(same(shell.result, report), 'desktop-result')
+  need(same(parsed.report, report), 'desktop-result')
+  need(typeof parsed.desktopLog === 'string' && parsed.desktopLog.length > 0, 'desktop-shape')
+  need(!('hostLog' in parsed), 'desktop-shape')
+}
+
+function verifyWebEnvelope(parsed: Json): void {
+  for (const key of ['summary', 'electron', 'node', 'officialSourceCommit', 'desktopLog']) {
+    need(!(key in parsed), 'web-summary-shape')
+  }
+  need(typeof parsed.hostLog === 'string' && parsed.hostLog.length > 0, 'web-summary-shape')
+}
+
+function verifyEnvelope(target: GnTarget, parsed: Json, report: Json): void {
+  const pinned = PINNED[target]
+  need(parsed.mode === 'gn', 'summary-mode')
+  need(report.target === target, 'report-target')
+  need(report.mode === parsed.mode && report.run === parsed.run, 'report-envelope')
+  need(
+    isHex(parsed.packageSHA256, 64) && report.packageSHA256 === parsed.packageSHA256,
+    'package-sha',
+  )
+  need(parsed.packageSHA256 === EXPECTED_PACKAGE_SHA256, 'package-pin')
+  need(isSemver(parsed.hostVersion) && parsed.hostVersion === EXPECTED_HOST_VERSION, 'host-version')
+  need(
+    isHex(report.extensionSha256, 64) &&
+      report.extensionSha256 === BUNDLED_EXTENSION_SHA256 &&
+      report.extensionSha256 === EXPECTED_EXTENSION_SHA256,
+    'extension-sha',
+  )
+  need(
+    typeof parsed.permissionMode === 'string' &&
+      parsed.permissionMode.length > 0 &&
+      report.permissionMode === parsed.permissionMode &&
+      parsed.permissionMode === pinned.permissionMode,
+    'permission-mode',
+  )
+  need(
+    Array.isArray(parsed.rolloutSlices) &&
+      parsed.rolloutSlices.length > 0 &&
+      parsed.rolloutSlices.every(
+        (slice: unknown) => typeof slice === 'string' && slice.length > 0,
+      ) &&
+      new Set(parsed.rolloutSlices).size === parsed.rolloutSlices.length &&
+      same(report.rolloutSlices, parsed.rolloutSlices) &&
+      same(parsed.rolloutSlices, EXPECTED_SLICES),
+    'rollout-slices',
+  )
+  need(
+    isRecord(parsed.gateway) &&
+      isInt(parsed.gateway.port) &&
+      parsed.gateway.port > 0 &&
+      parsed.gateway.port < 65536 &&
+      parsed.gateway.port === pinned.gatewayPort,
+    'gateway-port',
+  )
+  if (target === 'web') need(parsed.gateway.closed === true, 'gateway-closed')
+  else need(!('closed' in parsed.gateway), 'gateway-release')
+  need(
+    isRecord(parsed.tgz) && isInt(parsed.tgz.bytes) && parsed.tgz.bytes === 4122631,
+    'package-size',
+  )
+  need(typeof parsed.tgz.path === 'string' && parsed.tgz.path.length > 0, 'package-shape')
+  need(
+    parsed.runRoot === `runs/${parsed.run}` && parsed.trial === `trials/${parsed.run}`,
+    'summary-paths',
+  )
+  if (target === 'web') {
+    need(
+      parsed.hostLog === pinned.hostLog && parsed.resultFile === pinned.resultFile,
+      'summary-paths',
+    )
+  } else {
+    need(
+      parsed.desktopLog === pinned.desktopLog && parsed.resultFile === pinned.resultFile,
+      'summary-paths',
+    )
+  }
+  need(isRecord(report.checks), 'checks')
+  for (const value of Object.values(report.checks)) need(value === true, 'checks')
+  need(same(parsed.checks, report.checks), 'checks')
+  need(same(Object.keys(report.checks).sort(), [...EXPECTED_CHECKS].sort()), 'checks')
+}
+
+function verifyReportCore(target: GnTarget, parsed: Json, report: Json): void {
+  const pinned = PINNED[target]
+  need(report.phase === 'finished' && report.stage === 'ptc-gn', 'report-phase')
+  need(report.done === true && report.baseDone === true, 'report-done')
+  need(report.error === null, 'report-error')
+  need(report.modelSteps === 0, 'no-inference')
+  need(
+    report.preStepGuard === true && isInt(report.preStepRejected) && report.preStepRejected >= 1,
+    'pre-step',
+  )
+  need(report.correctPreset === true, 'preset')
+  need(report.rolloutConfigured === true, 'rollout')
+  need(report.live === true && report.coupled === true && report.bridgeBound === true, 'bridge')
+  need(report.doctor === true && report.doctorKind === 'ok', 'doctor-kind')
+  need(report.doctorCalls === 1, 'doctor-once')
+  need(isUuid(report.parentId), 'identity')
+  need(report.gatewayListed === true, 'identity')
+  need(isRecord(report.tools), 'tools')
+  for (const key of ['blenderOp', 'blenderPy', 'blenderSession', 'blenderInspect', 'runCode']) {
+    need(report.tools[key] === true, 'tools')
+  }
+  need(report.tools.subagent === false, 'tools')
+  need(isHex(report.hostTag, 16), 'host-tag')
+  need(isHex(report.gatewayTag, 16), 'gateway-tag')
+  need(isInstance(report.instanceId), 'identity')
+  need(report.sessionId === 'user-gui:' + report.instanceId, 'session-binding')
+  const expectedGatewayTag = tag(
+    String(report.hostTag) + '|' + parsed.gateway.port + '|' + report.instanceId,
+  )
+  need(report.gatewayTag === expectedGatewayTag, 'gateway-tag')
+  need(same(report.blender, EXPECTED_BLENDER), 'blender-version')
+  need(isInt(report.blenderPid) && report.blenderPid > 0, 'bridge')
+  need(report.background === false, 'bridge')
+  need(isHex(report.scene, 64) && report.scene === pinned.scene, 'scene')
+  need(report.readyStatusChecks === 4, 'ready-checks')
+  need(isInt(report.stableCycleMs) && report.stableCycleMs > 0, 'ready-checks')
+  need(report.disposed === true, 'disposed')
+  need(report.testProcessStopped === true, 'process-stopped')
+  if (target === 'web') {
+    need(report.releaseExpected === true && report.released === true, 'released')
+  } else {
+    need(report.releaseExpected === false && report.released === null, 'released')
+  }
+  need(Array.isArray(report.errors) && report.errors.length === 0, 'report-errors')
+  need(Array.isArray(report.toolEvents), 'tool-events')
+}
+
+function verifyToolEvents(
+  report: Json,
+  parsed: Json,
+  target: GnTarget,
+): { opEvents: Json[]; doctorCount: number; pyCount: number; opCount: number; readyCount: number } {
+  void target
+  const events = report.toolEvents
+  const readyCount = report.readyStatusChecks
+  need(readyCount === 4, 'ready-checks')
+  const expectedProfile: Array<[string, string]> = [
+    ['gateway', 'blender_session'],
+    ...Array.from({ length: readyCount }, () => ['ready', 'blender_session'] as [string, string]),
+    ['doctor', 'blender_session'],
+    ['attach-owner', 'blender_session'],
+    ['ptc-gn', 'blender_py'],
+    ...Array.from({ length: 45 }, () => ['ptc-gn', 'blender_op'] as [string, string]),
+  ]
+  need(Array.isArray(events) && events.length === expectedProfile.length, 'tool-profile')
+  const mainActor = tag(report.parentId)
+  const opEvents: Json[] = []
+  let doctorCount = 0
+  let pyCount = 0
+  let opCount = 0
+  for (let index = 0; index < events.length; index += 1) {
+    const event = events[index]
+    need(isRecord(event), 'tool-event-shape')
+    need(event.seq === index + 1, 'tool-event-seq')
+    const [stage, tool] = expectedProfile[index]
+    need(event.stage === stage && event.tool === tool, 'tool-profile')
+    need(event.role === 'main' && event.agentMatch === 'parent', 'tool-event-role')
+    need(
+      isHex(event.sourceTag, 16) &&
+        event.sourceTag === mainActor &&
+        event.callerSessionTag === event.sourceTag,
+      'actor-binding',
+    )
+    need(event.callerOriginal === true, 'tool-event-original')
+    need(event.hostTag === report.hostTag, 'tool-event-host')
+    need(event.ok === true, 'tool-event-ok')
+    need(
+      [event.valueBytes, event.contentBytes, event.renderedBytes].every(
+        (value: unknown) => isInt(value) && value > 0,
+      ),
+      'tool-event-bytes',
+    )
+    if (tool === 'blender_op') {
+      need(typeof event.op === 'string' && GN_ACTION_SET.has(event.op), 'gn-action')
+      need(event.receiptVersion === 1, 'tool-event-op')
+      need(typeof event.receiptOk === 'boolean', 'tool-event-op')
+      need(event.persistence === null, 'tool-event-op')
+      need(event.failure === null || isRecord(event.failure), 'tool-event-op')
+      need(isCode(event.failureCode), 'tool-event-op')
+      need(typeof event.gnPresent === 'boolean', 'tool-event-op')
+      need(event.gnPlace === null || event.gnPlace === 'domain.gn', 'tool-event-op')
+      need(
+        event.gnKeys === null ||
+          (Array.isArray(event.gnKeys) &&
+            event.gnKeys.every((key: unknown) => typeof key === 'string')),
+        'tool-event-op',
+      )
+      for (const key of ['targets', 'affected', 'observations', 'artifacts']) {
+        need(Array.isArray(event[key]), 'tool-event-op')
+      }
+      opEvents.push(event)
+      opCount += 1
+    } else {
+      need(typeof event.text === 'string' && event.text.length > 0, 'tool-event-shape')
+      need(event.envelopeCode === null && event.code === null, 'tool-event-code')
+      if (stage === 'doctor') {
+        doctorCount += 1
+        need(
+          event.text.includes('SESSION doctor') && event.text.includes('"kind":"ok"'),
+          'doctor-text',
+        )
+      }
+      if (tool === 'blender_py') {
+        pyCount += 1
+        need(
+          event.stage === 'ptc-gn' &&
+            event.text.includes('PY ok') &&
+            event.text.includes('GN_BASE ') &&
+            event.text.includes('"v":[4,2,23]') &&
+            event.text.includes('"f":"probe.blend"'),
+          'py-init',
+        )
+      }
+    }
+  }
+  need(doctorCount === 1, 'doctor-once')
+  need(pyCount === 1, 'py-count')
+  need(opCount === 45, 'ops-count')
+  const pyIndex = readyCount + 3
+  need(
+    isRecord(events[pyIndex]) &&
+      events[pyIndex].stage === 'ptc-gn' &&
+      events[pyIndex].tool === 'blender_py',
+    'tool-profile',
+  )
+  need(
+    events.slice(0, pyIndex).every((event: Json) => event.tool === 'blender_session'),
+    'tool-profile',
+  )
+  need(
+    events
+      .slice(pyIndex + 1)
+      .every((event: Json) => event.tool === 'blender_op' && event.stage === 'ptc-gn'),
+    'tool-profile',
+  )
+  void parsed
+  return { opEvents, doctorCount, pyCount, opCount, readyCount }
+}
+
+function verifyTree(tree: Json, target: GnTarget): void {
+  const pinned = PINNED[target]
+  need(isRecord(tree), 'gn-tree')
+  need(same(Object.keys(tree).sort(), ['generation', 'id', 'kind', 'revision']), 'gn-tree')
+  need(isUuid(tree.id) && tree.id === pinned.treeId, 'gn-tree')
+  need(tree.kind === 'node_tree' && tree.revision === 15 && tree.generation === 0, 'gn-tree')
+}
+
+function verifyBase(base: Json, target: GnTarget): void {
+  const pinned = PINNED[target]
+  need(isRecord(base), 'gn-base')
+  need(
+    same(Object.keys(base).sort(), [
+      'base_count',
+      'filepath',
+      'host',
+      'objects_before',
+      'peer',
+      'version',
+    ]),
+    'gn-base',
+  )
+  need(same(base.version, EXPECTED_BLENDER), 'gn-base')
+  need(
+    typeof base.filepath === 'string' && /(?:^|[\\/])probe\.blend$/.test(base.filepath),
+    'gn-base',
+  )
+  need(same(base.objects_before, ['ProbeCutter', 'ProbeTarget']), 'gn-base')
+  need(base.base_count === 2, 'gn-base')
+  for (const [side, name, objectId, meshId] of [
+    ['host', 'GnHost', pinned.hostObjectId, pinned.hostMeshId],
+    ['peer', 'GnPeer', pinned.peerObjectId, pinned.peerMeshId],
+  ] as const) {
+    const part = base[side]
+    need(isRecord(part), 'gn-base')
+    need(
+      same(Object.keys(part).sort(), ['base_faces', 'base_vertices', 'mesh', 'name', 'object']),
+      'gn-base',
+    )
+    need(part.name === name, 'gn-base')
+    needRef(part.object, 'object', 1, 'gn-base', objectId)
+    needRef(part.mesh, 'mesh', 1, 'gn-base', meshId)
+    need(part.base_faces === 6 && part.base_vertices === 8, 'gn-base')
+  }
+  need(base.host.object.id !== base.peer.object.id, 'gn-base')
+  need(base.host.mesh.id !== base.peer.mesh.id, 'gn-base')
+}
+
+function verifyFailures(failures: Json): void {
+  need(isRecord(failures), 'failure-set')
+  need(same(Object.keys(failures).sort(), Object.keys(EXPECTED_FAILURES).sort()), 'failure-set')
+  for (const [name, expected] of Object.entries(EXPECTED_FAILURES)) {
+    const failure = failures[name]
+    need(isRecord(failure), 'failure-shape')
+    need(
+      failure.op === expected.op &&
+        failure.code === expected.code &&
+        failure.detail === expected.detail,
+      'failure-code',
+    )
+    need(
+      failure.scene_changed === false && failure.recovery === 'rejected_before_write',
+      'failure-shape',
+    )
+    if (name === 'staleInspect') {
+      need(failure.domainHasGn === true, 'failure-shape')
+      need(isRecord(failure.domainError), 'failure-stale')
+      need(
+        same(failure.domainError, {
+          code: 'modeling_revision_conflict',
+          expected_revision: 14,
+          current_revision: 15,
+        }),
+        'failure-stale',
+      )
+      need(isRecord(failure.error), 'failure-stale')
+      need(
+        same(failure.error, {
+          code: 'modeling_revision_conflict',
+          expected_revision: 14,
+          current_revision: 15,
+        }),
+        'failure-stale',
+      )
+    } else {
+      need(failure.domainHasGn === false && failure.domainError === null, 'failure-shape')
+      need(failure.error === undefined, 'failure-shape')
+    }
+  }
+}
+
+function verifySamples(samples: Json, tree: Json, base: Json, target: GnTarget): Json {
+  const pinned = PINNED[target]
+  need(isRecord(samples), 'sample-set')
+  need(
+    same(Object.keys(samples).sort(), [
+      'baseline',
+      'host',
+      'peer',
+      'postFailure',
+      'preDenial',
+      'sharedWrite',
+    ]),
+    'sample-set',
+  )
+  const hostId = pinned.hostObjectId
+  const hostMesh = pinned.hostMeshId
+  const hostMod = pinned.hostModifierId
+  const peerId = pinned.peerObjectId
+  const peerMesh = pinned.peerMeshId
+  const peerMod = pinned.peerModifierId
+  const treeId = tree.id
+  need(base.host.object.id === hostId && base.peer.object.id === peerId, 'gn-base')
+  const counts = {
+    vertices: 6,
+    edges: 7,
+    faces: 2,
+    triangles: 4,
+    boundary_edges: 6,
+    loose_edges: 0,
+    objects: 1,
+    instances: 0,
+  }
+  const baselineBounds = { min: [-4, -0.5, 0], max: [-2, 0.5, 0], size: [2, 1, 0] }
+  const hostBounds = { min: [-4.25, -0.5, 0], max: [-1.75, 0.5, 0], size: [2.5, 1, 0] }
+  const peerBounds = { min: [0.5, -0.5, 0], max: [5.5, 0.5, 0], size: [5, 1, 0] }
+  type SampleExpectation = {
+    targetId: string
+    targetRevision: number
+    meshId: string
+    modifierId: string
+    modifierRevision: number
+    treeRevision: number
+    digest: string
+    bounds: Json
+    control: number
+  }
+  const checkSample = (name: string, expected: SampleExpectation): void => {
+    const sample = samples[name]
+    need(isRecord(sample), 'sample-shape')
+    need(
+      same(Object.keys(sample).sort(), [
+        'artifact',
+        'bounds',
+        'controls',
+        'counts',
+        'digest',
+        'modifier',
+        'report',
+        'revisions',
+        'target',
+        'tree',
+      ]),
+      'sample-shape',
+    )
+    needRef(sample.target, 'object', expected.targetRevision, 'sample-revisions', expected.targetId)
+    needRef(
+      sample.modifier,
+      'modifier',
+      expected.modifierRevision,
+      'sample-revisions',
+      expected.modifierId,
+    )
+    needRef(sample.tree, 'node_tree', expected.treeRevision, 'sample-revisions', treeId)
+    need(sample.digest === expected.digest, 'sample-digest')
+    need(same(sample.counts, counts), 'sample-counts')
+    need(same(sample.bounds, expected.bounds), 'sample-bounds')
+    need(same(sample.controls, { Socket_1: expected.control }), 'instance-values')
+    need(
+      same(sample.artifact, {
+        id: 'obs-' + expected.targetId,
+        kind: 'observation',
+        reference: expected.digest,
+      }),
+      'sample-artifact',
+    )
+    need(
+      same(sample.report, {
+        verdict: 'pass',
+        complete: true,
+        realizedSupported: true,
+        realizedVertices: 6,
+        realizedFaces: 2,
+        instances: 0,
+      }),
+      'sample-report',
+    )
+    const revisions: Record<string, number> = {
+      [expected.targetId]: expected.targetRevision,
+      [expected.meshId]: 1,
+      [expected.modifierId]: expected.modifierRevision,
+      [treeId]: expected.treeRevision,
+    }
+    need(same(sample.revisions, revisions), 'sample-revisions')
+  }
+  checkSample('baseline', {
+    targetId: hostId,
+    targetRevision: 2,
+    meshId: hostMesh,
+    modifierId: hostMod,
+    modifierRevision: 2,
+    treeRevision: 14,
+    digest: DIGESTS.base,
+    bounds: baselineBounds,
+    control: 2,
+  })
+  checkSample('preDenial', {
+    targetId: hostId,
+    targetRevision: 2,
+    meshId: hostMesh,
+    modifierId: hostMod,
+    modifierRevision: 2,
+    treeRevision: 14,
+    digest: DIGESTS.base,
+    bounds: baselineBounds,
+    control: 2,
+  })
+  checkSample('sharedWrite', {
+    targetId: hostId,
+    targetRevision: 2,
+    meshId: hostMesh,
+    modifierId: hostMod,
+    modifierRevision: 2,
+    treeRevision: 15,
+    digest: DIGESTS.base,
+    bounds: baselineBounds,
+    control: 2,
+  })
+  checkSample('postFailure', {
+    targetId: hostId,
+    targetRevision: 2,
+    meshId: hostMesh,
+    modifierId: hostMod,
+    modifierRevision: 2,
+    treeRevision: 15,
+    digest: DIGESTS.base,
+    bounds: baselineBounds,
+    control: 2,
+  })
+  checkSample('host', {
+    targetId: hostId,
+    targetRevision: 3,
+    meshId: hostMesh,
+    modifierId: hostMod,
+    modifierRevision: 3,
+    treeRevision: 15,
+    digest: DIGESTS.host,
+    bounds: hostBounds,
+    control: 2.5,
+  })
+  checkSample('peer', {
+    targetId: peerId,
+    targetRevision: 3,
+    meshId: peerMesh,
+    modifierId: peerMod,
+    modifierRevision: 2,
+    treeRevision: 15,
+    digest: DIGESTS.peer,
+    bounds: peerBounds,
+    control: 5,
+  })
+  need(same(samples.baseline, samples.preDenial), 'sample-stability')
+  need(same(samples.sharedWrite, samples.postFailure), 'sample-stability')
+  need(samples.host.target.id !== samples.peer.target.id, 'instance-values')
+  need(samples.host.modifier.id !== samples.peer.modifier.id, 'instance-values')
+  need(samples.host.digest !== samples.peer.digest, 'instance-values')
+  need(samples.host.controls.Socket_1 !== samples.peer.controls.Socket_1, 'instance-values')
+  need(
+    samples.host.controls.Socket_1 === 2.5 && samples.peer.controls.Socket_1 === 5,
+    'instance-values',
+  )
+  need(same(samples.host.tree, samples.peer.tree), 'sample-revisions')
+  return {
+    hostId,
+    hostMesh,
+    hostMod,
+    peerId,
+    peerMesh,
+    peerMod,
+    treeId,
+    counts,
+    baselineBounds,
+    hostBounds,
+    peerBounds,
+  }
+}
+
+function verifyRevisions(revisions: Json): void {
+  need(isRecord(revisions), 'revisions')
+  need(
+    same(Object.keys(revisions).sort(), [
+      'attach',
+      'create',
+      'exposeSpan',
+      'failures',
+      'final',
+      'stale',
+      'values',
+      'writes',
+    ]),
+    'revisions',
+  )
+  const writes = revisions.writes
+  need(Array.isArray(writes) && writes.length === 14, 'revisions')
+  for (let index = 0; index < EXPECTED_WRITE_LABELS.length; index += 1) {
+    const write = writes[index]
+    need(
+      isRecord(write) &&
+        same(Object.keys(write).sort(), ['label', 'treeAfter', 'treeBefore']) &&
+        write.label === EXPECTED_WRITE_LABELS[index] &&
+        write.treeBefore === index + 1 &&
+        write.treeAfter === index + 2,
+      'revisions',
+    )
+  }
+  need(
+    same(revisions.create, {
+      objectBefore: 1,
+      objectAfter: 2,
+      treeRevision: 1,
+      modifierRevision: 1,
+    }),
+    'revisions',
+  )
+  need(
+    same(revisions.exposeSpan, {
+      treeBefore: 10,
+      treeAfter: 11,
+      modifierBefore: 1,
+      modifierAfter: 2,
+    }),
+    'revisions',
+  )
+  need(
+    same(revisions.attach, {
+      peerBefore: 1,
+      peerAfter: 2,
+      treeBefore: 14,
+      treeAfter: 14,
+      modifierRevision: 1,
+    }),
+    'revisions',
+  )
+  need(
+    same(revisions.values, {
+      host: { objectBefore: 2, objectAfter: 3, modifierBefore: 2, modifierAfter: 3 },
+      peer: { objectBefore: 2, objectAfter: 3, modifierBefore: 1, modifierAfter: 2 },
+    }),
+    'revisions',
+  )
+  need(
+    same(revisions.stale, {
+      treeBeforeShared: 14,
+      treeCurrent: 15,
+      valueExpected: 2,
+      valueCurrent: 3,
+      inspectExpected: 14,
+      inspectCurrent: 15,
+    }),
+    'revisions',
+  )
+  need(
+    same(revisions.failures, {
+      treeRevisionStable: true,
+      postFailureDigestStable: true,
+      staleValueTargetRevision: 2,
+      staleValueCurrentRevision: 3,
+    }),
+    'revisions',
+  )
+  need(
+    same(revisions.final, {
+      tree: 15,
+      host: 3,
+      peer: 3,
+      hostModifier: 3,
+      peerModifier: 2,
+      staleTree: 14,
+    }),
+    'revisions',
+  )
+}
+
+function normalizeBase(base: Json): Json {
+  return {
+    version: base.version,
+    filepath: base.filepath,
+    objects_before: base.objects_before,
+    base_count: base.base_count,
+    host: {
+      name: base.host.name,
+      object: base.host.object,
+      mesh: base.host.mesh,
+      faces: base.host.base_faces,
+      vertices: base.host.base_vertices,
+    },
+    peer: {
+      name: base.peer.name,
+      object: base.peer.object,
+      mesh: base.peer.mesh,
+      faces: base.peer.base_faces,
+      vertices: base.peer.base_vertices,
+    },
+  }
+}
+
+function verifySummary(g: Json): void {
+  const summary = g.summary
+  need(isRecord(summary), 'gn-summary')
+  need(summary.ok === true, 'gn-summary')
+  need(
+    same(Object.keys(summary).sort(), [
+      'base',
+      'controls',
+      'failures',
+      'nodes',
+      'ok',
+      'ports',
+      'pyPayload',
+      'revisions',
+      'samples',
+      'steps',
+      'tree',
+    ]),
+    'gn-summary',
+  )
+  need(same(summary.tree, g.tree), 'gn-summary')
+  need(same(summary.base, normalizeBase(g.base)), 'gn-summary')
+  for (const key of [
+    'nodes',
+    'ports',
+    'controls',
+    'samples',
+    'failures',
+    'revisions',
+    'pyPayload',
+    'steps',
+  ]) {
+    need(same(summary[key], g[key]), 'gn-summary')
+  }
+}
+
+function verifySteps(steps: Json, g: Json, sampleFacts: Json): void {
+  const hostId = sampleFacts.hostId
+  const peerId = sampleFacts.peerId
+  const treeId = g.tree.id
+  const hostMod = sampleFacts.hostMod
+  const peerMod = sampleFacts.peerMod
+  const expectedSteps = [
+    {
+      step: 'base',
+      detail: {
+        host: ref(hostId, 'object', 1),
+        peer: ref(peerId, 'object', 1),
+        pyBytes: g.pyPayload.bytes,
+      },
+    },
+    { step: 'catalog-grid', detail: { hits: 12, total: 14, hit: 'GeometryNodeMeshGrid' } },
+    { step: 'catalog-math', detail: { hits: 4, choices: 16 } },
+    {
+      step: 'create',
+      detail: {
+        tree: ref(treeId, 'node_tree', 1),
+        host: ref(hostId, 'object', 2),
+        hostModifier: ref(hostMod, 'modifier', 1),
+      },
+    },
+    { step: 'nodes', detail: EXPECTED_NODES },
+    {
+      step: 'grid-ports',
+      detail: {
+        vx: { id: 'Vertices X', handle: 'n1:input:Vertices X', type: 'NodeSocketInt' },
+        vy: { id: 'Vertices Y', handle: 'n1:input:Vertices Y', type: 'NodeSocketInt' },
+        sizeX: {
+          id: 'Size X',
+          handle: 'n1:input:Size X',
+          type: 'NodeSocketFloatDistance',
+        },
+        sizeY: {
+          id: 'Size Y',
+          handle: 'n1:input:Size Y',
+          type: 'NodeSocketFloatDistance',
+        },
+        mesh: { id: 'Mesh', handle: 'n1:output:Mesh', type: 'NodeSocketGeometry' },
+      },
+    },
+    {
+      step: 'math-props',
+      detail: { operation: 'ADD', valueId: 'Value', valueHandle: 'n3:input:Value' },
+    },
+    {
+      step: 'defaults',
+      detail: {
+        grid: { vx: 3, vy: 2, sizeY: 1 },
+        math: { operation: 'MULTIPLY', value: 2 },
+      },
+    },
+    {
+      step: 'expose',
+      detail: {
+        geometry: EXPECTED_CONTROLS.geometry,
+        span: EXPECTED_CONTROLS.span,
+        seededValue: 2,
+        hostModifierRevision: 2,
+      },
+    },
+    {
+      step: 'links',
+      detail: {
+        links: [
+          'group_input:output:Socket_1->n1:input:Size X',
+          'n1:output:Mesh->n2:input:Geometry',
+          'n2:output:Geometry->group_output:input:Socket_0',
+        ],
+        counts: { nodes: 5, links: 3, interfaces: 2, users: 1 },
+      },
+    },
+    {
+      step: 'sample-baseline',
+      detail: {
+        digest: DIGESTS.base,
+        bounds: sampleFacts.baselineBounds,
+        controls: { Socket_1: 2 },
+      },
+    },
+    {
+      step: 'attach',
+      detail: {
+        peer: ref(peerId, 'object', 2),
+        peerModifier: ref(peerMod, 'modifier', 1),
+        tree: ref(treeId, 'node_tree', 14),
+      },
+    },
+    {
+      step: 'deny-shared',
+      detail: {
+        code: 'scope_forbidden',
+        detail: 'shared node tree write requires an explicit shared scope',
+      },
+    },
+    { step: 'shared-allowed', detail: { treeRevision: 15 } },
+    {
+      step: 'deny-linked',
+      detail: { code: 'input_is_linked', detail: "input socket 'Size X' (Size X) is linked" },
+    },
+    { step: 'deny-range', detail: { value: 'out_of_range', default: 'out_of_range' } },
+    { step: 'values', detail: { host: 2.5, peer: 5, treeRevision: 15 } },
+    {
+      step: 'stale-rejections',
+      detail: {
+        treeBeforeShared: 14,
+        treeCurrent: 15,
+        valueExpected: 2,
+        valueCurrent: 3,
+        inspectExpected: 14,
+        inspectCurrent: 15,
+      },
+    },
+  ]
+  need(Array.isArray(steps) && steps.length === expectedSteps.length, 'gn-steps')
+  for (let index = 0; index < expectedSteps.length; index += 1) {
+    const actual = steps[index]
+    need(isRecord(actual), 'gn-steps')
+    need(
+      same(Object.keys(actual).sort(), ['detail', 'step']) &&
+        actual.step === expectedSteps[index].step &&
+        same(actual.detail, expectedSteps[index].detail),
+      'gn-steps',
+    )
+  }
+}
+
+function verifyReceipts(g: Json, opEvents: Json[], sampleFacts: Json): Json {
+  const receipts = g.receiptSizes
+  need(Array.isArray(receipts) && receipts.length === 45, 'receipts-count')
+  need(isRecord(g.renderedSamples), 'rendered-samples')
+  const expectedKeys = g.ops.map((op: string, index: number) => `${index + 1}-${op}`)
+  need(same(Object.keys(g.renderedSamples).sort(), [...expectedKeys].sort()), 'rendered-samples')
+  for (let index = 0; index < 45; index += 1) {
+    const op = g.ops[index]
+    const key = expectedKeys[index]
+    const size = receipts[index]
+    need(isRecord(size), 'receipt-shape')
+    need(
+      same(Object.keys(size).sort(), [
+        'failureCode',
+        'gnPlace',
+        'gnPresent',
+        'index',
+        'op',
+        'renderedBytes',
+        'valueBytes',
+      ]),
+      'receipt-shape',
+    )
+    need(size.index === index + 1 && size.op === op, 'receipt-match')
+    need(
+      isInt(size.renderedBytes) &&
+        size.renderedBytes > 0 &&
+        isInt(size.valueBytes) &&
+        size.valueBytes > 0,
+      'receipt-shape',
+    )
+    const event = opEvents[index]
+    need(isRecord(event) && event.op === op, 'receipt-match')
+    need(
+      event.renderedBytes === size.renderedBytes && event.valueBytes === size.valueBytes,
+      'receipt-bytes',
+    )
+    const sampleText = g.renderedSamples[key]
+    need(typeof sampleText === 'string', 'rendered-samples')
+    let receipt: unknown
+    try {
+      receipt = JSON.parse(sampleText)
+    } catch {
+      need(false, 'receipt-shape')
+    }
+    need(isRecord(receipt), 'receipt-shape')
+    const expectedFailureCode = EXPECTED_FAILURE_BY_INDEX[index + 1] ?? null
+    const receiptOk = expectedFailureCode === null
+    need(
+      receipt.version === 1 && receipt.op === op && receipt.persistence === null,
+      'receipt-match',
+    )
+    need(receipt.ok === receiptOk, 'receipt-failure')
+    if (receiptOk) {
+      need(isRecord(receipt.gn), 'receipt-gn')
+      if (op === 'modeling_gn_catalog') {
+        need(same(Object.keys(receipt.gn).sort(), ['catalog', 'search']), 'receipt-gn')
+        need(
+          Array.isArray(event.gnKeys) && same([...event.gnKeys].sort(), ['catalog', 'search']),
+          'receipt-gn',
+        )
+      } else {
+        need(
+          same(Object.keys(receipt.gn), ['handles']) &&
+            isRecord(receipt.gn.handles) &&
+            Object.keys(receipt.gn.handles).length > 0,
+          'receipt-gn',
+        )
+      }
+    } else need(!('gn' in receipt), 'receipt-shape')
+    const expectedReceiptKeys = (
+      receiptOk ? [...BASE_RECEIPT_KEYS, 'gn'] : BASE_RECEIPT_KEYS
+    ).sort()
+    need(same(Object.keys(receipt).sort(), expectedReceiptKeys), 'receipt-shape')
+    if (receiptOk) {
+      need(receipt.failure === null, 'receipt-failure')
+    } else {
+      need(
+        same(receipt.failure, {
+          code: expectedFailureCode,
+          scene_changed: false,
+          recovery: 'rejected_before_write',
+        }),
+        'receipt-failure',
+      )
+    }
+    for (const keyName of ['targets', 'affected', 'artifacts']) {
+      need(
+        Array.isArray(receipt[keyName]) && same(receipt[keyName], event[keyName]),
+        'receipt-match',
+      )
+    }
+    need(
+      Array.isArray(receipt.observations) &&
+        Array.isArray(event.observations) &&
+        receipt.observations.length === event.observations.length,
+      'receipt-match',
+    )
+    for (
+      let observationIndex = 0;
+      observationIndex < event.observations.length;
+      observationIndex += 1
+    ) {
+      const rawObservation = event.observations[observationIndex]
+      need(isRecord(rawObservation) && isRecord(rawObservation.data), 'receipt-match')
+      const { data: _data, ...projected } = rawObservation
+      need(same(receipt.observations[observationIndex], projected), 'receipt-match')
+    }
+    const summary = receipt.summary
+    need(isRecord(summary), 'receipt-summary')
+    need(
+      same(Object.keys(summary).sort(), [
+        'affected',
+        'artifacts',
+        'failure',
+        'observations',
+        'ok',
+        'op',
+        'persistence',
+        'targets',
+      ]),
+      'receipt-summary',
+    )
+    need(
+      summary.ok === receiptOk && summary.op === op && summary.persistence === null,
+      'receipt-summary',
+    )
+    need(
+      summary.targets === receipt.targets.length &&
+        summary.affected === receipt.affected.length &&
+        summary.observations === receipt.observations.length &&
+        summary.artifacts === receipt.artifacts.length,
+      'receipt-summary',
+    )
+    need(same(summary.failure, receipt.failure), 'receipt-summary')
+    need(event.receiptOk === receiptOk, 'receipt-failure')
+    need(same(event.failure, receipt.failure), 'receipt-failure')
+    need(
+      event.failureCode === expectedFailureCode && size.failureCode === expectedFailureCode,
+      'receipt-failure',
+    )
+    const expectedDomainGn = receiptOk || index + 1 === 43
+    need(size.gnPresent === expectedDomainGn && event.gnPresent === expectedDomainGn, 'receipt-gn')
+    if (expectedDomainGn) {
+      need(event.gnPlace === 'domain.gn' && size.gnPlace === 'domain.gn', 'receipt-gn')
+      need(
+        Array.isArray(event.gnKeys) &&
+          event.gnKeys.length > 0 &&
+          event.gnKeys.every((key: unknown) => typeof key === 'string' && key.length > 0),
+        'receipt-gn',
+      )
+      if (!receiptOk) need(same(event.gnKeys, ['error']), 'receipt-gn')
+    } else {
+      need(event.gnPlace === null && size.gnPlace === null && event.gnKeys === null, 'receipt-gn')
+    }
+    need(Buffer.byteLength(sampleText, 'utf8') === size.renderedBytes, 'receipt-bytes')
+    need(!/[A-Za-z]:[\\/]/.test(sampleText), 'receipt-path')
+  }
+  const receiptAt = (n: number): Json =>
+    JSON.parse(g.renderedSamples[`${n}-${EXPECTED_OPS[n - 1]}`]) as Json
+  const hostId = sampleFacts.hostId
+  const hostMesh = sampleFacts.hostMesh
+  const hostMod = sampleFacts.hostMod
+  const peerId = sampleFacts.peerId
+  const peerMesh = sampleFacts.peerMesh
+  const peerMod = sampleFacts.peerMod
+  const treeId = sampleFacts.treeId
+  const observation = (targetId: string, revision: number, digest: string, revisions: Json) => ({
+    target: ref(targetId, 'object', revision),
+    view: 'evaluated',
+    digest,
+    coverage: 'complete',
+    revisions,
+  })
+  const baselineRevisions15 = {
+    [hostId]: 2,
+    [hostMesh]: 1,
+    [hostMod]: 2,
+    [treeId]: 15,
+  }
+  const hostRevisions = { [hostId]: 3, [hostMesh]: 1, [hostMod]: 3, [treeId]: 15 }
+  const peerRevisions = { [peerId]: 3, [peerMesh]: 1, [peerMod]: 2, [treeId]: 15 }
+  const sample38 = receiptAt(38)
+  need(
+    same(sample38.targets, [ref(hostId, 'object', 2), ref(treeId, 'node_tree', 15)]) &&
+      same(sample38.affected, []) &&
+      same(sample38.observations, [observation(hostId, 2, DIGESTS.base, baselineRevisions15)]) &&
+      same(sample38.artifacts, [
+        { id: 'obs-' + hostId, kind: 'observation', reference: DIGESTS.base },
+      ]) &&
+      same(sample38.gn, {
+        handles: { tree: { id: treeId, revision: 15, generation: 0 } },
+      }),
+    'receipt-match',
+  )
+  const value39 = receiptAt(39)
+  need(
+    same(value39.targets, [ref(hostId, 'object', 2), ref(treeId, 'node_tree', 15)]) &&
+      same(value39.affected, [ref(hostId, 'object', 3), ref(hostMod, 'modifier', 3)]) &&
+      same(value39.observations, [observation(hostId, 3, DIGESTS.host, hostRevisions)]) &&
+      same(value39.artifacts, [
+        { id: 'obs-' + hostId, kind: 'observation', reference: DIGESTS.host },
+      ]) &&
+      same(value39.gn, {
+        handles: {
+          modifier_ref: ref(hostMod, 'modifier', 3),
+          identifier: 'Socket_1',
+          value: 2.5,
+        },
+      }),
+    'receipt-instance',
+  )
+  const value40 = receiptAt(40)
+  need(
+    same(value40.targets, [ref(peerId, 'object', 2), ref(treeId, 'node_tree', 15)]) &&
+      same(value40.affected, [ref(peerId, 'object', 3), ref(peerMod, 'modifier', 2)]) &&
+      same(value40.observations, [observation(peerId, 3, DIGESTS.peer, peerRevisions)]) &&
+      same(value40.artifacts, [
+        { id: 'obs-' + peerId, kind: 'observation', reference: DIGESTS.peer },
+      ]) &&
+      same(value40.gn, {
+        handles: {
+          modifier_ref: ref(peerMod, 'modifier', 2),
+          identifier: 'Socket_1',
+          value: 5,
+        },
+      }),
+    'receipt-instance',
+  )
+  const inspect41 = receiptAt(41)
+  need(
+    same(inspect41.targets, [ref(treeId, 'node_tree', 15)]) &&
+      same(inspect41.gn, {
+        handles: {
+          nodes: EXPECTED_INSPECT_NODES,
+          links: EXPECTED_LINKS,
+          tree: { id: treeId, revision: 15, generation: 0, name: 'GnAcceptance' },
+          users: [
+            { object_id: hostId, modifier_ref: ref(hostMod, 'modifier', 3) },
+            { object_id: peerId, modifier_ref: ref(peerMod, 'modifier', 2) },
+          ],
+        },
+      }),
+    'receipt-inspect',
+  )
+  const sample44 = receiptAt(44)
+  need(
+    same(sample44.targets, [ref(hostId, 'object', 3), ref(treeId, 'node_tree', 15)]) &&
+      same(sample44.affected, []) &&
+      same(sample44.observations, [observation(hostId, 3, DIGESTS.host, hostRevisions)]) &&
+      same(sample44.artifacts, [
+        { id: 'obs-' + hostId, kind: 'observation', reference: DIGESTS.host },
+      ]) &&
+      same(sample44.gn, {
+        handles: { tree: { id: treeId, revision: 15, generation: 0 } },
+      }),
+    'receipt-match',
+  )
+  const sample45 = receiptAt(45)
+  need(
+    same(sample45.targets, [ref(peerId, 'object', 3), ref(treeId, 'node_tree', 15)]) &&
+      same(sample45.affected, []) &&
+      same(sample45.observations, [observation(peerId, 3, DIGESTS.peer, peerRevisions)]) &&
+      same(sample45.artifacts, [
+        { id: 'obs-' + peerId, kind: 'observation', reference: DIGESTS.peer },
+      ]) &&
+      same(sample45.gn, {
+        handles: { tree: { id: treeId, revision: 15, generation: 0 } },
+      }),
+    'receipt-match',
+  )
+  return { receiptSizes: receipts }
+}
+
+function verifyGn(target: GnTarget, parsed: Json, report: Json): Json {
+  const { opEvents, doctorCount, pyCount, opCount, readyCount } = verifyToolEvents(
+    report,
+    parsed,
+    target,
+  )
+  need(isRecord(report.ptc), 'ptc-shape')
+  need(report.ptc.outerOk === true, 'ptc-shape')
+  need(
+    typeof report.ptc.text === 'string' &&
+      report.ptc.text.startsWith('{"ok":true,"tree":') &&
+      ['"base":', '"nodes":', '"steps":', '"pyPayload":', '"samples":'].every((marker) =>
+        report.ptc.text.includes(marker),
+      ),
+    'ptc-shape',
+  )
+  const g = report.ptcGn
+  need(isRecord(g), 'gn-missing')
+  need('summary' in g, 'gn-summary')
+  need(
+    same(Object.keys(g).sort(), [
+      'allSuccessHaveGn',
+      'base',
+      'controls',
+      'failures',
+      'instanceSamplesDiffer',
+      'negativeDenialsOk',
+      'nodes',
+      'ok',
+      'ops',
+      'opsCount',
+      'ports',
+      'pyBaseAdoptOnly',
+      'pyCalls',
+      'pyPayload',
+      'receiptSizes',
+      'renderedSamples',
+      'revisions',
+      'revisionsOk',
+      'samples',
+      'steps',
+      'summary',
+      'tree',
+    ]),
+    'gn-shape',
+  )
+  need(g.ok === true, 'gn-shape')
+  need(g.opsCount === 45, 'ops-count')
+  need(Array.isArray(g.ops) && g.ops.length === 45, 'ops-count')
+  for (const op of g.ops) need(typeof op === 'string' && GN_ACTION_SET.has(op), 'gn-action')
+  need(same(g.ops, EXPECTED_OPS), 'gn-actions')
+  const actionCounts: Record<string, number> = {}
+  for (const op of g.ops) actionCounts[op] = (actionCounts[op] ?? 0) + 1
+  need(
+    same(Object.keys(actionCounts).sort(), EXPECTED_ACTION_COUNTS_SORTED) &&
+      same(actionCounts, EXPECTED_ACTION_COUNTS),
+    'gn-actions',
+  )
+  need(g.pyCalls === 1, 'py-count')
+  need(isRecord(g.pyPayload), 'py-payload')
+  need(same(Object.keys(g.pyPayload).sort(), ['baseOnly', 'bytes', 'lines']), 'py-payload')
+  need(g.pyPayload.baseOnly === true, 'py-base-only')
+  need(g.pyBaseAdoptOnly === true, 'py-base-only')
+  need(isInt(g.pyPayload.lines) && g.pyPayload.lines === 29, 'py-payload')
+  need(isInt(g.pyPayload.bytes) && g.pyPayload.bytes === PINNED[target].pyBytes, 'py-payload')
+  need(
+    Array.isArray(g.steps) &&
+      isRecord(g.steps[0]) &&
+      g.steps[0].step === 'base' &&
+      isRecord(g.steps[0].detail) &&
+      g.steps[0].detail.pyBytes === g.pyPayload.bytes,
+    'py-payload',
+  )
+  for (const key of [
+    'allSuccessHaveGn',
+    'pyBaseAdoptOnly',
+    'instanceSamplesDiffer',
+    'negativeDenialsOk',
+    'revisionsOk',
+  ]) {
+    need(g[key] === true, 'gn-flags')
+  }
+  verifyTree(g.tree, target)
+  need(same(g.nodes, EXPECTED_NODES), 'gn-nodes')
+  need(same(g.ports, EXPECTED_PORTS), 'gn-ports')
+  need(same(g.controls, EXPECTED_CONTROLS), 'gn-controls')
+  verifyBase(g.base, target)
+  verifyFailures(g.failures)
+  const sampleFacts = verifySamples(g.samples, g.tree, g.base, target)
+  verifyRevisions(g.revisions)
+  verifySteps(g.steps, g, sampleFacts)
+  verifySummary(g)
+  const receiptFacts = verifyReceipts(g, opEvents, sampleFacts)
+  const identity = {
+    hostTag: report.hostTag,
+    gatewayTag: report.gatewayTag,
+    instanceId: report.instanceId,
+    sessionId: report.sessionId,
+    parentId: report.parentId,
+  }
+  const resources = {
+    treeId: g.tree.id,
+    hostObjectId: g.base.host.object.id,
+    hostMeshId: g.base.host.mesh.id,
+    hostModifierId: g.samples.host.modifier.id,
+    peerObjectId: g.base.peer.object.id,
+    peerMeshId: g.base.peer.mesh.id,
+    peerModifierId: g.samples.peer.modifier.id,
+  }
+  const digests = {
+    base: g.samples.baseline.digest,
+    host: g.samples.host.digest,
+    peer: g.samples.peer.digest,
+  }
+  const failureCodes = Object.fromEntries(
+    Object.entries(g.failures).map(([key, value]) => [key, (value as Json).code]),
+  )
+  const shell =
+    target === 'desktop'
+      ? {
+          electron: parsed.electron,
+          node: parsed.node,
+          officialSourceCommit: parsed.officialSourceCommit,
+          stopped: parsed.summary.stopped,
+          loopback: parsed.summary.loopback,
+          ready: parsed.summary.ready,
+          keyringIsolated: parsed.summary.keyringIsolated,
+          visibleWindow: parsed.summary.visibleWindow,
+          modelRequest: parsed.summary.modelRequest,
+        }
+      : null
+  return {
+    target,
+    run: parsed.run,
+    mode: parsed.mode,
+    hostVersion: parsed.hostVersion,
+    packageSHA256: parsed.packageSHA256,
+    extensionSha256: report.extensionSha256,
+    permissionMode: parsed.permissionMode,
+    rolloutSlices: [...parsed.rolloutSlices],
+    gatewayPort: parsed.gateway.port,
+    gatewayClosed: target === 'web' ? parsed.gateway.closed === true : null,
+    blender: [...report.blender],
+    scene: report.scene,
+    doctorCalls: report.doctorCalls,
+    doctorKind: report.doctorKind,
+    modelSteps: report.modelSteps,
+    preStepGuard: report.preStepGuard,
+    preStepRejected: report.preStepRejected,
+    correctPreset: report.correctPreset,
+    readyStatusChecks: report.readyStatusChecks,
+    stableCycleMs: report.stableCycleMs,
+    checks: { ...report.checks },
+    tools: { ...report.tools },
+    disposed: report.disposed,
+    released: report.released,
+    releaseExpected: report.releaseExpected,
+    testProcessStopped: report.testProcessStopped,
+    gatewayListed: report.gatewayListed,
+    toolEvents: {
+      total: report.toolEvents.length,
+      ready: readyCount,
+      doctor: doctorCount,
+      py: pyCount,
+      op: opCount,
+    },
+    opsCount: g.opsCount,
+    ops: [...g.ops],
+    actions: [...GN_ACTIONS],
+    actionCounts,
+    pyCalls: g.pyCalls,
+    pyPayload: { ...g.pyPayload },
+    flags: {
+      allSuccessHaveGn: g.allSuccessHaveGn,
+      pyBaseAdoptOnly: g.pyBaseAdoptOnly,
+      instanceSamplesDiffer: g.instanceSamplesDiffer,
+      negativeDenialsOk: g.negativeDenialsOk,
+      revisionsOk: g.revisionsOk,
+    },
+    tree: { ...g.tree },
+    nodes: g.nodes,
+    ports: g.ports,
+    controls: g.controls,
+    base: g.base,
+    samples: g.samples,
+    failures: g.failures,
+    failureCodes,
+    revisions: g.revisions,
+    steps: g.steps,
+    receiptSizes: receiptFacts.receiptSizes,
+    renderedSamplesCount: Object.keys(g.renderedSamples).length,
+    identity,
+    resources,
+    digests,
+    shell,
+  }
+}
+
+function verifyParsedSummary(target: GnTarget, run: string, parsed: Json): Json {
+  need(parsed.target === target, 'summary-target')
+  need(parsed.run === run, 'summary-run')
+  need(parsed.passed === true, 'summary-passed')
+  need(Array.isArray(parsed.errors) && parsed.errors.length === 0, 'summary-errors')
+  const report = parsed.report
+  need(isRecord(report), 'report-missing')
+  if (target === 'desktop') verifyDesktopShell(parsed, report)
+  else verifyWebEnvelope(parsed)
+  verifyEnvelope(target, parsed, report)
+  verifyReportCore(target, parsed, report)
+  return verifyGn(target, parsed, report)
+}
+
+function verifyGnSummary(target: GnTarget, run: string, raw: string | Buffer | Json): Json {
+  need(target === 'web' || target === 'desktop', 'target')
+  need(typeof run === 'string' && run.length > 0, 'run-id')
+  need(run === EXPECTED_RUNS[target], 'run-mismatch')
+  const parsed = parseGnSummary(raw)
+  return verifyParsedSummary(target, run, parsed)
+}
+
+function verifyGnPair(webRaw: string | Buffer | Json, desktopRaw: string | Buffer | Json): Json {
+  const webParsed = parseGnSummary(webRaw)
+  const desktopParsed = parseGnSummary(desktopRaw)
+  const web = verifyParsedSummary('web', EXPECTED_RUNS.web, webParsed)
+  const desktop = verifyParsedSummary('desktop', EXPECTED_RUNS.desktop, desktopParsed)
+  need(web.packageSHA256 === desktop.packageSHA256, 'cross-package')
+  need(web.extensionSha256 === desktop.extensionSha256, 'cross-extension')
+  need(web.hostVersion === desktop.hostVersion, 'cross-host')
+  need(same(web.rolloutSlices, desktop.rolloutSlices), 'cross-slices')
+  need(same(web.blender, desktop.blender), 'cross-blender')
+  need(web.target === 'web' && desktop.target === 'desktop', 'cross-target')
+  need(web.run !== desktop.run, 'cross-identity')
+  need(web.scene !== desktop.scene, 'cross-identity')
+  need(web.gatewayPort !== desktop.gatewayPort, 'cross-identity')
+  need(web.identity.instanceId !== desktop.identity.instanceId, 'cross-identity')
+  need(web.identity.sessionId !== desktop.identity.sessionId, 'cross-identity')
+  need(web.identity.parentId !== desktop.identity.parentId, 'cross-identity')
+  need(web.identity.hostTag !== desktop.identity.hostTag, 'cross-identity')
+  need(web.identity.gatewayTag !== desktop.identity.gatewayTag, 'cross-identity')
+  for (const key of [
+    'treeId',
+    'hostObjectId',
+    'hostMeshId',
+    'hostModifierId',
+    'peerObjectId',
+    'peerMeshId',
+    'peerModifierId',
+  ]) {
+    need(web.resources[key] !== desktop.resources[key], 'cross-identity')
+  }
+  need(
+    web.releaseExpected === true && web.released === true && web.gatewayClosed === true,
+    'cross-release',
+  )
+  need(
+    desktop.releaseExpected === false &&
+      desktop.released === null &&
+      desktop.gatewayClosed === null &&
+      desktop.shell &&
+      desktop.shell.stopped === true &&
+      desktop.shell.loopback === true &&
+      desktop.shell.ready === true &&
+      desktop.disposed === true &&
+      desktop.testProcessStopped === true,
+    'cross-release',
+  )
+  return {
+    ok: true,
+    packageSHA256: web.packageSHA256,
+    extensionSha256: web.extensionSha256,
+    hostVersion: web.hostVersion,
+    web,
+    desktop,
+  }
 }
 // __GN_PTC_VERIFIER_END__
 
@@ -490,10 +2029,7 @@ describe('GN dual-end retained evidence verifier', () => {
   })
 
   it('verifies the same-package pair while keeping each end distinct', () => {
-    const pair = verifyGnPair(
-      REAL_WEB_SUMMARY_JSON,
-      JSON.stringify(REAL_DESKTOP_SUMMARY),
-    )
+    const pair = verifyGnPair(REAL_WEB_SUMMARY_JSON, JSON.stringify(REAL_DESKTOP_SUMMARY))
     expect(pair.ok).toBe(true)
     expect(pair.packageSHA256).toBe(EXPECTED_PACKAGE_SHA256)
     expect(pair.extensionSha256).toBe(EXPECTED_EXTENSION_SHA256)
@@ -646,14 +2182,8 @@ describe('GN dual-end retained evidence verifier', () => {
     webReject((s) => {
       s.electron = '44.11.5'
     }, 'web-summary-shape')
-    expectError(
-      () => verifyGnSummary('web', EXPECTED_RUNS.web, '{bad'),
-      'summary-json',
-    )
-    expectError(
-      () => verifyGnSummary('web', 'other', REAL_WEB_SUMMARY_JSON),
-      'run-mismatch',
-    )
+    expectError(() => verifyGnSummary('web', EXPECTED_RUNS.web, '{bad'), 'summary-json')
+    expectError(() => verifyGnSummary('web', 'other', REAL_WEB_SUMMARY_JSON), 'run-mismatch')
     expectError(
       () => verifyGnSummary('desktop', EXPECTED_RUNS.desktop, REAL_WEB_SUMMARY_JSON),
       'summary-target',
@@ -728,6 +2258,7 @@ describe('GN dual-end retained evidence verifier', () => {
     }, 'package-pin')
     desktopReject((s) => {
       s.permissionMode = 'danger-full-access'
+      s.summary.permissionMode = 'danger-full-access'
       s.report.permissionMode = 'danger-full-access'
     }, 'permission-mode')
   })
@@ -819,7 +2350,9 @@ describe('GN dual-end retained evidence verifier', () => {
       s.report.toolEvents[8].valueBytes = 1
     }, 'receipt-bytes')
     webReject((s) => {
-      s.report.toolEvents[8].targets = [{ id: hex('x'), kind: 'object', revision: 1, generation: 0 }]
+      s.report.toolEvents[8].targets = [
+        { id: hex('x'), kind: 'object', revision: 1, generation: 0 },
+      ]
     }, 'receipt-match')
     webReject((s) => {
       const receipt = JSON.parse(s.report.ptcGn.renderedSamples['1-modeling_gn_catalog'])
@@ -844,17 +2377,17 @@ describe('GN dual-end retained evidence verifier', () => {
     }, 'receipt-failure')
     webReject((s) => {
       const receipt = JSON.parse(s.report.ptcGn.renderedSamples['39-modeling_gn_value'])
-      receipt.gn.handles.value = 3
+      receipt.gn.handles.value = 3.5
       s.report.ptcGn.renderedSamples['39-modeling_gn_value'] = JSON.stringify(receipt)
     }, 'receipt-instance')
     webReject((s) => {
       const receipt = JSON.parse(s.report.ptcGn.renderedSamples['40-modeling_gn_value'])
-      receipt.gn.handles.value = 2.5
+      receipt.gn.handles.value = 6
       s.report.ptcGn.renderedSamples['40-modeling_gn_value'] = JSON.stringify(receipt)
     }, 'receipt-instance')
     webReject((s) => {
       const receipt = JSON.parse(s.report.ptcGn.renderedSamples['41-modeling_gn_inspect'])
-      receipt.gn.handles.users.pop()
+      receipt.gn.handles.users[0].modifier_ref.revision = 4
       s.report.ptcGn.renderedSamples['41-modeling_gn_inspect'] = JSON.stringify(receipt)
     }, 'receipt-inspect')
     webReject((s) => {
@@ -862,7 +2395,7 @@ describe('GN dual-end retained evidence verifier', () => {
       s.report.ptcGn.renderedSamples['1-modeling_gn_catalog'] = text.replace('Grid', 'C:/x')
     }, 'receipt-path')
     webReject((s) => {
-      s.report.toolEvents[8].gnKeys = ['catalog']
+      s.report.toolEvents[8].gnKeys = null
     }, 'receipt-gn')
     webReject((s) => {
       s.report.toolEvents[8].receiptOk = false
@@ -1062,10 +2595,7 @@ describe('GN dual-end retained evidence verifier', () => {
   })
 
   it('rejects cross-end impersonation, mixed release evidence and forged pairs', () => {
-    expectError(
-      () => verifyGnPair(REAL_WEB_SUMMARY_JSON, REAL_WEB_SUMMARY_JSON),
-      'summary-target',
-    )
+    expectError(() => verifyGnPair(REAL_WEB_SUMMARY_JSON, REAL_WEB_SUMMARY_JSON), 'summary-target')
     expectError(
       () => verifyGnPair(REAL_DESKTOP_SUMMARY_JSON, REAL_DESKTOP_SUMMARY_JSON),
       'summary-target',
@@ -1155,9 +2685,10 @@ describe('GN dual-end retained evidence verifier', () => {
         s.report.instanceId = newInstance
         s.report.sessionId = newSession
         s.report.hostTag = newHostTag
-        s.report.gatewayTag = sha256(
-          newHostTag + '|' + s.gateway.port + '|' + newInstance,
-        ).slice(0, 16)
+        s.report.gatewayTag = sha256(newHostTag + '|' + s.gateway.port + '|' + newInstance).slice(
+          0,
+          16,
+        )
         for (const event of s.report.toolEvents) event.hostTag = newHostTag
       },
       'cross-identity',
