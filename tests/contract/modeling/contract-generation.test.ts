@@ -46,6 +46,7 @@ type Fixture = {
   source: { sha256: string; tool: string; counts: Record<string, number> }
   baseline: Baseline & { sourceCommit: string; catalogAdditions: CatalogAddition[] }
   previousBaseline: Baseline
+  assetBaseline: Baseline & { catalogAdditions: CatalogAddition[]; internalSha256: string }
   internalDomains: {
     field: string
     values: string[]
@@ -526,7 +527,8 @@ describe('modeling contract generation', () => {
     const internal = fixture.internalDomains
     eq(renderedEmpty.length, fixture.baseline.fileCount)
     eq(renderedEmpty.length, internal.baseline.fileCount)
-    eq(aggregateSha(renderedEmpty), internal.baseline.aggregateSha256)
+    eq(aggregateSha(renderedEmpty), fixture.assetBaseline.internalSha256)
+    expect(fixture.assetBaseline.internalSha256).not.toBe(fixture.assetBaseline.aggregateSha256)
     expect(internal.baseline.aggregateSha256).not.toBe(fixture.baseline.aggregateSha256)
     eq(snapshotGenerated(), before)
     const emptyMap = filesMap(renderedEmpty)
@@ -619,7 +621,7 @@ describe('modeling contract generation', () => {
     }
   })
 
-  it('reaches the 06ae144 baseline by removing only target.internalDomains and changes only the python registry', async () => {
+  it('reaches the asset-library dev baseline by removing only target.internalDomains and changes only the python registry', async () => {
     const internal = fixture.internalDomains
     const realPythonText = fs.readFileSync(pkgPath('contracts/source/python.json'), 'utf8')
     const realPython = JSON.parse(realPythonText) as PythonSource
@@ -651,14 +653,15 @@ describe('modeling contract generation', () => {
       fs.rmSync(root, { recursive: true, force: true })
     }
     eq(renderedReverted.length, fixture.baseline.fileCount)
-    eq(aggregateSha(renderedReverted), fixture.baseline.aggregateSha256)
+    eq(renderedReverted.length, fixture.assetBaseline.fileCount)
+    eq(aggregateSha(renderedReverted), fixture.assetBaseline.aggregateSha256)
 
     const render = await loadRender()
     const empty = structuredClone(realSource)
     empty.actions = []
     const renderedNew = await render(isolatedRoot, JSON.stringify(empty, null, 2))
     eq(renderedNew.length, internal.baseline.fileCount)
-    eq(aggregateSha(renderedNew), internal.baseline.aggregateSha256)
+    eq(aggregateSha(renderedNew), fixture.assetBaseline.internalSha256)
 
     const oldMap = filesMap(renderedReverted)
     const newMap = filesMap(renderedNew)
@@ -866,6 +869,19 @@ describe('modeling contract generation', () => {
     eq(previous.fileCount, 22)
     eq(previous.aggregateSha256, '2374a05c1b308dbfc8db61e9efd84848dd1ca4178115c685063c16ef2faafe33')
     eq(previous.method, baseline.method)
+    eq(
+      fixture.internalDomains.baseline.aggregateSha256,
+      'e055763239acfe32d2f38206446e25a1422fd9f649089b66748d94e7acc71ce3',
+    )
+    const asset = fixture.assetBaseline
+    eq(asset.sourceCommit, '58e9719355db3465d81fd572d8c8b84bea2771d5')
+    eq(asset.fileCount, 23)
+    eq(asset.method, baseline.method)
+    eq(asset.aggregateSha256, '6e180cab51e21b218ad6de6846d34a890f073f57c8b97e7737a1dcb07009fc26')
+    eq(asset.internalSha256, '591a3e62542127e06a934beccd525644b181c31698c29323214a0086a572c3c9')
+    const python = readJson('contracts/source/python.json') as PythonSource
+    eq(python.modules.asset, { targetDomain: 'workflow' })
+    eq(Object.hasOwn(python.compat.moduleMap, 'asset'), false)
 
     const surface = (await import('../../../shared/protocol/tool-surface.generated.js')) as J
     const policyModule = (await import('../../../shared/protocol/op-policy.generated.js')) as J
@@ -1038,7 +1054,7 @@ describe('modeling contract generation', () => {
     }
   })
 
-  it('records the single Vision catalog addition against the frozen legacy operator inventory', async () => {
+  it('records the Vision and asset catalog additions against the frozen legacy operator inventory', async () => {
     const inventory = readJson('tests/fixtures/modeling/legacy-operator-inventory.json') as {
       baseline: string
       operators: Array<{ channel: string; family: string; op: string }>
@@ -1079,7 +1095,12 @@ describe('modeling contract generation', () => {
       .filter((pair) => !historicalSet.has(key(pair)))
       .map(([family, op]) => ({ family, op }))
     const expected: CatalogAddition[] = [{ family: 'vision', op: 'vision_infer' }]
-    eq(additions, expected, 'unique catalog addition')
-    eq(fixture.baseline.catalogAdditions, additions, 'fixture.baseline.catalogAdditions')
+    eq(fixture.baseline.catalogAdditions, expected, 'frozen Vision addition')
+    const assetOps = ['save', 'list', 'get', 'import', 'selftest', 'help'].map((name) => ({
+      family: 'asset',
+      op: 'asset_' + name,
+    }))
+    eq(additions, [...expected, ...assetOps], 'exact cumulative catalog additions')
+    eq(fixture.assetBaseline.catalogAdditions, additions, 'fixture.assetBaseline.catalogAdditions')
   })
 })
