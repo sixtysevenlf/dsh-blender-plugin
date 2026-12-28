@@ -16,7 +16,6 @@ from pathlib import Path
 
 import bmesh
 import bpy
-from mathutils import Matrix, Vector
 
 ROOT = Path(__file__).resolve().parents[4]
 GOLDEN = json.loads(
@@ -27,6 +26,7 @@ sys.path.insert(0, str(ROOT / "blender/python"))
 
 from dsh_blender_runtime.geometry import geo as legacy_geo  # noqa: E402
 from dsh_blender_runtime.modeling import checkpoint, observe, resources, revisions  # noqa: E402
+from dsh_blender_runtime.modeling.actions import create_primitive  # noqa: E402
 from dsh_blender_runtime.modeling.actions import dispatch as actions_dispatch  # noqa: E402
 from dsh_blender_runtime.modeling.immediate import cut, dispatch as immediate, finish, primitives  # noqa: E402
 
@@ -953,13 +953,18 @@ def test_standalone_boundary_not_publicly_wired():
         "modeling_mirror_create",
         "modeling_array_create",
     }
+    remaining = expected - {"modeling_box_create"}
+    assert len(expected) == 14 and len(remaining) == 13
     assert set(immediate.ACTION_NAMES) == expected, set(immediate.ACTION_NAMES)
     assert len(set(immediate.ACTION_NAMES)) == len(immediate.ACTION_NAMES)
     assert all(op.startswith("modeling_") for op in immediate.ACTION_NAMES)
-    assert expected.isdisjoint(set(declared_capability_names()))
+    declared_names = set(declared_capability_names())
+    assert declared_names & expected == {"modeling_box_create"}
+    assert remaining.isdisjoint(declared_names)
     contract = json.loads((ROOT / "contracts/source/modeling.json").read_text(encoding="utf-8"))
     declared = {action["op"] for action in contract["actions"]}
-    assert expected.isdisjoint(declared)
+    assert declared & expected == {"modeling_box_create"}
+    assert remaining.isdisjoint(declared)
     reset()
     ctx = write_context()
     fingerprint = scene_fingerprint()
@@ -968,12 +973,278 @@ def test_standalone_boundary_not_publicly_wired():
             primitives.BOX_CREATE, {"length": 1.0, "width": 1.0, "height": 1.0}
         )
     assert rejected["ok"] is False, rejected
-    assert rejected["failure"]["code"] == "unsupported", rejected["failure"]
+    assert rejected["failure"]["code"] == "invalid_params", rejected["failure"]
     assert rejected["affected"] == [] and rejected["observations"] == []
     assert scene_fingerprint() == fingerprint
+    for op in sorted(remaining):
+        with actions_dispatch.bound_call(ctx):
+            unsupported = actions_dispatch.execute(op, {})
+        assert unsupported["ok"] is False and unsupported["failure"]["code"] == "unsupported", (op, unsupported)
+        assert unsupported["affected"] == [] and unsupported["observations"] == []
+        assert scene_fingerprint() == fingerprint
     unknown = immediate.dispatch("modeling_join_world_space", {"targets": []}, ctx)
     expect_failure(unknown, "modeling_join_world_space", "unsupported")
-    return {"actions": len(expected), "publicly_wired": False}
+    return {"actions": len(expected), "unregistered": len(remaining), "wired": ["modeling_box_create"]}
+
+
+def _box_action_args(**overrides):
+    args = {
+        "length_mm": 2300.0,
+        "width_mm": 1050.0,
+        "height_mm": 360.0,
+        "x_mm": -250.0,
+        "y_mm": 10.0,
+        "z_mm": 0.0,
+        "name": "Body",
+        "persistence": "bake",
+    }
+    args.update(overrides)
+    return args
+
+
+def test_guarded_box_create_action_and_live_bevel():
+    reset()
+    scene = bpy.context.scene
+    assert list(scene.objects) == [] and len(bpy.data.meshes) == 0
+    ctx = write_context()
+    with actions_dispatch.bound_call(ctx):
+        result = actions_dispatch.execute("modeling_box_create", _box_action_args())
+    json.dumps(result, allow_nan=False)
+    assert result["ok"] is True and result["committed"] is True and result["complete"] is True, result
+    assert result["op"] == "modeling_box_create"
+    assert result["persistence"] == "bake" and result["failure"] is None
+    assert result["targets"] == []
+    assert len(result["affected"]) == 2
+    object_ref, mesh_ref = result["affected"]
+    assert object_ref["kind"] == "object" and mesh_ref["kind"] == "mesh"
+    assert object_ref["id"] != mesh_ref["id"]
+    assert (object_ref["revision"], object_ref["generation"]) == (1, 0)
+    assert (mesh_ref["revision"], mesh_ref["generation"]) == (1, 0)
+    created = result["created"]
+    assert created["kind"] == "box" and created["object"] == object_ref and created["mesh"] == mesh_ref
+    assert created["owner"] is None
+    assert len(result["observations"]) == 1
+    obs = result["observations"][0]
+    assert obs["target"] == object_ref and obs["view"] == "evaluated" and obs["coverage"] == "complete"
+    assert obs["revisions"] == {object_ref["id"]: 1, mesh_ref["id"]: 1}
+    counts = obs["data"]["counts"]
+    assert counts == {
+        "vertices": 8,
+        "edges": 12,
+        "faces": 6,
+        "triangles": 12,
+        "boundary_edges": 0,
+        "loose_edges": 0,
+        "objects": 1,
+        "instances": 0,
+    }
+    expected_min = [-0.25 - 1.15, 0.01 - 0.525, 0.0 - 0.18]
+    expected_max = [-0.25 + 1.15, 0.01 + 0.525, 0.0 + 0.18]
+    approx(obs["data"]["bounds"]["min"], expected_min)
+    approx(obs["data"]["bounds"]["max"], expected_max)
+    approx(obs["data"]["bounds"]["size"], [2.3, 1.05, 0.36])
+    assert len(obs["digest"]) == 64 and obs["digest"] == obs["digest"].lower()
+    assert result["artifacts"] == [
+        {"id": "obs-" + object_ref["id"], "kind": "observation", "reference": obs["digest"]}
+    ]
+    ob = resources.resolve(object_ref, scene=scene).block
+    mesh = resources.resolve(mesh_ref, scene=scene).block
+    assert ob.type == "MESH" and ob.data is mesh and len(ob.modifiers) == 0
+    assert ob.get("dsh.owner") is None
+    assert list(scene.objects) == [ob] and len(bpy.data.meshes) == 1
+    assert topology(ob) == [8, 12, 6]
+    approx([min(point[i] for point in world_points(ob)) for i in range(3)], expected_min)
+    approx([max(point[i] for point in world_points(ob)) for i in range(3)], expected_max)
+    assert signed_volume(ob) == r6(2.3 * 1.05 * 0.36)
+
+    with actions_dispatch.bound_call(ctx):
+        added = actions_dispatch.execute(
+            "modeling_bevel_add",
+            {"target": object_ref, "width_mm": 125.0, "segments": 2, "angle_deg": 30.0, "persistence": "keep_live"},
+        )
+    assert added["ok"] is True and added["persistence"] == "keep_live", added
+    live_ref = added["affected"][0]
+    assert live_ref["id"] == object_ref["id"] and live_ref["revision"] == 2 and live_ref["generation"] == 0
+    assert [mod.type for mod in ob.modifiers] == ["BEVEL"]
+    golden_live = GOLDEN["bevel"]["live"]
+    assert topology(ob) == golden_live["base_topology"] == [8, 12, 6]
+    assert evaluated_topology(ob) == golden_live["evaluated_topology"] == [56, 108, 54]
+    expect_revision_conflict(object_ref, scene)
+    assert resources.resolve(mesh_ref, scene=scene).ref == mesh_ref
+
+    with actions_dispatch.bound_call(write_context(role="sub")):
+        second = actions_dispatch.execute(
+            "modeling_box_create",
+            {"length_mm": 100.0, "width_mm": 200.0, "height_mm": 300.0, "persistence": "bake"},
+        )
+    assert second["ok"] is True, second
+    second_obj, second_mesh = second["affected"]
+    assert second_obj["id"] != object_ref["id"] and second_mesh["id"] != mesh_ref["id"]
+    assert second["created"]["owner"] is None
+    second_obs = second["observations"][0]
+    approx(second_obs["data"]["bounds"]["min"], [-0.05, -0.1, -0.15])
+    approx(second_obs["data"]["bounds"]["max"], [0.05, 0.1, 0.15])
+    approx(second_obs["data"]["bounds"]["size"], [0.1, 0.2, 0.3])
+    assert len(scene.objects) == 2 and len(bpy.data.meshes) == 2
+    return {"box_counts": counts, "live_modifiers": [mod.type for mod in ob.modifiers], "objects": 2}
+
+
+def test_guarded_box_create_rejections_never_modify_scene():
+    reset()
+    scene = bpy.context.scene
+    ctx = write_context()
+    with actions_dispatch.bound_call(ctx):
+        keep = actions_dispatch.execute(
+            "modeling_box_create",
+            {"length_mm": 100.0, "width_mm": 100.0, "height_mm": 100.0, "name": "Keep", "persistence": "bake"},
+        )
+    assert keep["ok"] is True, keep
+    keep_ref, keep_mesh_ref = keep["affected"]
+    keep_ob = resources.resolve(keep_ref, scene=scene).block
+    fingerprint = scene_fingerprint()
+    keep_digest = checkpoint.resource_digest(keep_ref, scene=scene)
+    mesh_digest = checkpoint.resource_digest(keep_mesh_ref, scene=scene)
+    bad_values = [
+        {},
+        {"length_mm": 1.0, "width_mm": 1.0, "height_mm": 1.0},
+        {"length_mm": 1.0, "width_mm": 1.0, "height_mm": 1.0, "persistence": "keep_live"},
+        _box_action_args(length_mm=0.0),
+        _box_action_args(width_mm=-1.0),
+        _box_action_args(height_mm=float("nan")),
+        _box_action_args(length_mm=float("inf")),
+        _box_action_args(width_mm=True),
+        _box_action_args(height_mm="1"),
+        _box_action_args(x_mm=float("nan")),
+        _box_action_args(y_mm=float("-inf")),
+        _box_action_args(z_mm="0"),
+        _box_action_args(x_mm=None),
+        _box_action_args(name=""),
+        _box_action_args(name="   "),
+        _box_action_args(name=5),
+        _box_action_args(owner="model"),
+        _box_action_args(target=keep_ref),
+        _box_action_args(scope={"id": SESSION, "kind": "exclusive"}),
+        _box_action_args(caller={"id": AGENT, "role": "main"}),
+        _box_action_args(authorized=True),
+        _box_action_args(checkpoint={"id": "cp"}),
+        {"length": 1.0, "width": 1.0, "height": 1.0},
+    ]
+    for bad in bad_values:
+        with actions_dispatch.bound_call(ctx):
+            rejected = actions_dispatch.execute("modeling_box_create", bad)
+        assert rejected["ok"] is False, rejected
+        assert rejected["failure"]["code"] == "invalid_params", (bad, rejected["failure"])
+        assert rejected["failure"]["scene_changed"] is False
+        assert rejected["failure"]["recovery"] == "rejected_before_write"
+        assert rejected["affected"] == [] and rejected["observations"] == []
+        assert scene_fingerprint() == fingerprint
+
+    missing = actions_dispatch.execute("modeling_box_create", _box_action_args())
+    assert missing["ok"] is False and missing["failure"]["code"] == "caller_identity_required"
+    assert scene_fingerprint() == fingerprint
+
+    bad_contexts = [
+        ("caller_identity_required", {**write_context(), "caller": {"id": " ", "role": "main"}}),
+        ("caller_identity_required", {**write_context(), "caller": {"id": AGENT, "role": "admin"}}),
+        ("session_required", {**write_context(), "session": {}}),
+        ("session_not_ready", write_context(active=False)),
+        ("scope_forbidden", write_context(authorized=False)),
+        ("scope_forbidden", write_context(scope={"id": SESSION, "kind": "resources", "resources": []})),
+        ("scope_forbidden", write_context(scope={"id": "other", "kind": "exclusive"})),
+        ("scope_forbidden", {**write_context(), "scope": None}),
+        ("scope_forbidden", {**write_context(), "checkpoint": {"id": "cp", "verified": True}}),
+        ("scope_forbidden", {**write_context(), "authorization": "granted"}),
+    ]
+    for code, bad_ctx in bad_contexts:
+        with actions_dispatch.bound_call(bad_ctx):
+            rejected = actions_dispatch.execute("modeling_box_create", _box_action_args(name="Rejected"))
+        assert rejected["ok"] is False and rejected["failure"]["code"] == code, (code, rejected["failure"])
+        assert rejected["failure"]["scene_changed"] is False
+        assert rejected["failure"]["recovery"] == "rejected_before_write"
+        assert scene_fingerprint() == fingerprint
+    assert list(scene.objects) == [keep_ob]
+    assert resources.resolve(keep_ref, scene=scene).ref == keep_ref
+    assert checkpoint.resource_digest(keep_ref, scene=scene) == keep_digest
+    assert checkpoint.resource_digest(keep_mesh_ref, scene=scene) == mesh_digest
+    assert bpy.data.objects.get("Rejected") is None and bpy.data.meshes.get("Rejected") is None
+    return {"rejected": len(bad_values) + len(bad_contexts) + 1}
+
+
+def test_guarded_box_create_cleanup_and_unknown_state():
+    reset()
+    scene = bpy.context.scene
+    ctx = write_context()
+    with actions_dispatch.bound_call(ctx):
+        keep = actions_dispatch.execute(
+            "modeling_box_create",
+            {"length_mm": 100.0, "width_mm": 100.0, "height_mm": 100.0, "name": "Keep", "persistence": "bake"},
+        )
+    assert keep["ok"] is True, keep
+    keep_ref, keep_mesh_ref = keep["affected"]
+    keep_ob = resources.resolve(keep_ref, scene=scene).block
+    keep_digest = checkpoint.resource_digest(keep_ref, scene=scene)
+    mesh_digest = checkpoint.resource_digest(keep_mesh_ref, scene=scene)
+    fingerprint = scene_fingerprint()
+    error = resources.ModelingError("unsupported", "injected observation failure")
+    with failing_observe(error):
+        with actions_dispatch.bound_call(ctx):
+            failed = actions_dispatch.execute("modeling_box_create", _box_action_args(name="FailingBox"))
+    assert failed["ok"] is False and failed["failure"]["code"] == "unsupported", failed
+    assert failed["failure"]["recovery"] == "compensated" and failed["failure"]["scene_changed"] is False
+    assert "injected observation failure" in failed["detail"]
+    assert failed["affected"] == [] and failed["observations"] == []
+    assert scene_fingerprint() == fingerprint
+    assert list(scene.objects) == [keep_ob] and len(bpy.data.meshes) == 1
+    assert bpy.data.objects.get("FailingBox") is None and bpy.data.meshes.get("FailingBox") is None
+    assert resources.resolve(keep_ref, scene=scene).ref == keep_ref
+    assert checkpoint.resource_digest(keep_ref, scene=scene) == keep_digest
+    assert checkpoint.resource_digest(keep_mesh_ref, scene=scene) == mesh_digest
+
+    with actions_dispatch.bound_call(ctx):
+        retried = actions_dispatch.execute("modeling_box_create", _box_action_args(name="FailingBox"))
+    assert retried["ok"] is True, retried
+    assert len(scene.objects) == 2 and len(bpy.data.meshes) == 2
+
+    fingerprint2 = scene_fingerprint()
+    kept_objects = list(scene.objects)
+    original_handle = create_primitive.primitives.handle_box
+
+    def tampered_handle(args, context=None, *, scene=None):
+        result = original_handle(args, context, scene=scene)
+        if isinstance(result, dict) and result.get("ok") is True and result.get("created", {}).get("name") == "TamperedBox":
+            result["observations"][0]["data"]["counts"]["vertices"] = 7
+        return result
+
+    create_primitive.primitives.handle_box = tampered_handle
+    try:
+        with actions_dispatch.bound_call(ctx):
+            tampered = actions_dispatch.execute("modeling_box_create", _box_action_args(name="TamperedBox"))
+    finally:
+        create_primitive.primitives.handle_box = original_handle
+    assert tampered["ok"] is False and tampered["failure"]["code"] == "modeling_recovery_required", tampered
+    assert tampered["failure"]["recovery"] == "compensated" and tampered["failure"]["scene_changed"] is False
+    assert tampered["affected"] == [] and tampered["observations"] == []
+    assert scene_fingerprint() == fingerprint2
+    assert list(scene.objects) == kept_objects and len(bpy.data.meshes) == 2
+    assert bpy.data.objects.get("TamperedBox") is None and bpy.data.meshes.get("TamperedBox") is None
+
+    original_submit = create_primitive.guarded_write.submit_coordinated
+
+    def lose_reply(*args):
+        original_submit(*args)
+        raise RuntimeError("reply lost after write")
+
+    create_primitive.guarded_write.submit_coordinated = lose_reply
+    try:
+        with actions_dispatch.bound_call(ctx):
+            lost = actions_dispatch.execute("modeling_box_create", _box_action_args(name="LostReplyBox"))
+    finally:
+        create_primitive.guarded_write.submit_coordinated = original_submit
+    assert lost["ok"] is False and lost["failure"]["code"] == "modeling_recovery_required", lost
+    assert lost["failure"]["scene_changed"] == "unknown" and lost["failure"]["recovery"] == "needs_recovery"
+    assert lost["affected"] == [] and lost["observations"] == []
+    assert bpy.data.objects.get("LostReplyBox") is not None
+    return {"cleaned": True, "unknown_kept": True}
 
 
 def check_legacy_helpers_still_work():
@@ -1008,6 +1279,9 @@ def main():
         ("cleanup_create", test_failure_local_cleanup_on_create),
         ("cleanup_mutation", test_failure_local_cleanup_on_mutation),
         ("standalone_boundary", test_standalone_boundary_not_publicly_wired),
+        ("guarded_box_create_live", test_guarded_box_create_action_and_live_bevel),
+        ("guarded_box_create_rejections", test_guarded_box_create_rejections_never_modify_scene),
+        ("guarded_box_create_cleanup", test_guarded_box_create_cleanup_and_unknown_state),
     ]
     summary = {}
     originals = forbid_legacy_helpers()

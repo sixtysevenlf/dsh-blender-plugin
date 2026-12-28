@@ -36,6 +36,7 @@ IMPLEMENTED_ACTIONS = (
     "modeling_gn_attach",
     "modeling_gn_value",
     "modeling_evaluate",
+    "modeling_box_create",
 )
 EXPECTED_EFFECTS = {
     "modeling_observe": "read",
@@ -59,6 +60,7 @@ EXPECTED_EFFECTS = {
     "modeling_gn_attach": "write",
     "modeling_gn_value": "write",
     "modeling_evaluate": "read",
+    "modeling_box_create": "write",
 }
 _WRITE_ACTIONS = frozenset(op for op, effect in EXPECTED_EFFECTS.items() if effect == "write")
 _CONTEXT_KEYS = frozenset(("caller", "session", "scope"))
@@ -558,6 +560,61 @@ def _execute_evaluation(op, value):
         return _failure_result(op, "unsupported")
 
 
+def _execute_primitive(op, value, trusted):
+    """Route one declared first-resource creation through its lazy guarded handler."""
+    try:
+        from . import create_primitive
+    except ImportError:
+        return _failure_result(op, "unsupported", detail="primitive implementation unavailable")
+    try:
+        result = create_primitive.execute_write(op, value, trusted)
+    except resources.ModelingError as exc:
+        return _failure_result(op, exc.code, detail=exc.message)
+    except Exception:
+        return _failure_result(
+            op,
+            "modeling_recovery_required",
+            extra={
+                "failure": {
+                    "code": "modeling_recovery_required",
+                    "scene_changed": "unknown",
+                    "recovery": "needs_recovery",
+                }
+            },
+        )
+    if not isinstance(result, dict):
+        return _failure_result(op, "unsupported", detail="primitive handler returned invalid result")
+    out = dict(result)
+    observations = out.get("observations")
+    out["observations"] = (
+        [_normalize_operator_observation(item) for item in observations]
+        if isinstance(observations, list)
+        else []
+    )
+    for key in ("targets", "affected", "artifacts"):
+        if not isinstance(out.get(key), list):
+            out[key] = []
+    if out.get("ok") is True:
+        out.setdefault("committed", True)
+        out.setdefault("complete", True)
+    else:
+        out.setdefault("committed", False)
+        out.setdefault("complete", False)
+        failure = out.get("failure")
+        code = failure.get("code") if isinstance(failure, dict) else None
+        if not isinstance(failure, dict) or _declared_failure_code(op, code) != code:
+            scene = failure.get("scene_changed") if isinstance(failure, dict) else False
+            recovery = failure.get("recovery") if isinstance(failure, dict) else None
+            out["failure"] = {
+                "code": _declared_failure_code(op, code),
+                "scene_changed": scene if scene in (True, False, "unknown") else False,
+                "recovery": recovery
+                if recovery in ("rejected_before_write", "compensated", "needs_recovery")
+                else "rejected_before_write",
+            }
+    return _json_safe(out)
+
+
 def execute(op, value):
     """Execute one generated P modeling action under the active bound call."""
     binding = _CURRENT.get()
@@ -593,6 +650,8 @@ def execute(op, value):
         return _failure_result(
             op, "unsupported", detail="consume_cutter requires a verified checkpoint"
         )
+    if op == "modeling_box_create":
+        return _execute_primitive(op, value, trusted)
     if op not in modifier_stack.P_ACTION_HANDLERS:
         return _failure_result(op, "unsupported", detail="modeling action is not implemented")
     return _execute_modifier(op, value, trusted, declared, declared["effect"])
