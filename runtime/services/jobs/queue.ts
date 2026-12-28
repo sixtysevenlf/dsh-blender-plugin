@@ -33,6 +33,7 @@ import { DEFAULT_CAPACITY } from './model.js'
 import { snapshotObservationContext } from '#shared/observability/context.js'
 import { isWorkerRpcError } from '../../execution/workers/api.js'
 import type { EventLogger } from '#shared/observability/types.js'
+import type { GatewayMetrics } from '../../core/observability/metrics.js'
 import { planRenderCacheWithReason, RENDER_PASSES_MANIFEST_VERSION } from './cache.js'
 import type { PromoteFrame, RenderCache, RenderCacheEntry, RenderCachePlan } from './cache.js'
 
@@ -50,6 +51,7 @@ export interface QueueOptions {
   /** Render-pass cache; null/absent keeps every submission on the old path. */
   renderCache?: RenderCache | null
   logger?: EventLogger
+  gatewayMetrics?: GatewayMetrics
 }
 
 export interface CancelResult {
@@ -379,6 +381,7 @@ export class JobQueue {
   private readonly now: () => number
   private readonly renderCache: RenderCache | null
   private readonly logger?: EventLogger
+  private readonly gatewayMetrics?: GatewayMetrics
   private readonly handles = new Map<string, JobHandle>()
   /** Why a pass render bypassed the cache (too many frames); reported on finish. */
   private readonly cacheSkips = new Map<string, string>()
@@ -396,6 +399,7 @@ export class JobQueue {
     this.now = opts.now || (() => Date.now())
     this.renderCache = opts.renderCache ?? null
     this.logger = opts.logger
+    this.gatewayMetrics = opts.gatewayMetrics
     this.lastProgressAt = this.now()
     if (this.renderCache) {
       try {
@@ -435,6 +439,11 @@ export class JobQueue {
     const id = this.store.newId()
     const now = this.now()
     const trace = buildJobTrace(caller, now)
+    try {
+      this.gatewayMetrics?.recordJobSubmitted(kind)
+    } catch {
+      /* metrics must not break submission */
+    }
     const cached = this.cacheFor(id, kind, input, caller, now, trace)
     if (cached.hit) {
       this.store.put(cached.hit)
@@ -782,6 +791,18 @@ export class JobQueue {
     this.canceling.add(id)
     try {
       const job = await this.store.cancel(id, caller)
+      if (job.state === 'canceled') {
+        try {
+          const started = job.startedAt ?? job.assignedAt ?? job.createdAt
+          this.gatewayMetrics?.recordJobFinished(
+            job.kind,
+            'canceled',
+            Math.max(0, this.now() - started),
+          )
+        } catch {
+          /* ignore */
+        }
+      }
       this.discardRuntime(job)
       return {
         job,
@@ -1050,6 +1071,11 @@ export class JobQueue {
             : undefined
         const at = this.now()
         this.promoteFailures++
+        try {
+          this.gatewayMetrics?.recordQueuePromoteFailure()
+        } catch {
+          /* ignore */
+        }
         this.touch(at)
         const record = this.store.get(id)
         const diagnostic = { message: message.slice(0, 512), ...(code ? { code } : {}), at }
@@ -1099,6 +1125,17 @@ export class JobQueue {
       pid: null,
     })
     if (!done) return
+    const record = this.store.get(id)
+    try {
+      const started = record?.startedAt ?? record?.assignedAt ?? record?.createdAt ?? this.now()
+      this.gatewayMetrics?.recordJobFinished(
+        record?.kind ?? 'unknown',
+        'completed',
+        Math.max(0, this.now() - started),
+      )
+    } catch {
+      /* ignore */
+    }
     this.touch()
     this.cacheSkips.delete(id)
     this.pump()
@@ -1117,6 +1154,16 @@ export class JobQueue {
     this.attachCacheFailure(record)
     const failed = this.store.applyTransition(id, 'failed', { reason, slot: null, pid: null })
     if (!failed) return
+    try {
+      const started = record.startedAt ?? record.assignedAt ?? record.createdAt
+      this.gatewayMetrics?.recordJobFinished(
+        record.kind,
+        'failed',
+        Math.max(0, this.now() - started),
+      )
+    } catch {
+      /* ignore */
+    }
     this.touch()
     this.cacheSkips.delete(id)
     this.pump()

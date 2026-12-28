@@ -224,4 +224,32 @@ describe('observability documentation contract', () => {
     expect(arch).toContain('runtime/execution/workers/api.ts')
     expect(arch).toContain('runtime/execution/headless/process.ts')
   })
+  it('documents gateway metrics and trusted health contracts', () => {
+    const tut = read('docs/操作教程.md')
+    const arch = read('docs/architecture.md')
+    for (const token of [
+      'dsh_gateway_http_requests_total',
+      'dsh_gateway_http_request_duration_seconds',
+      'dsh_gateway_addon_requests_total',
+      'dsh_gateway_queue_oldest_wait_seconds',
+      'dsh_gateway_worker_rpc_total',
+      'dsh_gateway_health_issues',
+      'health_collector_failed',
+      'bpy_not_ready',
+      'engine_inflight_overdue',
+      'queue_stalled',
+      'log_writer_degraded',
+      'trajectory_write_failed',
+      'BpyEvidenceCache',
+      'HealthService',
+      'refreshQueueMetrics',
+      'health_changed',
+      'host_state_degraded',
+    ]) {
+      expect(tut + arch, token).toContain(token)
+    }
+    expect(arch).toContain('runtime/core/observability/metrics.ts')
+    expect(arch).toContain('runtime/core/observability/collectors.ts')
+    expect(arch).toContain('runtime/core/observability/monitor.ts')
+  })
 })

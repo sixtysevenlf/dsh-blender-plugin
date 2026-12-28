@@ -52,13 +52,47 @@ async function callWorker(
   timeoutMs: number,
 ): Promise<Record<string, unknown>> {
   if (workerAlive(w) && w.ready) w.state = 'busy'
+  const startedAt = Date.now()
+  const beforeMalformed = w.malformedLines || 0
   try {
-    return await workerCall(w, req, timeoutMs)
+    const res = await workerCall(w, req, timeoutMs)
+    const malformed = Math.max(0, (w.malformedLines || 0) - beforeMalformed)
+    try {
+      ctx.gatewayMetrics?.recordWorkerRpc({
+        op,
+        outcome: 'success',
+        durationMs: Date.now() - startedAt,
+      })
+      if (malformed > 0) ctx.gatewayMetrics?.recordMalformedLines(malformed)
+    } catch {
+      /* ignore */
+    }
+    return res
   } catch (e) {
     logRpcFailure(ctx, w, op, e)
+    try {
+      const outcome = isWorkerRpcError(e)
+        ? e.rpcReason === 'worker_timeout'
+          ? 'timeout'
+          : e.rpcReason === 'worker_closed'
+            ? 'worker_closed'
+            : 'worker_eof'
+        : 'error'
+      ctx.gatewayMetrics?.recordWorkerRpc({ op, outcome, durationMs: Date.now() - startedAt })
+      if (isWorkerRpcError(e) && e.malformedLines > 0) {
+        ctx.gatewayMetrics?.recordMalformedLines(e.malformedLines)
+      }
+    } catch {
+      /* ignore */
+    }
     throw e
   } finally {
     if (workerAlive(w) && w.ready && w.state === 'busy') w.state = 'ready'
+    try {
+      ctx.gatewayMetrics?.recordWorkerStates(ctx.WORKERS)
+    } catch {
+      /* ignore */
+    }
   }
 }
 export function createWorkersApi(E: WorkersDeps) {
@@ -73,6 +107,7 @@ export function createWorkersApi(E: WorkersDeps) {
     WORKER_PORT: Number(process.env.DSH_BLENDER_WORKER_PORT) || E.config.workerPort || 9879,
     supervisor: E.supervisor,
     logger: E.logger,
+    gatewayMetrics: E.gatewayMetrics,
   }
   const { metrics } = ctx
   const start = (opts: Record<string, unknown> = {}, nameArg?: unknown) =>
@@ -137,9 +172,31 @@ export function createWorkersApi(E: WorkersDeps) {
     workerStop: (nameArg?: unknown) => workerStop(ctx, nameArg),
     workerRestart: (nameArg?: unknown, opts?: Record<string, unknown>) =>
       workerRestart(ctx, nameArg, opts),
-    workerList: () => workerList(ctx),
-    workerSnapshot,
-    workerState: (name: unknown) => workerState(ctx, name),
+    workerList: () => {
+      try {
+        ctx.gatewayMetrics?.recordWorkerStates(ctx.WORKERS)
+      } catch {
+        /* ignore */
+      }
+      return workerList(ctx)
+    },
+    workerSnapshot: (w: WorkerRecord) => {
+      try {
+        ctx.gatewayMetrics?.recordWorkerStates(ctx.WORKERS)
+      } catch {
+        /* ignore */
+      }
+      return workerSnapshot(w)
+    },
+    workerState: (name: unknown) => {
+      const w = workerState(ctx, name)
+      try {
+        ctx.gatewayMetrics?.recordWorkerStates(ctx.WORKERS)
+      } catch {
+        /* ignore */
+      }
+      return w
+    },
     clearWorkerReaper,
     killWorkers,
   }

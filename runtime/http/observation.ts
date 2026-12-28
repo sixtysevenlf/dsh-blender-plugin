@@ -41,14 +41,25 @@ export interface ObservationRegistry {
   snapshot(): InFlightObservation[]
 }
 
-export function createObservationRegistry(): ObservationRegistry {
+export function createObservationRegistry(options?: {
+  onChange?: (entries: InFlightObservation[]) => void
+}): ObservationRegistry {
   const entries = new Map<string, InFlightObservation>()
+  const notify = (): void => {
+    try {
+      options?.onChange?.([...entries.values()].map((e) => ({ ...e })))
+    } catch {
+      /* observation metrics hooks must not throw */
+    }
+  }
   return {
     register: (entry) => {
       entries.set(entry.requestId, { ...entry })
+      notify()
     },
     remove: (requestId) => {
       entries.delete(requestId)
+      notify()
     },
     snapshot: () =>
       [...entries.values()]

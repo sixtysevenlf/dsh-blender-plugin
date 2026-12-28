@@ -41,6 +41,15 @@ import type { GatewayOwner } from './gateway/owner.js'
 import type { ProcessSupervisor } from './capabilities/process-supervisor.js'
 import type { VisionService } from './vision/service.js'
 import type { TripoRuntime } from './tripo/wire.js'
+import { createGatewayMetrics } from './core/observability/metrics.js'
+import type { GatewayMetrics } from './core/observability/metrics.js'
+import { createHealthService } from './core/observability/health.js'
+import type { HealthService } from './core/observability/health.js'
+import { createHealthMonitor } from './core/observability/monitor.js'
+import type { HealthMonitor } from './core/observability/monitor.js'
+import { createDefaultCollectors } from './core/observability/collectors.js'
+import { BpyEvidenceCache } from './core/observability/bpy-evidence.js'
+import { bindAppQueueMetrics } from './core/observability/metrics-wiring.js'
 
 export interface CreateAppDeps {
   runtimeEnv: RuntimeEnv
@@ -71,6 +80,11 @@ export interface CreateAppDeps {
   closeObservability?: () => Promise<void> | void
   /** Optional Gateway-owned Tripo runtime; started after listen/owner and disposed before other services. */
   tripo?: TripoRuntime
+  /** Per-App private metrics registry; defaults to a fresh in-memory registry. */
+  metrics?: GatewayMetrics
+  health?: HealthService
+  healthMonitor?: HealthMonitor
+  bpyEvidence?: BpyEvidenceCache
 }
 
 export interface App {
@@ -95,6 +109,10 @@ export interface App {
   addonGateway: AddonGateway
   addonClient: GatewayAddonClient
   observations: ObservationRegistry
+  metrics?: GatewayMetrics
+  health?: HealthService
+  healthMonitor?: HealthMonitor
+  bpyEvidence?: BpyEvidenceCache
 }
 
 function routeDeps(
@@ -135,6 +153,12 @@ function routeDeps(
     describeConfig: (over) => describeConfig(runtimeEnv.config, over),
     engineProvenance,
     hostErrText,
+    ...(deps.metrics ? { metrics: deps.metrics } : {}),
+    ...(deps.clock ? { clock: deps.clock } : {}),
+    ...(deps.health ? { health: deps.health } : {}),
+    ...(deps.bpyEvidence ? { bpyEvidence: deps.bpyEvidence } : {}),
+    ...(deps.events ? { events: deps.events } : {}),
+    ...(deps.addonGateway ? { addonGateway: deps.addonGateway } : {}),
   }
 }
 
@@ -408,8 +432,17 @@ function createAppHttpServer(
   ownerRef: { current: GatewayOwner | null },
   observations: ObservationRegistry,
   events: EventLogger | undefined,
+  metrics: GatewayMetrics,
 ): Server {
-  const E = routeDeps(deps, httpState, leases, sessions, selectionStore, portRef, ownerRef)
+  const E = routeDeps(
+    { ...deps, metrics },
+    httpState,
+    leases,
+    sessions,
+    selectionStore,
+    portRef,
+    ownerRef,
+  )
   const table = createRouteTable(E)
   const gate = createRouteGate({ leases, sessions })
   const now = deps.now ?? deps.clock ?? (() => Date.now())
@@ -422,7 +455,18 @@ function createAppHttpServer(
       gate,
       ...(events ? { events } : {}),
       observations,
-      ...(deps.onHttpFinalize ? { onFinalize: deps.onHttpFinalize } : {}),
+      onFinalize: (obs: FinalHttpObservation) => {
+        try {
+          metrics.recordHttp(obs)
+        } catch {
+          /* metrics must not break requests */
+        }
+        try {
+          deps.onHttpFinalize?.(obs)
+        } catch {
+          /* user hook must not break requests */
+        }
+      },
       now,
     }),
   )
@@ -464,8 +508,17 @@ function createAppFacade(
   ownerRef: { current: GatewayOwner | null },
   observations: ObservationRegistry,
   events: EventLogger | undefined,
+  metrics: GatewayMetrics,
+  health?: HealthService,
+  healthMonitor?: HealthMonitor,
+  bpyEvidence?: BpyEvidenceCache,
 ): App {
   const stoppedRef = { value: false }
+  const unbindMetrics = bindAppQueueMetrics(
+    metrics,
+    deps.jobQueue,
+    deps.clock ?? (() => Date.now()),
+  )
   let stopPromise: Promise<void> | null = null
   const app: App = {
     server,
@@ -485,8 +538,24 @@ function createAppFacade(
     addonGateway: deps.addonGateway,
     addonClient: deps.addonClient,
     observations,
-    start: () =>
-      startApp(app, context, deps.addonGateway, server, portRef, ownerRef, deps.tripo, () => {}),
+    metrics,
+    ...(health ? { health } : {}),
+    ...(healthMonitor ? { healthMonitor } : {}),
+    ...(bpyEvidence ? { bpyEvidence } : {}),
+    start: async () => {
+      const r = await startApp(
+        app,
+        context,
+        deps.addonGateway,
+        server,
+        portRef,
+        ownerRef,
+        deps.tripo,
+        () => {},
+      )
+      healthMonitor?.start()
+      return r
+    },
     stop: () => {
       resetAppPresence(context)
       if (!stopPromise) {
@@ -512,9 +581,31 @@ function createAppFacade(
           deps.supervisor,
         ).then(
           async () => {
+            try {
+              await healthMonitor?.stop()
+              health?.dispose()
+            } catch {
+              /* ignore */
+            }
+            try {
+              unbindMetrics()
+            } catch {
+              /* ignore */
+            }
             await deps.closeObservability?.()
           },
           async (error: unknown) => {
+            try {
+              await healthMonitor?.stop()
+              health?.dispose()
+            } catch {
+              /* ignore */
+            }
+            try {
+              unbindMetrics()
+            } catch {
+              /* ignore */
+            }
             await deps.closeObservability?.()
             throw error
           },
@@ -534,10 +625,47 @@ export function createApp(deps: CreateAppDeps): App {
   const sessions = resolveCreateAppSessions(deps, deps.runtimeEnv, deps.addonClient)
   const portRef = { value: deps.port }
   const ownerRef: { current: GatewayOwner | null } = { current: null }
-  const observations = deps.observations ?? createObservationRegistry()
+  const metrics = deps.metrics ?? createGatewayMetrics()
+  const observations =
+    deps.observations ??
+    createObservationRegistry({
+      onChange: (entries) => {
+        const streaming = entries.filter((entry) => entry.streaming).length
+        metrics.setHttpInflight(entries.length - streaming, streaming)
+      },
+    })
   const events = resolveAppEvents(deps)
+  const bpyEvidence = deps.bpyEvidence ?? new BpyEvidenceCache({ clock: deps.clock })
+  const health =
+    deps.health ??
+    createHealthService({
+      collectors: createDefaultCollectors({
+        addonGateway: deps.addonGateway,
+        bpyEvidence,
+        engine: deps.engine,
+        jobQueue: deps.jobQueue,
+        observations,
+        logger: events,
+        metrics,
+        clock: deps.clock,
+      }),
+      clock: deps.clock,
+      logger: events,
+      metrics,
+      bpyEvidence,
+    })
+  const healthMonitor =
+    deps.healthMonitor ??
+    createHealthMonitor({
+      health,
+      logger: events,
+      metrics,
+      clock: deps.clock,
+      intervalMs: health.policy.monitorIntervalMs,
+    })
+  const withMetrics = { ...deps, metrics, health, healthMonitor, bpyEvidence }
   const server = createAppHttpServer(
-    deps,
+    withMetrics,
     httpState,
     leases,
     sessions,
@@ -546,7 +674,21 @@ export function createApp(deps: CreateAppDeps): App {
     ownerRef,
     observations,
     events,
+    metrics,
   )
-  const context = createAppContext(deps, sessions, leases, httpState, selectionStore)
-  return createAppFacade(deps, server, context, sessions, portRef, ownerRef, observations, events)
+  const context = createAppContext(withMetrics, sessions, leases, httpState, selectionStore)
+  return createAppFacade(
+    withMetrics,
+    server,
+    context,
+    sessions,
+    portRef,
+    ownerRef,
+    observations,
+    events,
+    metrics,
+    health,
+    healthMonitor,
+    bpyEvidence,
+  )
 }
