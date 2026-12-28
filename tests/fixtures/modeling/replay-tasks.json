@@ -2,7 +2,7 @@
   "schema_version": 1,
   "kind": "modeling-replay-task-set",
   "set_id": "modeling-replay-v1",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "status": "frozen",
   "frozen": true,
   "synthetic": false,
@@ -11,14 +11,15 @@
     "status": "authorized",
     "authorized_by": "user",
     "authorized_at": "2026-12-28T15:44:58.127Z",
-    "scope": "六项脱敏文字供 Qoder 运行，脱敏说明及结果可纳入最终评审分支。原始对话、场景、照片和第三方贴图不得外发。",
+    "scope": "六项脱敏文字供 ultrafast 和 Qoder 运行，脱敏说明及结果可纳入最终评审分支。原始对话、场景、照片和第三方贴图不得外发。",
     "recorded_ref": "ask_cc2ce90127bcb0eb5a805af6"
   },
   "execution_authorization": {
     "ref": "ask_6d9bd2f702ffa051e370e905",
     "authorized_at": "2026-12-28T15:42:50.986Z",
     "scope": "remaining-formal-runs-existing-quota-only",
-    "new_charges": false
+    "new_charges": false,
+    "provider_change_at": "2026-12-28T17:11:23.769Z"
   },
   "baseline": {
     "id": "pre-refactor-release",
@@ -37,7 +38,7 @@
       "dsh-web": "0.4.0-alpha.2",
       "dsh-desktop": "0.4.0-alpha.2"
     },
-    "model": "qoder/dfmodel",
+    "model": "fireworks-nexus/deepseek-v4p1-flash-1214-ultrafast",
     "effort": "max",
     "tool_names": [
       "blender_inspect",
@@ -53,7 +54,15 @@
       "max_full_frame_previews": 8,
       "max_native_window_previews": 6
     },
-    "max_rounds": 60
+    "max_rounds": 60,
+    "provider_policy": {
+      "routes": [
+        "fireworks-nexus/deepseek-v4p1-flash-1214-ultrafast",
+        "qoder/dfmodel"
+      ],
+      "approval_ref": "ask_40655b7a5a081964cce0fd85",
+      "fallback": "quota_only"
+    }
   },
   "tasks": [
     {
