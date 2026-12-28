@@ -1,6 +1,7 @@
 /**
  * 建模算子 Invoker：同步单次快照 args 与受信上下文，执行生成 schema 与权限检查，
  * 分派到受控域回调；结果分类、补偿核验与回执组装由 receipt.ts 负责。
+ * 资源级协调在调用边界校验已验证 WritePlan、实时可信授权与短租约，不信任模型自报权限。
  */
 import { isDeepStrictEqual } from 'node:util'
 import * as dshTools from '@deepseek-ai/dsh-tools'
@@ -42,13 +43,11 @@ import type {
   OperatorResourceRef,
   OperatorWriteRequest,
 } from './types.js'
-
 type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue }
 type JsonRecord = { [key: string]: JsonValue }
 type SchemaNode = { [key: string]: unknown }
 type SnapshotResult = { ok: true; value: JsonValue } | { ok: false }
 type HandlerOutcome = { ok: true; value: unknown } | { ok: false }
-
 const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 const MAX_DEPTH = 64
 const PROTECTED_DECISION_SIDECAR = Symbol.for('dsh.modeling.protectedDecisionSidecar')
@@ -61,50 +60,51 @@ const PROTECTED_ARG_KEYS = new Set(
     'userAccepted'
   ).split(' '),
 )
-
-export interface OperatorInvokerOptions {
-  decisions?: DecisionGrantIssuer
-  now?: () => number
+export interface ResourceWritePlan {
+  version: 1; validated: boolean; verb: string; reads: string[]; writes: string[]; consumes: string[]
+  deletes: string[]; affected: string[]; scope: { kind: 'exclusive' } | { kind: 'resources'; resources: string[] }; exclusive_scope: boolean
 }
-
+export interface ResourceCoordinationInput {
+  op: string; request: OperatorWriteRequest; args: Readonly<Record<string, unknown>>; context: OperatorContext; caller: OperatorCaller
+}
+export type ResourceAuthorizationResult = boolean | { ok: boolean; code?: string }
+export type ResourceAuthorizer = (input: ResourceCoordinationInput & { plan: unknown }) => ResourceAuthorizationResult | Promise<ResourceAuthorizationResult>
+export interface ResourceLease { ok: true; release(): void }
+export interface ResourceLeaseFailure { ok: false; code: string }
+export interface ResourceCoordinator {
+  validate?(plan: unknown, options?: { op?: string; request?: OperatorWriteRequest; scope?: OperatorTrustedContext['scope'] }): { ok: true; plan: ResourceWritePlan } | { ok: false; code: string }
+  acquire(plan: unknown, actorId: string, options?: { waitMs?: number; op?: string; request?: OperatorWriteRequest; scope?: OperatorTrustedContext['scope'] }): Promise<ResourceLease | ResourceLeaseFailure>
+}
+export interface OperatorCoordinationOptions { coordinator?: ResourceCoordinator; plan?: (input: ResourceCoordinationInput) => unknown | Promise<unknown>; authorize?: ResourceAuthorizer; waitMs?: number }
+export interface OperatorInvokerOptions { decisions?: DecisionGrantIssuer; now?: () => number; coordination?: OperatorCoordinationOptions }
 interface InvokerTrustedContext extends OperatorTrustedContext {
   decision: unknown | null
 }
-
 export function readProtectedDecisionSidecar(context: unknown): ProtectedDecisionSidecar | null {
   if (typeof context !== 'object' || context === null) return null
   const descriptor = Object.getOwnPropertyDescriptor(context, PROTECTED_DECISION_SIDECAR)
   return descriptor && 'value' in descriptor ? (descriptor.value as ProtectedDecisionSidecar) : null
 }
-
 function isJsonRecord(value: JsonValue): value is JsonRecord {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
-
 function isSchemaNode(value: unknown): value is SchemaNode {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
-
 function snapshotJson(value: unknown, stack = new Set<object>(), depth = 0): SnapshotResult {
   if (depth > MAX_DEPTH) return { ok: false }
-  if (value === null || typeof value === 'boolean' || typeof value === 'string') {
-    return { ok: true, value }
-  }
-  if (typeof value === 'number') {
-    return Number.isFinite(value) && !Object.is(value, -0) ? { ok: true, value } : { ok: false }
-  }
+  if (value === null || typeof value === 'boolean' || typeof value === 'string') return { ok: true, value }
+  if (typeof value === 'number') return Number.isFinite(value) && !Object.is(value, -0) ? { ok: true, value } : { ok: false }
   if (typeof value !== 'object' || stack.has(value)) return { ok: false }
   stack.add(value)
   try {
-    if (Array.isArray(value)) return snapshotArray(value, stack, depth)
-    return snapshotRecord(value, stack, depth)
+    return Array.isArray(value) ? snapshotArray(value, stack, depth) : snapshotRecord(value, stack, depth)
   } catch {
     return { ok: false }
   } finally {
     stack.delete(value)
   }
 }
-
 function snapshotArray(value: unknown[], stack: Set<object>, depth: number): SnapshotResult {
   if (Object.getPrototypeOf(value) !== Array.prototype) return { ok: false }
   if (Reflect.ownKeys(value).length !== value.length + 1) return { ok: false }
@@ -118,7 +118,6 @@ function snapshotArray(value: unknown[], stack: Set<object>, depth: number): Sna
   }
   return { ok: true, value: out }
 }
-
 function snapshotRecord(value: object, stack: Set<object>, depth: number): SnapshotResult {
   if (!isPlainRecord(value)) return { ok: false }
   if (Object.getPrototypeOf(value) !== Object.prototype) return { ok: false }
@@ -135,68 +134,52 @@ function snapshotRecord(value: object, stack: Set<object>, depth: number): Snaps
   }
   return { ok: true, value: out }
 }
-
 /** 受限助手：await 前捕获并冻结建模输入，复用严格 JSON 快照，不做静默消毒。 */
 export function snapshotModelingInput(value: unknown): Readonly<Record<string, unknown>> | null {
   const snapshot = snapshotJson(value)
   if (!snapshot.ok || !isJsonRecord(snapshot.value)) return null
   return deepFreeze(snapshot.value) as unknown as Readonly<Record<string, unknown>>
 }
-
 function snapshotCaller(value: unknown): OperatorTrustedContext['caller'] {
   if (!isPlainRecord(value)) return null
   const id = value.id
   const role = value.role
   return isNonBlank(id) && (role === 'main' || role === 'sub') ? { id, role } : null
 }
-
 function snapshotSession(value: unknown): OperatorTrustedContext['session'] {
-  if (!isPlainRecord(value)) return null
-  const id = value.id
-  if (!isNonBlank(id)) return null
-  return { id, active: value.active === true, authorized: value.authorized === true }
+  if (!isPlainRecord(value) || !isNonBlank(value.id)) return null
+  return { id: value.id, active: value.active === true, authorized: value.authorized === true }
 }
-
 function snapshotScope(value: unknown): OperatorTrustedContext['scope'] {
-  if (!isPlainRecord(value)) return null
-  const id = value.id
-  if (!isNonBlank(id)) return null
-  if (value.kind === 'exclusive') return { id, kind: 'exclusive' }
+  if (!isPlainRecord(value) || !isNonBlank(value.id)) return null
+  if (value.kind === 'exclusive') return { id: value.id, kind: 'exclusive' }
   if (value.kind !== 'resources' || !Array.isArray(value.resources)) return null
   const resources: string[] = []
   for (const entry of value.resources) {
     if (!isNonBlank(entry)) return null
     resources.push(entry)
   }
-  return { id, kind: 'resources', resources }
+  return { id: value.id, kind: 'resources', resources }
 }
-
 function snapshotCheckpoint(value: unknown): OperatorTrustedContext['checkpoint'] {
   if (!isPlainRecord(value)) return null
-  const id = value.id
-  const identity = value.identity
-  const digest = value.digest
-  const verified = value.verified
+  const { id, identity, digest, verified } = value
   if (!isNonBlank(id) || !isNonBlank(identity) || !isNonBlank(digest)) return null
   return typeof verified === 'boolean' ? { id, verified, identity, digest } : null
 }
-
 function snapshotVerifier(value: unknown): OperatorTrustedContext['verifyRestoration'] {
-  return typeof value === 'function'
-    ? (value as NonNullable<OperatorTrustedContext['verifyRestoration']>)
-    : null
+  return typeof value === 'function' ? (value as NonNullable<OperatorTrustedContext['verifyRestoration']>) : null
 }
-
 function snapshotDecisionContext(value: unknown): unknown | null {
   if (!isPlainRecord(value)) return null
   const snapshot = snapshotJson(value)
   if (!snapshot.ok || !isJsonRecord(snapshot.value)) return null
   const keys = Object.keys(snapshot.value)
-  if (keys.length !== 2 || !Object.hasOwn(snapshot.value, 'request')) return null
-  if (!Object.hasOwn(snapshot.value, 'observation')) return null
+  if (keys.length !== 2 || !Object.hasOwn(snapshot.value, 'request') || !Object.hasOwn(snapshot.value, 'observation')) {
+    return null
+  }
   return snapshot.value
 }
-
 function stripProtectedArgs(value: unknown): unknown {
   if (!isPlainRecord(value)) return value
   const out: Record<string, unknown> = {}
@@ -207,7 +190,6 @@ function stripProtectedArgs(value: unknown): unknown {
   }
   return out
 }
-
 function snapshotContext(context: unknown): InvokerTrustedContext {
   const empty: InvokerTrustedContext = {
     caller: null,
@@ -231,15 +213,12 @@ function snapshotContext(context: unknown): InvokerTrustedContext {
     return empty
   }
 }
-
 function matchesRequired(schema: SchemaNode, value: JsonRecord): boolean {
   if (!Array.isArray(schema.required)) return true
   return schema.required.every((key) => typeof key === 'string' && Object.hasOwn(value, key))
 }
-
 function matchesObject(schema: SchemaNode, value: JsonValue): boolean {
-  if (!isJsonRecord(value)) return false
-  if (!matchesRequired(schema, value)) return false
+  if (!isJsonRecord(value) || !matchesRequired(schema, value)) return false
   const properties = isSchemaNode(schema.properties) ? schema.properties : {}
   for (const key of Object.keys(properties)) {
     if (!Object.hasOwn(value, key)) continue
@@ -247,13 +226,10 @@ function matchesObject(schema: SchemaNode, value: JsonValue): boolean {
     if (!isSchemaNode(child) || !matchesSchema(child, value[key])) return false
   }
   if (schema.additionalProperties === false) {
-    for (const key of Object.keys(value)) {
-      if (!Object.hasOwn(properties, key)) return false
-    }
+    for (const key of Object.keys(value)) if (!Object.hasOwn(properties, key)) return false
   }
   return true
 }
-
 function canonicalKey(value: JsonValue): string {
   if (value === null) return 'null'
   if (typeof value === 'string') return 's:' + JSON.stringify(value)
@@ -261,28 +237,17 @@ function canonicalKey(value: JsonValue): string {
   if (typeof value === 'boolean') return 'b:' + String(value)
   if (Array.isArray(value)) return '[' + value.map(canonicalKey).join(',') + ']'
   const keys = Object.keys(value).sort()
-  return (
-    '{' + keys.map((key) => JSON.stringify(key) + ':' + canonicalKey(value[key])).join(',') + '}'
-  )
+  return '{' + keys.map((key) => JSON.stringify(key) + ':' + canonicalKey(value[key])).join(',') + '}'
 }
-
 function uniqueItemKey(value: JsonValue): string {
   if (isJsonRecord(value)) {
-    if (
-      typeof value.id === 'string' &&
-      typeof value.kind === 'string' &&
-      typeof value.revision === 'number' &&
-      typeof value.generation === 'number'
-    ) {
+    if (typeof value.id === 'string' && typeof value.kind === 'string' && typeof value.revision === 'number' && typeof value.generation === 'number') {
       return 'resource:' + value.id
     }
-    if (typeof value.task_id === 'string' && typeof value.acceptance_version === 'number') {
-      return 'task:' + value.task_id
-    }
+    if (typeof value.task_id === 'string' && typeof value.acceptance_version === 'number') return 'task:' + value.task_id
   }
   return 'json:' + canonicalKey(value)
 }
-
 function hasUniqueItems(items: JsonValue[]): boolean {
   const seen = new Set<string>()
   for (const item of items) {
@@ -292,18 +257,14 @@ function hasUniqueItems(items: JsonValue[]): boolean {
   }
   return true
 }
-
 function matchesArray(schema: SchemaNode, value: JsonValue): boolean {
   if (!Array.isArray(value)) return false
   if (typeof schema.minItems === 'number' && value.length < schema.minItems) return false
   if (typeof schema.maxItems === 'number' && value.length > schema.maxItems) return false
   if (schema.uniqueItems === true && !hasUniqueItems(value)) return false
-  if (isSchemaNode(schema.items)) {
-    return value.every((entry) => matchesSchema(schema.items as SchemaNode, entry))
-  }
+  if (isSchemaNode(schema.items)) return value.every((entry) => matchesSchema(schema.items as SchemaNode, entry))
   return true
 }
-
 function matchesString(schema: SchemaNode, value: JsonValue): boolean {
   if (typeof value !== 'string') return false
   if (typeof schema.minLength === 'number' && value.length < schema.minLength) return false
@@ -315,7 +276,6 @@ function matchesString(schema: SchemaNode, value: JsonValue): boolean {
     return false
   }
 }
-
 function matchesNumber(schema: SchemaNode, value: JsonValue, integer: boolean): boolean {
   if (typeof value !== 'number' || !Number.isFinite(value)) return false
   if (integer && !Number.isSafeInteger(value)) return false
@@ -325,16 +285,10 @@ function matchesNumber(schema: SchemaNode, value: JsonValue, integer: boolean): 
   if (typeof schema.exclusiveMaximum === 'number' && value >= schema.exclusiveMaximum) return false
   return true
 }
-
 function matchesSchema(schema: SchemaNode, value: JsonValue): boolean {
   if (Object.hasOwn(schema, 'const') && !isDeepStrictEqual(schema.const, value)) return false
-  if (Array.isArray(schema.enum) && !schema.enum.some((entry) => isDeepStrictEqual(entry, value))) {
-    return false
-  }
-  if (
-    Array.isArray(schema.anyOf) &&
-    !schema.anyOf.some((branch) => isSchemaNode(branch) && matchesSchema(branch, value))
-  ) {
+  if (Array.isArray(schema.enum) && !schema.enum.some((entry) => isDeepStrictEqual(entry, value))) return false
+  if (Array.isArray(schema.anyOf) && !schema.anyOf.some((branch) => isSchemaNode(branch) && matchesSchema(branch, value))) {
     return false
   }
   switch (schema.type) {
@@ -358,16 +312,12 @@ function matchesSchema(schema: SchemaNode, value: JsonValue): boolean {
       return false
   }
 }
-
 type JsonValidator = (schema: JsonSchemaNode, value: unknown) => string[]
-
 /** 旧版宿主只提供 defineTool 时不能因缺失 named export 阻断导入；缺校验器必须失败关闭。 */
 function sdkValidator(): JsonValidator | null {
-  const candidate = (dshTools as unknown as { validateJsonSchemaValue?: unknown })
-    .validateJsonSchemaValue
+  const candidate = (dshTools as unknown as { validateJsonSchemaValue?: unknown }).validateJsonSchemaValue
   return typeof candidate === 'function' ? (candidate as JsonValidator) : null
 }
-
 function validateArguments(op: string, value: JsonRecord): boolean {
   const sdk = sdkSchema(op)
   const full = fullSchema(op)
@@ -377,7 +327,6 @@ function validateArguments(op: string, value: JsonRecord): boolean {
   if (validate(sdk as unknown as JsonSchemaNode, value).length > 0) return false
   return matchesSchema(full as SchemaNode, value)
 }
-
 function parseReadTargets(args: JsonRecord): OperatorResourceRef[] {
   if (Array.isArray(args.targets)) {
     const out: OperatorResourceRef[] = []
@@ -426,25 +375,17 @@ function checkWriteScope(
   const scope = context.scope
   if (!scope) return 'scope_forbidden'
   const ids = writeScopeResourceIds(request)
-  if (scope.kind === 'resources' && !ids.every((id) => scope.resources.includes(id))) {
-    return 'scope_forbidden'
-  }
+  if (scope.kind === 'resources' && !ids.every((id) => scope.resources.includes(id))) return 'scope_forbidden'
   if (!request.consuming) return null
   const rule = policyFor(descriptor.op)?.requiresWhenConsuming
   if (!isPlainRecord(rule)) return null
-  if (typeof rule.persistence === 'string' && request.persistence !== rule.persistence) {
-    return 'invalid_params'
-  }
-  if (rule.requiresCheckpoint === true && !validCheckpoint(context.checkpoint)) {
-    return 'unsupported'
-  }
+  if (typeof rule.persistence === 'string' && request.persistence !== rule.persistence) return 'invalid_params'
+  if (rule.requiresCheckpoint === true && !validCheckpoint(context.checkpoint)) return 'unsupported'
   return null
 }
-
 function roleAllowed(descriptor: RegisteredOperator['descriptor'], role: string): boolean {
   return (descriptor.roles as readonly string[]).includes(role)
 }
-
 function checkAccess(
   descriptor: RegisteredOperator['descriptor'],
   request: OperatorRequestFacts,
@@ -457,11 +398,7 @@ function checkAccess(
   if (!session.authorized) return 'scope_forbidden'
   return descriptor.effect === 'write' ? checkWriteScope(descriptor, request.write, context) : null
 }
-
-function buildInvocationSidecar(
-  options: OperatorInvokerOptions,
-  decision: unknown | null,
-): ProtectedDecisionSidecar | null {
+function buildInvocationSidecar(options: OperatorInvokerOptions, decision: unknown | null): ProtectedDecisionSidecar | null {
   const service = options.decisions
   if (!service) return null
   let keys: unknown
@@ -481,7 +418,6 @@ function buildInvocationSidecar(
   }
   return buildProtectedDecisionSidecar(issued.ok ? issued : null, keys)
 }
-
 function handlerContext(
   context: InvokerTrustedContext,
   caller: OperatorCaller,
@@ -503,20 +439,98 @@ function handlerContext(
   }
   return deepFreeze(base) as unknown as OperatorContext
 }
-
-async function callHandler(
-  entry: RegisteredOperator,
-  args: JsonRecord,
-  context: OperatorContext,
-): Promise<HandlerOutcome> {
+async function callHandler(entry: RegisteredOperator, args: JsonRecord, context: OperatorContext): Promise<HandlerOutcome> {
   try {
-    const value = await entry.handler(args, context)
-    return { ok: true, value }
+    return { ok: true, value: await entry.handler(args, context) }
   } catch {
     return { ok: false }
   }
 }
-
+async function authorizeCoordination(
+  coordination: OperatorCoordinationOptions,
+  input: ResourceCoordinationInput,
+  plan: unknown,
+): Promise<string | null> {
+  const authorize = coordination.authorize
+  if (!authorize) return null
+  let result: ResourceAuthorizationResult
+  try {
+    result = await authorize({ ...input, plan })
+  } catch {
+    return 'scope_forbidden'
+  }
+  if (result === true) return null
+  if (result === false) return 'scope_forbidden'
+  if (isPlainRecord(result) && result.ok === true) return null
+  if (isPlainRecord(result) && typeof result.code === 'string' && result.code.trim()) return result.code
+  return 'scope_forbidden'
+}
+type CoordinatedWrite =
+  | { ok: true; lease: ResourceLease | null; context: InvokerTrustedContext; caller: OperatorCaller }
+  | { ok: false; code: string }
+async function coordinateWrite(
+  options: OperatorInvokerOptions,
+  entry: RegisteredOperator,
+  opName: string,
+  argsSnap: Readonly<Record<string, unknown>>,
+  request: OperatorRequestFacts,
+  contextSnap: InvokerTrustedContext,
+  caller: OperatorCaller,
+  originalContext: OperatorContext,
+): Promise<CoordinatedWrite> {
+  const coordination = options.coordination
+  if (!coordination) return { ok: true, lease: null, context: contextSnap, caller }
+  const coordinator = coordination.coordinator
+  if (!coordinator) return { ok: false, code: 'session_required' }
+  const input: ResourceCoordinationInput = {
+    op: opName,
+    request: request.write,
+    args: argsSnap,
+    context: contextSnap as unknown as OperatorContext,
+    caller,
+  }
+  let plan: unknown
+  try {
+    plan = coordination.plan ? await coordination.plan(input) : null
+  } catch {
+    return { ok: false, code: 'invalid_params' }
+  }
+  const checkOptions = { op: opName, request: request.write, scope: contextSnap.scope }
+  const preCheck = coordinator.validate ? coordinator.validate(plan, checkOptions) : { ok: true as const }
+  if (!preCheck.ok) return { ok: false, code: preCheck.code }
+  const preAuth = await authorizeCoordination(coordination, input, plan)
+  if (preAuth) return { ok: false, code: preAuth }
+  const lease = await coordinator.acquire(plan, caller.id, { ...checkOptions, waitMs: coordination.waitMs ?? 0 })
+  if (!lease.ok) return { ok: false, code: lease.code }
+  const freshContext = deepFreeze(snapshotContext(originalContext))
+  const freshCaller = freshContext.caller
+  if (!freshCaller) {
+    lease.release()
+    return { ok: false, code: 'caller_identity_required' }
+  }
+  const freshOptions = { op: opName, request: request.write, scope: freshContext.scope }
+  const freshCheck = coordinator.validate ? coordinator.validate(plan, freshOptions) : { ok: true as const }
+  if (!freshCheck.ok) {
+    lease.release()
+    return { ok: false, code: freshCheck.code }
+  }
+  const accessError = checkAccess(entry.descriptor, request, freshContext)
+  if (accessError) {
+    lease.release()
+    return { ok: false, code: accessError }
+  }
+  const freshInput: ResourceCoordinationInput = {
+    ...input,
+    context: freshContext as unknown as OperatorContext,
+    caller: freshCaller,
+  }
+  const postAuth = await authorizeCoordination(coordination, freshInput, plan)
+  if (postAuth) {
+    lease.release()
+    return { ok: false, code: postAuth }
+  }
+  return { ok: true, lease, context: freshContext, caller: freshCaller }
+}
 async function dispatch(
   registry: OperatorRegistry,
   options: OperatorInvokerOptions,
@@ -530,38 +544,44 @@ async function dispatch(
   const contextSnap = deepFreeze(snapshotContext(context))
   const caller = contextSnap.caller
   if (!caller) return rejectedReceipt(opName, 'caller_identity_required')
-  if (!roleAllowed(entry.descriptor, caller.role)) {
-    return rejectedReceipt(opName, 'scope_forbidden')
-  }
+  if (!roleAllowed(entry.descriptor, caller.role)) return rejectedReceipt(opName, 'scope_forbidden')
   const argsResult = snapshotJson(stripProtectedArgs(args))
-  if (!argsResult.ok || !isJsonRecord(argsResult.value)) {
-    return rejectedReceipt(opName, 'invalid_params')
-  }
+  if (!argsResult.ok || !isJsonRecord(argsResult.value)) return rejectedReceipt(opName, 'invalid_params')
   const argsSnap = deepFreeze(argsResult.value)
   if (!validateArguments(opName, argsSnap)) return rejectedReceipt(opName, 'invalid_params')
   const request = analyzeRequest(argsSnap)
   const accessError = checkAccess(entry.descriptor, request, contextSnap)
   if (accessError) return rejectedReceipt(opName, accessError)
   const sidecar = buildInvocationSidecar(options, contextSnap.decision)
-  const outcome = await callHandler(entry, argsSnap, handlerContext(contextSnap, caller, sidecar))
-  if (!outcome.ok) {
-    return handlerFailureReceipt(opName, entry.descriptor.tier, entry.descriptor.effect)
+  let lease: ResourceLease | null = null
+  let activeContext = contextSnap
+  let activeCaller = caller
+  if (entry.descriptor.tier === 'blender-session' && entry.descriptor.effect === 'write') {
+    const coordinated = await coordinateWrite(options, entry, opName, argsSnap, request, contextSnap, caller, context)
+    if (!coordinated.ok) return rejectedReceipt(opName, coordinated.code)
+    lease = coordinated.lease
+    activeContext = coordinated.context
+    activeCaller = coordinated.caller
   }
-  const domainResult = snapshotJson(outcome.value)
-  const domain =
-    domainResult.ok && isJsonRecord(domainResult.value)
+  try {
+    const outcome = await callHandler(entry, argsSnap, handlerContext(activeContext, activeCaller, sidecar))
+    if (!outcome.ok) return handlerFailureReceipt(opName, entry.descriptor.tier, entry.descriptor.effect)
+    const domainResult = snapshotJson(outcome.value)
+    const domain = domainResult.ok && isJsonRecord(domainResult.value)
       ? (domainResult.value as unknown as OperatorDomainResult)
       : null
-  return classifyOutcome({
-    op: opName,
-    tier: entry.descriptor.tier,
-    effect: entry.descriptor.effect,
-    request,
-    context: contextSnap,
-    domain,
-  })
+    return classifyOutcome({
+      op: opName,
+      tier: entry.descriptor.tier,
+      effect: entry.descriptor.effect,
+      request,
+      context: activeContext,
+      domain,
+    })
+  } finally {
+    if (lease) lease.release()
+  }
 }
-
 export function createOperatorInvoker(
   registry: OperatorRegistry,
   options: OperatorInvokerOptions = {},
