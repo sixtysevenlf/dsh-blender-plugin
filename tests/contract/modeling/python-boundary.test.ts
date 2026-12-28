@@ -49,6 +49,8 @@ const GRAPH_P_ACTIONS = [
   'modeling_gn_value',
 ]
 const ALL_P_ACTIONS = [...P_ACTIONS, ...GRAPH_P_ACTIONS]
+const EVALUATE_ACTION = 'modeling_evaluate'
+const FULL_P_ACTIONS = [...ALL_P_ACTIONS, EVALUATE_ACTION]
 
 describe('python private modeling boundary', () => {
   it('declares target.internalDomains and keeps seven public domains, 44 modules and 39 addresses', async () => {
@@ -59,7 +61,7 @@ describe('python private modeling boundary', () => {
       compatDomainMap: 7,
       compatModuleMap: 43,
       addresses: 39,
-      modelingActions: 20,
+      modelingActions: 21,
       importlinterContracts: 3,
       internalDomainsFieldLines: 1,
     })
@@ -124,18 +126,20 @@ describe('python private modeling boundary', () => {
       string,
       { op: string; owner: string; tier: string }
     >
-    expect(counts.modelingActions).toBe(20)
-    expect((registry.match(/"op": "modeling_/g) ?? []).length).toBe(20)
-    expect(Object.keys(actions).sort()).toEqual([...ALL_P_ACTIONS].sort())
+    expect(counts.modelingActions).toBe(21)
+    expect((registry.match(/"op": "modeling_/g) ?? []).length).toBe(21)
+    expect(Object.keys(actions).sort()).toEqual([...FULL_P_ACTIONS].sort())
     expect(Object.keys(actions).slice(0, 9).sort()).toEqual([...P_ACTIONS].sort())
-    expect(Object.keys(actions).slice(9)).toEqual([...GRAPH_P_ACTIONS])
-    for (const op of ALL_P_ACTIONS) {
+    expect(Object.keys(actions).slice(9, 20)).toEqual([...GRAPH_P_ACTIONS])
+    expect(Object.keys(actions).slice(20)).toEqual([EVALUATE_ACTION])
+    for (const op of FULL_P_ACTIONS) {
       const read = [
         'modeling_observe',
         'modeling_modifier_list',
         'modeling_gn_catalog',
         'modeling_gn_inspect',
         'modeling_gn_sample',
+        EVALUATE_ACTION,
       ].includes(op)
       expect(actions[op], op).toMatchObject({
         op,
@@ -147,11 +151,11 @@ describe('python private modeling boundary', () => {
     }
   })
 
-  it('projects all twenty P actions with 44 modules and 39 addresses without public graph addresses', async () => {
+  it('projects all twenty-one P actions with 44 modules and 39 addresses without public graph addresses', async () => {
     expect(counts.publicDomains).toBe(7)
     expect(counts.modules).toBe(44)
     expect(counts.addresses).toBe(39)
-    expect(counts.modelingActions).toBe(20)
+    expect(counts.modelingActions).toBe(21)
     const source = JSON.parse(fs.readFileSync(pkgPath('contracts/source/python.json'), 'utf8'))
     expect(Object.keys(source.modules)).toHaveLength(44)
     const addresses = JSON.parse(
@@ -165,18 +169,20 @@ describe('python private modeling boundary', () => {
       string,
       { op: string; owner: string; tier: string; effect: string; roles: string[] }
     >
-    expect(Object.keys(actions).sort()).toEqual([...ALL_P_ACTIONS].sort())
-    expect(Object.keys(actions).slice(9)).toEqual([...GRAPH_P_ACTIONS])
+    expect(Object.keys(actions).sort()).toEqual([...FULL_P_ACTIONS].sort())
+    expect(Object.keys(actions).slice(9, 20)).toEqual([...GRAPH_P_ACTIONS])
+    expect(Object.keys(actions).slice(20)).toEqual([EVALUATE_ACTION])
     expect(Object.keys(actions).slice(0, 9).sort()).toEqual([...P_ACTIONS].sort())
-    expect((registry.match(/"op": "modeling_/g) ?? []).length).toBe(20)
+    expect((registry.match(/"op": "modeling_/g) ?? []).length).toBe(21)
     expect((registry.match(/'module':/g) ?? []).length).toBe(44)
-    for (const op of ALL_P_ACTIONS) {
+    for (const op of FULL_P_ACTIONS) {
       const read = [
         'modeling_observe',
         'modeling_modifier_list',
         'modeling_gn_catalog',
         'modeling_gn_inspect',
         'modeling_gn_sample',
+        EVALUATE_ACTION,
       ].includes(op)
       expect(actions[op], op).toMatchObject({
         op,
@@ -186,5 +192,40 @@ describe('python private modeling boundary', () => {
         roles: ['main', 'sub'],
       })
     }
+  })
+
+  it('appends the single read-only evaluation action to the 21 P union while keeping 44 modules and 39 addresses', async () => {
+    expect(counts.publicDomains).toBe(7)
+    expect(counts.modules).toBe(44)
+    expect(counts.addresses).toBe(39)
+    expect(counts.modelingActions).toBe(21)
+    const rendered = await generated()
+    const registry = rendered.get('blender/python/dsh_blender_runtime/generated/registry.py')!
+    const actions = JSON.parse(registry.split('\nMODELING_ACTIONS = ')[1]) as Record<
+      string,
+      { op: string; owner: string; tier: string; effect: string; roles: string[] }
+    >
+    expect(Object.keys(actions).sort()).toEqual([...FULL_P_ACTIONS].sort())
+    expect(Object.keys(actions).slice(0, 9).sort()).toEqual([...P_ACTIONS].sort())
+    expect(Object.keys(actions).slice(9, 20)).toEqual([...GRAPH_P_ACTIONS])
+    expect(Object.keys(actions).slice(20)).toEqual([EVALUATE_ACTION])
+    expect((registry.match(/"op": "modeling_/g) ?? []).length).toBe(21)
+    expect((registry.match(/'module':/g) ?? []).length).toBe(44)
+    expect(actions[EVALUATE_ACTION]).toMatchObject({
+      op: EVALUATE_ACTION,
+      owner: 'P',
+      tier: 'blender-session',
+      effect: 'read',
+      roles: ['main', 'sub'],
+    })
+    const source = JSON.parse(fs.readFileSync(pkgPath('contracts/source/python.json'), 'utf8'))
+    expect(Object.keys(source.modules)).toHaveLength(44)
+    expect(JSON.stringify(source)).not.toContain('evaluate')
+    const addresses = JSON.parse(
+      fs.readFileSync(pkgPath('contracts/derived/addresses.json'), 'utf8'),
+    )
+    expect(Object.keys(addresses.addresses)).toHaveLength(39)
+    expect(Object.keys(addresses.modules)).toHaveLength(44)
+    expect(JSON.stringify(addresses)).not.toContain('evaluate')
   })
 })

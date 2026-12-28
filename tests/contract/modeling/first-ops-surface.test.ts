@@ -123,6 +123,11 @@ const GRAPH_READ = ['modeling_gn_catalog', 'modeling_gn_inspect', 'modeling_gn_s
 const ALL_READ = [...P_READ, ...GRAPH_READ] as const
 const ALL_WRITE = ALL_P.filter((op) => !(ALL_READ as readonly string[]).includes(op))
 const GRAPH_WRITE = GRAPH_P.filter((op) => !(GRAPH_READ as readonly string[]).includes(op))
+const EVALUATE = 'modeling_evaluate' as const
+const FULL_P = [...ALL_P, EVALUATE] as const
+const FULL_UNION = [...UNION, EVALUATE] as const
+const FULL_READ = [...ALL_READ, EVALUATE] as const
+const FULL_WRITE = FULL_P.filter((op) => !(FULL_READ as readonly string[]).includes(op))
 const SIX_TOOLS = [
   'blender_inspect',
   'blender_op',
@@ -248,7 +253,7 @@ async function pythonModelingActions(): Promise<JsonRecord> {
 }
 
 describe('4.10 first kernel ops surface', () => {
-  it('freezes the 17 initial actions plus 11 graph actions across SDK enum, descriptors, policy, catalog and Python registry', async () => {
+  it('keeps the 17 initial and 11 graph slices exact while projecting the appended evaluation action', async () => {
     expect(source.version).toBe(1)
     expect(source.status).toBe('declaration-only')
     expect(source.owner).toBe('I')
@@ -256,10 +261,12 @@ describe('4.10 first kernel ops surface', () => {
     expect(source.prefix).toBe('modeling_')
     expect(FROZEN).toHaveLength(17)
     expect(GRAPH_P).toHaveLength(11)
-    expect(source.actions.map((action) => action.op)).toEqual([...UNION])
+    expect(FULL_P).toHaveLength(21)
+    expect(source.actions.map((action) => action.op)).toEqual([...FULL_UNION])
     expect(source.actions.slice(0, 17).map((action) => action.op)).toEqual([...FROZEN])
-    expect(source.actions.slice(17).map((action) => action.op)).toEqual([...GRAPH_P])
-    expect(generation.source.counts).toEqual({ total: 28, hostLocal: 8, blenderSession: 20 })
+    expect(source.actions.slice(17, 28).map((action) => action.op)).toEqual([...GRAPH_P])
+    expect(source.actions.slice(28).map((action) => action.op)).toEqual([EVALUATE])
+    expect(generation.source.counts).toEqual({ total: 29, hostLocal: 8, blenderSession: 21 })
     expect(generation.source.status).toBe('declaration-only')
     expect(generation.source.tool).toBe('blender_op')
     expect(generation.exports).toMatchObject({
@@ -272,17 +279,22 @@ describe('4.10 first kernel ops surface', () => {
       pythonActions: 'MODELING_ACTIONS',
     })
 
-    expect([...MODELING_ACTION_ENUM]).toEqual([...UNION])
+    expect([...MODELING_ACTION_ENUM]).toEqual([...FULL_UNION])
     expect(MODELING_ACTION_ENUM.slice(0, 17)).toEqual([...FROZEN])
-    expect(MODELING_ACTION_ENUM.slice(17)).toEqual([...GRAPH_P])
-    expect(MODELING_ACTION_DESCRIPTORS.map((entry) => entry.op)).toEqual([...UNION])
+    expect(MODELING_ACTION_ENUM.slice(17, 28)).toEqual([...GRAPH_P])
+    expect(MODELING_ACTION_ENUM.slice(28)).toEqual([EVALUATE])
+    expect(MODELING_ACTION_DESCRIPTORS.map((entry) => entry.op)).toEqual([...FULL_UNION])
     expect(MODELING_ACTION_DESCRIPTORS.slice(0, 17).map((entry) => entry.op)).toEqual([
       ...FROZEN,
     ])
-    expect(Object.keys(MODELING_OP_POLICY)).toEqual([...UNION])
-    expect(MODELING_CATALOG.map((entry) => entry.op)).toEqual([...UNION])
-    expect(Object.keys(MODELING_ACTION_SCHEMAS)).toEqual([...UNION])
-    expect(Object.keys(MODELING_ACTION_VALIDATION)).toEqual([...UNION])
+    expect(MODELING_ACTION_DESCRIPTORS.slice(17, 28).map((entry) => entry.op)).toEqual([
+      ...GRAPH_P,
+    ])
+    expect(MODELING_ACTION_DESCRIPTORS.slice(28).map((entry) => entry.op)).toEqual([EVALUATE])
+    expect(Object.keys(MODELING_OP_POLICY)).toEqual([...FULL_UNION])
+    expect(MODELING_CATALOG.map((entry) => entry.op)).toEqual([...FULL_UNION])
+    expect(Object.keys(MODELING_ACTION_SCHEMAS)).toEqual([...FULL_UNION])
+    expect(Object.keys(MODELING_ACTION_VALIDATION)).toEqual([...FULL_UNION])
 
     for (const action of source.actions) {
       const descriptor = descriptors.get(action.op)
@@ -314,29 +326,31 @@ describe('4.10 first kernel ops surface', () => {
     const host = source.actions.filter((action) => action.owner === 'H')
     const kernel = source.actions.filter((action) => action.owner === 'P')
     expect(host.map((action) => action.op)).toEqual([...FROZEN_H])
-    expect(kernel.map((action) => action.op)).toEqual([...ALL_P])
+    expect(kernel.map((action) => action.op)).toEqual([...FULL_P])
     expect(kernel.slice(0, 9).map((action) => action.op)).toEqual([...FROZEN_P])
-    expect(kernel.slice(9).map((action) => action.op)).toEqual([...GRAPH_P])
+    expect(kernel.slice(9, 20).map((action) => action.op)).toEqual([...GRAPH_P])
+    expect(kernel.slice(20).map((action) => action.op)).toEqual([EVALUATE])
     expect(host.every((action) => action.tier === 'host-local')).toBe(true)
     expect(kernel.every((action) => action.tier === 'blender-session')).toBe(true)
     expect(kernel.filter((action) => action.effect === 'read').map((action) => action.op)).toEqual([
-      ...ALL_READ,
+      ...FULL_READ,
     ])
     expect(kernel.filter((action) => action.effect === 'write').map((action) => action.op)).toEqual(
-      ALL_WRITE,
+      FULL_WRITE,
     )
     expect(
       kernel.every((action) => action.roles.includes('main') && action.roles.includes('sub')),
     ).toBe(true)
 
     const pythonActions = await pythonModelingActions()
-    expect(Object.keys(pythonActions)).toEqual([...ALL_P])
+    expect(Object.keys(pythonActions)).toEqual([...FULL_P])
     expect(Object.keys(pythonActions).slice(0, 9)).toEqual([...FROZEN_P])
-    expect(Object.keys(pythonActions).slice(9)).toEqual([...GRAPH_P])
-    for (const op of ALL_P) {
+    expect(Object.keys(pythonActions).slice(9, 20)).toEqual([...GRAPH_P])
+    expect(Object.keys(pythonActions).slice(20)).toEqual([EVALUATE])
+    for (const op of FULL_P) {
       expect(pythonActions[op]).toEqual(descriptors.get(op))
     }
-    for (const op of [...FROZEN_H, ...ALL_P]) {
+    for (const op of [...FROZEN_H, ...FULL_P]) {
       expect(PLAN_HOST_LOCAL_OPS).not.toContain(op)
       expect(PLAN_SESSION_FREE_OPS).not.toContain(op)
       expect(opPolicySource.readOnlyOps).not.toContain(op)
@@ -492,7 +506,7 @@ describe('4.10 first kernel ops surface', () => {
       py: true,
       write_scope: 'exclusive',
     })
-    for (const op of ALL_P) {
+    for (const op of FULL_P) {
       const effect = descriptors.get(op)?.effect
       const plan = validateModelingRequest(readPayload(op), 'plan')
       const act = validateModelingRequest(writePayload(op), 'act')
@@ -550,20 +564,24 @@ describe('4.10 first kernel ops surface', () => {
     expect(FROZEN).toHaveLength(17)
     expect(GRAPH_P).toHaveLength(11)
     expect(ALL_P).toHaveLength(20)
+    expect(FULL_P).toHaveLength(21)
     expect(UNION).toHaveLength(28)
-    expect(source.actions.map((action) => action.op)).toEqual([...UNION])
+    expect(FULL_UNION).toHaveLength(29)
+    expect(source.actions.map((action) => action.op)).toEqual([...FULL_UNION])
     expect(source.actions.slice(0, 17).map((action) => action.op)).toEqual([...FROZEN])
-    expect(source.actions.slice(17).map((action) => action.op)).toEqual([...GRAPH_P])
-    expect(generation.source.counts).toEqual({ total: 28, hostLocal: 8, blenderSession: 20 })
-    expect([...MODELING_ACTION_ENUM]).toEqual([...UNION])
+    expect(source.actions.slice(17, 28).map((action) => action.op)).toEqual([...GRAPH_P])
+    expect(source.actions.slice(28).map((action) => action.op)).toEqual([EVALUATE])
+    expect(generation.source.counts).toEqual({ total: 29, hostLocal: 8, blenderSession: 21 })
+    expect([...MODELING_ACTION_ENUM]).toEqual([...FULL_UNION])
     expect(MODELING_ACTION_ENUM.slice(0, 17)).toEqual([...FROZEN])
-    expect(MODELING_ACTION_ENUM.slice(17)).toEqual([...GRAPH_P])
-    expect(MODELING_ACTION_DESCRIPTORS.map((entry) => entry.op)).toEqual([...UNION])
-    expect(Object.keys(MODELING_OP_POLICY)).toEqual([...UNION])
-    expect(MODELING_CATALOG.map((entry) => entry.op)).toEqual([...UNION])
-    expect(Object.keys(MODELING_ACTION_SCHEMAS)).toEqual([...UNION])
-    expect(Object.keys(MODELING_ACTION_VALIDATION)).toEqual([...UNION])
-    const graph = source.actions.slice(17)
+    expect(MODELING_ACTION_ENUM.slice(17, 28)).toEqual([...GRAPH_P])
+    expect(MODELING_ACTION_ENUM.slice(28)).toEqual([EVALUATE])
+    expect(MODELING_ACTION_DESCRIPTORS.map((entry) => entry.op)).toEqual([...FULL_UNION])
+    expect(Object.keys(MODELING_OP_POLICY)).toEqual([...FULL_UNION])
+    expect(MODELING_CATALOG.map((entry) => entry.op)).toEqual([...FULL_UNION])
+    expect(Object.keys(MODELING_ACTION_SCHEMAS)).toEqual([...FULL_UNION])
+    expect(Object.keys(MODELING_ACTION_VALIDATION)).toEqual([...FULL_UNION])
+    const graph = source.actions.slice(17, 28)
     expect(graph.every((action) => action.owner === 'P')).toBe(true)
     expect(graph.every((action) => action.tier === 'blender-session')).toBe(true)
     expect(graph.every((action) => action.roles.join(',') === 'main,sub')).toBe(true)
@@ -574,10 +592,11 @@ describe('4.10 first kernel ops surface', () => {
       GRAPH_WRITE,
     )
     const pythonActions = await pythonModelingActions()
-    expect(Object.keys(pythonActions)).toEqual([...ALL_P])
+    expect(Object.keys(pythonActions)).toEqual([...FULL_P])
     expect(Object.keys(pythonActions).slice(0, 9)).toEqual([...FROZEN_P])
-    expect(Object.keys(pythonActions).slice(9)).toEqual([...GRAPH_P])
-    for (const op of GRAPH_P) expect(pythonActions[op]).toEqual(descriptors.get(op))
+    expect(Object.keys(pythonActions).slice(9, 20)).toEqual([...GRAPH_P])
+    expect(Object.keys(pythonActions).slice(20)).toEqual([EVALUATE])
+    for (const op of FULL_P) expect(pythonActions[op]).toEqual(descriptors.get(op))
     const resource = { id: UUID, kind: 'object', revision: 1, generation: 0 }
     const tree = { id: UUID, kind: 'node_tree', revision: 1, generation: 0 }
     const samples: Record<string, JsonRecord> = {
@@ -625,5 +644,62 @@ describe('4.10 first kernel ops surface', () => {
         op + ' caller',
       ).toBeGreaterThan(0)
     }
+  })
+
+  it('appends the single read-only evaluation action after the unchanged slices for 29 total and 21 P actions', async () => {
+    expect(FROZEN).toHaveLength(17)
+    expect(GRAPH_P).toHaveLength(11)
+    expect(ALL_P).toHaveLength(20)
+    expect(FULL_P).toHaveLength(21)
+    expect(FULL_UNION).toHaveLength(29)
+    expect(source.actions.map((action) => action.op)).toEqual([...FULL_UNION])
+    expect(source.actions.slice(0, 17).map((action) => action.op)).toEqual([...FROZEN])
+    expect(source.actions.slice(17, 28).map((action) => action.op)).toEqual([...GRAPH_P])
+    expect(source.actions.slice(28).map((action) => action.op)).toEqual([EVALUATE])
+    expect(generation.source.counts).toEqual({ total: 29, hostLocal: 8, blenderSession: 21 })
+    expect([...MODELING_ACTION_ENUM]).toEqual([...FULL_UNION])
+    expect(MODELING_ACTION_ENUM.slice(0, 17)).toEqual([...FROZEN])
+    expect(MODELING_ACTION_ENUM.slice(17, 28)).toEqual([...GRAPH_P])
+    expect(MODELING_ACTION_ENUM.slice(28)).toEqual([EVALUATE])
+    expect(MODELING_ACTION_DESCRIPTORS.map((entry) => entry.op)).toEqual([...FULL_UNION])
+    expect(Object.keys(MODELING_OP_POLICY)).toEqual([...FULL_UNION])
+    expect(MODELING_CATALOG.map((entry) => entry.op)).toEqual([...FULL_UNION])
+    expect(Object.keys(MODELING_ACTION_SCHEMAS)).toEqual([...FULL_UNION])
+    expect(Object.keys(MODELING_ACTION_VALIDATION)).toEqual([...FULL_UNION])
+    const evaluate = source.actions[28]
+    expect(evaluate).toMatchObject({
+      op: EVALUATE,
+      owner: 'P',
+      tier: 'blender-session',
+      effect: 'read',
+      roles: ['main', 'sub'],
+    })
+    expect(Object.keys(evaluate.parameters)).toEqual(['target', 'task_id', 'acceptance_version'])
+    const observe = source.actions.find((action) => action.op === 'modeling_observe')
+    expect(observe).toBeDefined()
+    expect(evaluate.errors.slice().sort()).toEqual([...(observe?.errors ?? [])].sort())
+    const pythonActions = await pythonModelingActions()
+    expect(Object.keys(pythonActions)).toEqual([...FULL_P])
+    expect(Object.keys(pythonActions).slice(0, 20)).toEqual([...ALL_P])
+    expect(Object.keys(pythonActions).slice(20)).toEqual([EVALUATE])
+    expect(pythonActions[EVALUATE]).toEqual(descriptors.get(EVALUATE))
+    const target = { id: UUID, kind: 'object', revision: 1, generation: 0 }
+    const sample = { target, task_id: 'task-1', acceptance_version: 1 }
+    const schema = schemaOf(MODELING_ACTION_SCHEMAS, EVALUATE) as JsonSchemaNode
+    const validation = schemaOf(MODELING_ACTION_VALIDATION, EVALUATE) as JsonSchemaNode
+    expect(validateJsonSchemaValue(schema, sample)).toEqual([])
+    expect(validateJsonSchemaValue(validation, sample)).toEqual([])
+    expect(
+      validateJsonSchemaValue(schema, { ...sample, conclusion: 'pass' }).length,
+      'caller-supplied evaluation outcome',
+    ).toBeGreaterThan(0)
+    expect(
+      validateJsonSchemaValue(schema, { target, task_id: 'task-1' }).length,
+      'missing acceptance_version',
+    ).toBeGreaterThan(0)
+    expect(
+      validateJsonSchemaValue(schema, { ...sample, target: { ...target, id: 1 } }).length,
+      'invalid resource',
+    ).toBeGreaterThan(0)
   })
 })

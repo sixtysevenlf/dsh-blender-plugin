@@ -77,6 +77,10 @@ const graphSignatures: Record<string, string> = {
   gn_value: 'target:resource tree:resource identifier:text value:gn_number',
 }
 
+const evaluateSignatures: Record<string, string> = {
+  evaluate: 'target:resource task_id:id acceptance_version:revision',
+}
+
 const resources = `contact-and-support hard-surface-and-shading hard-surface-judgement
 hard-surface-live-iteration independent-review mixed-assembly modeling-task-hygiene
 organic-soft-procedural procedural-geometry-nodes procedural-gn-iteration projection-and-scale
@@ -113,6 +117,13 @@ function inspectActionErrors(key: string, actual: string[]) {
       if (key === 'gn_default') expected.push('input_is_linked', 'out_of_range')
       if (['gn_expose', 'gn_value'].includes(key)) expected.push('out_of_range')
     }
+  } else if (key === 'evaluate') {
+    expected.push(
+      ...inheritedErrors.slice(4),
+      'modeling_resource_missing',
+      'modeling_revision_conflict',
+      'modeling_coverage_incomplete',
+    )
   } else {
     expected.push(
       ...inheritedErrors.slice(4),
@@ -230,13 +241,21 @@ function action(a: unknown, ids: Set<string>, codes: Set<string>, types: Row) {
     ? signatures[key]
     : Object.hasOwn(graphSignatures, key)
       ? graphSignatures[key]
-      : undefined
+      : Object.hasOwn(evaluateSignatures, key)
+        ? evaluateSignatures[key]
+        : undefined
   assert(expectedSignature !== undefined, 'unexpected action ' + key)
   assert.equal(
     a.effect,
-    ['task_read', 'observe', 'modifier_list', 'gn_catalog', 'gn_inspect', 'gn_sample'].includes(
-      key,
-    )
+    [
+      'task_read',
+      'observe',
+      'modifier_list',
+      'gn_catalog',
+      'gn_inspect',
+      'gn_sample',
+      'evaluate',
+    ].includes(key)
       ? 'read'
       : 'write',
   )
@@ -244,6 +263,8 @@ function action(a: unknown, ids: Set<string>, codes: Set<string>, types: Row) {
     row(p)
     return `${name}${p.required ? '' : '?'}:${p.type}`
   })
+  if (key === 'evaluate')
+    assert.deepEqual(actual, expectedSignature.split(' '), 'ordered signature: ' + key)
   assert.deepEqual(actual.sort(), expectedSignature.split(' ').sort(), 'signature mismatch: ' + key)
   if (host && a.op !== 'modeling_task_create') {
     const task = a.parameters.task_id
@@ -425,9 +446,11 @@ function validate(data: unknown) {
   const codes = new Set([...Object.keys(data.errors.domain), ...data.errors.existing])
   const ids = new Set<string>()
   assert(Array.isArray(data.actions) && data.actions.length > 0)
-  const expectedOrder = [...Object.keys(signatures), ...Object.keys(graphSignatures)].map(
-    (name) => 'modeling_' + name,
-  )
+  const expectedOrder = [
+    ...Object.keys(signatures),
+    ...Object.keys(graphSignatures),
+    ...Object.keys(evaluateSignatures),
+  ].map((name) => 'modeling_' + name)
   assert.deepEqual(
     data.actions.map((item: Row) => item.op),
     expectedOrder,
@@ -673,11 +696,16 @@ describe('modeling v1 declaration freeze', () => {
       actions.slice(0, initialCount).map((a) => a.op),
       Object.keys(signatures).map((k) => 'modeling_' + k),
     )
-    const graph = actions.slice(initialCount)
+    const graph = actions.slice(initialCount, initialCount + Object.keys(graphSignatures).length)
     assert.deepEqual(
       graph.map((a) => a.op),
       Object.keys(graphSignatures).map((k) => 'modeling_' + k),
       'graph action union and order',
+    )
+    assert.equal(actions.length, 29)
+    assert.deepEqual(
+      actions.slice(28).map((a) => a.op),
+      Object.keys(evaluateSignatures).map((k) => 'modeling_' + k),
     )
     const baseRead = (actions.find((a) => a.op === 'modeling_modifier_list') as Row)
       .errors as string[]
@@ -718,7 +746,6 @@ describe('modeling v1 declaration freeze', () => {
         'graph errors: ' + key,
       )
     }
-    assert.equal(actions.length, 28)
     assert.equal(data.types.gn_number, 'finite number')
     assert.deepEqual(data.types.gn_socket, ['NodeSocketInt', 'NodeSocketFloat', 'NodeSocketGeometry'])
     assert.deepEqual(data.types.gn_direction, ['INPUT', 'OUTPUT'])
@@ -810,5 +837,113 @@ describe('modeling v1 declaration freeze', () => {
     mutate((x) => {
       x.errors.domain.extra_domain = { owner: 'P', retryable: false, description: 'x' }
     }, 'third non-prefix domain code')
+  })
+
+  it('appends the single read-only evaluation action after the graph union with ordered parameters and observe errors', () => {
+    const data = JSON.parse(source())
+    const actions: Row[] = data.actions
+    const initial = Object.keys(signatures).map((k) => 'modeling_' + k)
+    const graph = Object.keys(graphSignatures).map((k) => 'modeling_' + k)
+    const evaluation = Object.keys(evaluateSignatures).map((k) => 'modeling_' + k)
+    assert.equal(initial.length, 17)
+    assert.equal(graph.length, 11)
+    assert.equal(actions.length, 29)
+    assert.deepEqual(
+      actions.map((a) => a.op),
+      [...initial, ...graph, ...evaluation],
+      'evaluation appended after the unchanged initial and graph slices',
+    )
+    const evaluate = actions[28]
+    assert.deepEqual(Object.keys(evaluate).sort(), [
+      'effect',
+      'errors',
+      'op',
+      'owner',
+      'parameters',
+      'roles',
+      'summary',
+      'tier',
+    ])
+    assert.equal(evaluate.op, 'modeling_evaluate')
+    assert.equal(evaluate.owner, 'P')
+    assert.equal(evaluate.tier, 'blender-session')
+    assert.equal(evaluate.effect, 'read')
+    assert.deepEqual(evaluate.roles, ['main', 'sub'])
+    assert.deepEqual(
+      Object.entries(evaluate.parameters as Row).map(([name, p]) => {
+        row(p)
+        return `${name}${p.required ? '' : '?'}:${p.type}`
+      }),
+      ['target:resource', 'task_id:id', 'acceptance_version:revision'],
+    )
+    const observe = actions.find((a) => a.op === 'modeling_observe') as Row
+    assert.deepEqual(
+      [...(evaluate.errors as string[])].sort(),
+      [...(observe.errors as string[])].sort(),
+      'evaluation errors equal observe errors',
+    )
+    assert.doesNotThrow(() => validate(data))
+    const md = doc()
+    expect(md).toContain(
+      '| `modeling_evaluate` | P | read | `target:resource, task_id:id, acceptance_version:revision` | 为指定任务与验收版本记录当前对象的几何观察及独立质量判定 |',
+    )
+    expect(md).toContain('0ea8875bce2466ed7d86a26806fc0a85e778d9f72c4ee2618f1fce8e176683fe')
+    expect(md).toContain('6822cebdbaa20648effed4920871b1c6f47455ed2f4c038b861f2cad00dcaa1b')
+    expect(md).toContain('## 2026-12-28 · 增量图动作并集')
+  })
+  it('rejects evaluation action drift in ownership, ordered signature and error ownership', () => {
+    const data = JSON.parse(source())
+    const mutate = (change: (x: typeof data) => void, label: string) => {
+      const copy = structuredClone(data)
+      change(copy)
+      expect(() => validate(copy), label).toThrow()
+    }
+    const evaluate = (x: typeof data) => x.actions[28]
+    mutate((x) => x.actions.pop(), 'missing evaluate')
+    mutate((x) => {
+      const action = evaluate(x)
+      x.actions[28] = x.actions[27]
+      x.actions[27] = action
+    }, 'evaluate not appended last')
+    mutate((x) => {
+      const params = evaluate(x).parameters as Record<string, Row>
+      evaluate(x).parameters = {
+        task_id: params.task_id,
+        target: params.target,
+        acceptance_version: params.acceptance_version,
+      }
+    }, 'evaluate parameter order')
+    mutate((x) => (evaluate(x).owner = 'H'), 'evaluate owner')
+    mutate((x) => (evaluate(x).tier = 'host-local'), 'evaluate tier')
+    mutate((x) => (evaluate(x).effect = 'write'), 'evaluate effect')
+    mutate((x) => (evaluate(x).roles = ['main']), 'evaluate roles')
+    mutate((x) => delete (evaluate(x).parameters as Row).acceptance_version, 'missing acceptance')
+    mutate(
+      (x) => (((evaluate(x).parameters as Row).task_id as Row).required = false),
+      'optional task',
+    )
+    mutate(
+      (x) => (((evaluate(x).parameters as Row).target as Row).type = 'text'),
+      'target type',
+    )
+    mutate(
+      (x) => (evaluate(x).parameters as Row).conclusion = { type: 'text', required: false },
+      'conclusion parameter',
+    )
+    mutate(
+      (x) =>
+        (evaluate(x).errors = (evaluate(x).errors as string[]).filter(
+          (code) => code !== 'modeling_coverage_incomplete',
+        )),
+      'missing coverage error',
+    )
+    mutate(
+      (x) => (evaluate(x).errors as string[]).push('scope_conflict'),
+      'extra write error',
+    )
+    mutate(
+      (x) => (evaluate(x).errors as string[]).push('out_of_range'),
+      'extra graph error',
+    )
   })
 })
