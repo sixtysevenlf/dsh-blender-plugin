@@ -127,6 +127,23 @@ function kernelImplementationOps(
   readText: (file: string) => string,
 ): string[] {
   if (!exists(dispatchPath)) return []
+  const domain = path.dirname(path.dirname(dispatchPath))
+  const needed = [
+    'actions/guarded_write.py',
+    'modifier_stack.py',
+    'intents.py',
+    'resources.py',
+    'observe.py',
+    'revisions.py',
+    'dependencies.py',
+    'geometry_stats.py',
+    'writesets.py',
+    'coordination.py',
+    'checkpoint.py',
+    'recovery.py',
+    '../generated/registry.py',
+  ]
+  if (!needed.every((relative) => exists(path.resolve(domain, relative)))) return []
   let text: string
   try {
     text = readText(dispatchPath)
@@ -278,12 +295,23 @@ function mapGatewayCode(
   if (raw === 'leased' || raw === 'py_busy' || raw === 'scope_conflict') {
     return { code: effect === 'write' ? 'scope_conflict' : 'scope_forbidden', ...rejected }
   }
-  if (raw === 'gateway_unreachable' || raw === 'backend_error' || raw === 'addon_timeout') {
-    return effect === 'write'
-      ? { code: 'modeling_recovery_required', scene: 'unknown', recovery: 'needs_recovery' }
-      : { code: 'unsupported', ...rejected }
+  if (
+    [
+      'scope_required',
+      'scope_forbidden',
+      'human_paused',
+      'human_modified',
+      'permission_denied',
+      'session_not_owner',
+      'not_attached',
+      'grant_expired',
+    ].includes(raw)
+  ) {
+    return { code: 'scope_forbidden', ...rejected }
   }
-  return { code: 'scope_forbidden', ...rejected }
+  return effect === 'write'
+    ? { code: 'modeling_recovery_required', scene: 'unknown', recovery: 'needs_recovery' }
+    : { code: 'unsupported', ...rejected }
 }
 
 function mapGatewayFailure(
@@ -293,6 +321,21 @@ function mapGatewayFailure(
 ): OperatorDomainResult {
   const raw =
     typeof reply.code === 'string' ? reply.code : typeof reply.error === 'string' ? reply.error : ''
+  if (
+    effect === 'write' &&
+    (reply.ok === true ||
+      reply.committed === true ||
+      reply.scene_changed === true ||
+      reply.scene_changed === 'unknown' ||
+      reply.recovery === 'needs_recovery' ||
+      raw === 'modeling_recovery_required')
+  ) {
+    return failureDomain(
+      'modeling_recovery_required',
+      reply.committed === true || reply.scene_changed === true ? true : 'unknown',
+      'needs_recovery',
+    )
+  }
   if (raw && isDeclaredFailure(op, raw)) {
     const scene =
       reply.scene_changed === true || reply.scene_changed === 'unknown'
@@ -355,7 +398,10 @@ function kernelHandler(
           : { ok: false, code: 'backend_error' }
         : { ...result.failure }
     } catch {
-      return failureDomain('scope_forbidden')
+      // Once the transport is called, failure to receive a reply cannot prove no edit ran.
+      return effect === 'write'
+        ? failureDomain('modeling_recovery_required', 'unknown', 'needs_recovery')
+        : failureDomain('scope_forbidden')
     }
     if (reply.ok === true && reply.op === op && isPlainRecord(reply.result)) {
       return reply.result as unknown as OperatorDomainResult
@@ -365,6 +411,15 @@ function kernelHandler(
 }
 
 export function createKernelTransportBinding(
+  options: KernelTransportOptions,
+): ModelingOpBinding | undefined {
+  return options.workflow.kernelActions(
+    () => undefined,
+    () => buildKernelTransportBinding(options),
+  )
+}
+
+function buildKernelTransportBinding(
   options: KernelTransportOptions,
 ): ModelingOpBinding | undefined {
   const readiness = resolveKernelReadiness(options.readiness)
