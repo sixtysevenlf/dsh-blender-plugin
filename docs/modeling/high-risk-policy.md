@@ -1,28 +1,37 @@
-# 高风险缺陷分类策略 v1（草案）
+# 高风险缺陷分类策略 v1
 
-> 状态：**draft / pending**。本文是任务 6.0 的开发准备提案，未获开发者内容验收，不触发新能力、不伪造用户批准、不据此勾选 6.0，也不开启 6.4。
+> 状态：**approved / reviewed**，稳定版本 `high-risk-v1`。本策略按开发者明确内容验收记录发布为 6.4 的开发依据；范围仅限五类规则及对应正文，不含任何豁免或其它政策，不实现或开启 6.4 高风险门，不改变功能旗标，技术任务勾选仍由主代理与开发者处理。
 
 关联：[策略数据 fixture](../../tests/fixtures/modeling/high-risk-v1.json) · [结构与状态测试](../../tests/unit/python/test_modeling_high_risk_policy.py) · [评估规范](../../openspec/changes/rebuild-agent-modeling-workflow/specs/blender/modeling-evaluation/spec.md) · [接口冻结草案](interface-freeze-v1.md) · [任务 6.0](../../openspec/changes/rebuild-agent-modeling-workflow/tasks.md)
 
-## 当前状态与准确的批准范围
+## 批准记录与版本
 
-| 项 | 当前值 |
+| 项 | 值 |
 | --- | --- |
-| 规则版本 | `high-risk-v1.draft.1` |
-| 状态 | `draft` |
-| 审批状态 | `pending`；`approved_by` 与 `approved_at` 均为空，`task_checked` 为 `false` |
-| 可触发能力 | 无。不注册知识叶、不改功能旗标、不实现或开启 6.4 高风险门 |
-| 内容验收 | 尚未取得开发者明确内容验收与授权记录 |
+| 稳定规则版本 | `high-risk-v1` |
+| 状态 / 稳定性 | `approved` / `reviewed` |
+| 批准人 | 开发者 `sixtysevenlf` |
+| 批准日期 | `2026-12-28` |
+| 事件引用 | `ask_91a659912f7cbe496e80adef` |
+| 原话 | “批准这五类规则和对应正文” |
+| 用途 | 作为 6.4 的开发依据 |
+| 批准范围 | **仅限这五类规则及对应正文**（`high-risk-v1`） |
+| 不含 | 任何豁免或其它政策 |
+| 个别风险豁免 | **不适用**。本批准不得用作任何个别风险豁免；每个高风险 finding 仍须修复，或取得宿主从真实用户事件签发的有效 `HumanDecisionRef` 后按该绑定范围放行并持续披露 |
+| 任务勾选 | 仍由主代理与开发者处理，本记录不代勾（`task_checked=false`） |
+| 记录可替换性 | Agent 自报、普通文本、工具参数或模型自述不得替换本记录 |
 
-真实规则发布必须有开发者验收。若开发者决定认可本草案，准确待批范围是 `high-risk-v1.draft.1` 的以下整体，缺一不可：
+### 原草案来源记录
 
-- [fixture](../../tests/fixtures/modeling/high-risk-v1.json) 中的 5 个高风险类别、各自版本、适用性、可观察证据与定位、反例、依据、归属与处置；
-- 一般风格事实处置为 `not_high_risk`、未知或覆盖不足单列 `degraded` 且不视为低风险；
-- 不写通用审美分数，不给未测量的预算、着色或比例阈值填数；
-- 本文的规则归属、版本化维护、改类评审与测试同步要求；
-- 技能参考正文（当前仅为临时暂存草案）与上述内容一致。
+| 项 | 值 |
+| --- | --- |
+| 原草案版本 | `high-risk-v1.draft.1` |
+| 草案正文 SHA-256 | `740492E9601027CC47C5278868DC2FB647EE24A794CF6964EBF5EAF49775DF8A` |
+| 原策略 JSON SHA-256 | `70D65FFA77287D407BFCAE06901242067015FC4272E99046091E105313451557` |
+| 原草案临时暂存路径 | `temp/test-artifacts/skills/blender-modeling/references/rules/high-risk-v1.md` |
+| 原字节保存路径 | `local-workspace/risk-approval/high-risk-v1-original.md` |
 
-授权记录至少写明认可人、日期、具体版本或提交、条目范围与结论；由开发者明确告知后才可记录授权、冻结版本并标记 6.0 完成。编码 Agent 不自行批准、不勾选任务，也不把本次草案当作 6.4 的已批准分类。
+五类政策正文语义保持原样；本次仅登记稳定版本 `high-risk-v1`、开发者批准记录、明确边界与来源摘要。最终技能参考稿暂存于 `local-workspace/risk-approval/high-risk-v1.md`，尚未登记到知识目录；知识目录适配由主代理独立安排。
 
 ## 分类原则
 
@@ -42,7 +51,7 @@
 | `inconsistent-solid-orientation` | 明示封闭实体的面朝向不一致 | **仅当**任务要求明确承诺水密实体、可 3D 打印或可制造封闭实体 | 明示封闭实体或打印件的完整求值网格中，相邻面共享边朝向不一致，内外关系不成立；定位到共享边与相邻面索引 | 开放布片法线朝向、双面显示材质、风格化自定义法线或着色偏好；未明示封闭实体承诺 | 封闭实体或打印件需要一致的内外朝向才能可靠切片与制造；评估规范列出严重法线错误为高风险示例 | P 线评估提取（6.2/6.3）；规则由建模评估领域负责人维护 |
 | `unusable-evaluated-geometry` | 所求交付几何为空或全部退化 | 任务要求交付非空可用网格或实体几何；明确只要空对象、占位或非几何产物时不适用 | 完整求值后的所求交付件面数为零或顶点数为零；或所有面面积均为零；定位到资源引用、求值统计、面索引与顶点坐标 | 低面数但面面积非零的简化模型；单个退化面或局部松散元素应先作为客观事实按语境处理，不自动升级 | 空或全退化几何无法用于后续测量、渲染或制造交付；评估规范要求严重损坏交付可用性的问题标为高风险 | P 线评估提取（6.2/6.3）；规则由建模评估领域负责人维护 |
 
-每个类别的 `version` 与 fixture 的 `rule_version` 一致，均为 `high-risk-v1.draft.1`。每个类别的处置均为 `high_risk_block`：先修复；否则仅在取得绑定当前几何指纹与规则版本的有效 `HumanDecisionRef` 后按该范围放行，并持续披露原 finding、风险与接受引用。
+每个类别的 `version` 与 fixture 的 `rule_version` 一致，均为 `high-risk-v1`。每个类别的处置均为 `high_risk_block`：先修复；否则仅在取得绑定当前几何指纹与规则版本的有效 `HumanDecisionRef` 后按该范围放行，并持续披露原 finding、风险与接受引用。
 
 ## 一般风格事实与未知覆盖
 
@@ -54,14 +63,14 @@
 | 项 | 约定 |
 | --- | --- |
 | 规则归属 | 建模评估领域负责人（P 线 evaluation） |
-| 交付策略 | 版本化交付策略；当前版本 `high-risk-v1.draft.1`，发布前不得作为已批准规则消费 |
+| 交付策略 | 版本化交付策略；稳定版本 `high-risk-v1` |
 | 观察提取归属 | P 线求值观察提取（6.2/6.3） |
 | 门消费归属 | 6.4 高风险门只消费已批准的规则版本，不私改分类 |
 | 变更流程 | 改类必须评审、递增 `rule_version`，并同步 fixture、本文与 `tests/unit/python/test_modeling_high_risk_policy.py` |
-| 内容验收 | 技能参考正文与策略须经开发者明确内容验收并记录授权后，才可发布真实规则或标记 6.0 完成 |
+| 内容验收 | 本次已记录开发者对五类规则及对应正文的明确内容验收；后续改类、范围外内容或再次发布仍须开发者明确内容验收并记录授权 |
 
-## 开发准备边界
+## 测试与实现边界
 
-- 本地测试只验证草案 fixture 的结构、版本、证据字段与状态真实性（`draft` / `pending`、未批准、未勾选），不代替开发者内容验收，也不证明运行时的判定正确性。
-- 现有知识目录守卫只接受 `foundation` / `method` / `recipe` 分类并要求登记到导航图，因此技能参考草案暂存于同工作树 `temp/test-artifacts/skills/blender-modeling/references/rules/high-risk-v1.md`，未登记为知识叶、未削弱守卫；待内容验收后由知识目录归属方决定如何登记 `references/rules/`。
-- 本次不写高风险门代码（6.4），不签发或消费 `DecisionGrant` / `HumanDecisionRef`，不调整功能旗标或历史断言。
+- 本地测试严格固定批准记录（批准人、日期、事件引用、原话、用途、边界）、稳定版本 `high-risk-v1`、五类分类的规范化摘要与参数、原草案版本与摘要，防止版本或分类漂移，并验证批准不可作为个别豁免、真实记录不可被自报替换。
+- 本次只更新策略 fixture、测试与本文；不写高风险门代码（6.4），不签发或消费 `DecisionGrant` / `HumanDecisionRef`，不调整功能旗标或历史断言。
+- 现有知识目录守卫仍只接受 `foundation` / `method` / `recipe` 分类；最终技能参考稿暂存于 `local-workspace/risk-approval/high-risk-v1.md`，原草案原字节保存于 `local-workspace/risk-approval/high-risk-v1-original.md`。本次未登记知识叶、未削弱守卫，知识目录适配由主代理独立安排。
