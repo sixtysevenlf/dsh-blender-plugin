@@ -130,11 +130,13 @@ function validateErrors(errors, allowedCodes) {
   }
   const domain = objectAt(data.domain, 'errors.domain')
   for (const [code, rawError] of Object.entries(domain)) {
-    if (!/^modeling_[a-z_]+$/.test(code)) fail('invalid domain error code ' + code)
+    const graphFailure = code === 'input_is_linked' || code === 'out_of_range'
+    if (!graphFailure && !/^modeling_[a-z_]+$/.test(code)) fail('invalid domain error code ' + code)
     if (registered.has(code)) fail('duplicate error code ' + code)
     const entry = objectAt(rawError, 'errors.domain.' + code)
     closedKeys(entry, ['owner', 'retryable', 'description'], 'errors.domain.' + code)
     if (!['H', 'P', 'I'].includes(entry.owner)) fail('errors.domain.' + code + '.owner is invalid')
+    if (graphFailure && entry.owner !== 'P') fail('errors.domain.' + code + '.owner must be P')
     if (typeof entry.retryable !== 'boolean')
       fail('errors.domain.' + code + '.retryable must be boolean')
     stringAt(entry.description, 'errors.domain.' + code + '.description')

@@ -359,6 +359,26 @@ const extraRejections: ExtraRejection[] = [
 ]
 
 describe('modeling contract generation', () => {
+  it('projects signed finite GN values and only the named native graph failures', async () => {
+    const render = await loadRender()
+    const source = structuredClone(realSource)
+    source.types.gn_number = 'finite number'
+    const descriptor = { owner: 'P', retryable: false, description: 'GN test' }
+    for (const code of ['input_is_linked', 'out_of_range']) source.errors.domain[code] = descriptor
+    const item = source.actions.find((entry) => entry.op === 'modeling_bevel_add')!
+    item.parameters.probe = { type: 'gn_number', required: false, default: -0.25 }
+    await expect(render(isolatedRoot, JSON.stringify(source))).resolves.toHaveLength(
+      fixture.baseline.fileCount,
+    )
+    source.errors.domain.unknown_graph_error = descriptor
+    await expect(render(isolatedRoot, JSON.stringify(source))).rejects.toThrow(
+      /invalid domain error/,
+    )
+    delete source.errors.domain.unknown_graph_error
+    source.errors.domain.input_is_linked = { ...descriptor, owner: 'H' }
+    await expect(render(isolatedRoot, JSON.stringify(source))).rejects.toThrow(/owner/)
+  })
+
   it('projects every frozen declaration-only action into all five generated surfaces', async () => {
     const result = await loadReal()
     eq(result.ok, true)

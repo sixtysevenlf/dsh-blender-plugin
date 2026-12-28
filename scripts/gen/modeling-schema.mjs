@@ -65,6 +65,8 @@ function scalarSchema(descriptor) {
       return { type: 'integer', minimum: 1, maximum: MAX_SAFE }
     case 'lowercase hex SHA-256':
       return { type: 'string', pattern: '^[0-9a-f]{64}$' }
+    case 'finite number':
+      return { type: 'number' }
     case 'nonnegative finite number':
       return { type: 'number', minimum: 0 }
     default:
