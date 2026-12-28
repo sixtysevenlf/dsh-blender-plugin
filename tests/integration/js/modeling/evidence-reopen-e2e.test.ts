@@ -42,7 +42,7 @@ const SUB_ID = 'sub-e2e'
 const SESSION = 'user-gui:e2e'
 const RID_OBJ = '11111111-2222-4333-8444-555555555555'
 const RID_MESH = '22222222-3333-4444-8555-666666666666'
-const artifactRoot = pkgPath('temp', 'test-artifacts', 'modeling-evidence-reopen-e2e')
+const artifactRoot = pkgPath('temp', 'test-artifacts', 'eval-reopen')
 const homes: string[] = []
 const fixtures: HostFixture[] = []
 
