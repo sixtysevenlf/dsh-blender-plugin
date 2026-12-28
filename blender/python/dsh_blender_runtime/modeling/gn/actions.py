@@ -1,711 +1,109 @@
 # -*- coding: utf-8 -*-
 """Geometry Nodes action semantics for the trusted modeling kernel.
 
-This module is the Python body of the eleven declared modeling_gn_* actions.
-Importing it never imports bpy: validate() is pure, execute_read() only reads the
-live runtime and apply_write() is only invoked inside the trusted write guard's
-protected callback (this module registers no alternate write path). Results keep
-the unified modeling domain shape used by modeling.actions.dispatch
-(ok/committed/complete/targets/affected/persistence/observations/artifacts/
-failure) and place bounded action content strictly under the gn field as strict
-JSON. Writes report the old input targets and real current affected references
-whose revisions advanced, plus applicable evaluated observation references.
+This module defines the public actions.validate/execute_read/apply_write entry
+points for the eleven declared modeling_gn_* actions. Importing it never imports
+bpy: validate() is pure, execute_read() only reads the live runtime and
+apply_write() is only invoked inside the trusted write guard's protected callback
+(this module registers no alternate write path). Results keep the unified
+modeling domain shape used by modeling.actions.dispatch and place bounded action
+content strictly under the gn field as strict JSON.
 """
 
 import json
-import math
-
-from collections.abc import Mapping
 
 from .. import observe, resources, revisions
-from . import catalog, edit_controls, edit_links, edit_nodes, graph, interface, report
-
-MODELING_GN_CATALOG = "modeling_gn_catalog"
-MODELING_GN_INSPECT = "modeling_gn_inspect"
-MODELING_GN_SAMPLE = "modeling_gn_sample"
-MODELING_GN_CREATE = "modeling_gn_create"
-MODELING_GN_ADD = "modeling_gn_add"
-MODELING_GN_PROPERTY = "modeling_gn_property"
-MODELING_GN_DEFAULT = "modeling_gn_default"
-MODELING_GN_CONNECT = "modeling_gn_connect"
-MODELING_GN_EXPOSE = "modeling_gn_expose"
-MODELING_GN_ATTACH = "modeling_gn_attach"
-MODELING_GN_VALUE = "modeling_gn_value"
-
-READ_ACTIONS = (MODELING_GN_CATALOG, MODELING_GN_INSPECT, MODELING_GN_SAMPLE)
-WRITE_ACTIONS = (
-    MODELING_GN_CREATE,
+from . import catalog, edit_controls, edit_links, edit_nodes, graph, interface
+from .action_inputs import (
+    ACTION_NAMES,
+    CATALOG_DESCRIPTION_CHARS,
+    CATALOG_LIMIT,
+    MAX_KEYWORDS,
+    MAX_OBSERVATIONS,
+    MAX_PROP_CHOICES,
+    MAX_PROPERTIES,
+    MAX_SEEDED,
+    MAX_TEXT,
+    MAX_USERS,
     MODELING_GN_ADD,
-    MODELING_GN_PROPERTY,
-    MODELING_GN_DEFAULT,
-    MODELING_GN_CONNECT,
-    MODELING_GN_EXPOSE,
     MODELING_GN_ATTACH,
+    MODELING_GN_CATALOG,
+    MODELING_GN_CONNECT,
+    MODELING_GN_CREATE,
+    MODELING_GN_DEFAULT,
+    MODELING_GN_EXPOSE,
+    MODELING_GN_INSPECT,
+    MODELING_GN_PROPERTY,
+    MODELING_GN_SAMPLE,
     MODELING_GN_VALUE,
+    READ_ACTIONS,
+    SHARED_WRITE_ACTIONS,
+    WRITE_ACTIONS,
+    is_gn_action,
+    is_read_action,
+    is_write_action,
+    validate_inputs,
 )
-ACTION_NAMES = READ_ACTIONS + WRITE_ACTIONS
-SHARED_WRITE_ACTIONS = frozenset(
-    (MODELING_GN_ADD, MODELING_GN_PROPERTY, MODELING_GN_DEFAULT, MODELING_GN_CONNECT, MODELING_GN_EXPOSE)
+from .action_results import (
+    _artifact,
+    _bounded_controls,
+    _clip,
+    _compact_added_node,
+    _compact_graph,
+    _compact_hit,
+    _compact_interface,
+    _compact_node_detail,
+    _failure,
+    _operator_observation,
+    _read_ok,
+    _sample_report,
+    _targets_of,
+    _tree_brief,
+    _write_ok,
+    clean_json,
 )
 
-EXPOSE_SOCKET_TYPES = ("NodeSocketInt", "NodeSocketFloat", "NodeSocketGeometry")
-EXPOSE_DIRECTIONS = ("INPUT", "OUTPUT")
-
-CATALOG_LIMIT = 12
-CATALOG_DESCRIPTION_CHARS = 240
-MAX_PROPERTIES = 8
-MAX_PROP_CHOICES = 16
-MAX_KEYWORDS = 12
-MAX_TEXT = 512
-MAX_DETAIL = 300
-MAX_NODES = 48
-MAX_LINKS = 64
-MAX_INTERFACES = 24
-MAX_USERS = 12
-MAX_SOCKETS = 32
-MAX_OBSERVATIONS = 8
-MAX_SEEDED = 24
-MAX_SOURCES = 8
-MAX_CONTROLS = 24
-
-_COUNT_KEYS = (
-    "vertices", "edges", "faces", "triangles", "boundary_edges", "loose_edges", "objects", "instances",
-)
-_DEFAULT_ERRORS = {
-    MODELING_GN_CATALOG: frozenset((
-        "invalid_params", "caller_identity_required", "scope_forbidden", "session_required",
-        "session_not_ready", "unsupported", "modeling_resource_missing", "modeling_revision_conflict",
-    )),
-    MODELING_GN_INSPECT: frozenset((
-        "invalid_params", "caller_identity_required", "scope_forbidden", "session_required",
-        "session_not_ready", "unsupported", "modeling_resource_missing", "modeling_revision_conflict",
-    )),
-    MODELING_GN_SAMPLE: frozenset((
-        "invalid_params", "caller_identity_required", "scope_forbidden", "session_required",
-        "session_not_ready", "unsupported", "modeling_resource_missing", "modeling_revision_conflict",
-        "modeling_coverage_incomplete",
-    )),
-    MODELING_GN_CREATE: frozenset((
-        "invalid_params", "caller_identity_required", "scope_forbidden", "session_required", "session_not_ready",
-        "unsupported", "scope_conflict", "modeling_recovery_required", "modeling_resource_missing",
-        "modeling_revision_conflict",
-    )),
-    MODELING_GN_ADD: frozenset((
-        "invalid_params", "caller_identity_required", "scope_forbidden", "session_required", "session_not_ready",
-        "unsupported", "scope_conflict", "modeling_recovery_required", "modeling_resource_missing",
-        "modeling_revision_conflict",
-    )),
-    MODELING_GN_PROPERTY: frozenset((
-        "invalid_params", "caller_identity_required", "scope_forbidden", "session_required", "session_not_ready",
-        "unsupported", "scope_conflict", "modeling_recovery_required", "modeling_resource_missing",
-        "modeling_revision_conflict",
-    )),
-    MODELING_GN_DEFAULT: frozenset((
-        "invalid_params", "caller_identity_required", "scope_forbidden", "session_required", "session_not_ready",
-        "unsupported", "scope_conflict", "modeling_recovery_required", "modeling_resource_missing",
-        "modeling_revision_conflict", "input_is_linked", "out_of_range",
-    )),
-    MODELING_GN_CONNECT: frozenset((
-        "invalid_params", "caller_identity_required", "scope_forbidden", "session_required", "session_not_ready",
-        "unsupported", "scope_conflict", "modeling_recovery_required", "modeling_resource_missing",
-        "modeling_revision_conflict",
-    )),
-    MODELING_GN_EXPOSE: frozenset((
-        "invalid_params", "caller_identity_required", "scope_forbidden", "session_required", "session_not_ready",
-        "unsupported", "scope_conflict", "modeling_recovery_required", "modeling_resource_missing",
-        "modeling_revision_conflict", "out_of_range",
-    )),
-    MODELING_GN_ATTACH: frozenset((
-        "invalid_params", "caller_identity_required", "scope_forbidden", "session_required", "session_not_ready",
-        "unsupported", "scope_conflict", "modeling_recovery_required", "modeling_resource_missing",
-        "modeling_revision_conflict",
-    )),
-    MODELING_GN_VALUE: frozenset((
-        "invalid_params", "caller_identity_required", "scope_forbidden", "session_required", "session_not_ready",
-        "unsupported", "scope_conflict", "modeling_recovery_required", "modeling_resource_missing",
-        "modeling_revision_conflict", "out_of_range",
-    )),
-}
-_VALIDATION_CODES = frozenset((
-    "invalid_type", "invalid_enum", "non_finite", "invalid_range", "invalid_out_of_range",
-    "unknown_field", "missing_field", "empty_string",
-))
-_ERROR_TEXT_KEYS = (
-    "input", "expected", "reason", "dependency", "handle", "property", "identifier", "object_name",
-    "tree_id", "kind", "operation", "op",
-)
-_ERROR_NUMBER_KEYS = ("expected_revision", "current_revision", "expected_generation", "current_generation")
+__all__ = [
+    "ACTION_NAMES",
+    "CATALOG_DESCRIPTION_CHARS",
+    "CATALOG_LIMIT",
+    "MAX_KEYWORDS",
+    "MAX_PROP_CHOICES",
+    "MAX_PROPERTIES",
+    "MAX_TEXT",
+    "MODELING_GN_ADD",
+    "MODELING_GN_ATTACH",
+    "MODELING_GN_CATALOG",
+    "MODELING_GN_CONNECT",
+    "MODELING_GN_CREATE",
+    "MODELING_GN_DEFAULT",
+    "MODELING_GN_EXPOSE",
+    "MODELING_GN_INSPECT",
+    "MODELING_GN_PROPERTY",
+    "MODELING_GN_SAMPLE",
+    "MODELING_GN_VALUE",
+    "READ_ACTIONS",
+    "SHARED_WRITE_ACTIONS",
+    "WRITE_ACTIONS",
+    "apply_write",
+    "clean_json",
+    "execute_read",
+    "is_gn_action",
+    "is_read_action",
+    "is_write_action",
+    "validate",
+]
 
 
-# ── strict JSON and bounded helpers ───────────────────────────────────────────
-
-
-def clean_json(value, *, depth=0, max_items=256):
-    """Return strict JSON-safe data: finite numbers only, bounded strings and no raw objects."""
-    if depth > 8:
-        return None
-    if value is None or isinstance(value, bool):
-        return value
-    if isinstance(value, int):
-        return int(value)
-    if isinstance(value, float):
-        number = float(value)
-        return number if math.isfinite(number) else None
-    if isinstance(value, str):
-        return value if len(value) <= MAX_TEXT else value[:MAX_TEXT]
-    if isinstance(value, Mapping):
-        out = {}
-        for index, (key, item) in enumerate(value.items()):
-            if index >= max_items:
-                break
-            if not isinstance(key, str):
-                key = str(key)
-            if not key:
-                continue
-            out[key[:128]] = clean_json(item, depth=depth + 1, max_items=max_items)
-        return out
-    if isinstance(value, (list, tuple)):
-        return [clean_json(item, depth=depth + 1, max_items=max_items) for item in list(value)[:max_items]]
-    return None
-
-
-def _clip(text, limit):
-    if not isinstance(text, str):
-        return ""
-    if len(text) <= limit:
-        return text
-    return text[: max(0, limit - 1)] + "\u2026"
-
-
-def is_gn_action(op):
-    return isinstance(op, str) and op in ACTION_NAMES
-
-
-def is_read_action(op):
-    return isinstance(op, str) and op in READ_ACTIONS
-
-
-def is_write_action(op):
-    return isinstance(op, str) and op in WRITE_ACTIONS
-
-
-# ── pure argument validation ──────────────────────────────────────────────────
-
-
-def _check_keys(args, required, optional=()):
-    keys = set(args)
-    required_set = set(required)
-    optional_set = set(optional)
-    missing = sorted(required_set - keys)
-    extra = sorted(keys - required_set - optional_set)
-    if missing or extra:
-        raise resources.ModelingError(
-            "invalid_params",
-            "arguments do not match the declared GN action schema",
-            {"missing": missing, "extra": extra},
-        )
-
-
-def _expect_text(value, label):
-    if not isinstance(value, str) or not value.strip():
-        raise resources.ModelingError(
-            "invalid_params",
-            label + " must be a non-empty string",
-            {"input": label, "expected": "nonempty text"},
-        )
-    return value
-
-
-def _expect_bool(value, label):
-    if not isinstance(value, bool):
-        raise resources.ModelingError(
-            "invalid_params",
-            label + " must be a boolean",
-            {"input": label, "expected": "boolean"},
-        )
-    return value
-
-
-def _expect_number(value, label):
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise resources.ModelingError(
-            "invalid_params",
-            label + " must be a finite number",
-            {"input": label, "expected": "finite number"},
-        )
-    if isinstance(value, float) and not math.isfinite(value):
-        raise resources.ModelingError(
-            "invalid_params",
-            label + " must be a finite number",
-            {"input": label, "expected": "finite number"},
-        )
-    return value if isinstance(value, int) else float(value)
-
-
-def _expect_ref(value, label, kind):
-    try:
-        ref = resources.validate_ref(value)
-    except resources.ModelingError as error:
-        raise resources.ModelingError(
-            "invalid_params",
-            label + " must be a " + kind + " resource reference: " + error.message,
-            {"input": label, "expected": kind},
-        ) from None
-    if ref["kind"] != kind:
-        raise resources.ModelingError(
-            "invalid_params",
-            label + " must be a " + kind + " resource reference",
-            {"input": label, "expected": kind, "kind": ref["kind"]},
-        )
-    return ref
-
-
-def _optional_shared(args, params):
-    if "shared" in args:
-        params["shared"] = _expect_bool(args["shared"], "shared")
-    return params
-
-
-def _validate_catalog(args):
-    _check_keys(args, (), ("query",))
-    params = {}
-    if "query" in args:
-        params["query"] = _expect_text(args["query"], "query")
-    return params
-
-
-def _validate_inspect(args):
-    _check_keys(args, ("target",), ("node",))
-    params = {"target": _expect_ref(args["target"], "target", "node_tree")}
-    if "node" in args:
-        params["node"] = _expect_text(args["node"], "node")
-    return params
-
-
-def _validate_sample(args):
-    _check_keys(args, ("target", "tree"))
-    return {
-        "target": _expect_ref(args["target"], "target", "object"),
-        "tree": _expect_ref(args["tree"], "tree", "node_tree"),
-    }
-
-
-def _validate_create(args):
-    _check_keys(args, ("target",), ("name",))
-    params = {"target": _expect_ref(args["target"], "target", "object")}
-    if "name" in args:
-        params["name"] = _expect_text(args["name"], "name")
-    return params
-
-
-def _validate_add(args):
-    _check_keys(args, ("target", "node_type"), ("shared",))
-    params = {
-        "target": _expect_ref(args["target"], "target", "node_tree"),
-        "node_type": _expect_text(args["node_type"], "node_type"),
-    }
-    return _optional_shared(args, params)
-
-
-def _validate_property(args):
-    _check_keys(args, ("target", "node", "property", "choice"), ("shared",))
-    params = {
-        "target": _expect_ref(args["target"], "target", "node_tree"),
-        "node": _expect_text(args["node"], "node"),
-        "property": _expect_text(args["property"], "property"),
-        "choice": _expect_text(args["choice"], "choice"),
-    }
-    return _optional_shared(args, params)
-
-
-def _validate_default(args):
-    _check_keys(args, ("target", "node", "socket", "value"), ("shared",))
-    params = {
-        "target": _expect_ref(args["target"], "target", "node_tree"),
-        "node": _expect_text(args["node"], "node"),
-        "socket": _expect_text(args["socket"], "socket"),
-        "value": _expect_number(args["value"], "value"),
-    }
-    return _optional_shared(args, params)
-
-
-def _validate_connect(args):
-    _check_keys(args, ("target", "source", "destination"), ("shared",))
-    params = {
-        "target": _expect_ref(args["target"], "target", "node_tree"),
-        "source": _expect_text(args["source"], "source"),
-        "destination": _expect_text(args["destination"], "destination"),
-    }
-    return _optional_shared(args, params)
-
-
-def _validate_expose(args):
-    _check_keys(args, ("target", "name", "socket_type", "direction"), ("default_value", "minimum", "maximum", "shared"))
-    params = {
-        "target": _expect_ref(args["target"], "target", "node_tree"),
-        "name": _expect_text(args["name"], "name"),
-    }
-    socket_type = args["socket_type"]
-    if socket_type not in EXPOSE_SOCKET_TYPES:
-        raise resources.ModelingError(
-            "invalid_params",
-            "socket_type must be one of " + repr(list(EXPOSE_SOCKET_TYPES)),
-            {"input": "socket_type", "expected": "declared socket type", "domain": list(EXPOSE_SOCKET_TYPES)},
-        )
-    direction = args["direction"]
-    if direction not in EXPOSE_DIRECTIONS:
-        raise resources.ModelingError(
-            "invalid_params",
-            "direction must be one of " + repr(list(EXPOSE_DIRECTIONS)),
-            {"input": "direction", "expected": "declared direction", "domain": list(EXPOSE_DIRECTIONS)},
-        )
-    params["socket_type"] = socket_type
-    params["direction"] = direction
-    numeric = {}
-    for key in ("default_value", "minimum", "maximum"):
-        if key in args:
-            numeric[key] = _expect_number(args[key], key)
-    if socket_type == "NodeSocketGeometry":
-        if direction == "INPUT":
-            raise resources.ModelingError(
-                "invalid_params",
-                "geometry interfaces can only be exposed as OUTPUT",
-                {"input": "socket_type", "reason": "unsupported_control_type", "value": socket_type,
-                 "domain": list(EXPOSE_SOCKET_TYPES)},
-            )
-        for key in ("default_value", "minimum", "maximum"):
-            if key in numeric:
-                raise resources.ModelingError(
-                    "invalid_params",
-                    "geometry interfaces do not accept " + key,
-                    {"input": key, "reason": "unsupported_default"},
-                )
-    params.update(numeric)
-    return _optional_shared(args, params)
-
-
-def _validate_attach(args):
-    _check_keys(args, ("target", "tree"))
-    return {
-        "target": _expect_ref(args["target"], "target", "object"),
-        "tree": _expect_ref(args["tree"], "tree", "node_tree"),
-    }
-
-
-def _validate_value(args):
-    _check_keys(args, ("target", "tree", "identifier", "value"))
-    return {
-        "target": _expect_ref(args["target"], "target", "object"),
-        "tree": _expect_ref(args["tree"], "tree", "node_tree"),
-        "identifier": _expect_text(args["identifier"], "identifier"),
-        "value": _expect_number(args["value"], "value"),
-    }
-
-
-_VALIDATORS = {
-    MODELING_GN_CATALOG: _validate_catalog,
-    MODELING_GN_INSPECT: _validate_inspect,
-    MODELING_GN_SAMPLE: _validate_sample,
-    MODELING_GN_CREATE: _validate_create,
-    MODELING_GN_ADD: _validate_add,
-    MODELING_GN_PROPERTY: _validate_property,
-    MODELING_GN_DEFAULT: _validate_default,
-    MODELING_GN_CONNECT: _validate_connect,
-    MODELING_GN_EXPOSE: _validate_expose,
-    MODELING_GN_ATTACH: _validate_attach,
-    MODELING_GN_VALUE: _validate_value,
-}
+# ── public validation entry point (defined here, pure implementation in action_inputs) ──
 
 
 def validate(op, value):
     """Side-effect-free validation of declared GN fields and kinds; raises ModelingError."""
-    if not isinstance(op, str) or op not in _VALIDATORS:
-        raise resources.ModelingError(
-            "unsupported",
-            "unsupported modeling GN action",
-            {"input": "op", "op": op[:64] if isinstance(op, str) else type(op).__name__},
-        )
-    if not isinstance(value, dict):
-        raise resources.ModelingError(
-            "invalid_params",
-            "modeling GN input must be an object",
-            {"input": "value", "expected": "object"},
-        )
-    return _VALIDATORS[op](value)
-
-
-# ── error mapping and unified domain results ──────────────────────────────────
-
-
-def _declared_errors(op):
-    try:
-        from ...generated import registry
-
-        row = getattr(registry, "MODELING_ACTIONS", {}).get(op) if isinstance(op, str) else None
-        if isinstance(row, dict):
-            errors = row.get("errors")
-            if isinstance(errors, (list, tuple, set, frozenset)) and all(isinstance(code, str) for code in errors):
-                return frozenset(errors)
-    except Exception:
-        pass
-    return _DEFAULT_ERRORS.get(op, frozenset())
-
-
-def _map_code(op, code):
-    if not isinstance(code, str) or not code:
-        return "unsupported"
-    if code in _declared_errors(op):
-        return code
-    if code in _VALIDATION_CODES or code in ("input_is_linked", "out_of_range"):
-        return "invalid_params"
-    return "unsupported"
-
-
-def _bound_domain(domain):
-    if isinstance(domain, Mapping):
-        out = {}
-        for index, (key, value) in enumerate(domain.items()):
-            if index >= 16:
-                break
-            if not isinstance(key, str):
-                continue
-            if value is None or isinstance(value, (bool, int, str)):
-                out[key[:64]] = value[:128] if isinstance(value, str) else value
-            elif isinstance(value, float) and math.isfinite(value):
-                out[key[:64]] = value
-        return out
-    if isinstance(domain, (list, tuple)):
-        out = []
-        for item in list(domain)[:32]:
-            if item is None or isinstance(item, (bool, int)):
-                out.append(item)
-            elif isinstance(item, float) and math.isfinite(item):
-                out.append(item)
-            elif isinstance(item, str):
-                out.append(item[:64])
-        return out
-    return None
-
-
-def _error_gn(op, error, mapped_code):
-    details = error.details if isinstance(getattr(error, "details", None), dict) else {}
-    info = {"code": mapped_code}
-    native = getattr(error, "code", None)
-    if isinstance(native, str) and native and native != mapped_code:
-        info["native"] = native[:64]
-    for key in _ERROR_TEXT_KEYS:
-        value = details.get(key)
-        if isinstance(value, str) and value:
-            info[key] = value[:MAX_TEXT]
-    for key in _ERROR_NUMBER_KEYS:
-        value = details.get(key)
-        if isinstance(value, int) and not isinstance(value, bool):
-            info[key] = value
-    value = details.get("value")
-    if isinstance(value, bool):
-        info["value"] = value
-    elif isinstance(value, str):
-        info["value"] = value[:128]
-    elif isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(float(value)):
-        info["value"] = value
-    if "domain" in details:
-        bounded = _bound_domain(details["domain"])
-        if bounded is not None:
-            info["domain"] = bounded
-    users = details.get("users")
-    if isinstance(users, (list, tuple)):
-        info["users"] = [str(item)[:128] for item in list(users)[:MAX_USERS]]
-    return clean_json(info)
-
-
-def _clean_targets(targets):
-    refs = []
-    seen = set()
-    for item in targets or []:
-        try:
-            ref = resources.validate_ref(item)
-        except Exception:
-            continue
-        if ref["id"] in seen:
-            continue
-        seen.add(ref["id"])
-        refs.append(ref)
-    return refs
-
-
-def _targets_of(value):
-    params = value if isinstance(value, dict) else {}
-    refs = []
-    for key in ("target", "tree"):
-        candidate = params.get(key)
-        if isinstance(candidate, dict):
-            try:
-                ref = resources.validate_ref(candidate)
-            except Exception:
-                continue
-            if ref["id"] not in {item["id"] for item in refs}:
-                refs.append(ref)
-    return refs
-
-
-def _failure(op, error, *, targets=None, mutated=False):
-    if not isinstance(error, resources.ModelingError):
-        error = resources.ModelingError("unsupported", str(error) or "modeling GN action failed")
-    if mutated:
-        code = "modeling_recovery_required"
-        scene_changed = "unknown"
-        recovery = "needs_recovery"
-    else:
-        code = _map_code(op, error.code)
-        scene_changed = False
-        recovery = "rejected_before_write"
-    result = {
-        "ok": False,
-        "committed": False,
-        "complete": False,
-        "targets": _clean_targets(targets),
-        "affected": [],
-        "persistence": None,
-        "observations": [],
-        "artifacts": [],
-        "failure": {"code": code, "scene_changed": scene_changed, "recovery": recovery},
-        "gn": {"error": _error_gn(op, error, code)},
-    }
-    message = error.message if isinstance(error.message, str) else ""
-    if message:
-        result["detail"] = message[:MAX_DETAIL]
-    return clean_json(result)
-
-
-def _read_ok(targets, gn, *, observations=None, artifacts=None):
-    return clean_json(
-        {
-            "ok": True,
-            "committed": False,
-            "complete": True,
-            "targets": _clean_targets(targets),
-            "affected": [],
-            "persistence": None,
-            "observations": list(observations or []),
-            "artifacts": list(artifacts or []),
-            "failure": None,
-            "gn": gn,
-        }
-    )
-
-
-def _write_ok(targets, affected, gn, observations, artifacts):
-    return clean_json(
-        {
-            "ok": True,
-            "committed": True,
-            "complete": True,
-            "targets": _clean_targets(targets),
-            "affected": _clean_targets(affected),
-            "persistence": None,
-            "observations": list(observations or []),
-            "artifacts": list(artifacts or []),
-            "failure": None,
-            "gn": gn,
-        }
-    )
+    return validate_inputs(op, value)
 
 
 # ── observations ──────────────────────────────────────────────────────────────
-
-
-def _coverage_string(coverage):
-    if isinstance(coverage, str):
-        return coverage if coverage in ("complete", "partial", "unavailable") else "unavailable"
-    if isinstance(coverage, dict):
-        if coverage.get("complete") is True:
-            return "complete"
-        if coverage.get("unknown"):
-            return "partial"
-        return "unavailable"
-    return "unavailable"
-
-
-def _compact_bounds(bounds):
-    if not isinstance(bounds, dict):
-        return None
-    out = {}
-    for key in ("min", "max", "size"):
-        raw = bounds.get(key)
-        if not isinstance(raw, (list, tuple)) or len(raw) != 3:
-            return None
-        numbers = []
-        for item in raw:
-            if isinstance(item, bool) or not isinstance(item, (int, float)):
-                return None
-            number = float(item)
-            if not math.isfinite(number):
-                return None
-            numbers.append(number)
-        out[key] = numbers
-    return out
-
-
-def _compact_observation_data(data):
-    if not isinstance(data, dict):
-        return {"space": None, "counts": {}, "bounds": None, "empty": False}
-    counts = {}
-    raw_counts = data.get("counts")
-    if isinstance(raw_counts, dict):
-        for key in _COUNT_KEYS:
-            value = raw_counts.get(key)
-            if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
-                counts[key] = value
-    space = data.get("space")
-    return {
-        "space": space if isinstance(space, str) and len(space) <= 32 else None,
-        "counts": counts,
-        "bounds": _compact_bounds(data.get("bounds")),
-        "empty": data.get("empty") is True,
-    }
-
-
-def _operator_observation(observation):
-    if not isinstance(observation, dict):
-        raise resources.ModelingError("unsupported", "observation shape is invalid")
-    target = resources.validate_ref(observation.get("target"))
-    view = observation.get("view")
-    if view not in ("base", "evaluated"):
-        raise resources.ModelingError("unsupported", "observation view is invalid")
-    digest = observation.get("digest")
-    if not isinstance(digest, str) or len(digest) != 64:
-        raise resources.ModelingError("unsupported", "observation digest is invalid")
-    revision_map = {}
-    raw_revisions = observation.get("revisions")
-    if isinstance(raw_revisions, dict):
-        for resource_id, entry in raw_revisions.items():
-            if not isinstance(resource_id, str) or not resources.is_uuid4_lowercase(resource_id):
-                continue
-            if isinstance(entry, dict):
-                if entry.get("status", "live") != "live":
-                    continue
-                revision = entry.get("revision")
-            else:
-                revision = entry
-            if isinstance(revision, int) and not isinstance(revision, bool) and revision >= 1:
-                revision_map[resource_id] = revision
-    revision_map[target["id"]] = target["revision"]
-    return {
-        "target": target,
-        "view": view,
-        "revisions": revision_map,
-        "digest": digest,
-        "coverage": _coverage_string(observation.get("coverage")),
-        "data": _compact_observation_data(observation.get("data")),
-    }
-
-
-def _artifact(operator_observation):
-    return {
-        "id": "obs-" + operator_observation["target"]["id"],
-        "kind": "observation",
-        "reference": operator_observation["digest"],
-    }
 
 
 def _observe_objects(object_refs, scene):
@@ -733,49 +131,6 @@ def _observe_objects(object_refs, scene):
         observations.append(compact)
         artifacts.append(_artifact(compact))
     return observations, artifacts
-
-
-def _sample_report(ob, scene):
-    try:
-        raw = report.evaluated_report(ob, scene=scene)
-    except Exception:
-        return None
-    if not isinstance(raw, dict):
-        return None
-    realized = raw.get("realized") if isinstance(raw.get("realized"), dict) else {}
-    instances = raw.get("instances") if isinstance(raw.get("instances"), dict) else {}
-    return {
-        "evaluated_type": raw.get("evaluated_type"),
-        "domain": raw.get("domain"),
-        "base": raw.get("base"),
-        "realized": {key: realized.get(key) for key in ("supported", "status", "counts", "bounds", "empty", "reason")},
-        "instances": {
-            "supported": instances.get("supported"),
-            "status": instances.get("status"),
-            "count": instances.get("count"),
-            "vertices": instances.get("vertices"),
-            "edges": instances.get("edges"),
-            "faces": instances.get("faces"),
-            "bounds": instances.get("bounds"),
-            "empty": instances.get("empty"),
-            "reason": instances.get("reason"),
-            "sources": list(instances.get("sources") or [])[:MAX_SOURCES],
-        },
-        "totals": raw.get("totals"),
-        "domains": raw.get("domains"),
-        "coverage": raw.get("coverage"),
-        "verdict": raw.get("verdict"),
-    }
-
-
-def _bounded_controls(controls):
-    if not isinstance(controls, dict):
-        return {}
-    out = {}
-    for key, value in list(controls.items())[:MAX_CONTROLS]:
-        if isinstance(key, str):
-            out[key] = value
-    return out
 
 
 # ── resource helpers ──────────────────────────────────────────────────────────
@@ -895,33 +250,6 @@ def _failure_after(op, error, params, before, scene):
 # ── read handlers ─────────────────────────────────────────────────────────────
 
 
-def _compact_hit(hit):
-    properties = {}
-    raw_props = getattr(hit, "properties", None)
-    if isinstance(raw_props, Mapping):
-        for index, (key, choices) in enumerate(raw_props.items()):
-            if index >= MAX_PROPERTIES:
-                break
-            if not isinstance(key, str):
-                continue
-            items = []
-            for choice in list(choices or [])[:MAX_PROP_CHOICES]:
-                items.append(str(choice)[:64])
-            properties[key[:64]] = items
-    keywords = [str(word)[:64] for word in list(getattr(hit, "keywords", ()) or [])[:MAX_KEYWORDS]]
-    return {
-        "id": hit.id,
-        "label": hit.label,
-        "description": _clip(hit.description, CATALOG_DESCRIPTION_CHARS),
-        "description_missing": bool(hit.description_missing),
-        "category": hit.category,
-        "keywords": keywords,
-        "properties": properties,
-        "score": hit.score,
-        "matched_fields": [str(field)[:64] for field in list(hit.matched_fields or [])[:8]],
-    }
-
-
 def _read_catalog(params, scene):
     query = params.get("query")
     try:
@@ -968,149 +296,6 @@ def _read_catalog(params, scene):
         },
     }
     return _read_ok([], gn)
-
-
-def _tree_brief(tree_ref, tree):
-    return {
-        "id": tree_ref["id"],
-        "revision": tree_ref["revision"],
-        "generation": tree_ref["generation"],
-        "name": getattr(tree, "name", ""),
-        "fingerprint": graph.read_registry(tree).get("fingerprint"),
-    }
-
-
-def _compact_node_detail(detail):
-    def sockets(items):
-        rows = []
-        raw = list(items or [])
-        for sock in raw[:MAX_SOCKETS]:
-            rows.append(
-                {
-                    "handle": sock.get("handle"),
-                    "id": sock.get("id"),
-                    "name": sock.get("name"),
-                    "type": sock.get("type"),
-                    "kind": sock.get("kind"),
-                    "direction": sock.get("direction"),
-                    "index": sock.get("index"),
-                    "enabled": bool(sock.get("enabled", True)),
-                    "multi_input": bool(sock.get("multi_input", False)),
-                    "linked": bool(sock.get("linked", False)),
-                    "default": sock.get("default"),
-                }
-            )
-        return rows, len(raw) > MAX_SOCKETS
-
-    inputs = list(detail.get("inputs") or [])
-    outputs = list(detail.get("outputs") or [])
-    props = detail.get("props") if isinstance(detail.get("props"), Mapping) else {}
-    props_out = {}
-    for key in list(props)[:MAX_PROPERTIES]:
-        props_out[str(key)[:64]] = props[key]
-    inputs_out, inputs_cut = sockets(inputs)
-    outputs_out, outputs_cut = sockets(outputs)
-    return {
-        "handle": detail.get("handle"),
-        "type": detail.get("type"),
-        "name": detail.get("name"),
-        "label": detail.get("label") or "",
-        "props": props_out,
-        "inputs": inputs_out,
-        "outputs": outputs_out,
-        "truncated": {"inputs": inputs_cut, "outputs": outputs_cut, "props": len(props) > MAX_PROPERTIES},
-    }
-
-
-def _compact_graph(tree, tree_ref, scene):
-    state = graph.tree_state(tree)
-    nodes = []
-    for node in state.get("nodes", []):
-        handle = node.get("handle")
-        if not isinstance(handle, str) or not handle:
-            continue
-        sockets_in = [
-            edit_nodes.socket_address(handle, "input", sock["id"])
-            for sock in node.get("inputs", [])
-            if isinstance(sock.get("id"), str)
-        ]
-        sockets_out = [
-            edit_nodes.socket_address(handle, "output", sock["id"])
-            for sock in node.get("outputs", [])
-            if isinstance(sock.get("id"), str)
-        ]
-        nodes.append(
-            {
-                "handle": handle,
-                "type": node.get("type"),
-                "name": node.get("name"),
-                "label": node.get("label") or "",
-                "inputs": sockets_in[:MAX_SOCKETS],
-                "outputs": sockets_out[:MAX_SOCKETS],
-            }
-        )
-    links = []
-    for link in state.get("links", []):
-        start, end = link.get("from"), link.get("to")
-        if not (isinstance(start, list) and len(start) == 2 and isinstance(end, list) and len(end) == 2):
-            continue
-        links.append(
-            {
-                "from": edit_nodes.socket_address(start[0], "output", start[1]),
-                "to": edit_nodes.socket_address(end[0], "input", end[1]),
-            }
-        )
-    try:
-        described = interface.describe_controls(tree, scene=scene)
-    except Exception:
-        described = []
-    interfaces = []
-    for entry in list(described)[:MAX_INTERFACES]:
-        interfaces.append(
-            {
-                key: entry.get(key)
-                for key in (
-                    "identifier", "bpy_identifier", "name", "socket_type", "type", "in_out",
-                    "default", "min", "max", "range", "description", "supported",
-                )
-            }
-        )
-    try:
-        raw_users = graph.users_of_tree(tree, scene)
-    except Exception:
-        raw_users = []
-    users = []
-    for user in list(raw_users)[:MAX_USERS]:
-        controls = user.get("controls") if isinstance(user.get("controls"), dict) else {}
-        users.append(
-            {
-                "object_id": user.get("object_id"),
-                "object_name": user.get("object_name"),
-                "modifier_ref": user.get("modifier_ref"),
-                "modifier_uid": user.get("modifier_uid"),
-                "modifier_name": user.get("modifier_name"),
-                "controls": _bounded_controls(controls),
-            }
-        )
-    return {
-        "tree": _tree_brief(tree_ref, tree),
-        "nodes": nodes[:MAX_NODES],
-        "links": links[:MAX_LINKS],
-        "interfaces": interfaces,
-        "users": users,
-        "counts": {
-            "nodes": len(nodes),
-            "links": len(links),
-            "interfaces": len(described),
-            "users": len(raw_users),
-        },
-        "truncated": {
-            "nodes": len(nodes) > MAX_NODES,
-            "links": len(links) > MAX_LINKS,
-            "interfaces": len(described) > MAX_INTERFACES,
-            "users": len(raw_users) > MAX_USERS,
-        },
-    }
 
 
 def _read_inspect(params, scene):
@@ -1201,49 +386,6 @@ def execute_read(op, value, *, scene=None):
 
 
 # ── write handlers (only inside the trusted guarded callback) ─────────────────
-
-
-def _compact_added_node(result):
-    sockets = result.get("sockets") if isinstance(result.get("sockets"), dict) else {}
-    inputs = list(sockets.get("inputs") or [])
-    outputs = list(sockets.get("outputs") or [])
-
-    def rows(items):
-        out = []
-        for sock in items[:MAX_SOCKETS]:
-            out.append(
-                {
-                    "handle": sock.get("handle"),
-                    "id": sock.get("id"),
-                    "name": sock.get("name"),
-                    "type": sock.get("type"),
-                    "linked": bool(sock.get("linked", False)),
-                }
-            )
-        return out
-
-    return {
-        "handle": result.get("handle"),
-        "type": result.get("type"),
-        "name": result.get("name"),
-        "label": sockets.get("label") or result.get("label") or "",
-        "inputs": rows(inputs),
-        "outputs": rows(outputs),
-        "truncated": {"inputs": len(inputs) > MAX_SOCKETS, "outputs": len(outputs) > MAX_SOCKETS},
-    }
-
-
-def _compact_interface(result):
-    return {
-        "identifier": result.get("identifier"),
-        "bpy_identifier": result.get("bpy_identifier"),
-        "name": result.get("name"),
-        "socket_type": result.get("socket_type"),
-        "direction": result.get("in_out"),
-        "default_value": result.get("default_value"),
-        "min_value": result.get("min_value"),
-        "max_value": result.get("max_value"),
-    }
 
 
 def _enum_choices(node, prop):
