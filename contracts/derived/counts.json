@@ -12,8 +12,8 @@
   "legacyAddonVersion": "2.1.0",
   "legacyAddonSha256": "bb8536952409c07a145caa95d2388602c91becab488dbfbfbc05128c2be46017",
   "modeling": {
-    "total": 17,
+    "total": 28,
     "hostLocal": 8,
-    "blenderSession": 9
+    "blenderSession": 20
   }
 }

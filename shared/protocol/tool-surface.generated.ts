@@ -2746,7 +2746,7 @@ export const TOOL_OUTPUT_SCHEMAS = {
 } as const satisfies Record<ToolName, ValueSchemaSpec>
 
 // Modeling-Source: contracts/source/modeling.json
-// modeling-source-sha256: 0ea8875bce2466ed7d86a26806fc0a85e778d9f72c4ee2618f1fce8e176683fe
+// modeling-source-sha256: 6822cebdbaa20648effed4920871b1c6f47455ed2f4c038b861f2cad00dcaa1b
 
 export const MODELING_ACTION_ENUM = [
   'modeling_task_read',
@@ -2766,6 +2766,17 @@ export const MODELING_ACTION_ENUM = [
   'modeling_modifier_remove',
   'modeling_modifier_bake',
   'modeling_boolean_add',
+  'modeling_gn_catalog',
+  'modeling_gn_inspect',
+  'modeling_gn_sample',
+  'modeling_gn_create',
+  'modeling_gn_add',
+  'modeling_gn_property',
+  'modeling_gn_default',
+  'modeling_gn_connect',
+  'modeling_gn_expose',
+  'modeling_gn_attach',
+  'modeling_gn_value',
 ] as const
 
 export const MODELING_ACTION_SCHEMAS = {
@@ -3467,6 +3478,420 @@ export const MODELING_ACTION_SCHEMAS = {
       },
     },
     required: ['target', 'cutter', 'operation', 'persistence'],
+    additionalProperties: false,
+  },
+  modeling_gn_catalog: {
+    type: 'object',
+    properties: {
+      query: {
+        type: 'string',
+      },
+    },
+    required: [],
+    additionalProperties: false,
+  },
+  modeling_gn_inspect: {
+    type: 'object',
+    properties: {
+      target: {
+        type: 'object',
+        properties: {
+          id: {
+            type: 'string',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+          },
+          generation: {
+            type: 'integer',
+          },
+        },
+        required: ['id', 'kind', 'revision', 'generation'],
+        additionalProperties: false,
+      },
+      node: {
+        type: 'string',
+      },
+    },
+    required: ['target'],
+    additionalProperties: false,
+  },
+  modeling_gn_sample: {
+    type: 'object',
+    properties: {
+      target: {
+        type: 'object',
+        properties: {
+          id: {
+            type: 'string',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+          },
+          generation: {
+            type: 'integer',
+          },
+        },
+        required: ['id', 'kind', 'revision', 'generation'],
+        additionalProperties: false,
+      },
+      tree: {
+        type: 'object',
+        properties: {
+          id: {
+            type: 'string',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+          },
+          generation: {
+            type: 'integer',
+          },
+        },
+        required: ['id', 'kind', 'revision', 'generation'],
+        additionalProperties: false,
+      },
+    },
+    required: ['target', 'tree'],
+    additionalProperties: false,
+  },
+  modeling_gn_create: {
+    type: 'object',
+    properties: {
+      target: {
+        type: 'object',
+        properties: {
+          id: {
+            type: 'string',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+          },
+          generation: {
+            type: 'integer',
+          },
+        },
+        required: ['id', 'kind', 'revision', 'generation'],
+        additionalProperties: false,
+      },
+      name: {
+        type: 'string',
+      },
+    },
+    required: ['target'],
+    additionalProperties: false,
+  },
+  modeling_gn_add: {
+    type: 'object',
+    properties: {
+      target: {
+        type: 'object',
+        properties: {
+          id: {
+            type: 'string',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+          },
+          generation: {
+            type: 'integer',
+          },
+        },
+        required: ['id', 'kind', 'revision', 'generation'],
+        additionalProperties: false,
+      },
+      node_type: {
+        type: 'string',
+      },
+      shared: {
+        type: 'boolean',
+      },
+    },
+    required: ['target', 'node_type'],
+    additionalProperties: false,
+  },
+  modeling_gn_property: {
+    type: 'object',
+    properties: {
+      target: {
+        type: 'object',
+        properties: {
+          id: {
+            type: 'string',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+          },
+          generation: {
+            type: 'integer',
+          },
+        },
+        required: ['id', 'kind', 'revision', 'generation'],
+        additionalProperties: false,
+      },
+      node: {
+        type: 'string',
+      },
+      property: {
+        type: 'string',
+      },
+      choice: {
+        type: 'string',
+      },
+      shared: {
+        type: 'boolean',
+      },
+    },
+    required: ['target', 'node', 'property', 'choice'],
+    additionalProperties: false,
+  },
+  modeling_gn_default: {
+    type: 'object',
+    properties: {
+      target: {
+        type: 'object',
+        properties: {
+          id: {
+            type: 'string',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+          },
+          generation: {
+            type: 'integer',
+          },
+        },
+        required: ['id', 'kind', 'revision', 'generation'],
+        additionalProperties: false,
+      },
+      node: {
+        type: 'string',
+      },
+      socket: {
+        type: 'string',
+      },
+      value: {
+        type: 'number',
+      },
+      shared: {
+        type: 'boolean',
+      },
+    },
+    required: ['target', 'node', 'socket', 'value'],
+    additionalProperties: false,
+  },
+  modeling_gn_connect: {
+    type: 'object',
+    properties: {
+      target: {
+        type: 'object',
+        properties: {
+          id: {
+            type: 'string',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+          },
+          generation: {
+            type: 'integer',
+          },
+        },
+        required: ['id', 'kind', 'revision', 'generation'],
+        additionalProperties: false,
+      },
+      source: {
+        type: 'string',
+      },
+      destination: {
+        type: 'string',
+      },
+      shared: {
+        type: 'boolean',
+      },
+    },
+    required: ['target', 'source', 'destination'],
+    additionalProperties: false,
+  },
+  modeling_gn_expose: {
+    type: 'object',
+    properties: {
+      target: {
+        type: 'object',
+        properties: {
+          id: {
+            type: 'string',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+          },
+          generation: {
+            type: 'integer',
+          },
+        },
+        required: ['id', 'kind', 'revision', 'generation'],
+        additionalProperties: false,
+      },
+      name: {
+        type: 'string',
+      },
+      socket_type: {
+        type: 'string',
+        enum: ['NodeSocketInt', 'NodeSocketFloat', 'NodeSocketGeometry'],
+      },
+      direction: {
+        type: 'string',
+        enum: ['INPUT', 'OUTPUT'],
+      },
+      default_value: {
+        type: 'number',
+      },
+      minimum: {
+        type: 'number',
+      },
+      maximum: {
+        type: 'number',
+      },
+      shared: {
+        type: 'boolean',
+      },
+    },
+    required: ['target', 'name', 'socket_type', 'direction'],
+    additionalProperties: false,
+  },
+  modeling_gn_attach: {
+    type: 'object',
+    properties: {
+      target: {
+        type: 'object',
+        properties: {
+          id: {
+            type: 'string',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+          },
+          generation: {
+            type: 'integer',
+          },
+        },
+        required: ['id', 'kind', 'revision', 'generation'],
+        additionalProperties: false,
+      },
+      tree: {
+        type: 'object',
+        properties: {
+          id: {
+            type: 'string',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+          },
+          generation: {
+            type: 'integer',
+          },
+        },
+        required: ['id', 'kind', 'revision', 'generation'],
+        additionalProperties: false,
+      },
+    },
+    required: ['target', 'tree'],
+    additionalProperties: false,
+  },
+  modeling_gn_value: {
+    type: 'object',
+    properties: {
+      target: {
+        type: 'object',
+        properties: {
+          id: {
+            type: 'string',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+          },
+          generation: {
+            type: 'integer',
+          },
+        },
+        required: ['id', 'kind', 'revision', 'generation'],
+        additionalProperties: false,
+      },
+      tree: {
+        type: 'object',
+        properties: {
+          id: {
+            type: 'string',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+          },
+          generation: {
+            type: 'integer',
+          },
+        },
+        required: ['id', 'kind', 'revision', 'generation'],
+        additionalProperties: false,
+      },
+      identifier: {
+        type: 'string',
+      },
+      value: {
+        type: 'number',
+      },
+    },
+    required: ['target', 'tree', 'identifier', 'value'],
     additionalProperties: false,
   },
 } as const
@@ -4352,6 +4777,498 @@ export const MODELING_ACTION_VALIDATION = {
       requiresCheckpoint: true,
     },
   },
+  modeling_gn_catalog: {
+    type: 'object',
+    additionalProperties: false,
+    required: [],
+    properties: {
+      query: {
+        type: 'string',
+        minLength: 1,
+      },
+    },
+  },
+  modeling_gn_inspect: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['target'],
+    properties: {
+      target: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['id', 'kind', 'revision', 'generation'],
+        properties: {
+          id: {
+            type: 'string',
+            pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+            minimum: 1,
+            maximum: 9007199254740991,
+          },
+          generation: {
+            type: 'integer',
+            minimum: 0,
+            maximum: 9007199254740991,
+          },
+        },
+      },
+      node: {
+        type: 'string',
+        minLength: 1,
+      },
+    },
+  },
+  modeling_gn_sample: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['target', 'tree'],
+    properties: {
+      target: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['id', 'kind', 'revision', 'generation'],
+        properties: {
+          id: {
+            type: 'string',
+            pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+            minimum: 1,
+            maximum: 9007199254740991,
+          },
+          generation: {
+            type: 'integer',
+            minimum: 0,
+            maximum: 9007199254740991,
+          },
+        },
+      },
+      tree: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['id', 'kind', 'revision', 'generation'],
+        properties: {
+          id: {
+            type: 'string',
+            pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+            minimum: 1,
+            maximum: 9007199254740991,
+          },
+          generation: {
+            type: 'integer',
+            minimum: 0,
+            maximum: 9007199254740991,
+          },
+        },
+      },
+    },
+  },
+  modeling_gn_create: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['target'],
+    properties: {
+      target: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['id', 'kind', 'revision', 'generation'],
+        properties: {
+          id: {
+            type: 'string',
+            pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+            minimum: 1,
+            maximum: 9007199254740991,
+          },
+          generation: {
+            type: 'integer',
+            minimum: 0,
+            maximum: 9007199254740991,
+          },
+        },
+      },
+      name: {
+        type: 'string',
+        minLength: 1,
+      },
+    },
+  },
+  modeling_gn_add: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['target', 'node_type'],
+    properties: {
+      target: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['id', 'kind', 'revision', 'generation'],
+        properties: {
+          id: {
+            type: 'string',
+            pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+            minimum: 1,
+            maximum: 9007199254740991,
+          },
+          generation: {
+            type: 'integer',
+            minimum: 0,
+            maximum: 9007199254740991,
+          },
+        },
+      },
+      node_type: {
+        type: 'string',
+        minLength: 1,
+      },
+      shared: {
+        type: 'boolean',
+      },
+    },
+  },
+  modeling_gn_property: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['target', 'node', 'property', 'choice'],
+    properties: {
+      target: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['id', 'kind', 'revision', 'generation'],
+        properties: {
+          id: {
+            type: 'string',
+            pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+            minimum: 1,
+            maximum: 9007199254740991,
+          },
+          generation: {
+            type: 'integer',
+            minimum: 0,
+            maximum: 9007199254740991,
+          },
+        },
+      },
+      node: {
+        type: 'string',
+        minLength: 1,
+      },
+      property: {
+        type: 'string',
+        minLength: 1,
+      },
+      choice: {
+        type: 'string',
+        minLength: 1,
+      },
+      shared: {
+        type: 'boolean',
+      },
+    },
+  },
+  modeling_gn_default: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['target', 'node', 'socket', 'value'],
+    properties: {
+      target: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['id', 'kind', 'revision', 'generation'],
+        properties: {
+          id: {
+            type: 'string',
+            pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+            minimum: 1,
+            maximum: 9007199254740991,
+          },
+          generation: {
+            type: 'integer',
+            minimum: 0,
+            maximum: 9007199254740991,
+          },
+        },
+      },
+      node: {
+        type: 'string',
+        minLength: 1,
+      },
+      socket: {
+        type: 'string',
+        minLength: 1,
+      },
+      value: {
+        type: 'number',
+      },
+      shared: {
+        type: 'boolean',
+      },
+    },
+  },
+  modeling_gn_connect: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['target', 'source', 'destination'],
+    properties: {
+      target: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['id', 'kind', 'revision', 'generation'],
+        properties: {
+          id: {
+            type: 'string',
+            pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+            minimum: 1,
+            maximum: 9007199254740991,
+          },
+          generation: {
+            type: 'integer',
+            minimum: 0,
+            maximum: 9007199254740991,
+          },
+        },
+      },
+      source: {
+        type: 'string',
+        minLength: 1,
+      },
+      destination: {
+        type: 'string',
+        minLength: 1,
+      },
+      shared: {
+        type: 'boolean',
+      },
+    },
+  },
+  modeling_gn_expose: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['target', 'name', 'socket_type', 'direction'],
+    properties: {
+      target: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['id', 'kind', 'revision', 'generation'],
+        properties: {
+          id: {
+            type: 'string',
+            pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+            minimum: 1,
+            maximum: 9007199254740991,
+          },
+          generation: {
+            type: 'integer',
+            minimum: 0,
+            maximum: 9007199254740991,
+          },
+        },
+      },
+      name: {
+        type: 'string',
+        minLength: 1,
+      },
+      socket_type: {
+        type: 'string',
+        enum: ['NodeSocketInt', 'NodeSocketFloat', 'NodeSocketGeometry'],
+      },
+      direction: {
+        type: 'string',
+        enum: ['INPUT', 'OUTPUT'],
+      },
+      default_value: {
+        type: 'number',
+      },
+      minimum: {
+        type: 'number',
+      },
+      maximum: {
+        type: 'number',
+      },
+      shared: {
+        type: 'boolean',
+      },
+    },
+  },
+  modeling_gn_attach: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['target', 'tree'],
+    properties: {
+      target: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['id', 'kind', 'revision', 'generation'],
+        properties: {
+          id: {
+            type: 'string',
+            pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+            minimum: 1,
+            maximum: 9007199254740991,
+          },
+          generation: {
+            type: 'integer',
+            minimum: 0,
+            maximum: 9007199254740991,
+          },
+        },
+      },
+      tree: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['id', 'kind', 'revision', 'generation'],
+        properties: {
+          id: {
+            type: 'string',
+            pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+            minimum: 1,
+            maximum: 9007199254740991,
+          },
+          generation: {
+            type: 'integer',
+            minimum: 0,
+            maximum: 9007199254740991,
+          },
+        },
+      },
+    },
+  },
+  modeling_gn_value: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['target', 'tree', 'identifier', 'value'],
+    properties: {
+      target: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['id', 'kind', 'revision', 'generation'],
+        properties: {
+          id: {
+            type: 'string',
+            pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+            minimum: 1,
+            maximum: 9007199254740991,
+          },
+          generation: {
+            type: 'integer',
+            minimum: 0,
+            maximum: 9007199254740991,
+          },
+        },
+      },
+      tree: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['id', 'kind', 'revision', 'generation'],
+        properties: {
+          id: {
+            type: 'string',
+            pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+            minimum: 1,
+            maximum: 9007199254740991,
+          },
+          generation: {
+            type: 'integer',
+            minimum: 0,
+            maximum: 9007199254740991,
+          },
+        },
+      },
+      identifier: {
+        type: 'string',
+        minLength: 1,
+      },
+      value: {
+        type: 'number',
+      },
+    },
+  },
 } as const
 
 export const MODELING_ERROR_CATALOG = {
@@ -4419,6 +5336,16 @@ export const MODELING_ERROR_CATALOG = {
       owner: 'P',
       retryable: false,
       description: '接收的决定或上下文不匹配，维持风险阻断',
+    },
+    input_is_linked: {
+      owner: 'P',
+      retryable: false,
+      description: '输入端口已有连线，须先断开连线或调整上游节点',
+    },
+    out_of_range: {
+      owner: 'P',
+      retryable: false,
+      description: '数值超出端口或接口声明的有效范围',
     },
   },
 } as const
@@ -4741,6 +5668,236 @@ export const MODELING_ACTION_DESCRIPTORS = [
       'modeling_resource_missing',
       'modeling_revision_conflict',
       'modeling_invalid_order',
+    ],
+    status: 'declaration-only',
+  },
+  {
+    op: 'modeling_gn_catalog',
+    owner: 'P',
+    tier: 'blender-session',
+    effect: 'read',
+    roles: ['main', 'sub'],
+    summary: '按关键词查当前 Blender 可用节点类型',
+    errors: [
+      'invalid_params',
+      'caller_identity_required',
+      'scope_forbidden',
+      'session_required',
+      'session_not_ready',
+      'unsupported',
+      'modeling_resource_missing',
+      'modeling_revision_conflict',
+    ],
+    status: 'declaration-only',
+  },
+  {
+    op: 'modeling_gn_inspect',
+    owner: 'P',
+    tier: 'blender-session',
+    effect: 'read',
+    roles: ['main', 'sub'],
+    summary: '查询节点树或指定节点的端口句柄',
+    errors: [
+      'invalid_params',
+      'caller_identity_required',
+      'scope_forbidden',
+      'session_required',
+      'session_not_ready',
+      'unsupported',
+      'modeling_resource_missing',
+      'modeling_revision_conflict',
+    ],
+    status: 'declaration-only',
+  },
+  {
+    op: 'modeling_gn_sample',
+    owner: 'P',
+    tier: 'blender-session',
+    effect: 'read',
+    roles: ['main', 'sub'],
+    summary: '读取对象在指定节点树下的求值结果',
+    errors: [
+      'invalid_params',
+      'caller_identity_required',
+      'scope_forbidden',
+      'session_required',
+      'session_not_ready',
+      'unsupported',
+      'modeling_resource_missing',
+      'modeling_revision_conflict',
+      'modeling_coverage_incomplete',
+    ],
+    status: 'declaration-only',
+  },
+  {
+    op: 'modeling_gn_create',
+    owner: 'P',
+    tier: 'blender-session',
+    effect: 'write',
+    roles: ['main', 'sub'],
+    summary: '为已登记对象创建私有几何节点树',
+    errors: [
+      'invalid_params',
+      'caller_identity_required',
+      'scope_forbidden',
+      'session_required',
+      'session_not_ready',
+      'unsupported',
+      'scope_conflict',
+      'modeling_recovery_required',
+      'modeling_resource_missing',
+      'modeling_revision_conflict',
+    ],
+    status: 'declaration-only',
+  },
+  {
+    op: 'modeling_gn_add',
+    owner: 'P',
+    tier: 'blender-session',
+    effect: 'write',
+    roles: ['main', 'sub'],
+    summary: '按目录类型向节点树添加一个节点',
+    errors: [
+      'invalid_params',
+      'caller_identity_required',
+      'scope_forbidden',
+      'session_required',
+      'session_not_ready',
+      'unsupported',
+      'scope_conflict',
+      'modeling_recovery_required',
+      'modeling_resource_missing',
+      'modeling_revision_conflict',
+    ],
+    status: 'declaration-only',
+  },
+  {
+    op: 'modeling_gn_property',
+    owner: 'P',
+    tier: 'blender-session',
+    effect: 'write',
+    roles: ['main', 'sub'],
+    summary: '选择节点已支持的枚举属性值',
+    errors: [
+      'invalid_params',
+      'caller_identity_required',
+      'scope_forbidden',
+      'session_required',
+      'session_not_ready',
+      'unsupported',
+      'scope_conflict',
+      'modeling_recovery_required',
+      'modeling_resource_missing',
+      'modeling_revision_conflict',
+    ],
+    status: 'declaration-only',
+  },
+  {
+    op: 'modeling_gn_default',
+    owner: 'P',
+    tier: 'blender-session',
+    effect: 'write',
+    roles: ['main', 'sub'],
+    summary: '设置未连线输入端口的数值',
+    errors: [
+      'invalid_params',
+      'caller_identity_required',
+      'scope_forbidden',
+      'session_required',
+      'session_not_ready',
+      'unsupported',
+      'scope_conflict',
+      'modeling_recovery_required',
+      'modeling_resource_missing',
+      'modeling_revision_conflict',
+      'input_is_linked',
+      'out_of_range',
+    ],
+    status: 'declaration-only',
+  },
+  {
+    op: 'modeling_gn_connect',
+    owner: 'P',
+    tier: 'blender-session',
+    effect: 'write',
+    roles: ['main', 'sub'],
+    summary: '用输出与输入端口的句柄建立连接',
+    errors: [
+      'invalid_params',
+      'caller_identity_required',
+      'scope_forbidden',
+      'session_required',
+      'session_not_ready',
+      'unsupported',
+      'scope_conflict',
+      'modeling_recovery_required',
+      'modeling_resource_missing',
+      'modeling_revision_conflict',
+    ],
+    status: 'declaration-only',
+  },
+  {
+    op: 'modeling_gn_expose',
+    owner: 'P',
+    tier: 'blender-session',
+    effect: 'write',
+    roles: ['main', 'sub'],
+    summary: '创建几何接口或带范围的数值控制',
+    errors: [
+      'invalid_params',
+      'caller_identity_required',
+      'scope_forbidden',
+      'session_required',
+      'session_not_ready',
+      'unsupported',
+      'scope_conflict',
+      'modeling_recovery_required',
+      'modeling_resource_missing',
+      'modeling_revision_conflict',
+      'out_of_range',
+    ],
+    status: 'declaration-only',
+  },
+  {
+    op: 'modeling_gn_attach',
+    owner: 'P',
+    tier: 'blender-session',
+    effect: 'write',
+    roles: ['main', 'sub'],
+    summary: '将已有节点树挂接到另一对象',
+    errors: [
+      'invalid_params',
+      'caller_identity_required',
+      'scope_forbidden',
+      'session_required',
+      'session_not_ready',
+      'unsupported',
+      'scope_conflict',
+      'modeling_recovery_required',
+      'modeling_resource_missing',
+      'modeling_revision_conflict',
+    ],
+    status: 'declaration-only',
+  },
+  {
+    op: 'modeling_gn_value',
+    owner: 'P',
+    tier: 'blender-session',
+    effect: 'write',
+    roles: ['main', 'sub'],
+    summary: '为指定对象单独设置节点组实例控制值',
+    errors: [
+      'invalid_params',
+      'caller_identity_required',
+      'scope_forbidden',
+      'session_required',
+      'session_not_ready',
+      'unsupported',
+      'scope_conflict',
+      'modeling_recovery_required',
+      'modeling_resource_missing',
+      'modeling_revision_conflict',
+      'out_of_range',
     ],
     status: 'declaration-only',
   },
