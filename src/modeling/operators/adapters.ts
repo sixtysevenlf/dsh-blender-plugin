@@ -8,6 +8,7 @@ import {
   buildKernelModelingOpOutputSchema,
   buildKernelModelingOpParameters,
   createKernelModelingSurface,
+  isGraphModelingOp,
   legalModelingOps,
   type KernelModelingSurface,
   type KernelRuntimeFacts,
@@ -23,6 +24,7 @@ import {
   sdkSchema,
 } from './registry.js'
 import type { OperatorSelectors, WorkflowSelectors } from '../rollout.js'
+import { projectGnData } from './graph-projection.js'
 import type { OperatorContext, OperatorReceipt, OperatorRegistry } from './types.js'
 
 export type OperatorAdapterInvoke = (
@@ -211,6 +213,7 @@ function projectReceipt(value: unknown): Record<string, unknown> {
       artifacts: [],
     }
   }
+  const gn = projectGnData(value)
   return {
     version: value.version === 1 ? 1 : null,
     ok: value.ok === true,
@@ -222,6 +225,7 @@ function projectReceipt(value: unknown): Record<string, unknown> {
     affected: projectRefs(value.affected),
     observations: projectObservationList(value.observations),
     artifacts: projectArtifactList(value.artifacts),
+    ...(gn ? { gn } : {}),
   }
 }
 
@@ -362,7 +366,14 @@ function gatedSurface(
         selectors,
         workflow,
         () => [],
-        () => source.legalOps(),
+        () => {
+          const legal = source.legalOps()
+          const base = legal.filter((op) => !isGraphModelingOp(op))
+          return workflow.graphActions(
+            () => base,
+            () => legal,
+          )
+        },
       ),
     parameters: (hostOps: readonly string[] = []) =>
       buildKernelModelingOpParameters(hostOps, gated),
