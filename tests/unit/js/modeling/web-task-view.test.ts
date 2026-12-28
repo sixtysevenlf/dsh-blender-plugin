@@ -552,7 +552,7 @@ describe('modeling task view display helpers', () => {
 describe('task view controller state machine', () => {
   it('opens, polls changes, ignores duplicates and stale cursors, and resyncs with snapshot', async () => {
     vi.useFakeTimers()
-    let now = 1_000_000
+    const now = 1_000_000
     const { connection, calls, handlers } = makeConnection()
     const s1 = makeSnapshot([makeNode({ title: '初始任务' })], 1, 'a'.repeat(64))
     const s2 = makeSnapshot([makeNode({ title: '新任务' })], 2, 'b'.repeat(64))
@@ -565,28 +565,22 @@ describe('task view controller state machine', () => {
       snapshotCalls += 1
       return ok({ protocol: 1, snapshot: s4, changed: true })
     }
-    handlers.changes = (payload, signal) => {
-      if (payload.cursor?.seq === 1 && payload.cursor.revision === 'a'.repeat(64) && !pending) {
-        return ok({ protocol: 1, snapshot: s2, changed: true })
-      }
-      if (
-        payload.cursor?.seq === 2 &&
-        payload.cursor.revision === 'b'.repeat(64) &&
-        snapshotCalls === 0
-      ) {
-        // The second call after accepting s2: first return duplicate, then stale, then cursor_invalid.
-        const count = calls.filter((call) => call.endpoint === 'changes').length
-        if (count === 2) return ok({ protocol: 1, snapshot: s2, changed: false })
-        if (count === 3) return ok({ protocol: 1, snapshot: stale, changed: true })
-        if (count === 4) return fail('cursor_invalid', 'bad cursor')
-        return ok({ protocol: 1, snapshot: s4, changed: true })
-      }
-      return new Promise((resolve) => {
+    handlers.changes = (_payload, signal) =>
+      new Promise((resolve) => {
         pending = resolve
-        signal?.addEventListener('abort', () => resolve(fail('unavailable', 'aborted')), {
-          once: true,
-        })
+        signal?.addEventListener(
+          'abort',
+          () => {
+            if (pending === resolve) pending = null
+            resolve(fail('unavailable', 'aborted'))
+          },
+          { once: true },
+        )
       })
+    const pushChange = (value: unknown): void => {
+      const resolve = pending
+      pending = null
+      resolve?.(value)
     }
     const controller = new TaskViewController({
       connection,
@@ -606,12 +600,16 @@ describe('task view controller state machine', () => {
     const changesPayload = calls.find((call) => call.endpoint === 'changes')?.payload
     expect(changesPayload).toMatchObject({ token: 'tok-1', waitMs: 50 })
     expect(changesPayload.waitMs).toBeLessThanOrEqual(MODELING_READ_MAX_WAIT_MS)
+    pushChange(ok({ protocol: 1, snapshot: s2, changed: true }))
     await flushAsync()
     expect(controller.getState().snapshot?.tree[0].title).toBe('新任务')
+    pushChange(ok({ protocol: 1, snapshot: s2, changed: false }))
     await flushAsync()
     expect(controller.getState().snapshot?.tree[0].title).toBe('新任务')
+    pushChange(ok({ protocol: 1, snapshot: stale, changed: true }))
     await flushAsync()
     expect(controller.getState().snapshot?.tree[0].title).toBe('新任务')
+    pushChange(fail('cursor_invalid', 'bad cursor'))
     await flushAsync()
     expect(snapshotCalls).toBe(1)
     expect(controller.getState().snapshot?.tree[0].title).toBe('重同步任务')
@@ -1022,7 +1020,7 @@ describe('modeling task panel component and registration', () => {
 
   it('clears on session and profile switch, marks disconnected snapshots unavailable, and recovers by reauthorizing', async () => {
     vi.useFakeTimers()
-    let now = 1_000_000
+    const now = 1_000_000
     let profile = 'web'
     const { connection, calls, handlers } = makeConnection()
     const sa = makeSnapshot([makeNode({ title: '会话 A 任务' })], 1, 'a'.repeat(64))
@@ -1031,7 +1029,7 @@ describe('modeling task panel component and registration', () => {
     const sd = makeSnapshot([makeNode({ title: '恢复后任务' })], 4, 'd'.repeat(64))
     let openCount = 0
     let failChanges = false
-    let pendingChange: ((value: unknown) => void) | null = null
+    const pendingChange: { current: ((value: unknown) => void) | null } = { current: null }
     handlers.open = (payload) => {
       openCount += 1
       const snapshot =
@@ -1041,7 +1039,7 @@ describe('modeling task panel component and registration', () => {
     handlers.changes = (payload, signal) => {
       if (failChanges) return fail('unavailable', 'connection lost')
       return new Promise((resolve) => {
-        pendingChange = resolve
+        pendingChange.current = resolve
         signal?.addEventListener('abort', () => resolve(fail('unavailable', 'aborted')), {
           once: true,
         })
@@ -1069,9 +1067,7 @@ describe('modeling task panel component and registration', () => {
     await flushAsync()
     expect(mounted.getText()).toContain('切 Profile 后任务')
     failChanges = true
-    const resolvePending = pendingChange
-    pendingChange = null
-    resolvePending?.(fail('unavailable', 'connection lost'))
+    pendingChange.current?.(fail('unavailable', 'connection lost'))
     await flushAsync()
     expect(mounted.getText()).toContain('暂不可用')
     expect(mounted.getText()).toContain('最后成功')

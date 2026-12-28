@@ -50,5 +50,25 @@ const r = spawnSync(process.execPath, [tsc, '-b', path.join(ROOT, 'tsconfig.buil
 if (r.status !== 0) process.exit(typeof r.status === 'number' ? r.status : 1)
 const clientCode = buildClient()
 if (clientCode !== 0) process.exit(clientCode)
+const clientPath = path.join(ROOT, 'lib', 'client.js')
+if (fs.existsSync(clientPath)) {
+  const bundle = fs.readFileSync(clientPath, 'utf8')
+  const forbidden = [
+    /require\(['"](?:node:)?(?:fs|path|net|http|https|child_process|crypto|sqlite|os|url)['"]\)/,
+    /\bhost-read-transport-state\b/,
+    /\breadTaskProjection\b/,
+    /\bopenLedgerStore\b/,
+    /\bbetter-sqlite3\b/,
+    /\bnode:sqlite\b/,
+    /\brandomBytes\b/,
+  ]
+  for (const pattern of forbidden) {
+    if (pattern.test(bundle)) {
+      console.error('build: lib/client.js contains server-only marker ' + String(pattern))
+      process.exit(1)
+    }
+  }
+  console.log('build: client bundle browser-safe (' + bundle.length + ' B)')
+}
 console.log('build: all targets OK')
 process.exit(0)

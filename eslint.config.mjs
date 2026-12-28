@@ -105,6 +105,11 @@ export default defineConfig([
         { pattern: 'src/plugin*.ts', category: 'plugin' },
         { pattern: 'src/supervisor.ts', category: 'supervisor' },
         { pattern: 'src/surfaces/core/**', category: 'surfaces-core' },
+        { pattern: 'src/modeling/web/view/**', category: 'modeling-web-client' },
+        {
+          pattern: 'src/modeling/web/host-read-transport-contract.ts',
+          category: 'modeling-web-client',
+        },
       ],
       'boundaries/ignore': ['lib/**'],
       'import/resolver': { typescript: { project: './tsconfig.json' } },
@@ -245,6 +250,10 @@ export default defineConfig([
             {
               from: { element: { type: 'surfaces-web' } },
               allow: { to: { file: { categories: 'surfaces-core' } } },
+            },
+            {
+              from: { element: { type: 'surfaces-web' } },
+              allow: { to: { file: { categories: 'modeling-web-client' } } },
             },
             {
               from: { element: { type: 'surfaces' } },
@@ -755,6 +764,67 @@ export default defineConfig([
               ],
               message:
                 'src/runtime 不得 import lib/：构建产物只能由 Node 运行时加载，源码用 #shared 或相对源码',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // Client-safe modeling view: browser-safe imports only. The global src/runtime
+    // block above bans lib/; flat config overrides the whole rule, so keep it here too.
+    files: ['src/modeling/web/view/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: [
+                'lib/**',
+                '../lib/**',
+                '../../lib/**',
+                '../../../lib/**',
+                '../../../../lib/**',
+              ],
+              message:
+                'src/runtime 不得 import lib/：构建产物只能由 Node 运行时加载，源码用 #shared 或相对源码',
+            },
+            {
+              group: [
+                'node:*',
+                'fs',
+                'fs/*',
+                'path',
+                'path/*',
+                'crypto',
+                'crypto/*',
+                'sqlite*',
+                'child_process',
+                'child_process/*',
+                'net',
+                'net/*',
+                'http',
+                'http/*',
+                'https',
+                'https/*',
+                'os',
+                'os/*',
+                'url',
+                'url/*',
+                'worker_threads',
+              ],
+              message: '建模任务视图的客户端安全模块不得引入 Node 内置模块',
+            },
+            {
+              group: [
+                '../host-read-transport.js',
+                '../host-read-transport-state.js',
+                '../../tasks/**',
+                '../../host/**',
+                '../../tools/**',
+              ],
+              message: '建模任务视图只能依赖 host-read-transport-contract.js 与浏览器安全模块',
             },
           ],
         },

@@ -150,6 +150,13 @@ describe('modeling task view packaging and surface contract', () => {
     for (const marker of ['modeling_task_']) {
       expect(BUNDLE).not.toContain(marker)
     }
+    const escaped = (text: string) =>
+      [...text]
+        .map((char) => {
+          const code = char.charCodeAt(0)
+          return code > 0x7f ? '\\u' + code.toString(16).toUpperCase().padStart(4, '0') : char
+        })
+        .join('')
     for (const expected of [
       TAB_ID,
       '建模任务',
@@ -160,7 +167,7 @@ describe('modeling task view packaging and surface contract', () => {
       '已重开',
       '验收',
     ]) {
-      expect(BUNDLE).toContain(expected)
+      expect(BUNDLE.includes(expected) || BUNDLE.includes(escaped(expected)), expected).toBe(true)
     }
   })
 
@@ -254,7 +261,7 @@ describe('modeling task view packaging and surface contract', () => {
     expect(
       await rulesFor(
         'src/modeling/web/view/probe.ts',
-        "import { createData } from '../../surfaces/web/data.js'\nvoid createData",
+        "import { createData } from '../../../surfaces/web/data.js'\nvoid createData",
       ),
     ).toContain('boundaries/dependencies')
     expect(
