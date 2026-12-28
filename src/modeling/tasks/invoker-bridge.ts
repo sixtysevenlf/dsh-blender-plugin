@@ -20,6 +20,8 @@ import type {
   OperatorReceipt,
 } from '../operators/types.js'
 import type { TaskActionSession, WithTaskSession } from './actions.js'
+import type { EvaluationEvidenceScope } from './evaluation-evidence.js'
+import type { EvaluationProviderResolver } from './evaluation-provider-resolver.js'
 import { isValidLedgerHome, resolveLedgerFile } from './ledger-path.js'
 import { LedgerServiceError, type LedgerCaller } from './service.js'
 import type { RecoveryProvider } from './rollup.js'
@@ -48,7 +50,7 @@ interface Identity {
   caller: OperatorCaller
   ledgerCaller: LedgerCaller
   link: Delegation | null
-  profile: string
+  profile: 'web' | 'desktop'
   rootId: string
 }
 type IdentityResult = { ok: true; identity: Identity } | { ok: false; code: string }
@@ -62,11 +64,13 @@ interface CallState extends Identity {
   op: string
   input: Readonly<Record<string, unknown>>
 }
+type TaskProviderInput = RecoveryProvider | EvaluationProviderResolver
 interface BridgeRuntime {
   ctx: HostContext
-  profile: string
+  profile: 'web' | 'desktop'
   selectors: OperatorSelectors
   provider: RecoveryProvider
+  resolver: EvaluationProviderResolver | undefined
   invoker: OperatorInvoker
   callScope: AsyncLocalStorage<CallState>
   services(): HostServices | undefined
@@ -95,7 +99,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 const nonBlank = (v: unknown): v is string => typeof v === 'string' && v.trim() !== ''
-function profileOf(ctx: HostContext): string | null {
+function profileOf(ctx: HostContext): 'web' | 'desktop' | null {
   const name = ctx.profileContext?.name
   return name === 'web' || name === 'desktop' ? name : null
 }
@@ -471,7 +475,7 @@ async function invokeEnabled(
     exec,
     storeModule,
     storeFile: runtime.storeFile(current.identity.rootId),
-    provider: runtime.provider,
+    provider: providerForInvocation(runtime, current.identity),
     serviceAudited: false,
     canAssign: (id) => canAssign(runtime, state, id),
     op,
@@ -494,20 +498,63 @@ function invokeTask(
     () => invokeEnabled(runtime, op, input, exec),
   )
 }
-function selectProvider(provider: RecoveryProvider | undefined): RecoveryProvider {
-  if (!provider || typeof provider !== 'object') return UNAVAILABLE_PROVIDER
-  const candidate = provider as unknown as Record<string, unknown>
-  const complete =
+function isRecoveryProvider(candidate: unknown): candidate is RecoveryProvider {
+  if (!isRecord(candidate)) return false
+  return (
     typeof candidate.resolveEvidence === 'function' &&
     typeof candidate.currentResource === 'function' &&
     typeof candidate.currentRuleVersion === 'function'
-  return complete ? provider : UNAVAILABLE_PROVIDER
+  )
+}
+function isEvaluationResolver(candidate: unknown): candidate is EvaluationProviderResolver {
+  if (!isRecord(candidate)) return false
+  return (
+    typeof candidate.providerFor === 'function' &&
+    typeof candidate.recordExecution === 'function' &&
+    typeof candidate.clear === 'function'
+  )
+}
+function selectProvider(provider: TaskProviderInput | undefined): {
+  recovery: RecoveryProvider
+  resolver: EvaluationProviderResolver | undefined
+} {
+  if (!isRecord(provider)) {
+    return { recovery: UNAVAILABLE_PROVIDER, resolver: undefined }
+  }
+  const resolverLike =
+    typeof provider.providerFor === 'function' ||
+    typeof provider.recordExecution === 'function' ||
+    typeof provider.clear === 'function'
+  if (resolverLike) {
+    return isEvaluationResolver(provider)
+      ? { recovery: UNAVAILABLE_PROVIDER, resolver: provider }
+      : { recovery: UNAVAILABLE_PROVIDER, resolver: undefined }
+  }
+  return {
+    recovery: isRecoveryProvider(provider) ? provider : UNAVAILABLE_PROVIDER,
+    resolver: undefined,
+  }
+}
+function providerForInvocation(runtime: BridgeRuntime, identity: Identity): RecoveryProvider {
+  if (!runtime.resolver) return runtime.provider
+  const scope: EvaluationEvidenceScope = {
+    profile: identity.profile,
+    sessionId: identity.rootId,
+    rootId: identity.rootId,
+  }
+  let resolved: unknown
+  try {
+    resolved = runtime.resolver.providerFor(scope)
+  } catch {
+    return UNAVAILABLE_PROVIDER
+  }
+  return isRecoveryProvider(resolved) ? resolved : UNAVAILABLE_PROVIDER
 }
 function buildBridge(
   ctx: HostContext,
   home: string,
   selectors: OperatorSelectors,
-  provider?: RecoveryProvider,
+  provider?: TaskProviderInput,
 ): ModelingOpBinding | undefined {
   const profile = profileOf(ctx)
   if (!profile || !isValidLedgerHome(home)) return undefined
@@ -558,11 +605,13 @@ function buildBridge(
   registerTaskActions(registry, selectors, withSession)
   const invoker = createOperatorInvoker(registry)
   let storePromise: Promise<StoreModule> | undefined
+  const selected = selectProvider(provider)
   const active: BridgeRuntime = {
     ctx,
     profile,
     selectors,
-    provider: selectProvider(provider),
+    provider: selected.recovery,
+    resolver: selected.resolver,
     invoker,
     callScope,
     services: () => services,
@@ -579,7 +628,7 @@ export function createTaskInvokerBridge(
   ctx: HostContext,
   home: string,
   selectors: OperatorSelectors,
-  provider?: RecoveryProvider,
+  provider?: TaskProviderInput,
 ): ModelingOpBinding | undefined {
   return selectors.taskInvocation(
     () => undefined,

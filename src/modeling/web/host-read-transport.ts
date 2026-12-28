@@ -4,6 +4,7 @@
  * host-read-transport-contract.ts（无 node: 依赖）。
  */
 import type { HostContext } from '../../host/context.js'
+import type { RevisionProvider } from '../tasks/freshness.js'
 import { isProjectionCursor } from '../tasks/projection.js'
 import { readTaskProjection } from '../tasks/read-api.js'
 import {
@@ -54,6 +55,32 @@ export type { ModelingReadTransportOptions, ModelingReadTransportRegistration }
 
 type SnapshotRead =
   { ok: true; snapshot: ModelingReadSnapshot; unchanged: boolean } | ModelingReadFailure
+const UNAVAILABLE_READ_PROVIDER: RevisionProvider = Object.freeze({
+  resolveEvidence: () => undefined,
+  currentResource: () => undefined,
+  currentRuleVersion: () => undefined,
+})
+function readProviderFor(state: TransportState, sessionId: string): RevisionProvider | undefined {
+  const resolver = state.options.evidenceResolver
+  if (!resolver) return state.options.provider
+  const profile = state.options.profile
+  if (profile !== 'web' && profile !== 'desktop') return UNAVAILABLE_READ_PROVIDER
+  let provider: unknown
+  try {
+    provider = resolver.providerFor({ profile, sessionId, rootId: sessionId })
+  } catch {
+    return UNAVAILABLE_READ_PROVIDER
+  }
+  if (!isRecord(provider)) return UNAVAILABLE_READ_PROVIDER
+  if (
+    typeof provider.resolveEvidence !== 'function' ||
+    typeof provider.currentResource !== 'function' ||
+    typeof provider.currentRuleVersion !== 'function'
+  ) {
+    return UNAVAILABLE_READ_PROVIDER
+  }
+  return provider as unknown as RevisionProvider
+}
 
 function mapReadFailure(code: string): ModelingReadFailure {
   if (code === 'task_not_found') return failure('task_unavailable', 'task is not available')
@@ -73,6 +100,7 @@ function readBoundSnapshot(
   scope: { sessionId: string; taskId: string | null },
   cursor: ModelingReadCursor | undefined,
 ): SnapshotRead {
+  const provider = readProviderFor(state, scope.sessionId)
   const result = readTaskProjection({
     home: state.options.home,
     scope: {
@@ -81,7 +109,7 @@ function readBoundSnapshot(
       rootId: scope.sessionId,
       ...(scope.taskId === null ? {} : { taskId: scope.taskId }),
     },
-    ...(state.options.provider === undefined ? {} : { provider: state.options.provider }),
+    ...(provider === undefined ? {} : { provider }),
     ...(cursor === undefined ? {} : { cursor }),
   })
   if (!result.ok) return mapReadFailure(result.code)
