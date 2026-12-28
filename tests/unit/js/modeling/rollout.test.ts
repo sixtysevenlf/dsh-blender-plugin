@@ -388,7 +388,20 @@ describe('workflow selectors', () => {
     'taskTransport',
     'viewEvidence',
   ]
-  const full = ['4.1', '4.2', '3.6', '3.7', '3.8', '3.9', '3.10', '4.9', '4.10', '6.7']
+  const full = [
+    '4.1',
+    '4.2',
+    '3.6',
+    '3.7',
+    '3.8',
+    '3.9',
+    '3.10',
+    '4.9',
+    '4.10',
+    '5.10',
+    '6.7',
+    '6.9',
+  ]
   const routes = [() => 'legacy', () => 'candidate'] as const
   const envFor = (
     target: 'web' | 'desktop',
@@ -563,7 +576,7 @@ describe('workflow selectors', () => {
     for (const choose of Object.values(selectors)) {
       expect(choose(...routes)).toBe('candidate')
     }
-    expect(reads).toBe(7)
+    expect(reads).toBe(1 + keys.length)
   })
 
   it.each([

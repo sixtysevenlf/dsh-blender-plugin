@@ -367,7 +367,11 @@ function gatedSurface(
         workflow,
         () => [],
         () => {
-          const legal = source.legalOps()
+          const candidates = source.legalOps()
+          const legal = workflow.evaluationEvidence(
+            () => candidates.filter((op) => op !== 'modeling_evaluate'),
+            () => candidates,
+          )
           const base = legal.filter((op) => !isGraphModelingOp(op))
           return workflow.graphActions(
             () => base,
