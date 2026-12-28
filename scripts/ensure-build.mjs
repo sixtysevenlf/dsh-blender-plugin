@@ -34,6 +34,7 @@ const NEED = [
   'lib/shared/platform/win-proc.js',
   'lib/shared/platform/file-guard.js',
   'lib/shared/platform/ports.js',
+  'lib/modeling/evaluation-policy-v1.json',
 ]
 const WATCH_DIRS = ['src', 'runtime', 'shared', 'scripts', 'tests/helpers']
 const WATCH_FILES = [
@@ -44,6 +45,9 @@ const WATCH_FILES = [
   'runtime/tsconfig.json',
   'tests/tsconfig.json',
   'scripts/tsconfig.json',
+  'config/modeling-policy-approval-v1.json',
+  'tests/fixtures/modeling/evaluation-rules-v1.json',
+  'tests/fixtures/modeling/high-risk-v1.json',
 ]
 
 function collectTimes(dir, out) {

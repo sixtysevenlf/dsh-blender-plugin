@@ -532,7 +532,11 @@ def _parse_high_risk_category(raw: Any, path: str) -> HighRiskCategory:
     )
 
 
-def _parse_high_risk_policy(value: Any, repo_root: Path) -> HighRiskPolicy:
+def _parse_high_risk_policy(
+    value: Any,
+    repo_root: Path,
+    embedded_high_risk_categories: Any | None = None,
+) -> HighRiskPolicy:
     obj = require_object(
         value,
         "rulepack.high_risk_policy",
@@ -544,9 +548,20 @@ def _parse_high_risk_policy(value: Any, repo_root: Path) -> HighRiskPolicy:
     classification_sha256 = require_sha256(
         obj["classification_sha256"], "rulepack.high_risk_policy.classification_sha256"
     )
-    raw_categories = _load_high_risk_fixture(
-        fixture, rule_version, content_sha256, classification_sha256, repo_root
-    )
+    if embedded_high_risk_categories is None:
+        raw_categories = _load_high_risk_fixture(
+            fixture, rule_version, content_sha256, classification_sha256, repo_root
+        )
+    else:
+        raw_categories = list(require_sequence(embedded_high_risk_categories, "packaged_policy.high_risk_categories"))
+        if not raw_categories:
+            fail("invalid-value", "packaged_policy.high_risk_categories", "expected non-empty categories")
+        if sha256_json(raw_categories) != classification_sha256:
+            fail(
+                "digest-mismatch",
+                "packaged_policy.high_risk_categories",
+                "approved classification digest mismatch",
+            )
     categories = tuple(
         _parse_high_risk_category(raw, "high_risk.categories[%d]" % index)
         for index, raw in enumerate(raw_categories)
@@ -673,6 +688,7 @@ def parse_rulepack(
     *,
     repo_root: Path | str | None = None,
     expected_pack_version: str | None = "v1",
+    embedded_high_risk_categories: Any | None = None,
 ) -> RulePack:
     """严格解析规则包；未知字段、过期／不支持版本、引用或摘要不符均拒绝。"""
     if not isinstance(data, Mapping):
@@ -699,7 +715,7 @@ def parse_rulepack(
     slots = _parse_rulepack_slots(obj, profile_map, unit_map)
     _check_profile_calibration(profiles, slots)
     root = Path(repo_root).resolve() if repo_root is not None else Path(__file__).resolve().parents[5]
-    high_risk = _parse_high_risk_policy(obj["high_risk_policy"], root)
+    high_risk = _parse_high_risk_policy(obj["high_risk_policy"], root, embedded_high_risk_categories)
     unknown_disposition = _parse_unknown_disposition(obj["unknown_disposition"])
     digest = sha256_json(obj)
     version = RulePackVersion(pack_id, pack_version, digest)
