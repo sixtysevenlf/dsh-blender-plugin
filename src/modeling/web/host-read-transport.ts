@@ -4,26 +4,20 @@
  * host-read-transport-contract.ts（无 node: 依赖）。
  */
 import type { HostContext } from '../../host/context.js'
-import {
-  isProjectionCursor,
-  type ProjectionEvent,
-  type ProjectionTaskNode,
-  type TaskProjectionSnapshot,
-} from '../tasks/projection.js'
+import { isProjectionCursor } from '../tasks/projection.js'
 import { readTaskProjection } from '../tasks/read-api.js'
 import {
   MODELING_READ_PROTOCOL,
   MODELING_READ_RPC_CHANNEL,
   type ModelingReadCursor,
-  type ModelingReadEvent,
   type ModelingReadFailure,
-  type ModelingReadNode,
   type ModelingReadOpenValue,
   type ModelingReadResult,
   type ModelingReadSnapshot,
   type ModelingReadStatusValue,
   type ModelingReadUpdateValue,
 } from './host-read-transport-contract.js'
+import { filterSnapshotForTask, toReadSnapshot } from './host-read-transport-projection.js'
 import {
   addWaiter,
   callDisposer,
@@ -37,10 +31,13 @@ import {
   isRecord,
   isValidTransportOptions,
   issueCapability,
+  peerKey,
   registerListener,
   removeWaiter,
   resolveCapability,
   resolveSessionAccess,
+  revalidateCapability,
+  revalidateCapabilitySync,
   selectorCapabilities,
   success,
   validId,
@@ -70,91 +67,6 @@ function mapReadFailure(code: string): ModelingReadFailure {
     return failure('ledger_unavailable', 'ledger is not available')
   }
   return failure('unavailable', 'modeling read transport is unavailable')
-}
-function findNode(nodes: readonly ProjectionTaskNode[], taskId: string): ProjectionTaskNode | null {
-  for (const node of nodes) {
-    if (node.id === taskId) return node
-    const found = findNode(node.children, taskId)
-    if (found) return found
-  }
-  return null
-}
-function collectNodeIds(node: ProjectionTaskNode, out: Set<string>): void {
-  out.add(node.id)
-  for (const child of node.children) collectNodeIds(child, out)
-}
-function collectNodeResources(node: ProjectionTaskNode, out: Set<string>): void {
-  for (const item of node.evidence) {
-    for (const stamp of item.resources) out.add(stamp.resourceId)
-  }
-  for (const child of node.children) collectNodeResources(child, out)
-}
-function summarizeRead(
-  tree: readonly ProjectionTaskNode[],
-  events: readonly ProjectionEvent[],
-): Record<string, number> {
-  const nodes: ProjectionTaskNode[] = []
-  const walk = (node: ProjectionTaskNode): void => {
-    nodes.push(node)
-    node.children.forEach(walk)
-  }
-  tree.forEach(walk)
-  return {
-    taskCount: nodes.length,
-    doneCount: nodes.filter((node) => node.done).length,
-    staleDoneCount: nodes.filter((node) => node.staleDone).length,
-    blockedCount: nodes.filter((node) => node.blocked).length,
-    needsRecoveryCount: nodes.filter((node) => node.needsRecovery).length,
-    reopenCount: events.filter((event) => event.type === 'task/reopened').length,
-  }
-}
-function filterSnapshotForTask(
-  snapshot: TaskProjectionSnapshot,
-  taskId: string | null,
-): TaskProjectionSnapshot | null {
-  if (taskId === null) return snapshot
-  const scopedId = snapshot.scope.taskId
-  if (scopedId === null) return null
-  const node = findNode(snapshot.tree, scopedId)
-  if (!node) return null
-  const ids = new Set<string>()
-  collectNodeIds(node, ids)
-  const resourceIds = new Set<string>()
-  collectNodeResources(node, resourceIds)
-  const events = snapshot.events.filter((event) => event.taskId !== null && ids.has(event.taskId))
-  const resourceRevisions = Object.fromEntries(
-    Object.entries(snapshot.resourceRevisions).filter(([resourceId]) =>
-      resourceIds.has(resourceId),
-    ),
-  )
-  return {
-    ...snapshot,
-    roots: [node.id],
-    tree: [node],
-    events,
-    resourceRevisions,
-    summary: summarizeRead([node], events),
-  }
-}
-function toReadSnapshot(
-  snapshot: TaskProjectionSnapshot,
-  taskId: string | null,
-): ModelingReadSnapshot {
-  const scopedTaskId = taskId === null ? null : snapshot.scope.taskId
-  return {
-    schemaVersion: snapshot.schemaVersion,
-    scope: { taskId: scopedTaskId },
-    cursor: {
-      version: 1,
-      seq: snapshot.cursor.seq,
-      revision: snapshot.cursor.revision,
-    },
-    roots: snapshot.roots,
-    tree: snapshot.tree as unknown as ModelingReadNode[],
-    events: snapshot.events as unknown as ModelingReadEvent[],
-    resourceRevisions: snapshot.resourceRevisions,
-    summary: snapshot.summary,
-  }
 }
 function readBoundSnapshot(
   state: TransportState,
@@ -275,13 +187,23 @@ async function handleOpen(
   const request = parseOpenRequest(payload)
   if (!request) return failure('invalid_params', 'open payload is invalid')
   const access = await resolveSessionAccess(state, request.sessionId)
+  if (state.disposed || isAbortedPeer(peer)) {
+    return failure('unavailable', 'modeling read transport is unavailable')
+  }
   if (!access) {
     return failure('session_unavailable', 'session is not available for modeling read access')
+  }
+  const afterCaps = selectorCapabilities(state)
+  if (!afterCaps.transport || !afterCaps.projection) {
+    return failure('disabled', 'modeling read transport is disabled')
   }
   const taskId = request.taskId ?? null
   const read = readBoundSnapshot(state, { sessionId: request.sessionId, taskId }, undefined)
   if (!read.ok) return read
   const capability = issueCapability(state, request.sessionId, taskId, access.agent, peer)
+  if (!capability) {
+    return failure('forbidden', 'modeling read access requires the owner')
+  }
   return success({
     protocol: MODELING_READ_PROTOCOL,
     token: capability.token,
@@ -309,6 +231,8 @@ async function handleSnapshot(
     request.cursor,
   )
   if (!read.ok) return read
+  const finalCheck = revalidateCapabilitySync(state, capability, peer)
+  if (finalCheck) return finalCheck
   return success({
     protocol: MODELING_READ_PROTOCOL,
     snapshot: read.snapshot,
@@ -350,11 +274,13 @@ async function waitForChange(
 ): Promise<ModelingReadResult<ModelingReadUpdateValue>> {
   const deadline = Date.now() + waitMs
   while (true) {
-    if (state.disposed || isAbortedPeer(peer) || isAbortedSignal(signal)) {
+    if (isAbortedSignal(signal)) {
       return failure('unavailable', 'modeling read transport is unavailable')
     }
-    if (state.capabilities.get(capability.token) !== capability || capability.invalidated) {
-      return failure('capability_expired', 'read capability is no longer valid')
+    const rejected = await revalidateCapability(state, capability, peer)
+    if (rejected) return rejected
+    if (isAbortedSignal(signal)) {
+      return failure('unavailable', 'modeling read transport is unavailable')
     }
     const read = readBoundSnapshot(
       state,
@@ -363,6 +289,8 @@ async function waitForChange(
     )
     if (!read.ok) return read
     if (!read.unchanged) {
+      const finalCheck = revalidateCapabilitySync(state, capability, peer)
+      if (finalCheck) return finalCheck
       return success({
         protocol: MODELING_READ_PROTOCOL,
         snapshot: read.snapshot,
@@ -371,6 +299,8 @@ async function waitForChange(
     }
     const remaining = deadline - Date.now()
     if (remaining <= 0) {
+      const finalCheck = revalidateCapabilitySync(state, capability, peer)
+      if (finalCheck) return finalCheck
       return success({
         protocol: MODELING_READ_PROTOCOL,
         snapshot: read.snapshot,
@@ -411,6 +341,8 @@ async function handleChanges(
   if (!read.ok) return read
   const changed = request.cursor === undefined ? true : !read.unchanged
   if (changed || request.waitMs === 0 || request.cursor === undefined) {
+    const finalCheck = revalidateCapabilitySync(state, capability, peer)
+    if (finalCheck) return finalCheck
     return success({ protocol: MODELING_READ_PROTOCOL, snapshot: read.snapshot, changed })
   }
   return await waitForChange(state, capability, request.cursor, request.waitMs, peer, signal)
@@ -491,7 +423,7 @@ function createHandler(state: TransportState): RpcHandler {
       if (state.disposed || isAbortedPeer(peer)) {
         return failure('unavailable', 'modeling read transport is unavailable')
       }
-      if (!isOwnerPeer(peer)) {
+      if (!isOwnerPeer(peer) || peerKey(peer) === null) {
         return failure('forbidden', 'modeling read access requires the owner')
       }
       if (endpoint === 'status') return handleStatus(state, payload)
