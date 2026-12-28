@@ -2,7 +2,8 @@
  * 3.8 只读任务投影读 API：按与 3.7 相同的哈希路径定位账本，无写副作用地读取既有磁盘数据库，
  * 校验 profile/session/root/task 范围并返回单调游标快照。不提供任何写接口。
  */
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, readFileSync, statSync, type BigIntStats } from 'node:fs'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { pathToFileURL } from 'node:url'
@@ -114,81 +115,206 @@ function checkLedgerFile(file: string): TaskProjectionFailure | null {
   return null
 }
 
-function hasPendingJournal(file: string): boolean {
-  try {
-    const stats = statSync(file + '-journal')
-    return stats.isFile() && stats.size > 0
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code !== 'ENOENT'
+const WAL_MAGIC_LE = 0x377f0682
+const WAL_MAGIC_BE = 0x377f0683
+const WAL_VERSION = 3007000
+const PENDING_MESSAGE = 'ledger has pending writes; retry after the writer commits'
+
+interface WalChecksum {
+  s1: number
+  s2: number
+}
+
+function walChecksum(
+  data: Buffer,
+  start: number,
+  end: number,
+  bigEndian: boolean,
+  seed1: number,
+  seed2: number,
+): WalChecksum {
+  let s1 = seed1
+  let s2 = seed2
+  for (let offset = start; offset < end; offset += 8) {
+    const word0 = bigEndian ? data.readUInt32BE(offset) : data.readUInt32LE(offset)
+    const word1 = bigEndian ? data.readUInt32BE(offset + 4) : data.readUInt32LE(offset + 4)
+    s1 = (s1 + word0 + s2) >>> 0
+    s2 = (s2 + word1 + s1) >>> 0
   }
+  return { s1, s2 }
 }
 
-interface WalInfo {
-  pageSize: number
-  frameSize: number
-  lastCommit: number
-}
+type WalScanResult =
+  | { status: 'clean' }
+  | { status: 'busy' }
+  | { status: 'unavailable' }
+  | { status: 'committed'; pageSize: number; pages: Map<number, Buffer> }
 
-/** 只读解析 WAL 头与已提交帧；无效或已检查点的遗留 WAL 视为无待写内容。 */
-function inspectWal(wal: Buffer): WalInfo | null {
-  if (wal.length <= 32) return null
+/** 严格解析 WAL：校验头/帧校验和与盐；只采用匹配盐前缀，并记录每页最新已提交帧。 */
+function parseWal(wal: Buffer): WalScanResult {
+  if (wal.length < 32) return { status: 'unavailable' }
   const magic = wal.readUInt32BE(0)
-  if (magic !== 0x377f0682 && magic !== 0x377f0683) return null
+  if (magic !== WAL_MAGIC_LE && magic !== WAL_MAGIC_BE) return { status: 'unavailable' }
+  if (wal.readUInt32BE(4) !== WAL_VERSION) return { status: 'unavailable' }
   const rawPageSize = wal.readUInt32BE(8)
   const pageSize = rawPageSize === 1 ? 65536 : rawPageSize
-  if (pageSize < 512 || pageSize > 65536 || (pageSize & (pageSize - 1)) !== 0) return null
+  if (pageSize < 512 || pageSize > 65536 || (pageSize & (pageSize - 1)) !== 0) {
+    return { status: 'unavailable' }
+  }
+  const bigEndian = magic === WAL_MAGIC_BE
+  const header = walChecksum(wal, 0, 24, bigEndian, 0, 0)
+  if (header.s1 !== wal.readUInt32BE(24) || header.s2 !== wal.readUInt32BE(28)) {
+    return { status: 'unavailable' }
+  }
   const frameSize = 24 + pageSize
-  if ((wal.length - 32) % frameSize !== 0) return null
+  if ((wal.length - 32) % frameSize !== 0) return { status: 'unavailable' }
+  const frameCount = (wal.length - 32) / frameSize
+  if (frameCount === 0) return { status: 'clean' }
   const salt1 = wal.readUInt32BE(16)
   const salt2 = wal.readUInt32BE(20)
-  const frames = (wal.length - 32) / frameSize
+  let seed = header
+  let matched = 0
   let lastCommit = -1
-  for (let index = 0; index < frames; index += 1) {
+  const pages = new Map<number, Buffer>()
+  for (let index = 0; index < frameCount; index += 1) {
     const offset = 32 + index * frameSize
-    if (wal.readUInt32BE(offset + 8) !== salt1 || wal.readUInt32BE(offset + 12) !== salt2) break
-    if (wal.readUInt32BE(offset) === 0) break
-    if (wal.readUInt32BE(offset + 4) > 0) lastCommit = index
-  }
-  return lastCommit < 0 ? null : { pageSize, frameSize, lastCommit }
-}
-
-function walHasUncheckpointedPages(wal: Buffer, main: Buffer, info: WalInfo): boolean {
-  for (let index = 0; index <= info.lastCommit; index += 1) {
-    const offset = 32 + index * info.frameSize
+    if (wal.readUInt32BE(offset + 8) !== salt1 || wal.readUInt32BE(offset + 12) !== salt2) {
+      if (index === 0) return { status: 'unavailable' }
+      break
+    }
     const pageNo = wal.readUInt32BE(offset)
-    const pageStart = (pageNo - 1) * info.pageSize
-    const frameStart = offset + 24
-    if (pageStart < 0 || pageStart + info.pageSize > main.length) return true
-    const frame = wal.subarray(frameStart, frameStart + info.pageSize)
-    const page = main.subarray(pageStart, pageStart + info.pageSize)
-    if (!frame.equals(page)) return true
+    if (pageNo === 0) return { status: 'unavailable' }
+    const frameSeed = walChecksum(wal, offset, offset + 8, bigEndian, seed.s1, seed.s2)
+    seed = walChecksum(
+      wal,
+      offset + 24,
+      offset + 24 + pageSize,
+      bigEndian,
+      frameSeed.s1,
+      frameSeed.s2,
+    )
+    if (seed.s1 !== wal.readUInt32BE(offset + 16) || seed.s2 !== wal.readUInt32BE(offset + 20)) {
+      return { status: 'unavailable' }
+    }
+    matched = index + 1
+    if (wal.readUInt32BE(offset + 4) > 0) lastCommit = index
+    pages.set(pageNo, wal.subarray(offset + 24, offset + 24 + pageSize))
   }
-  return false
+  if (lastCommit < 0 || lastCommit !== matched - 1) return { status: 'busy' }
+  return { status: 'committed', pageSize, pages }
 }
 
-function hasPendingWal(file: string): boolean {
-  let stats
+interface BarrierCheck {
+  failure: TaskProjectionFailure | null
+  fingerprint: string
+}
+
+function inspectJournal(file: string): BarrierCheck {
   try {
-    stats = statSync(file + '-wal')
+    const stats = statSync(file + '-journal', { bigint: true })
+    if (!stats.isFile() || stats.size > 0n) {
+      return { failure: failure('ledger_busy', PENDING_MESSAGE), fingerprint: '' }
+    }
+    return { failure: null, fingerprint: 'journal:empty:' + String(stats.mtimeNs) }
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code !== 'ENOENT'
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return { failure: null, fingerprint: 'journal:none' }
+    }
+    return { failure: failure('ledger_busy', PENDING_MESSAGE), fingerprint: '' }
   }
-  if (!stats.isFile() || stats.size <= 32) return false
+}
+
+function inspectWal(file: string): BarrierCheck {
+  let stats: BigIntStats
+  try {
+    stats = statSync(file + '-wal', { bigint: true })
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return { failure: null, fingerprint: 'wal:none' }
+    }
+    return {
+      failure: failure('ledger_unavailable', 'ledger write-ahead log cannot be read'),
+      fingerprint: '',
+    }
+  }
+  if (!stats.isFile()) {
+    return {
+      failure: failure('ledger_unavailable', 'ledger write-ahead log cannot be read'),
+      fingerprint: '',
+    }
+  }
   let wal: Buffer
-  let main: Buffer
   try {
     wal = readFileSync(file + '-wal')
-    main = readFileSync(file)
   } catch {
-    return true
+    return {
+      failure: failure('ledger_unavailable', 'ledger write-ahead log cannot be read'),
+      fingerprint: '',
+    }
   }
-  const info = inspectWal(wal)
-  if (!info) return false
-  return walHasUncheckpointedPages(wal, main, info)
+  const token = 'wal:' + String(stats.size) + ':' + createHash('sha256').update(wal).digest('hex')
+  if (wal.length === 0) return { failure: null, fingerprint: token }
+  const scan = parseWal(wal)
+  if (scan.status === 'unavailable') {
+    return {
+      failure: failure('ledger_unavailable', 'ledger write-ahead log is corrupt'),
+      fingerprint: token,
+    }
+  }
+  if (scan.status === 'busy') {
+    return { failure: failure('ledger_busy', PENDING_MESSAGE), fingerprint: token }
+  }
+  if (scan.status === 'committed') {
+    let main: Buffer
+    try {
+      main = readFileSync(file)
+    } catch {
+      return { failure: failure('ledger_unavailable', 'ledger cannot be read'), fingerprint: token }
+    }
+    for (const [pageNo, page] of scan.pages) {
+      const start = (pageNo - 1) * scan.pageSize
+      if (start + scan.pageSize > main.length) {
+        return { failure: failure('ledger_busy', PENDING_MESSAGE), fingerprint: token }
+      }
+      if (!main.subarray(start, start + scan.pageSize).equals(page)) {
+        return { failure: failure('ledger_busy', PENDING_MESSAGE), fingerprint: token }
+      }
+    }
+  }
+  return { failure: null, fingerprint: token }
 }
 
-function hasPendingWrite(file: string): boolean {
-  return hasPendingJournal(file) || hasPendingWal(file)
+function inspectReadBarrier(file: string): BarrierCheck {
+  const journal = inspectJournal(file)
+  if (journal.failure) return journal
+  const wal = inspectWal(file)
+  if (wal.failure) return wal
+  let stats: BigIntStats
+  try {
+    stats = statSync(file, { bigint: true })
+  } catch (error) {
+    const missing = (error as NodeJS.ErrnoException).code === 'ENOENT'
+    return {
+      failure: missing
+        ? failure('ledger_missing', 'ledger is not available for this session')
+        : failure('ledger_unavailable', 'ledger cannot be read'),
+      fingerprint: '',
+    }
+  }
+  if (!stats.isFile()) {
+    return { failure: failure('ledger_unavailable', 'ledger cannot be read'), fingerprint: '' }
+  }
+  return {
+    failure: null,
+    fingerprint: [
+      String(stats.size),
+      String(stats.mtimeNs),
+      String(stats.ctimeNs),
+      String(stats.ino),
+      journal.fingerprint,
+      wal.fingerprint,
+    ].join('|'),
+  }
 }
 
 function readOnlyUri(file: string): string {
@@ -224,17 +350,7 @@ function readStoredEvents(db: DatabaseSync): TaskEvent[] {
   return events
 }
 
-/**
- * 无写副作用读取既有磁盘账本：只用 file URI + immutable 只读打开，不迁移、不切换 WAL、
- * 不创建或删除 -shm/-wal。遗留 -shm/-wal 只要没有未检查点帧即忽略；仅当存在未检查点
- * WAL/回滚日志、schema 不匹配或库损坏时返回明确不可用，绝不返回空成功。
- */
-export function readLedgerEventsReadOnly(file: string): ReadOnlyLedgerResult {
-  const invalid = checkLedgerFile(file)
-  if (invalid) return invalid
-  if (hasPendingWrite(file)) {
-    return failure('ledger_busy', 'ledger has pending writes; retry after the writer commits')
-  }
+function readLedgerDatabase(file: string): ReadOnlyLedgerResult {
   let db: DatabaseSync | undefined
   try {
     db = new DatabaseSync(readOnlyUri(file), { readOnly: true })
@@ -258,6 +374,26 @@ export function readLedgerEventsReadOnly(file: string): ReadOnlyLedgerResult {
       /* 关闭失败不改变读取结果 */
     }
   }
+}
+
+/**
+ * 无写副作用读取既有磁盘账本：只用 file URI + immutable 只读打开，不迁移、不切换 WAL、
+ * 不创建或删除 -shm/-wal。读取前后各做一次只读屏障核查：待写 -journal、损坏/截断/无效盐
+ * WAL 或未提交 WAL 帧明确失败；仅当已提交 WAL 最新页已全部检查点进主库且指纹未变时成功。
+ */
+export function readLedgerEventsReadOnly(file: string): ReadOnlyLedgerResult {
+  const invalid = checkLedgerFile(file)
+  if (invalid) return invalid
+  const before = inspectReadBarrier(file)
+  if (before.failure) return before.failure
+  const result = readLedgerDatabase(file)
+  if (!result.ok) return result
+  const after = inspectReadBarrier(file)
+  if (after.failure) return after.failure
+  if (after.fingerprint !== before.fingerprint) {
+    return failure('ledger_busy', 'ledger changed while it was being read; retry the read')
+  }
+  return result
 }
 
 /** 只读读取指定 profile/root 的任务投影；条件游标匹配时返回 unchanged 与同一快照。 */
