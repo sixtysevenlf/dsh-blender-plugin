@@ -695,6 +695,52 @@ def _default_interface_value(socket_type: str, default_value: Any, min_value: An
     return _jsonable(normalized), low, high
 
 
+def _validate_interface_request(name, in_out, socket_type, description) -> tuple[str, str]:
+    try:
+        item_name = require_text(name, "name")
+        item_description = require_text(description, "description", allow_empty=True)
+    except ValidationError as err:
+        raise validation_error(err) from None
+    if in_out not in ("INPUT", "OUTPUT"):
+        raise _fail("invalid_params", "in_out must be INPUT or OUTPUT", reason="invalid_direction", value=in_out, domain=["INPUT", "OUTPUT"])
+    if socket_type not in SOCKET_TYPES:
+        raise _fail("invalid_params", f"socket type {socket_type!r} is not supported", reason="invalid_socket_type", value=socket_type, domain=list(SOCKET_TYPES))
+    return item_name, item_description
+
+
+def _apply_interface_attributes(item, socket_type, normalized_default, low, high, description) -> None:
+    if normalized_default is not None:
+        try:
+            item.default_value = _bpy_value(socket_type, normalized_default)
+        except (AttributeError, TypeError, ValueError):
+            pass
+    for attribute, value in (("min_value", low), ("max_value", high)):
+        if value is not None and hasattr(item, attribute):
+            try:
+                setattr(item, attribute, value)
+            except (AttributeError, TypeError, ValueError):
+                pass
+    if hasattr(item, "description"):
+        try:
+            item.description = description
+        except (AttributeError, TypeError):
+            pass
+
+
+def _seed_interface_controls(tree, scene, bpy_id, key, socket_type, normalized_default) -> list[dict]:
+    seeded = []
+    if normalized_default is None:
+        return seeded
+    for user in users_of_tree(tree, scene):
+        user["modifier"][bpy_id] = _bpy_value(socket_type, normalized_default)
+        _set_owner_control(user["object"], user["modifier_uid"], key, normalized_default)
+        _tag_instance(user["object"], tree)
+        if user["modifier_ref"] is not None:
+            receipt = revisions.commit_change(user["modifier_ref"], ["gn_input:" + key], scene=scene)
+            seeded.append({"object_id": user["object_id"], "modifier_ref": receipt["target"], "value": normalized_default})
+    return seeded
+
+
 def add_interface_item(
     graph_or_tree,
     *,
@@ -711,15 +757,7 @@ def add_interface_item(
     """Expose an interface item and seed explicit initial values on existing instances."""
     from . import intents
 
-    try:
-        item_name = require_text(name, "name")
-        item_description = require_text(description, "description", allow_empty=True)
-    except ValidationError as err:
-        raise validation_error(err) from None
-    if in_out not in ("INPUT", "OUTPUT"):
-        raise _fail("invalid_params", "in_out must be INPUT or OUTPUT", reason="invalid_direction", value=in_out, domain=["INPUT", "OUTPUT"])
-    if socket_type not in SOCKET_TYPES:
-        raise _fail("invalid_params", f"socket type {socket_type!r} is not supported", reason="invalid_socket_type", value=socket_type, domain=list(SOCKET_TYPES))
+    item_name, item_description = _validate_interface_request(name, in_out, socket_type, description)
     normalized_default, low, high = _default_interface_value(socket_type, default_value, min_value, max_value)
     tree, _ref, scene = resolve_graph(graph_or_tree, scene=scene)
     intents.check_write_intent(graph_or_tree, "add_interface_item", allow_shared=True, scene=scene)
@@ -728,27 +766,8 @@ def add_interface_item(
     item = tree.interface.new_socket(name=item_name, in_out=in_out, socket_type=socket_type)
     bpy_id = item.identifier
     key = _allocate_interface_key(reg, bpy_id)
-    if normalized_default is not None:
-        try:
-            item.default_value = _bpy_value(socket_type, normalized_default)
-        except (AttributeError, TypeError, ValueError):
-            pass
-    if low is not None and hasattr(item, "min_value"):
-        try:
-            item.min_value = low
-        except (AttributeError, TypeError, ValueError):
-            pass
-    if high is not None and hasattr(item, "max_value"):
-        try:
-            item.max_value = high
-        except (AttributeError, TypeError, ValueError):
-            pass
-    if hasattr(item, "description"):
-        try:
-            item.description = item_description
-        except (AttributeError, TypeError):
-            pass
-    entry = {
+    _apply_interface_attributes(item, socket_type, normalized_default, low, high, item_description)
+    reg["interfaces"][key] = {
         "key": key,
         "bpy_id": bpy_id,
         "name": item_name,
@@ -759,19 +778,9 @@ def add_interface_item(
         "max": _jsonable(high),
         "description": item_description,
     }
-    reg["interfaces"][key] = entry
     ensure_group_nodes(tree, reg)
     write_registry(tree, reg)
-    seeded = []
-    if in_out == "INPUT" and normalized_default is not None:
-        for user in users_of_tree(tree, scene):
-            modifier = user["modifier"]
-            modifier[bpy_id] = _bpy_value(socket_type, normalized_default)
-            _set_owner_control(user["object"], user["modifier_uid"], key, normalized_default)
-            _tag_instance(user["object"], tree)
-            if user["modifier_ref"] is not None:
-                receipt = revisions.commit_change(user["modifier_ref"], ["gn_input:" + key], scene=scene)
-                seeded.append({"object_id": user["object_id"], "modifier_ref": receipt["target"], "value": normalized_default})
+    seeded = _seed_interface_controls(tree, scene, bpy_id, key, socket_type, normalized_default) if in_out == "INPUT" else []
     receipt = commit_tree_write(tree, ["interface"], scene=scene)
     return {
         "identifier": key,
