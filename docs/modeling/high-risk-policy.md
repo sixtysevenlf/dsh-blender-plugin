@@ -2,7 +2,7 @@
 
 > 状态：**approved / reviewed**，稳定版本 `high-risk-v1`。本策略按开发者明确内容验收记录发布为 6.4 的开发依据；范围仅限五类规则及对应正文，不含任何豁免或其它政策，不实现或开启 6.4 高风险门，不改变功能旗标，技术任务勾选仍由主代理与开发者处理。
 
-关联：[策略数据 fixture](../../tests/fixtures/modeling/high-risk-v1.json) · [结构与状态测试](../../tests/unit/python/test_modeling_high_risk_policy.py) · [评估规范](../../openspec/changes/rebuild-agent-modeling-workflow/specs/blender/modeling-evaluation/spec.md) · [接口冻结草案](interface-freeze-v1.md) · [任务 6.0](../../openspec/changes/rebuild-agent-modeling-workflow/tasks.md)
+关联：[策略数据 fixture](../../tests/fixtures/modeling/high-risk-v1.json) · [结构与状态测试](../../tests/unit/python/test_modeling_high_risk_policy.py) · [评估规范](../../openspec/changes/rebuild-agent-modeling-workflow/specs/blender/modeling-evaluation/spec.md) · [交付门如何复核证据与例外](evaluation-guide.md) · [接口冻结草案](interface-freeze-v1.md) · [任务 6.0](../../openspec/changes/rebuild-agent-modeling-workflow/tasks.md)
 
 ## 批准记录与版本
 
