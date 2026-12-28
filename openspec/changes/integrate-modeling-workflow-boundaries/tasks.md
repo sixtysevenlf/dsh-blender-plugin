@@ -64,6 +64,21 @@
   - Out: 不改原批准 fixture、规则包源摘要、既有生成器和受控 op 声明，不把 tests、原始用户原话、事件标识、账号或工作目录打包，不更改校准值、回放决策、豁免规则或勾选状态，不接受模型提供的策略路径、信任开关或授权布尔值
   - Verify: 先提交能复现独立安装失败的测试再实现。npm run build、npm run test:python -- tests/integration/python/test_modeling_packaged_policy.py tests/unit/python/test_modeling_rulepacks.py tests/unit/python/test_modeling_exceptions.py tests/unit/python/test_modeling_high_risk_policy.py、node scripts/modeling-bpy-fixture.mjs tests/integration/blender/modeling/eval_exception_invalidation.py 退出 0。另行运行 python tests/integration/python/test_modeling_packaged_policy.py --installed-verify 退出 0，使用 npm pack --offline --ignore-scripts 生成实际包，只解包到独立项目测试目录，以隔离 Python 和 Blender 4.2.23 从包内加载，输出 PACKAGED_LOAD_OK、PACKAGED_BLENDER_OK 与 PACKAGED_INSTALL_VERIFY_OK。普通 pytest 的内容与失败用例不要求本机预装 Blender，独立安装实证是本任务必跑的另一项。另验移除批准材料或保留时间戳篡改时构建缓存无法冒充有效包。条件缺失应明确报错，不能跳过实际安装检查。断言五类风险、规则版本与三个规范摘要和源文件一致，校准空位仍降级或给通用建议。批准缺失、伪造或越权、规则或分类改写、重算本地自报摘要、过期版本、缺包及错误路径均失败关闭。清点包内无 tests 和私人审批原文，禁止从源码回退。检查构建缓存输入、文档链接和 Python 静态门
 
+- [ ] 1.13 让已受信调用的正式内核写动作使用真实写集、串行协调和范围恢复
+  - Scope: blender/python/dsh_blender_runtime/modeling/actions/dispatch.py、blender/python/dsh_blender_runtime/modeling/actions/guarded_write.py、blender/python/dsh_blender_runtime/modeling/writesets.py、blender/python/dsh_blender_runtime/modeling/coordination.py、blender/python/dsh_blender_runtime/modeling/checkpoint.py、blender/python/dsh_blender_runtime/modeling/recovery.py、tests/unit/python/test_modeling_guarded_dispatch.py、tests/integration/blender/modeling/guarded_dispatch.py
+  - Out: 不改任何 Host／Gateway 或公开输入输出契约，不增加授权字段，不根据模型参数决定身份或范围，不打开消费权限、不改变旧 public op、脚本、控制开关和 DNN／Tripo，不以全场景恢复覆盖其他合法写入
+  - Verify: 先提交可复现的失败测试，再实现。npm run test:python -- tests/unit/python/test_modeling_guarded_dispatch.py tests/unit/python/test_modeling_kernel_dispatch.py tests/unit/python/test_modeling_writesets.py tests/unit/python/test_modeling_shared_resource_policy.py 退出 0。分别执行 node scripts/modeling-bpy-fixture.mjs tests/integration/blender/modeling/guarded_dispatch.py、node scripts/modeling-bpy-fixture.mjs tests/integration/blender/modeling/kernel_dispatch.py、node scripts/modeling-bpy-fixture.mjs tests/integration/blender/modeling/scoped_compensation.py、node scripts/modeling-bpy-fixture.mjs tests/integration/blender/modeling/failure_taint.py 退出 0。核对正式 dispatch 的读无写副作用，七个写动作使用派生依赖、共享范围、持久恢复检查和真实提交后复验。未授权、过期、竞争、异常后部分写入、补偿失败与保存重开均保守处理。真实成功不遗留多余检查点，原用户数据与无关合法写入受保护
+
+- [ ] 1.14 拆分交付检查并确保类别来自获准版本
+  - Scope: src/modeling/tasks/delivery-gate.ts、src/modeling/tasks/delivery-gate-*.ts、tests/unit/js/modeling/delivery-gate.test.ts
+  - Out: 不改旧 gate_deliver、投影／读接口、签发方、密码实现、已批准规则数据、生成物、门禁或任意豁免清单，不扩大通过条件
+  - Verify: 新行为先提交失败测试，再实现。node node_modules/vitest/vitest.mjs run tests/unit/js/modeling/delivery-gate.test.ts tests/unit/js/modeling/tasks-projection.test.ts tests/unit/js/modeling/evaluation-ledger-bridge.test.ts、npm run typecheck、node scripts/check-structure.mjs 与 node scripts/check-function-budget.mjs 均退出 0。保留现有公开导出，批准以外的分类、替换规则或伪造干净判定不能通过，已批准证据正例及高风险披露回归。新增模块每份不超过 600 行，移除本组逐段 prettier-ignore，Prettier、ESLint 通过
+
+- [ ] 1.15 在真实内核中按已批准确定性规则产生标准评估证据
+  - Scope: blender/python/dsh_blender_runtime/modeling/evaluation/assess.py、blender/python/dsh_blender_runtime/modeling/evaluation/assessment_*.py、tests/unit/python/test_modeling_assessment.py、tests/integration/blender/modeling/eval_assessment.py
+  - Out: 不更改已批准规则、分类或其它知识正文，不推断用途、调整阈值、臆造授权或自动清除 finding，不改分派、Host、Gateway、生成物或任何模型可见动作
+  - Verify: 先提交失败测试再实现。npm run test:python -- tests/unit/python/test_modeling_assessment.py tests/unit/python/test_modeling_rulepacks.py tests/unit/python/test_modeling_exceptions.py 与 node scripts/modeling-bpy-fixture.mjs tests/integration/blender/modeling/eval_assessment.py 均退出 0。核对真实封闭立方体、开放展示布片、明示打印要求的开放体、面朝向错误、空输出、全退化、非有限坐标、求值失败与未覆盖域，保持原始观察、规则／提取器版本、修订、覆盖缺口与 6.9 证据一致。实际修改后旧摘要失效。未覆盖、未知或不可信结果不得显示干净通过
+
 ## Workflow follow-up
 
 - 原变更 `rebuild-agent-modeling-workflow` 的 4.0、4.3 任务描述保持有效；原 4.0 此次仅由集成 owner 扩展 `scripts/gen/python-registry.mjs`、`tests/contract/modeling/contract-generation.test.ts`、`tests/fixtures/modeling/contract-generation.json`，严格验证 `contracts/source/python.json` 新的 `target.internalDomains=['modeling']`，不增加旧可寻址域，单独登记生成的 `INTERNAL_DOMAINS`，保留旧基线摘要 `06ae144` 并独立复算开发后完整空集摘要，禁止删掉任何原对照，只有此次内容影响的 Python registry 变化；原 4.3 写现有范围内的 `contracts/source/python.json`、注册表和 Python 包、测试、`pyproject.toml`，仍由集成 owner 统一生成。
