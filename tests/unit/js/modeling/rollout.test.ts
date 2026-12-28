@@ -534,18 +534,20 @@ describe('workflow selectors', () => {
         evaluation: 'legacy',
         kernel: 'candidate',
       })
-      expect(pick(target, envFor(target, [...kernel, '6.9']))).toEqual({
+      expect(pick(target, envFor(target, [...kernel, '3.6', '3.7', '6.9']))).toEqual({
         primitive: 'legacy',
         graph: 'legacy',
         evaluation: 'candidate',
         kernel: 'candidate',
       })
-      expect(pick(target, envFor(target, [...kernel, '8.3', '5.10', '6.9']))).toEqual({
-        primitive: 'candidate',
-        graph: 'candidate',
-        evaluation: 'candidate',
-        kernel: 'candidate',
-      })
+      expect(pick(target, envFor(target, [...kernel, '3.6', '3.7', '8.3', '5.10', '6.9']))).toEqual(
+        {
+          primitive: 'candidate',
+          graph: 'candidate',
+          evaluation: 'candidate',
+          kernel: 'candidate',
+        },
+      )
       for (const omitted of ['4.1', '4.2', '4.9', '4.10', '8.3']) {
         const partial = envFor(
           target,
@@ -562,10 +564,9 @@ describe('workflow selectors', () => {
         '0.4.0',
         '0.4.0-alpha.2 ',
       ]) {
-        expect(
-          pick(target, envFor(target, [...kernel, '8.3'], version)).primitive,
-          version,
-        ).toBe('legacy')
+        expect(pick(target, envFor(target, [...kernel, '8.3'], version)).primitive, version).toBe(
+          'legacy',
+        )
       }
       const env: NodeJS.ProcessEnv = {}
       const select = workflowSelectors(target, env).primitiveActions

@@ -31,19 +31,23 @@ import {
 } from '../../tools/op/plan.js'
 import { requireReadySession } from '../../tools/shared/session.js'
 import { MODELING_ACTION_DESCRIPTORS } from '#shared/protocol/tool-surface.generated.js'
-import { createOperatorAdapter, type KernelOperatorContextProvider } from './adapters.js'
+import {
+  createOperatorAdapter,
+  primitiveCreationReady,
+  type KernelOperatorContextProvider,
+} from './adapters.js'
 import { graphImplementationOps } from './graph-readiness.js'
 import { createOperatorInvoker, type OperatorCoordinationOptions } from './invoker.js'
 import { rejectedReceipt } from './receipt.js'
 import {
   actionDescriptor,
   createOperatorRegistry,
+  isCreationOp,
   isDeclaredFailure,
   isPlainRecord,
 } from './registry.js'
 import type { OperatorSelectors, WorkflowSelectors } from '../rollout.js'
 import type { OperatorCaller, OperatorDomainResult, OperatorHandler } from './types.js'
-
 const P_DESCRIPTORS = MODELING_ACTION_DESCRIPTORS.filter(
   (entry) =>
     entry.owner === 'P' &&
@@ -51,12 +55,17 @@ const P_DESCRIPTORS = MODELING_ACTION_DESCRIPTORS.filter(
     (entry.effect === 'read' || entry.effect === 'write'),
 )
 const BASE_P_OPS = P_DESCRIPTORS.filter(
-  (entry) => !entry.op.startsWith('modeling_gn_') && entry.op !== 'modeling_evaluate',
+  (entry) =>
+    !entry.op.startsWith('modeling_gn_') &&
+    entry.op !== 'modeling_evaluate' &&
+    !isCreationOp(entry.op),
 ).map((entry) => entry.op)
+const CREATION_P_OPS = P_DESCRIPTORS.filter((entry) => isCreationOp(entry.op)).map(
+  (entry) => entry.op,
+)
 const GRAPH_P_OPS = P_DESCRIPTORS.filter((entry) => entry.op.startsWith('modeling_gn_')).map(
   (entry) => entry.op,
 )
-
 export interface KernelReadinessOptions {
   readonly gatewayPath?: string
   readonly kernelPath?: string
@@ -64,14 +73,12 @@ export interface KernelReadinessOptions {
   readonly readText?: (file: string) => string
   readonly env?: NodeJS.ProcessEnv
 }
-
 export interface KernelReadiness {
   readonly ready: boolean
   readonly gateway: boolean
   readonly kernel: boolean
   readonly ops: readonly string[]
 }
-
 export interface KernelTransportOptions {
   readonly binding: GatewayBinding
   readonly selectors: OperatorSelectors
@@ -79,7 +86,6 @@ export interface KernelTransportOptions {
   readonly coordination?: OperatorCoordinationOptions
   readonly readiness?: KernelReadinessOptions
 }
-
 interface KernelCallState {
   readonly exec: unknown
   caller: OperatorCaller | null
@@ -87,20 +93,17 @@ interface KernelCallState {
   sessionId: string | null
   instanceId: string | null
 }
-
 interface ResolvedSession {
   readonly ok: true
   readonly id: string
   readonly instanceId: string
 }
-
 const GATEWAY_CAPABILITY_FILES = [
   ['http/delegation-channel.js', 'verifyModeling'],
   ['core/dispatcher/modeling.js', 'bound_call'],
   ['http/middleware.js', 'verifiedModelingCall'],
   ['http/router.js', 'checkModelingProof'],
 ] as const
-
 export function kernelDispatchPath(here?: string): string {
   if (here === undefined) return kernelRuntimePaths().kernelPath
   return path.join(
@@ -113,7 +116,6 @@ export function kernelDispatchPath(here?: string): string {
     'dispatch.py',
   )
 }
-
 function gatewayCapabilityReady(
   gatewayPath: string,
   exists: (file: string) => boolean,
@@ -131,7 +133,6 @@ function gatewayCapabilityReady(
     }
   })
 }
-
 function kernelImplementationOps(
   dispatchPath: string,
   exists: (file: string) => boolean,
@@ -164,7 +165,6 @@ function kernelImplementationOps(
   if (!text.includes('def bound_call(') || !text.includes('def execute(')) return []
   return BASE_P_OPS.filter((op) => text.includes('"' + op + '"') || text.includes("'" + op + "'"))
 }
-
 /** Read the real packaged runtime and kernel implementation; fail closed when unready. */
 export function resolveKernelReadiness(options: KernelReadinessOptions = {}): KernelReadiness {
   const exists = options.exists ?? existsSync
@@ -189,10 +189,19 @@ export function resolveKernelReadiness(options: KernelReadinessOptions = {}): Ke
   const ops = [...baseOps, ...graphOps]
   if (baseOps.length && evaluationReady(dispatchPath, exists, readText))
     ops.push('modeling_evaluate')
+  if (baseOps.length > 0) {
+    for (const op of CREATION_P_OPS) {
+      if (
+        actionDescriptor(op)?.effect === 'write' &&
+        primitiveCreationReady(dispatchPath, exists, readText, op)
+      ) {
+        ops.push(op)
+      }
+    }
+  }
   const kernel = baseOps.length > 0
   return { ready: gateway && kernel, gateway, kernel, ops }
 }
-
 function evaluationReady(
   dispatch: string,
   exists: (file: string) => boolean,
@@ -225,7 +234,6 @@ function evaluationReady(
     return false
   }
 }
-
 function resolveCaller(
   exec: unknown,
 ): { readonly caller: OperatorCaller; readonly link: Delegation | null } | null {
@@ -253,7 +261,6 @@ function resolveCaller(
   }
   return { caller: { id: info.agentId, role: 'sub' }, link }
 }
-
 async function resolveKernelSession(
   binding: GatewayBinding,
   requested: string | null,
@@ -269,7 +276,6 @@ async function resolveKernelSession(
     return { ok: false }
   }
 }
-
 function kernelContextProvider(
   binding: GatewayBinding,
   callScope: AsyncLocalStorage<KernelCallState>,
@@ -306,7 +312,6 @@ function kernelContextProvider(
     }
   }
 }
-
 function callLive(state: KernelCallState): boolean {
   const exec = isPlainRecord(state.exec) ? state.exec : null
   const signal = exec?.signal
@@ -483,14 +488,20 @@ function buildKernelTransportBinding(
 ): ModelingOpBinding | undefined {
   const readiness = resolveKernelReadiness(options.readiness)
   if (!readiness.ready) return undefined
-  const baseOps = readiness.ops.filter((op) => !isGraphModelingOp(op))
+  const coreOps = readiness.ops.filter((op) => !isCreationOp(op))
+  const baseOps = coreOps.filter((op) => !isGraphModelingOp(op))
   const graphSelection = options.workflow.graphActions(
     () => baseOps,
-    () => readiness.ops,
+    () => coreOps,
+  )
+  const creationOps = readiness.ops.filter(isCreationOp)
+  const primitiveSelection = options.workflow.primitiveActions(
+    () => graphSelection,
+    () => [...graphSelection, ...creationOps],
   )
   const allowedOps = options.workflow.evaluationEvidence(
-    () => graphSelection.filter((op) => op !== 'modeling_evaluate'),
-    () => graphSelection,
+    () => primitiveSelection.filter((op) => op !== 'modeling_evaluate'),
+    () => primitiveSelection,
   )
   const evidence: KernelRouteEvidence[] = []
   for (const op of allowedOps) {

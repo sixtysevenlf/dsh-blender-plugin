@@ -315,19 +315,7 @@ describe('workflow selectors expose cumulative exact alpha.2 opt-ins', () => {
   const alpha2 = '0.4.0-alpha.2'
   const alpha1 = '0.4.0-alpha.1'
   const routes = [() => 'legacy', () => 'candidate'] as const
-  const full = [
-    '4.1',
-    '4.2',
-    '3.6',
-    '3.7',
-    '3.8',
-    '3.9',
-    '3.10',
-    '4.9',
-    '4.10',
-    '6.7',
-    '8.3',
-  ]
+  const full = ['4.1', '4.2', '3.6', '3.7', '3.8', '3.9', '3.10', '4.9', '4.10', '6.7', '8.3']
   const envFor = (
     target: 'web' | 'desktop',
     enable: readonly string[],
@@ -453,7 +441,7 @@ describe('workflow selectors expose cumulative exact alpha.2 opt-ins', () => {
         'candidate',
         'legacy',
       ])
-      expect(pick(target, envFor(target, [...kernel, '6.9']))).toEqual([
+      expect(pick(target, envFor(target, [...kernel, '3.6', '3.7', '6.9']))).toEqual([
         'legacy',
         'legacy',
         'candidate',
