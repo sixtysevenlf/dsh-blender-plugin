@@ -1,16 +1,21 @@
 import { generateKeyPairSync } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   DecisionSigningKey,
   type DecisionEvaluationRequest,
   type HumanDecisionReference,
 } from '../../../../src/modeling/tasks/decision-grants.js'
+import { aggregateDeliveryGate as aggregateDeliveryGateModule } from '../../../../src/modeling/tasks/delivery-gate-aggregate.js'
 import {
   aggregateDeliveryGate,
   APPROVED_HIGH_RISK_V1,
   type DeliveryEvaluationRecord,
   type DeliveryFinding,
 } from '../../../../src/modeling/tasks/delivery-gate.js'
+import { APPROVED_HIGH_RISK_V1 as approvedPolicyModule } from '../../../../src/modeling/tasks/delivery-gate-policy.js'
 import {
   createHumanDecisionService,
   isVerifiedHumanDecisionReference,
@@ -28,6 +33,8 @@ const GEOMETRY = 'b'.repeat(64)
 const DIGEST = 'a'.repeat(64)
 const RULE_VERSION = 'evaluation-rules-v1'
 const HIGH_RISK_VERSION = 'high-risk-v1'
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')
+const HIGH_RISK_FIXTURE = path.join(REPO_ROOT, 'tests', 'fixtures', 'modeling', 'high-risk-v1.json')
 const SCOPE = 'delivery:task-1'
 const TASK_ID = 'task-1'
 const SESSION_ID = 'root-session-1'
@@ -204,7 +211,6 @@ function makeInput(overrides: any = {}) {
       ...(overrides.task ?? {}),
     },
     expectedRuleVersion: overrides.expectedRuleVersion ?? RULE_VERSION,
-    highRiskPolicy: overrides.highRiskPolicy ?? APPROVED_HIGH_RISK_V1,
     currentResources: overrides.currentResources ?? {
       [RESOURCE_ID]: stamp(),
     },
@@ -213,6 +219,7 @@ function makeInput(overrides: any = {}) {
     stage: overrides.stage ?? 'final',
     optionalEvidence: overrides.optionalEvidence ?? { images: 0 },
   }
+  if ('highRiskPolicy' in overrides) input.highRiskPolicy = overrides.highRiskPolicy
   if ('decisions' in overrides) input.decisions = overrides.decisions
   return input
 }
@@ -891,5 +898,190 @@ describe('projection compatibility and production boundary', () => {
     expect(snapshot.tree[0]!.delivery.clean).toBe(false)
     expect(snapshot.tree[0]!.delivery.findings).toHaveLength(1)
     expect(snapshot.tree[0]!.delivery.findings[0]!.message).toContain('[path]')
+  })
+})
+
+describe('approved high-risk policy integrity and readable module boundaries', () => {
+  it('matches the approved high-risk-v1 fixture record and classification without exemptions', () => {
+    const fixture = JSON.parse(readFileSync(HIGH_RISK_FIXTURE, 'utf8'))
+    expect(fixture.status).toBe('approved')
+    expect(fixture.rule_version).toBe(HIGH_RISK_VERSION)
+    expect(fixture.approval).toMatchObject({
+      state: 'approved',
+      origin: 'developer_explicit_content_acceptance',
+      includes_exemptions: false,
+      is_individual_waiver: false,
+      self_report_replaces_record: false,
+      task_checked: false,
+    })
+    const expected = fixture.categories.map((category: any) => {
+      const facts = category.observable_evidence.map((entry: any) => entry.fact)
+      const codes = [
+        category.id,
+        ...facts.flatMap((fact: string) => [fact, fact.replaceAll('_', '-')]),
+      ]
+      const applicability = category.applicability.requires_explicit_commitment
+        ? 'watertight'
+        : category.id === 'unusable-evaluated-geometry'
+          ? 'nonempty'
+          : 'evaluated'
+      return {
+        id: category.id,
+        ruleVersion: category.version,
+        disposition: category.disposition,
+        requiresExplicitCommitment: category.applicability.requires_explicit_commitment,
+        applicability,
+        codes,
+      }
+    })
+    expect(APPROVED_HIGH_RISK_V1).toEqual({
+      ruleVersion: fixture.rule_version,
+      categories: expected,
+    })
+  })
+
+  it('rejects unapproved highRiskPolicy weakening same-name categories and never self-reports clean pass', () => {
+    const cleanWeakened = aggregateDeliveryGate(
+      makeInput({ highRiskPolicy: { ruleVersion: HIGH_RISK_VERSION, categories: [] } }),
+    )
+    expect(cleanWeakened.status).toBe('blocked')
+    expect(cleanWeakened.clean).toBe(false)
+    expect(cleanWeakened.verdictState).not.toBe('pass')
+    expect(cleanWeakened.reasons).toContain('high-risk-policy-unapproved')
+
+    const nullPolicy = aggregateDeliveryGate(makeInput({ highRiskPolicy: null }))
+    expect(nullPolicy.status).toBe('blocked')
+    expect(nullPolicy.clean).toBe(false)
+    expect(nullPolicy.reasons).toContain('high-risk-policy-unapproved')
+
+    const malformed = aggregateDeliveryGate(
+      makeInput({ highRiskPolicy: { ruleVersion: HIGH_RISK_VERSION } }),
+    )
+    expect(malformed.status).toBe('blocked')
+    expect(malformed.clean).toBe(false)
+    expect(malformed.reasons).toContain('high-risk-policy-unapproved')
+
+    const weakenedCategories = APPROVED_HIGH_RISK_V1.categories.map((category) =>
+      category.id === 'non-finite-coordinates'
+        ? {
+            ...category,
+            requiresExplicitCommitment: true,
+            applicability: 'watertight' as const,
+            codes: ['non-finite-coordinates'],
+          }
+        : category,
+    )
+    const weakened = aggregateDeliveryGate(
+      makeInput({
+        highRiskPolicy: { ruleVersion: HIGH_RISK_VERSION, categories: weakenedCategories },
+        evaluation: makeFailEvaluation(
+          makeFinding({ code: 'evaluated_vertex_coordinate_non_finite' }),
+        ),
+      }),
+    )
+    expect(weakened.status).toBe('blocked')
+    expect(weakened.clean).toBe(false)
+    expect(weakened.reasons).toContain('high-risk-policy-unapproved')
+    expect(weakened.reasons).toContain('high-risk-unaccepted')
+    expect(weakened.findings[0]).toMatchObject({
+      risk: 'high_risk',
+      applicable: true,
+      categoryId: 'non-finite-coordinates',
+      accepted: false,
+      blocked: true,
+    })
+
+    const throwingPolicy = {
+      ruleVersion: HIGH_RISK_VERSION,
+      get categories(): never {
+        throw new Error('policy read must fail closed')
+      },
+    }
+    const throwing = aggregateDeliveryGate(makeInput({ highRiskPolicy: throwingPolicy }))
+    expect(throwing.status).toBe('blocked')
+    expect(throwing.clean).toBe(false)
+    expect(throwing.reasons).toContain('high-risk-policy-unapproved')
+  })
+
+  it('keeps approved high-risk classification, exemption verification and disclosure under a forged policy', () => {
+    const finding = makeFinding({ code: 'non-finite-coordinates' })
+    const evaluation = makeFailEvaluation(finding)
+    const trust = decisionTrustFor([finding.findingId])
+    const weakened = {
+      ruleVersion: HIGH_RISK_VERSION,
+      categories: APPROVED_HIGH_RISK_V1.categories.map((category) =>
+        category.id === 'non-finite-coordinates'
+          ? {
+              ...category,
+              requiresExplicitCommitment: true,
+              applicability: 'watertight' as const,
+            }
+          : category,
+      ),
+    }
+    const result = aggregateDeliveryGate(
+      makeInput({
+        evaluation,
+        highRiskPolicy: weakened,
+        decisions: {
+          source: trust.decisions.source,
+          now: NOW,
+          verifiedReferences: trust.decisions.verifiedReferences,
+        },
+      }),
+    )
+    expect(result.status).toBe('blocked')
+    expect(result.clean).toBe(false)
+    expect(result.reasons).toContain('high-risk-policy-unapproved')
+    expect(result.findings[0]).toMatchObject({
+      risk: 'high_risk',
+      categoryId: 'non-finite-coordinates',
+      accepted: true,
+      blocked: false,
+      acceptance: { decisionId: 'decision-finding-1', verifiedBy: 'verified-reference' },
+    })
+    expect(result.findings[0]!.riskDisclosure).toContain('original-high-risk-finding-retained')
+    expect(result.findings[0]!.riskDisclosure).toContain('decision-finding-1')
+  })
+
+  it('freezes the default approved policy so callers cannot weaken classification by mutation', () => {
+    expect(Object.isFrozen(APPROVED_HIGH_RISK_V1)).toBe(true)
+    expect(Object.isFrozen(APPROVED_HIGH_RISK_V1.categories)).toBe(true)
+    for (const category of APPROVED_HIGH_RISK_V1.categories) {
+      expect(Object.isFrozen(category)).toBe(true)
+      expect(Object.isFrozen(category.codes)).toBe(true)
+    }
+    const original = JSON.parse(JSON.stringify(APPROVED_HIGH_RISK_V1))
+    const mutable = APPROVED_HIGH_RISK_V1 as unknown as {
+      ruleVersion: string
+      categories: Array<{ codes: string[] }>
+    }
+    expect(() => {
+      mutable.categories[0]!.codes.push('forged-code')
+    }).toThrow()
+    expect(() => {
+      mutable.ruleVersion = 'forged-version'
+    }).toThrow()
+    expect(() => {
+      mutable.categories.pop()
+    }).toThrow()
+    expect(APPROVED_HIGH_RISK_V1).toEqual(original)
+    const result = aggregateDeliveryGate(makeInput())
+    expect(result.status).toBe('released')
+    expect(result.clean).toBe(true)
+  })
+
+  it('remains compatible with omitted or explicitly approved high-risk policy', () => {
+    const omitted = aggregateDeliveryGate(makeInput())
+    const explicit = aggregateDeliveryGate(makeInput({ highRiskPolicy: APPROVED_HIGH_RISK_V1 }))
+    expect(omitted).toMatchObject({ status: 'released', clean: true, verdictState: 'pass' })
+    expect(explicit).toEqual(omitted)
+  })
+
+  it('backs the public facade with the split policy and aggregate modules', () => {
+    expect(approvedPolicyModule).toBe(APPROVED_HIGH_RISK_V1)
+    expect(aggregateDeliveryGateModule).toBe(aggregateDeliveryGate)
+    expect(Object.isFrozen(approvedPolicyModule)).toBe(true)
+    expect(Object.isFrozen(approvedPolicyModule.categories)).toBe(true)
   })
 })
