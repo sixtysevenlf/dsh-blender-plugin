@@ -23,6 +23,13 @@ import {
   validCheckpoint,
   type OperatorTrustedContext,
 } from './receipt.js'
+import {
+  buildProtectedDecisionSidecar,
+  type DecisionGrantFailure,
+  type DecisionGrantIssued,
+  type ProtectedDecisionSidecar,
+} from '../tasks/decision-grants.js'
+import type { DecisionGrantIssuer } from '../tasks/human-decisions.js'
 import type {
   OperatorCaller,
   OperatorContext,
@@ -44,6 +51,31 @@ type HandlerOutcome = { ok: true; value: unknown } | { ok: false }
 
 const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 const MAX_DEPTH = 64
+const PROTECTED_DECISION_SIDECAR = Symbol.for('dsh.modeling.protectedDecisionSidecar')
+const PROTECTED_ARG_KEYS = new Set(
+  (
+    'decision_grant decisionGrant grant grant_token grantToken human_decision humanDecision ' +
+    'decision decision_id request_sha256 public_key publicKey public_keys publicKeys ' +
+    'verification_key verificationKey verification_keys verificationKeys alg kid typ iss aud ' +
+    'sidecar decision_sidecar decisionSidecar trusted_context trustedContext user_accepted ' +
+    'userAccepted'
+  ).split(' '),
+)
+
+export interface OperatorInvokerOptions {
+  decisions?: DecisionGrantIssuer
+  now?: () => number
+}
+
+interface InvokerTrustedContext extends OperatorTrustedContext {
+  decision: unknown | null
+}
+
+export function readProtectedDecisionSidecar(context: unknown): ProtectedDecisionSidecar | null {
+  if (typeof context !== 'object' || context === null) return null
+  const descriptor = Object.getOwnPropertyDescriptor(context, PROTECTED_DECISION_SIDECAR)
+  return descriptor && 'value' in descriptor ? (descriptor.value as ProtectedDecisionSidecar) : null
+}
 
 function isJsonRecord(value: JsonValue): value is JsonRecord {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -155,27 +187,45 @@ function snapshotVerifier(value: unknown): OperatorTrustedContext['verifyRestora
     : null
 }
 
-function snapshotContext(context: unknown): OperatorTrustedContext {
-  const empty: OperatorTrustedContext = {
+function snapshotDecisionContext(value: unknown): unknown | null {
+  if (!isPlainRecord(value)) return null
+  const snapshot = snapshotJson(value)
+  if (!snapshot.ok || !isJsonRecord(snapshot.value)) return null
+  const keys = Object.keys(snapshot.value)
+  if (keys.length !== 2 || !Object.hasOwn(snapshot.value, 'request')) return null
+  if (!Object.hasOwn(snapshot.value, 'observation')) return null
+  return snapshot.value
+}
+
+function stripProtectedArgs(value: unknown): unknown {
+  if (!isPlainRecord(value)) return value
+  const out: Record<string, unknown> = {}
+  for (const key of Object.keys(value)) {
+    if (PROTECTED_ARG_KEYS.has(key)) continue
+    const child = value[key]
+    out[key] = key === 'modeling' ? stripProtectedArgs(child) : child
+  }
+  return out
+}
+
+function snapshotContext(context: unknown): InvokerTrustedContext {
+  const empty: InvokerTrustedContext = {
     caller: null,
     session: null,
     scope: null,
     checkpoint: null,
     verifyRestoration: null,
+    decision: null,
   }
   try {
     if (!isPlainRecord(context)) return empty
-    const caller = context.caller
-    const session = context.session
-    const scope = context.scope
-    const checkpoint = context.checkpoint
-    const verifyRestoration = context.verifyRestoration
     return {
-      caller: snapshotCaller(caller),
-      session: snapshotSession(session),
-      scope: snapshotScope(scope),
-      checkpoint: snapshotCheckpoint(checkpoint),
-      verifyRestoration: snapshotVerifier(verifyRestoration),
+      caller: snapshotCaller(context.caller),
+      session: snapshotSession(context.session),
+      scope: snapshotScope(context.scope),
+      checkpoint: snapshotCheckpoint(context.checkpoint),
+      verifyRestoration: snapshotVerifier(context.verifyRestoration),
+      decision: snapshotDecisionContext(context.decision),
     }
   } catch {
     return empty
@@ -408,13 +458,50 @@ function checkAccess(
   return descriptor.effect === 'write' ? checkWriteScope(descriptor, request.write, context) : null
 }
 
-function handlerContext(context: OperatorTrustedContext, caller: OperatorCaller): OperatorContext {
-  return deepFreeze({
+function buildInvocationSidecar(
+  options: OperatorInvokerOptions,
+  decision: unknown | null,
+): ProtectedDecisionSidecar | null {
+  const service = options.decisions
+  if (!service) return null
+  let keys: unknown
+  try {
+    keys = service.publicKeys()
+  } catch {
+    keys = {}
+  }
+  if (decision === null) return buildProtectedDecisionSidecar(null, keys)
+  const now = options.now ? options.now() : Math.floor(Date.now() / 1000)
+  let issued: DecisionGrantIssued | DecisionGrantFailure
+  try {
+    const raw = decision as { request: unknown; observation: unknown }
+    issued = service.issueGrant({ request: raw.request, observation: raw.observation, now })
+  } catch {
+    issued = { ok: false, code: 'modeling_decision_unavailable', reason: 'decision_service_failed' }
+  }
+  return buildProtectedDecisionSidecar(issued.ok ? issued : null, keys)
+}
+
+function handlerContext(
+  context: InvokerTrustedContext,
+  caller: OperatorCaller,
+  sidecar: ProtectedDecisionSidecar | null,
+): OperatorContext {
+  const base: Record<PropertyKey, unknown> = {
     caller: { id: caller.id, role: caller.role },
     session: context.session,
     scope: context.scope,
     checkpoint: context.checkpoint,
-  })
+  }
+  if (sidecar) {
+    Object.defineProperty(base, PROTECTED_DECISION_SIDECAR, {
+      value: sidecar,
+      enumerable: false,
+      writable: false,
+      configurable: false,
+    })
+  }
+  return deepFreeze(base) as unknown as OperatorContext
 }
 
 async function callHandler(
@@ -432,6 +519,7 @@ async function callHandler(
 
 async function dispatch(
   registry: OperatorRegistry,
+  options: OperatorInvokerOptions,
   op: string,
   args: unknown,
   context: OperatorContext,
@@ -445,7 +533,7 @@ async function dispatch(
   if (!roleAllowed(entry.descriptor, caller.role)) {
     return rejectedReceipt(opName, 'scope_forbidden')
   }
-  const argsResult = snapshotJson(args)
+  const argsResult = snapshotJson(stripProtectedArgs(args))
   if (!argsResult.ok || !isJsonRecord(argsResult.value)) {
     return rejectedReceipt(opName, 'invalid_params')
   }
@@ -454,7 +542,8 @@ async function dispatch(
   const request = analyzeRequest(argsSnap)
   const accessError = checkAccess(entry.descriptor, request, contextSnap)
   if (accessError) return rejectedReceipt(opName, accessError)
-  const outcome = await callHandler(entry, argsSnap, handlerContext(contextSnap, caller))
+  const sidecar = buildInvocationSidecar(options, contextSnap.decision)
+  const outcome = await callHandler(entry, argsSnap, handlerContext(contextSnap, caller, sidecar))
   if (!outcome.ok) {
     return handlerFailureReceipt(opName, entry.descriptor.tier, entry.descriptor.effect)
   }
@@ -473,10 +562,13 @@ async function dispatch(
   })
 }
 
-export function createOperatorInvoker(registry: OperatorRegistry): OperatorInvoker {
+export function createOperatorInvoker(
+  registry: OperatorRegistry,
+  options: OperatorInvokerOptions = {},
+): OperatorInvoker {
   return {
     invoke(op, args, context) {
-      return dispatch(registry, op, args, context)
+      return dispatch(registry, options, op, args, context)
     },
   }
 }
