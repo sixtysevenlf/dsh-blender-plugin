@@ -656,6 +656,29 @@ def test_guard_verification_failure_and_no_progress_are_conservative(monkeypatch
     assert tx3.calls == ["record_post_write", "release"]
 
 
+def test_lost_result_after_graph_commit_never_claims_prewrite_rejection(monkeypatch):
+    tree = ref("node_tree")
+    advanced = resources.make_ref(tree["id"], "node_tree", 2, tree["generation"])
+    tx = FakeTransaction([post_entry(tree, post_ref=advanced, digest=DIGEST, post_digest=DIGEST_B)])
+    harness = Harness(monkeypatch, static_graph_plan(tree), tx=tx)
+    submit = guarded_write.submit_coordinated
+    completed = []
+
+    def lose_reply(*args):
+        completed.append(submit(*args))
+        raise RuntimeError("reply lost")
+
+    monkeypatch.setattr(guarded_write, "submit_coordinated", lose_reply)
+    result = guard.execute_write(intents.GN_ADD, graph_add_args(tree), trusted_context(), scene=harness.scene)
+    assert completed[0]["committed"] is True
+    assert result["ok"] is False
+    assert result["failure"] == {
+        "code": "modeling_recovery_required",
+        "scene_changed": "unknown",
+        "recovery": "needs_recovery",
+    }
+
+
 def test_guard_imports_without_bpy():
     code = "\n".join(
         [
