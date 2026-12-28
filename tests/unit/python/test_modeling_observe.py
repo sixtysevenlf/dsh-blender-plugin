@@ -113,7 +113,7 @@ def test_boundary_loose_and_triangle_counts_for_open_and_nonmanifold_meshes():
 
     two_triangles = {
         "vertices": [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]],
-        "edges": [[0, 1], [1, 2], [2, 0], [0, 3], [1, 3], [2, 3]],
+        "edges": [[0, 1], [1, 2], [2, 0], [0, 3], [3, 2]],
         "faces": [[0, 1, 2], [0, 3, 2]],
         "material_indices": [0, 0],
     }

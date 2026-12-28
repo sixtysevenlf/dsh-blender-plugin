@@ -80,7 +80,7 @@ def blender_mesh_truth(ob):
     bpy.context.view_layer.update()
     depsgraph = bpy.context.evaluated_depsgraph_get()
     evaluated = ob.evaluated_get(depsgraph)
-    mesh = evaluated.to_mesh(preserve_all_data_layers=True, depsgraph=depsgraph)
+    mesh = evaluated.to_mesh()
     assert mesh is not None
     try:
         bm = bmesh.new()
@@ -142,7 +142,7 @@ def instances_truth(ob):
     minimum = [float("inf"), float("inf"), float("inf")]
     maximum = [float("-inf"), float("-inf"), float("-inf")]
     for instance_object, matrix in parts:
-        mesh = instance_object.to_mesh(preserve_all_data_layers=True, depsgraph=depsgraph)
+        mesh = instance_object.to_mesh()
         assert mesh is not None
         try:
             bm = bmesh.new()
