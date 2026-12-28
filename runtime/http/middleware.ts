@@ -15,6 +15,7 @@ import {
   modelingFailure,
   validateModelingRequest,
 } from '../core/dispatcher/modeling.js'
+import { verifiedModelingCall } from './delegation-channel.js'
 
 export class BodyTooLarge extends Error {}
 
@@ -61,6 +62,8 @@ function gateModelingRead(
       'modeling requires complete Host caller identity',
     )
   }
+  const proof = verifiedModelingCall(caller)
+  if (!proof) return modelingFailure('scope_forbidden', 'unverified supervised modeling call')
   const validated = validateModelingRequest(payload, 'plan')
   if (!validated.ok) {
     return modelingFailure(
@@ -88,6 +91,8 @@ function gateModelingWrite(
       'modeling requires complete Host caller identity',
     )
   }
+  const proof = verifiedModelingCall(caller)
+  if (!proof) return modelingFailure('scope_forbidden', 'unverified supervised modeling call')
   const validated = validateModelingRequest(payload, 'act')
   if (!validated.ok) {
     return modelingFailure(
@@ -96,17 +101,17 @@ function gateModelingWrite(
       validated.op ? { op: validated.op } : {},
     )
   }
-  return deps.leases.gate(
-    caller,
-    deps.sessions,
-    {
-      sessionId: validated.request.sessionId,
-      instanceId: validated.request.instanceId,
-      py: true,
-      write_scope: 'exclusive',
-    },
-    { readOnly: false, pyLock: true },
-  )
+  const leasePayload: Record<string, unknown> = {
+    sessionId: validated.request.sessionId,
+    instanceId: validated.request.instanceId,
+    py: true,
+    write_scope: 'exclusive',
+  }
+  if (proof.holder !== undefined) leasePayload.holder = proof.holder
+  return deps.leases.gate(caller, deps.sessions, leasePayload, {
+    readOnly: false,
+    pyLock: true,
+  })
 }
 
 export function createRouteGate(deps: {

@@ -64,6 +64,31 @@ export function hasModelingField(payload: Record<string, unknown>): boolean {
   return OWN.call(payload, 'modeling')
 }
 
+export type ModelingHolderResult = { ok: true; holder?: string } | { ok: false }
+
+function validHolder(value: unknown): value is string {
+  if (typeof value !== 'string' || value.length === 0 || value.length > 256) return false
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index)
+    if (code <= 0x1f || code === 0x7f) return false
+  }
+  return true
+}
+
+/** Extract a Host-injected holder only after the modeling IPC proof verified the body. */
+export function readModelingHolder(payload: Record<string, unknown>): ModelingHolderResult {
+  if (!OWN.call(payload, 'holder')) return { ok: true }
+  const holder = payload.holder
+  return validHolder(holder) ? { ok: true, holder } : { ok: false }
+}
+
+/** Remove the verified transport holder so the modeling envelope stays closed. */
+export function stripModelingHolder(payload: Record<string, unknown>): Record<string, unknown> {
+  if (!OWN.call(payload, 'holder')) return payload
+  const { holder: _holder, ...rest } = payload
+  return rest
+}
+
 export function isLegacyModelingOp(op: unknown): boolean {
   return typeof op === 'string' && op.startsWith('modeling_')
 }
