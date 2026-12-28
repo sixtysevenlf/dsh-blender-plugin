@@ -10,9 +10,7 @@ import {
   deriveResourcePlan,
   validateResourcePlan,
 } from '../../../../runtime/core/sessions/resource-coordination.js'
-import type {
-  OperatorCoordinationOptions,
-} from '../../../../src/modeling/operators/invoker.js'
+import type { OperatorCoordinationOptions } from '../../../../src/modeling/operators/invoker.js'
 import type {
   OperatorContext,
   OperatorDomainResult,
@@ -72,7 +70,11 @@ function successDomain(op: string, args: JsonObject): OperatorDomainResult {
   const primary = args.target as OperatorResourceRef
   const modifier = args.modifier as OperatorResourceRef | undefined
   const cutter = args.cutter as OperatorResourceRef | undefined
-  const targets = [primary, ...(modifier ? [modifier] : []), ...(op === BOOL_ADD && cutter ? [cutter] : [])]
+  const targets = [
+    primary,
+    ...(modifier ? [modifier] : []),
+    ...(op === BOOL_ADD && cutter ? [cutter] : []),
+  ]
   const affected = [advanced(primary)]
   if (modifier) affected.push(advanced(modifier))
   if (op === BOOL_ADD && args.consume_cutter === true && cutter) affected.push({ ...cutter })
@@ -114,7 +116,10 @@ function coordination(extra: OperatorCoordinationOptions = {}): OperatorCoordina
 
 function setup(
   op: string,
-  handler: (args: JsonObject, context: OperatorContext) => Promise<OperatorDomainResult> | OperatorDomainResult,
+  handler: (
+    args: JsonObject,
+    context: OperatorContext,
+  ) => Promise<OperatorDomainResult> | OperatorDomainResult,
   options: Parameters<typeof createOperatorInvoker>[1] = {},
 ) {
   const registry = createOperatorRegistry()
@@ -160,38 +165,50 @@ describe('deriveResourcePlan and validateResourcePlan', () => {
     expect(consume.consumes).toEqual([ID2])
     expect(consume.deletes).toEqual([ID2])
     expect(consume.scope).toEqual({ kind: 'resources', resources: [ID1, ID2] })
-    expect(validateResourcePlan(consume, BOOL_ADD, {
-      primary: target,
-      modifier: null,
-      cutter,
-      consuming: true,
-      persistence: 'bake',
-      taskId: null,
-      acceptanceVersion: null,
-      revises: false,
-    })).not.toBeNull()
+    expect(
+      validateResourcePlan(consume, BOOL_ADD, {
+        primary: target,
+        modifier: null,
+        cutter,
+        consuming: true,
+        persistence: 'bake',
+        taskId: null,
+        acceptanceVersion: null,
+        revises: false,
+      }),
+    ).not.toBeNull()
 
-    const tampered = { ...consume, consumes: [], deletes: [], affected: [ID1], scope: { kind: 'resources' as const, resources: [ID1] } }
-    expect(validateResourcePlan(tampered, BOOL_ADD, {
-      primary: target,
-      modifier: null,
-      cutter,
-      consuming: true,
-      persistence: 'bake',
-      taskId: null,
-      acceptanceVersion: null,
-      revises: false,
-    })).toBeNull()
-    expect(validateResourcePlan({ ...consume, validated: false }, BOOL_ADD, {
-      primary: target,
-      modifier: null,
-      cutter,
-      consuming: true,
-      persistence: 'bake',
-      taskId: null,
-      acceptanceVersion: null,
-      revises: false,
-    })).toBeNull()
+    const tampered = {
+      ...consume,
+      consumes: [],
+      deletes: [],
+      affected: [ID1],
+      scope: { kind: 'resources' as const, resources: [ID1] },
+    }
+    expect(
+      validateResourcePlan(tampered, BOOL_ADD, {
+        primary: target,
+        modifier: null,
+        cutter,
+        consuming: true,
+        persistence: 'bake',
+        taskId: null,
+        acceptanceVersion: null,
+        revises: false,
+      }),
+    ).toBeNull()
+    expect(
+      validateResourcePlan({ ...consume, validated: false }, BOOL_ADD, {
+        primary: target,
+        modifier: null,
+        cutter,
+        consuming: true,
+        persistence: 'bake',
+        taskId: null,
+        acceptanceVersion: null,
+        revises: false,
+      }),
+    ).toBeNull()
   })
 
   it('derives modifier writes and affected references', () => {
@@ -215,14 +232,18 @@ describe('invoker resource coordination', () => {
   it('allows disjoint resources to proceed and serialize conflicting resources', async () => {
     const events: string[] = []
     const gates = new Map<string, { promise: Promise<void>; resolve: (value: void) => void }>()
-    const invoker = setup(BEVEL_ADD, async (args) => {
-      const target = args.target as OperatorResourceRef
-      events.push('start:' + target.id)
-      const gate = gates.get(target.id)
-      if (gate) await gate.promise
-      events.push('end:' + target.id)
-      return successDomain(BEVEL_ADD, args)
-    }, { coordination: {} })
+    const invoker = setup(
+      BEVEL_ADD,
+      async (args) => {
+        const target = args.target as OperatorResourceRef
+        events.push('start:' + target.id)
+        const gate = gates.get(target.id)
+        if (gate) await gate.promise
+        events.push('end:' + target.id)
+        return successDomain(BEVEL_ADD, args)
+      },
+      { coordination: {} },
+    )
     const ctxA = context(MAIN, scopeFor(ID1))
     const ctxB = context(SUB, scopeFor(ID3))
     const a = invoker.invoke(BEVEL_ADD, validArgs(BEVEL_ADD, ref(ID1)), ctxA)
@@ -236,7 +257,11 @@ describe('invoker resource coordination', () => {
     const gate = deferred()
     gates.set(ID1, gate)
     const first = invoker.invoke(BEVEL_ADD, validArgs(BEVEL_ADD, ref(ID1)), ctxA)
-    const second = invoker.invoke(BEVEL_ADD, validArgs(BEVEL_ADD, ref(ID1)), context(SUB, scopeFor(ID1)))
+    const second = invoker.invoke(
+      BEVEL_ADD,
+      validArgs(BEVEL_ADD, ref(ID1)),
+      context(SUB, scopeFor(ID1)),
+    )
     const rejected = await second
     expect(rejected.ok).toBe(false)
     expect(rejected.failure?.code).toBe('scope_conflict')
@@ -290,8 +315,7 @@ describe('invoker resource coordination', () => {
       {
         coordination: {
           waitMs: 500,
-          authorize: () =>
-            state.allowed ? true : { ok: false, code: 'session_not_ready' },
+          authorize: () => (state.allowed ? true : { ok: false, code: 'session_not_ready' }),
         },
       },
     )
@@ -326,20 +350,32 @@ describe('invoker resource coordination', () => {
       exclusive_scope: false,
     }
     const narrow = setup(BEVEL_ADD, handler, { coordination: { plan: () => sharedPlan } })
-    const denied = await narrow.invoke(BEVEL_ADD, validArgs(BEVEL_ADD, ref(ID1)), context(MAIN, scopeFor(ID1)))
+    const denied = await narrow.invoke(
+      BEVEL_ADD,
+      validArgs(BEVEL_ADD, ref(ID1)),
+      context(MAIN, scopeFor(ID1)),
+    )
     expect(denied.ok).toBe(false)
     expect(denied.failure?.code).toBe('scope_forbidden')
     expect(calls).toEqual([])
 
     const wide = setup(BEVEL_ADD, handler, { coordination: { plan: () => sharedPlan } })
-    const allowed = await wide.invoke(BEVEL_ADD, validArgs(BEVEL_ADD, ref(ID1)), context(MAIN, scopeFor(ID1, ID3)))
+    const allowed = await wide.invoke(
+      BEVEL_ADD,
+      validArgs(BEVEL_ADD, ref(ID1)),
+      context(MAIN, scopeFor(ID1, ID3)),
+    )
     expect(allowed.ok).toBe(true)
     expect(calls).toEqual(['called'])
 
     const tampered = setup(BEVEL_ADD, handler, {
       coordination: { plan: () => ({ ...sharedPlan, validated: false }) },
     })
-    const bad = await tampered.invoke(BEVEL_ADD, validArgs(BEVEL_ADD, ref(ID1)), context(MAIN, scopeFor(ID1, ID3)))
+    const bad = await tampered.invoke(
+      BEVEL_ADD,
+      validArgs(BEVEL_ADD, ref(ID1)),
+      context(MAIN, scopeFor(ID1, ID3)),
+    )
     expect(bad.ok).toBe(false)
     expect(bad.failure?.code).toBe('invalid_params')
     expect(calls).toEqual(['called'])
