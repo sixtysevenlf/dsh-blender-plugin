@@ -1095,4 +1095,231 @@ describe('任务只读投影：权威账本快照', () => {
     expect(direct.ok).toBe(true)
     if (direct.ok) expect(direct.events).toHaveLength(1)
   })
+
+  function leftoverWalHome(): { home: string; file: string; wal: Buffer; shm: Buffer } {
+    const home = tempHome()
+    const file = resolveLedgerFile(home, PROFILE, ROOT_ID)
+    const store = openAt(file)
+    const service = createTaskLedgerService(store)
+    service.createTask(mainCaller, {
+      taskId: 'car',
+      parentTaskId: null,
+      order: 0,
+      title: '建模整车',
+      required: true,
+      acceptance: acceptance(1),
+    })
+    const wal = readFileSync(file + '-wal')
+    const shm = existsSync(file + '-shm') ? readFileSync(file + '-shm') : Buffer.alloc(0)
+    store.close()
+    return { home, file, wal, shm }
+  }
+
+  it('已完成 checkpoint 的同一页多帧 WAL 不误报忙且不创建旁文件', () => {
+    const home = tempHome()
+    const file = resolveLedgerFile(home, PROFILE, ROOT_ID)
+    const store = openAt(file)
+    const service = createTaskLedgerService(store)
+    service.createTask(mainCaller, {
+      taskId: 'car',
+      parentTaskId: null,
+      order: 0,
+      title: '建模整车',
+      required: true,
+      acceptance: acceptance(1),
+    })
+    for (let index = 1; index <= 4; index += 1) {
+      service.reportProgress(mainCaller, {
+        taskId: 'car',
+        note: '迭代 ' + String(index),
+        percent: index * 10,
+      })
+    }
+    const walPath = file + '-wal'
+    const shmPath = file + '-shm'
+    const wal = readFileSync(walPath)
+    const shm = readFileSync(shmPath)
+    const pageSize = wal.readUInt32BE(8)
+    const frameSize = 24 + pageSize
+    const frameCount = (wal.length - 32) / frameSize
+    const pageNumbers: number[] = []
+    for (let index = 0; index < frameCount; index += 1) {
+      pageNumbers.push(wal.readUInt32BE(32 + index * frameSize))
+    }
+    expect(new Set(pageNumbers).size).toBeLessThan(pageNumbers.length)
+    const dir = path.dirname(file)
+    store.close()
+    expect(readdirSync(dir)).toEqual([path.basename(file)])
+    writeFileSync(walPath, wal)
+    writeFileSync(shmPath, shm)
+    const mainBytes = readFileSync(file)
+    const mainStat = statSync(file)
+    const filesBefore = readdirSync(dir).sort()
+    const result = expectOk(readTaskProjection({ home, scope: scope() }))
+    expect(result.snapshot.tree[0]).toMatchObject({
+      id: 'car',
+      title: '建模整车',
+      progress: { note: '迭代 4', percent: 40 },
+    })
+    expect(readFileSync(file).equals(mainBytes)).toBe(true)
+    expect(statSync(file).size).toBe(mainStat.size)
+    expect(statSync(file).mtimeMs).toBe(mainStat.mtimeMs)
+    expect(readdirSync(dir).sort()).toEqual(filesBefore)
+    expect(readFileSync(walPath).equals(wal)).toBe(true)
+    expect(readFileSync(shmPath).equals(shm)).toBe(true)
+    expect(readLedgerEventsReadOnly(file).ok).toBe(true)
+  })
+
+  it('损坏 WAL 头、截断帧、无效盐与坏帧校验和均明确不可用而不旧读成功', () => {
+    const base = leftoverWalHome()
+    const pageSize = base.wal.readUInt32BE(8)
+    const frameSize = 24 + pageSize
+    const mutations: Array<[string, (wal: Buffer) => Buffer]> = [
+      [
+        'bad magic',
+        (wal) => {
+          const copy = Buffer.from(wal)
+          copy.writeUInt32BE(0xdeadbeef, 0)
+          return copy
+        },
+      ],
+      [
+        'bad page size',
+        (wal) => {
+          const copy = Buffer.from(wal)
+          copy.writeUInt32BE(1234, 8)
+          return copy
+        },
+      ],
+      [
+        'bad header checksum',
+        (wal) => {
+          const copy = Buffer.from(wal)
+          copy[24] = (copy[24] ?? 0) ^ 0xff
+          return copy
+        },
+      ],
+      ['truncated header', (wal) => wal.subarray(0, 16)],
+      ['truncated frame', (wal) => wal.subarray(0, 32 + frameSize - 1)],
+      [
+        'invalid salt',
+        (wal) => {
+          const copy = Buffer.from(wal)
+          copy.writeUInt32BE((wal.readUInt32BE(16) ^ 0xffffffff) >>> 0, 32 + 8)
+          return copy
+        },
+      ],
+      [
+        'bad frame checksum',
+        (wal) => {
+          const copy = Buffer.from(wal)
+          copy[32 + 24 + 10] = (copy[32 + 24 + 10] ?? 0) ^ 0xff
+          return copy
+        },
+      ],
+    ]
+    for (const [name, mutate] of mutations) {
+      const scenario = leftoverWalHome()
+      const dir = path.dirname(scenario.file)
+      writeFileSync(scenario.file + '-wal', mutate(scenario.wal))
+      if (scenario.shm.length > 0) writeFileSync(scenario.file + '-shm', scenario.shm)
+      const mainBefore = readFileSync(scenario.file)
+      const filesBefore = readdirSync(dir).sort()
+      expect(readLedgerEventsReadOnly(scenario.file), name).toMatchObject({
+        ok: false,
+        code: 'ledger_unavailable',
+      })
+      expectFailure(
+        readTaskProjection({ home: scenario.home, scope: scope() }),
+        'ledger_unavailable',
+        scenario.home,
+      )
+      expect(readFileSync(scenario.file).equals(mainBefore), name).toBe(true)
+      expect(readdirSync(dir).sort(), name).toEqual(filesBefore)
+    }
+  })
+
+  it('未提交 WAL 写入返回忙而不读取旧主库成功', () => {
+    const home = tempHome()
+    const file = resolveLedgerFile(home, PROFILE, ROOT_ID)
+    const store = openAt(file)
+    createTaskLedgerService(store).createTask(mainCaller, {
+      taskId: 'car',
+      parentTaskId: null,
+      order: 0,
+      title: '建模整车',
+      required: true,
+      acceptance: acceptance(1),
+    })
+    store.close()
+    const writer = new DatabaseSync(file)
+    try {
+      writer.exec('PRAGMA cache_size=2')
+      writer.exec('BEGIN IMMEDIATE')
+      writer
+        .prepare(
+          'INSERT INTO events (seq, id, at, type, task_id, payload) VALUES (?, ?, ?, ?, ?, ?)',
+        )
+        .run(1, 'ev-uncommitted', 1, 'progress/reported', 'car', 'x'.repeat(30000))
+      expect(statSync(file + '-wal').size).toBeGreaterThan(32)
+      expect(readLedgerEventsReadOnly(file)).toMatchObject({ ok: false, code: 'ledger_busy' })
+      expectFailure(readTaskProjection({ home, scope: scope() }), 'ledger_busy', home)
+    } finally {
+      try {
+        writer.exec('ROLLBACK')
+      } catch {
+        /* ignore rollback cleanup */
+      }
+      writer.close()
+    }
+  })
+
+  it('读取期间出现并发 WAL 写入时返回忙而不返回旧快照', () => {
+    const home = tempHome()
+    const file = resolveLedgerFile(home, PROFILE, ROOT_ID)
+    const store = openAt(file)
+    createTaskLedgerService(store).createTask(mainCaller, {
+      taskId: 'car',
+      parentTaskId: null,
+      order: 0,
+      title: '建模整车',
+      required: true,
+      acceptance: acceptance(1),
+    })
+    store.close()
+    let writer: LedgerStore | undefined
+    let triggered = false
+    const proto = DatabaseSync.prototype as any
+    const originalPrepare = proto.prepare
+    proto.prepare = function (this: any, ...args: any[]) {
+      const statement = originalPrepare.apply(this, args)
+      if (
+        !triggered &&
+        typeof args[0] === 'string' &&
+        args[0].includes('SELECT value FROM ledger_meta')
+      ) {
+        triggered = true
+        writer = openLedgerStore(file)
+        createTaskLedgerService(writer).reportProgress(mainCaller, {
+          taskId: 'car',
+          note: '并发写入',
+          percent: 50,
+        })
+      }
+      return statement
+    }
+    try {
+      const result = readTaskProjection({ home, scope: scope() })
+      expect(triggered).toBe(true)
+      expect(result).toMatchObject({ ok: false, code: 'ledger_busy' })
+      expect(JSON.stringify(result)).not.toContain(home)
+    } finally {
+      proto.prepare = originalPrepare
+      try {
+        writer?.close()
+      } catch {
+        /* ignore cleanup */
+      }
+    }
+  })
 })
