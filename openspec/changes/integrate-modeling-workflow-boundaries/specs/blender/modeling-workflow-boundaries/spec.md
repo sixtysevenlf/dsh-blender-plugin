@@ -4,7 +4,7 @@
 
 ### Requirement: Python 运行时治理测试固定公开地址域、唯一内部 modeling 包与四层导入契约
 
-`tests/integration/python/test_runtime_layout.py` MUST 保留 7 个公开地址域、`generated`、公开 `DOMAINS` 与 43 个模块，只额外允许唯一内部 `modeling` 包并校验生成的 `INTERNAL_DOMAINS` 为 `['modeling']`，拒绝任意其它文件夹。`tests/integration/js/contract/boundary-governance.test.ts` MUST 将 runtime import-linter 分层固定为原 5 应用域 → `modeling` → `workflow` → `kernel`，其余 3 契约与限制不变。本任务 MUST 先提交预期失败，待原 4.3 精确 Verify 通过后复验。
+`tests/integration/python/test_runtime_layout.py` MUST 保留 7 个公开地址域、`generated`、公开 `DOMAINS` 与 43 个模块，只额外允许唯一内部 `modeling` 包并校验生成的 `INTERNAL_DOMAINS` 为 `['modeling']`，拒绝任意其它文件夹。`tests/integration/js/contract/boundary-governance.test.ts` MUST 将 runtime import-linter 分层固定为原 5 应用域 → `modeling` → `workflow` → `kernel`，其余 3 契约与限制不变。`tests/integration/python/test_python_layers.py` MUST 同步精确四层、保留五应用域互不 import 并补强 `modeling` 不得直接反向引用应用域，且 MUST NOT 修改生产、放宽断言或新增豁免。本任务 MUST 先提交预期失败，待原 4.3 精确 Verify 通过后复验。
 
 #### Scenario: 只允许唯一内部 modeling 包
 - **WHEN** 生成的 Python 注册表登记 7 个公开地址域（`kernel`、`workflow`、`geometry`、`assembly`、`render`、`export`、`animation`）与唯一内部 `modeling` 包，`INTERNAL_DOMAINS` 为 `['modeling']`，且运行时包目录仅含 7 个公开域、`generated` 与 `modeling`
@@ -23,6 +23,14 @@
 - **THEN** 两个测试因缺少唯一内部 modeling 包、`INTERNAL_DOMAINS` 与四层声明而失败，不得被当作通过
 - **WHEN** 原 4.3 的精确 Verify 通过后重新运行
 - **THEN** 两个测试与 `npm run check:python-imports` 退出 0
+
+#### Scenario: 旧层契约测试同步四层与 modeling 反向依赖守卫
+- **WHEN** `tests/integration/python/test_python_layers.py` 断言 `pyproject.toml` 的 runtime layers 精确为 `["animation | assembly | export | geometry | render", "modeling", "workflow", "kernel"]`
+- **THEN** 该测试与 `npm run check:python-imports`（3/3 契约 kept）通过，原五应用域互不 import、`exhaustive_ignores = ["_migration"]` 与属性通道退役检查保持
+- **WHEN** `modeling` 通过绝对或相对导入直接引用任一应用域
+- **THEN** 测试失败并指出路径与目标模块
+- **WHEN** 实现该任务
+- **THEN** 只改 `tests/integration/python/test_python_layers.py`，不修改生产、放宽断言、新增豁免或改动其它治理测试
 
 ### Requirement: 只读投影、传输与面板只经受控稳定选择器逐级启用
 
