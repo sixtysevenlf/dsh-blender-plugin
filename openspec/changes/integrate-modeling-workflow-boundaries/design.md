@@ -1,0 +1,37 @@
+# Design — 建模工作流边界前置的最小契约
+
+## Context
+
+主变更 `rebuild-agent-modeling-workflow` 已具备 2.0 的 `ModelingRollout` 矩阵、4.1／4.2 的算子注册与回执壳、3.6／3.7 的账本动作与受信调用桥（见 `bind-modeling-op-surface`），但原 4.3 尚未通过：`tests/integration/python/test_runtime_layout.py` 断言运行时包目录精确等于 7 个公开域加 `generated`、`registry.DOMAINS` 精确为 7 个公开域、`MODULES` 为 43；`tests/integration/js/contract/boundary-governance.test.ts` 断言 import-linter 的 runtime layers 精确为三层且总共 3 个契约。原 4.3 一旦新增内部 `modeling` 域与四层声明，这两个旧治理测试就会失败。另外，`src/modeling/rollout.ts` 尚无 3.8／3.9／3.10 与 SDK 用户侧 4.9／4.10／6.7 的稳定选择器；账本路径算法私有在 `src/modeling/tasks/invoker-bridge.ts`；`src/contracts/modeling-op.ts` 与 `src/tools/op/**` 目前只接入 H host-local 动作，尚未为 4.10 的 P 动作提供安全 SDK／注册依赖接线。
+
+## Goals / Non-Goals
+
+**Goals：** 用极简独立前置任务解除原 4.3 的旧治理测试锁，冻结只读视图与 SDK 用户侧的稳定惰性选择器，提取可只读复用的账本唯一路径，并为后续 4.10 提供限现有 9 个 P 冻结声明与已完成真实路由的安全 SDK／注册依赖接线。
+
+**Non-Goals：** 不实现原 4.0 的生成器扩展、原 4.3 的 Python modeling 域／包／注册表生成或 `pyproject.toml` 改动；不实现 3.8／3.9／3.10 的投影、传输或面板，也不实现原 4.9／4.10／6.7；不修改原主变更任务文件、既有实现或测试断言；不新增模型工具、顶层 API、路由或 P 类动作；不改 Gateway、真实身份规则、DNN／Tripo、旧静态 fixture、生成物或 SQLite DDL；不把集成夹具测试当真实双端或真实 Blender 证据。
+
+## Decisions
+
+1. **治理测试只解除旧锁，不扩大允许面。** 1.1 只改两个治理测试：`test_runtime_layout.py` 保留 7 个公开地址域、`generated`、公开 `DOMAINS` 与 43 个模块断言，目录集合精确改为 7 个公开域＋`generated`＋唯一内部 `modeling` 包，并校验生成注册表的 `INTERNAL_DOMAINS` 精确为 `['modeling']`；任何其它文件夹仍失败。`boundary-governance.test.ts` 只把 runtime layers 字符串改为 `["animation | assembly | export | geometry | render", "modeling", "workflow", "kernel"]`，仍断言 3 个契约、assets／panels 禁止规则、`exhaustive` 与 `exhaustive_ignores`。先提交预期失败，待原 4.3 的精确 Verify 通过后复验。原 4.0 此次仅由集成 owner 扩展 `scripts/gen/python-registry.mjs`、`tests/contract/modeling/contract-generation.test.ts`、`tests/fixtures/modeling/contract-generation.json`：严格验证 `contracts/source/python.json` 新的 `target.internalDomains=['modeling']`，不增加旧可寻址域，单独登记生成的 `INTERNAL_DOMAINS`，保留旧基线摘要 `06ae144`（23 文件、`a382f148c568c1bfd28af70a80c8b613aeb48abfeba15c2d456447f86e64ca89`）并禁止删掉任何原对照，独立复算开发后完整空集摘要，只有此次内容影响的 Python registry 变化。原 4.3 保持现有范围写 `contracts/source/python.json`、生成注册表与 Python 包、测试与 `pyproject.toml`，仍由集成 owner 统一生成。
+
+2. **只读视图与 SDK 用户侧只加稳定惰性选择器。** 1.2 在 `src/modeling/rollout.ts` 保持既有矩阵与 `modelingSelectors`／`operatorSelectors` 的既有键和行为不变，新增只读投影／传输／面板三个稳定惰性选择器：投影需 `4.1＋4.2＋3.6＋3.7＋3.8`，传输再加 `3.9`，面板再加 `3.10`；并新增 `4.9`／`4.10`／`6.7` 的 SDK 用户侧各自惰性选择器。`3.8`／`3.9`／`3.10` 与 `4.9`／`4.10`／`6.7` 只把精确 `0.4.0-alpha.2` 作为额外选择，Web 与 Desktop 各自独立、默认关闭、每次调用重新判定；`3.1`–`3.5`、`3.11`–`3.14` 等内部切片不因同组放宽。所有新路径（含 SDK 用户侧选择器）一律默认关闭，绝无任何 P 动作默认打开，不读取硬编码布尔旗标；只有受控开启且具备实现与真实路由时才可启用，未具备实现或真实路由时保持旧路径且不暴露未实现动作；依赖与显式开关以主项为准。原有 `0.4.0-alpha.1` 保留现有矩阵适用，新选择器仅在准确 `0.4.0-alpha.2` 执行。旗标定义、默认值与分支只留在 `rollout.ts`；ESLint 扩展新选择器的外部只读／构造／分支限制，不新增 `tools`→`modeling` 边。
+
+3. **账本路径提取保持字节级兼容。** 1.3 将 `invoker-bridge.ts` 的 `ledgerFileName` 与 `modeling/tasks` 目录拼接提取到新 `src/modeling/tasks/ledger-path.ts`，导出纯函数供 `3.8`／`3.9` 只读复用；同时统一 `3.8` 新建 `src/modeling/tasks/read-api.ts` 的读取路径，仅让其调用同一纯路径函数而不改投影、排序、游标或断连语义，1.3 依赖 `3.8` 就绪。输入校验拒绝非法 profile、空／占位 rootId、非绝对或路径穿越的 home，输出路径与既有 `ledger-<sha256('dsh-modeling-tasks-v1\0' + profile + '\0' + rootId)>.db` 完全一致；调用无任何目录或文件创建副作用；错误、日志、回执与投影不泄露 profile、rootId、home、绝对路径或密钥；不改账本 schema、DDL 或其它任务模块。
+
+4. **4.10 前置接线限现有 9 个 P 冻结声明与已完成真实路由。** 1.4 在原 4.1、4.2、3.6、3.7 的精确 Verify 通过后，为后续 4.10 提供安全 SDK 与注册依赖接线：仅接受现有 9 个 P 冻结声明（`modeling_observe`、`modeling_modifier_list`、`modeling_bevel_add`、`modeling_bevel_set`、`modeling_modifier_move`、`modeling_modifier_enable`、`modeling_modifier_remove`、`modeling_modifier_bake`、`modeling_boolean_add`）与已完成真实路由；每个动作明确 session 要求、读写策略权限（effect、roles、写范围／消费约束）与当前版本（声明与回执版本 1，工具版本前缀不变）；未注册、未实现、未完成路由或超出 9 个声明的动作不进入模型可见 op enum／modeling 分支、不调用处理器；不绕 Gateway、不新增工具／API、不把模型参数中的身份／会话／权限／版本当受信。集成夹具测试分别覆盖 Web／Desktop profile，明确不是真实双端或真实 Blender 证据。
+
+5. **分树并行、工作树内串行与单任务单提交。** 每个工作树内同一时刻只执行一个任务，一次提交只含一个任务且只改该任务 `Scope:` 路径。1.2 与 1.3 不依赖 Python 域，可与 1.1 分树并行，不设全局串行限制；同一工作树内仍按 1.1 → 1.2 → 1.3 → 1.4 串行以避免 rollout.ts／invoker-bridge.ts 写面冲突。1.1 先提交预期失败，最终复验以原 4.3 精确 Verify 通过为前置；1.3 依赖 3.8 就绪；1.4 以原 4.1、4.2、3.6、3.7 精确 Verify 通过为前置，不以勾选状态为前置。任务勾选权归开发者，未经明确授权不得勾选。测试临时文件只放项目内忽略目录；不联网、不推送、不请求付费模型、不操作用户工程。
+
+## Risks / Trade-offs
+
+- 治理测试若使用通配目录或把 `modeling` 加入公开可寻址域，会为未来任意域开后门；以显式 7 公开域＋`generated`＋唯一 `modeling` 与 `INTERNAL_DOMAINS` 精确断言避免。
+- 原 4.0 若删除或重写旧基线摘要 `06ae144` 对照，会掩盖其它生成物漂移；保留旧对照并新增独立复算的开发后完整空集摘要，且只允许 Python registry 因本次内容变化。
+- 只读视图或 SDK 用户侧若在外部读取或分支旗标，会让 9.11 无法清零；选择器仍只接受两个惰性回调，ESLint 覆盖新键。
+- SDK 用户侧或任何 P 动作若默认打开、读取硬编码布尔旗标或绕过实现与真实路由，会违反迁移门；要求所有新路径默认关闭，只有受控开启且具备实现与真实路由时才可启用。
+- 账本路径若含创建副作用或拼接原文，会让只读投影触发写盘或泄露路径；以纯函数、无副作用测试与路径泄露拒绝用例约束。
+- 1.4 若早于原 4.1／4.2／3.6／3.7 通过或引用不存在的路由，会造平行实现或绕 Gateway；以精确前置与 `Out:` 阻止。
+- 集成夹具可能被误读为真实双端证据；测试命名与说明明确其为夹具。
+
+## Migration Plan
+
+每个工作树内按 1.1 → 1.2 → 1.3 → 1.4 串行推进，1.2 与 1.3 可与 1.1 分树并行；1.1 先提交预期失败测试，待原 4.3 精确 Verify 通过后复验；1.3 依赖 3.8 就绪；1.4 前置原 4.1、4.2、3.6、3.7 精确 Verify 通过。回退时删除对应端 `enable` 条目或移除本次环境设置即可回到旧路径；路径提取、选择器与接线本身不持久化新状态、不改账本或生成物。原主变更 4.0／4.3 的写面不因本变更移动或复制；若原任务 Scope 或接口与本变更冲突，停下报告任务 id 与冲突路径，不擅自扩大 Scope。
