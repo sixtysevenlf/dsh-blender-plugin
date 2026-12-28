@@ -369,6 +369,183 @@ def _applicable(category: HighRiskCategory, requirements: DeliveryRequirements) 
     return requirements.requires_evaluated_geometry
 
 
+def _decision_attempts(decisions: Mapping[str, DecisionAttempt] | None) -> dict[str, DecisionAttempt]:
+    if decisions is None:
+        return {}
+    if not isinstance(decisions, Mapping):
+        fail("invalid-type", "decisions", "expected object mapping finding id to DecisionAttempt")
+    decision_map: dict[str, DecisionAttempt] = {}
+    for key, attempt in decisions.items():
+        finding_key = opaque_id(key, "decisions key")
+        if not isinstance(attempt, DecisionAttempt):
+            fail("invalid-type", "decisions." + finding_key, "expected DecisionAttempt")
+        decision_map[finding_key] = attempt
+    return decision_map
+
+
+def _classify_finding(
+    finding: Finding,
+    policy: DeliveryPolicy,
+    requirements: DeliveryRequirements,
+) -> tuple[FindingRisk, bool, str | None]:
+    category = policy.category_for_code(finding.code)
+    if category is None:
+        return FindingRisk.UNKNOWN, False, None
+    applicable = _applicable(category, requirements)
+    risk = FindingRisk.HIGH_RISK if applicable else FindingRisk.NOT_HIGH_RISK
+    return risk, applicable, category.id
+
+
+def _assess_high_risk(
+    finding: Finding,
+    *,
+    source: DecisionSourceCapability,
+    decision_map: Mapping[str, DecisionAttempt],
+    rule_version: str,
+    scope: str | None,
+    geometry: str,
+    audit: DecisionAuditLog | None,
+) -> tuple[bool, DecisionAcceptance | None, str | None, str | None, bool, list[str]]:
+    accepted = False
+    acceptance: DecisionAcceptance | None = None
+    decision_code: str | None = None
+    decision_reason: str | None = None
+    blocked = False
+    reasons: list[str] = []
+    if source.status is not DecisionSourceStatus.AVAILABLE:
+        blocked = True
+        reasons.append("decision-source-unavailable")
+        return accepted, acceptance, decision_code, decision_reason, blocked, reasons
+    attempt = decision_map.get(finding.finding_id)
+    if attempt is None:
+        blocked = True
+        reasons.append("decision-unavailable")
+        return accepted, acceptance, decision_code, decision_reason, blocked, reasons
+    result = verify_decision_grant(
+        sidecar=attempt.sidecar,
+        request=attempt.request,
+        reference=attempt.reference,
+        now=attempt.now,
+        expected_finding_id=finding.finding_id,
+        expected_rule_version=rule_version,
+        expected_scope=scope,
+        expected_geometry_sha256=geometry,
+        audit=audit,
+    )
+    if result.ok and result.claims is not None:
+        accepted = True
+        acceptance = DecisionAcceptance(
+            decision_id=result.claims.decision_id,
+            scope=result.claims.scope,
+            expires_at=attempt.reference.expires_at,
+            result=result,
+        )
+        reasons.append("high-risk-accepted")
+    else:
+        blocked = True
+        decision_code = result.code
+        decision_reason = result.reason
+        reasons.append("high-risk-unaccepted")
+    return accepted, acceptance, decision_code, decision_reason, blocked, reasons
+
+
+def _assess_other_risk(
+    risk: FindingRisk,
+    bound: BoundException | None,
+    stage: DeliveryStage,
+) -> tuple[bool, bool, list[str]]:
+    blocked = False
+    deferred = False
+    reasons: list[str] = []
+    if risk is FindingRisk.UNKNOWN:
+        blocked = True
+        reasons.append("classification-unknown")
+        return blocked, deferred, reasons
+    if bound is not None and bound.state is DeclarationState.DECLARED_PENDING:
+        if stage is DeliveryStage.INTERMEDIATE:
+            deferred = True
+            reasons.append("declaration-pending")
+        else:
+            blocked = True
+            reasons.append("declaration-pending")
+    elif bound is not None and bound.state is DeclarationState.STALE:
+        blocked = True
+        reasons.append("exception-stale")
+    elif bound is not None and bound.state is DeclarationState.UNMATCHED:
+        blocked = True
+        reasons.append("exception-unmatched")
+    else:
+        blocked = True
+        reasons.append("finding-unresolved")
+    return blocked, deferred, reasons
+
+
+def _assess_finding(
+    finding: Finding,
+    *,
+    policy: DeliveryPolicy,
+    requirements: DeliveryRequirements,
+    source: DecisionSourceCapability,
+    decision_map: Mapping[str, DecisionAttempt],
+    rule_version: str,
+    stage: DeliveryStage,
+    geometry: str,
+    audit: DecisionAuditLog | None,
+    exceptions_by_finding: Mapping[str, BoundException],
+) -> FindingAssessment:
+    risk, applicable, category_id = _classify_finding(finding, policy, requirements)
+    bound = exceptions_by_finding.get(finding.finding_id)
+    if risk is FindingRisk.HIGH_RISK:
+        accepted, acceptance, decision_code, decision_reason, blocked, reasons = _assess_high_risk(
+            finding,
+            source=source,
+            decision_map=decision_map,
+            rule_version=rule_version,
+            scope=requirements.scope,
+            geometry=geometry,
+            audit=audit,
+        )
+        deferred = False
+    else:
+        accepted = False
+        acceptance = None
+        decision_code = None
+        decision_reason = None
+        blocked, deferred, reasons = _assess_other_risk(risk, bound, stage)
+    return FindingAssessment(
+        finding=finding,
+        risk=risk,
+        category_id=category_id,
+        applicable=applicable,
+        exception=bound,
+        accepted=accepted,
+        acceptance=acceptance,
+        decision_code=decision_code,
+        decision_reason=decision_reason,
+        blocked=blocked,
+        deferred=deferred,
+        reasons=tuple(reasons),
+    )
+
+
+def _delivery_outcome(
+    assessments: list[FindingAssessment],
+    coverage_gaps: tuple[CoverageGap, ...],
+) -> tuple[DeliveryGateStatus, tuple[str, ...]]:
+    top_reasons: set[str] = set()
+    for assessment in assessments:
+        top_reasons.update(assessment.reasons)
+    if coverage_gaps:
+        top_reasons.add("coverage-degraded")
+    if coverage_gaps or any(assessment.blocked for assessment in assessments):
+        status = DeliveryGateStatus.BLOCKED
+    elif any(assessment.deferred for assessment in assessments):
+        status = DeliveryGateStatus.DEFERRED
+    else:
+        status = DeliveryGateStatus.RELEASED
+    return status, tuple(sorted(top_reasons))
+
+
 def evaluate_delivery(
     verdict: Verdict,
     *,
@@ -401,121 +578,26 @@ def evaluate_delivery(
         if expected_rule_version is None
         else opaque_id(expected_rule_version, "expected_rule_version")
     )
-    if decisions is None:
-        decision_map: dict[str, DecisionAttempt] = {}
-    else:
-        if not isinstance(decisions, Mapping):
-            fail("invalid-type", "decisions", "expected object mapping finding id to DecisionAttempt")
-        decision_map = {}
-        for key, attempt in decisions.items():
-            finding_key = opaque_id(key, "decisions key")
-            if not isinstance(attempt, DecisionAttempt):
-                fail("invalid-type", "decisions." + finding_key, "expected DecisionAttempt")
-            decision_map[finding_key] = attempt
+    decision_map = _decision_attempts(decisions)
     layer = evaluate_exceptions(verdict, declarations, geometry_sha256=geometry)
     exceptions_by_finding = {bound.declaration.finding_id: bound for bound in layer.exceptions}
-    assessments: list[FindingAssessment] = []
-    for finding in verdict.findings:
-        category = active_policy.category_for_code(finding.code)
-        if category is None:
-            risk = FindingRisk.UNKNOWN
-            applicable = False
-            category_id = None
-        else:
-            applicable = _applicable(category, active_requirements)
-            risk = FindingRisk.HIGH_RISK if applicable else FindingRisk.NOT_HIGH_RISK
-            category_id = category.id
-        bound = exceptions_by_finding.get(finding.finding_id)
-        accepted = False
-        acceptance: DecisionAcceptance | None = None
-        decision_code: str | None = None
-        decision_reason: str | None = None
-        blocked = False
-        deferred = False
-        reasons: list[str] = []
-        if risk is FindingRisk.HIGH_RISK:
-            if active_source.status is not DecisionSourceStatus.AVAILABLE:
-                blocked = True
-                reasons.append("decision-source-unavailable")
-            else:
-                attempt = decision_map.get(finding.finding_id)
-                if attempt is None:
-                    blocked = True
-                    reasons.append("decision-unavailable")
-                else:
-                    result = verify_decision_grant(
-                        sidecar=attempt.sidecar,
-                        request=attempt.request,
-                        reference=attempt.reference,
-                        now=attempt.now,
-                        expected_finding_id=finding.finding_id,
-                        expected_rule_version=active_rule_version,
-                        expected_scope=active_requirements.scope,
-                        expected_geometry_sha256=geometry,
-                        audit=audit,
-                    )
-                    if result.ok and result.claims is not None:
-                        accepted = True
-                        acceptance = DecisionAcceptance(
-                            decision_id=result.claims.decision_id,
-                            scope=result.claims.scope,
-                            expires_at=attempt.reference.expires_at,
-                            result=result,
-                        )
-                        reasons.append("high-risk-accepted")
-                    else:
-                        blocked = True
-                        decision_code = result.code
-                        decision_reason = result.reason
-                        reasons.append("high-risk-unaccepted")
-        elif risk is FindingRisk.UNKNOWN:
-            blocked = True
-            reasons.append("classification-unknown")
-        else:
-            if bound is not None and bound.state is DeclarationState.DECLARED_PENDING:
-                if active_stage is DeliveryStage.INTERMEDIATE:
-                    deferred = True
-                    reasons.append("declaration-pending")
-                else:
-                    blocked = True
-                    reasons.append("declaration-pending")
-            elif bound is not None and bound.state is DeclarationState.STALE:
-                blocked = True
-                reasons.append("exception-stale")
-            elif bound is not None and bound.state is DeclarationState.UNMATCHED:
-                blocked = True
-                reasons.append("exception-unmatched")
-            else:
-                blocked = True
-                reasons.append("finding-unresolved")
-        assessments.append(
-            FindingAssessment(
-                finding=finding,
-                risk=risk,
-                category_id=category_id,
-                applicable=applicable,
-                exception=bound,
-                accepted=accepted,
-                acceptance=acceptance,
-                decision_code=decision_code,
-                decision_reason=decision_reason,
-                blocked=blocked,
-                deferred=deferred,
-                reasons=tuple(reasons),
-            )
+    assessments = [
+        _assess_finding(
+            finding,
+            policy=active_policy,
+            requirements=active_requirements,
+            source=active_source,
+            decision_map=decision_map,
+            rule_version=active_rule_version,
+            stage=active_stage,
+            geometry=geometry,
+            audit=audit,
+            exceptions_by_finding=exceptions_by_finding,
         )
+        for finding in verdict.findings
+    ]
     coverage_gaps = verdict.coverage.gaps
-    top_reasons: set[str] = set()
-    for assessment in assessments:
-        top_reasons.update(assessment.reasons)
-    if coverage_gaps:
-        top_reasons.add("coverage-degraded")
-    if coverage_gaps or any(assessment.blocked for assessment in assessments):
-        status = DeliveryGateStatus.BLOCKED
-    elif any(assessment.deferred for assessment in assessments):
-        status = DeliveryGateStatus.DEFERRED
-    else:
-        status = DeliveryGateStatus.RELEASED
+    status, reasons = _delivery_outcome(assessments, coverage_gaps)
     return DeliveryDecision(
         status=status,
         stage=active_stage,
@@ -523,7 +605,7 @@ def evaluate_delivery(
         verdict_digest=verdict.content_digest(),
         findings=tuple(assessments),
         coverage_gaps=coverage_gaps,
-        reasons=tuple(sorted(top_reasons)),
+        reasons=reasons,
         decision_source=active_source,
         exceptions=layer,
     )

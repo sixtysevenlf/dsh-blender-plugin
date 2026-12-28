@@ -580,44 +580,35 @@ def _same_binding(claims: DecisionGrantClaims, other: Any) -> bool:
     return all(getattr(claims, field) == getattr(other, field) for field in _BINDING_FIELDS)
 
 
-def verify_decision_grant(
+def _reject_decision_grant(
+    code: str,
+    reason: str,
     *,
-    sidecar: ProtectedDecisionSidecar | None,
-    request: DecisionEvaluationRequest,
-    reference: HumanDecisionReference,
-    now: int,
-    expected_finding_id: str | None = None,
-    expected_rule_version: str | None = None,
-    expected_scope: str | None = None,
-    expected_geometry_sha256: str | None = None,
-    audit: DecisionAuditLog | None = None,
+    at: int,
+    audit: DecisionAuditLog | None,
+    audit_decision: str | None,
+    audit_task: str | None,
+    claims: DecisionGrantClaims | None = None,
 ) -> DecisionGrantResult:
-    """验证受信 sidecar 中的 DecisionGrant；只做数学验签与绑定核对，不签发。"""
-    at = now if _is_safe_seconds(now) else 0
-    audit_decision = request.decision_id if isinstance(request, DecisionEvaluationRequest) else None
-    audit_task = request.task_id if isinstance(request, DecisionEvaluationRequest) else None
+    result = DecisionGrantResult.failure(code, reason)
+    if audit is not None:
+        audit.record(
+            at=at,
+            action="verify",
+            outcome="rejected",
+            reason=reason,
+            decision_id=claims.decision_id if claims is not None else audit_decision,
+            task_id=claims.task_id if claims is not None else audit_task,
+        )
+    return result
 
-    def reject(code: str, reason: str, *, claims: DecisionGrantClaims | None = None) -> DecisionGrantResult:
-        result = DecisionGrantResult.failure(code, reason)
-        if audit is not None:
-            audit.record(
-                at=at,
-                action="verify",
-                outcome="rejected",
-                reason=reason,
-                decision_id=claims.decision_id if claims is not None else audit_decision,
-                task_id=claims.task_id if claims is not None else audit_task,
-            )
-        return result
 
-    if not isinstance(sidecar, ProtectedDecisionSidecar):
-        if sidecar is None:
-            return reject(DECISION_GRANT_UNAVAILABLE, "sidecar_unavailable")
-        return reject(DECISION_GRANT_INVALID, "untrusted_sidecar")
-    if not isinstance(request, DecisionEvaluationRequest) or not isinstance(reference, HumanDecisionReference):
-        return reject(DECISION_GRANT_INVALID, "invalid_input")
-    if not _is_safe_seconds(now):
-        return reject(DECISION_GRANT_INVALID, "invalid_input")
+def _validate_grant_expectations(
+    expected_finding_id: str | None,
+    expected_rule_version: str | None,
+    expected_scope: str | None,
+    expected_geometry_sha256: str | None,
+) -> bool:
     try:
         if expected_finding_id is not None:
             _printable_ascii(expected_finding_id, "expected_finding_id")
@@ -628,10 +619,23 @@ def verify_decision_grant(
         if expected_geometry_sha256 is not None:
             require_sha256(expected_geometry_sha256, "expected_geometry_sha256")
     except EvaluationValidationError:
-        return reject(DECISION_GRANT_INVALID, "invalid_input")
-    if sidecar.grant is None:
-        return reject(DECISION_GRANT_UNAVAILABLE, "grant_missing")
-    token = sidecar.grant
+        return False
+    return True
+
+
+def _verify_grant_token(
+    token: str,
+    sidecar: ProtectedDecisionSidecar,
+    request: DecisionEvaluationRequest,
+    reference: HumanDecisionReference,
+    *,
+    expected_finding_id: str | None,
+    expected_rule_version: str | None,
+    expected_scope: str | None,
+    expected_geometry_sha256: str | None,
+    now: int,
+    reject: Any,
+) -> DecisionGrantResult | tuple[DecisionGrantHeader, DecisionGrantClaims, DecisionPublicJwk]:
     parts = token.split(".")
     if len(parts) != 3:
         return reject(DECISION_GRANT_INVALID, "malformed_token")
@@ -667,6 +671,66 @@ def verify_decision_grant(
         return reject(DECISION_GRANT_INVALID, "outside_validity", claims=claims)
     if claims.exp > reference.expires_at:
         return reject(DECISION_GRANT_INVALID, "expiry_exceeds_decision", claims=claims)
+    return header, claims, jwk
+
+
+def verify_decision_grant(
+    *,
+    sidecar: ProtectedDecisionSidecar | None,
+    request: DecisionEvaluationRequest,
+    reference: HumanDecisionReference,
+    now: int,
+    expected_finding_id: str | None = None,
+    expected_rule_version: str | None = None,
+    expected_scope: str | None = None,
+    expected_geometry_sha256: str | None = None,
+    audit: DecisionAuditLog | None = None,
+) -> DecisionGrantResult:
+    """验证受信 sidecar 中的 DecisionGrant；只做数学验签与绑定核对，不签发。"""
+    at = now if _is_safe_seconds(now) else 0
+    audit_decision = request.decision_id if isinstance(request, DecisionEvaluationRequest) else None
+    audit_task = request.task_id if isinstance(request, DecisionEvaluationRequest) else None
+
+    def reject(code: str, reason: str, *, claims: DecisionGrantClaims | None = None) -> DecisionGrantResult:
+        return _reject_decision_grant(
+            code,
+            reason,
+            at=at,
+            audit=audit,
+            audit_decision=audit_decision,
+            audit_task=audit_task,
+            claims=claims,
+        )
+
+    if not isinstance(sidecar, ProtectedDecisionSidecar):
+        if sidecar is None:
+            return reject(DECISION_GRANT_UNAVAILABLE, "sidecar_unavailable")
+        return reject(DECISION_GRANT_INVALID, "untrusted_sidecar")
+    if not isinstance(request, DecisionEvaluationRequest) or not isinstance(reference, HumanDecisionReference):
+        return reject(DECISION_GRANT_INVALID, "invalid_input")
+    if not _is_safe_seconds(now):
+        return reject(DECISION_GRANT_INVALID, "invalid_input")
+    if not _validate_grant_expectations(
+        expected_finding_id, expected_rule_version, expected_scope, expected_geometry_sha256
+    ):
+        return reject(DECISION_GRANT_INVALID, "invalid_input")
+    if sidecar.grant is None:
+        return reject(DECISION_GRANT_UNAVAILABLE, "grant_missing")
+    verified = _verify_grant_token(
+        sidecar.grant,
+        sidecar,
+        request,
+        reference,
+        expected_finding_id=expected_finding_id,
+        expected_rule_version=expected_rule_version,
+        expected_scope=expected_scope,
+        expected_geometry_sha256=expected_geometry_sha256,
+        now=now,
+        reject=reject,
+    )
+    if isinstance(verified, DecisionGrantResult):
+        return verified
+    header, claims, jwk = verified
     result = DecisionGrantResult.accepted(header, claims, DecisionPublicKey(header.kid, jwk))
     if audit is not None:
         audit.record(
