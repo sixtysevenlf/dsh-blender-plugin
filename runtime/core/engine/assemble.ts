@@ -122,6 +122,7 @@ export function assembleEngine(ctx: EngineContext): {
     start: engineApi.start,
     stop: engineApi.stop,
     vision,
+    trajectoryStatus: trajectory.getStatus(),
     ...(ctx.tripo ? { tripo: ctx.tripo } : {}),
   }
   return { surface, trajectory }

@@ -53,7 +53,7 @@
 
 ## 5. 作业、Worker、Headless 与 Trajectory
 
-- [ ] 5.1 为 Job 增加可选持久化 trace 与生命周期/耗时事件，暴露队列统计与 promote/持久化失败原因；JobStore 隔离坏事件行并可见；trajectory 行携带关联 ID、先脱敏截断，写失败计数/事件且不影响业务。
+- [x] 5.1 为 Job 增加可选持久化 trace 与生命周期/耗时事件，暴露队列统计与 promote/持久化失败原因；JobStore 隔离坏事件行并可见；trajectory 行携带关联 ID、先脱敏截断，写失败计数/事件且不影响业务。
   - Red: 先创建 `tests/unit/js/jobs-trace-observability.test.ts`、`tests/unit/js/job-store-integrity.test.ts`、`tests/unit/js/trajectory-observability.test.ts` 的失败断言并运行 `npm run test:unit -- -- ...`；实现前必须因 JobRecord.trace/生命周期事件/promote 失败原因/坏行可见/trajectory 关联缺失而失败。
   - Scope: `runtime/services/jobs/model.ts`、`runtime/services/jobs/store.ts`、`runtime/services/jobs/queue.ts`、`runtime/execution/trajectory/**`、`runtime/app.ts`、`runtime/gateway/build.ts`、`runtime/gateway.ts`、`config/function-budget-allowlist.json`、`tests/unit/js/jobs-trace-observability.test.ts`、`tests/unit/js/job-store-integrity.test.ts`、`tests/unit/js/trajectory-observability.test.ts`、`tests/unit/js/job*.test.ts`、`tests/unit/js/jobs*.test.ts`、`tests/unit/js/trajectory*.test.ts`、`docs/操作教程.md`、`tests/integration/js/contract/release-consistency.test.ts`、`tests/contract/docs-observability.test.ts`。
   - Out: 不改 worker RPC/生命周期、headless/ProcessSupervisor（T5.2）；`runtime/services/jobs/queue.ts`/`store.ts`/`executors/**` 中 WorkerRpcError 的执行边界映射留待 T5.2 在 T5.1 基础上扩展，不改变既有 job 状态机或旧 JobRecord 可读性；不改 metrics/health/CLI/Python；不新增 job kind。

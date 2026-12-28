@@ -43,13 +43,15 @@ export interface BuildGatewayOptions extends AddonGatewayOptions {
   events?: EventLogger
 }
 
-function createAppJobQueue(
+export function createAppJobQueue(
   sessions: Pick<SessionRegistry, 'virtualGuiCount'>,
   runtime: RuntimeEnv,
   engine: EngineSurface,
   renderCache: RenderCache | null | undefined,
   supervisor: ProcessSupervisor,
   store: JobStoreApi,
+  events?: EventLogger,
+  clock?: () => number,
 ): JobQueue {
   return new JobQueue({
     store,
@@ -66,6 +68,8 @@ function createAppJobQueue(
       renderCache === undefined
         ? (createRenderCache({ config: runtime.config })?.cache ?? null)
         : renderCache,
+    ...(events ? { logger: events } : {}),
+    ...(clock ? { now: clock } : {}),
   })
 }
 
@@ -197,7 +201,11 @@ export function buildGatewayApp(opts: BuildGatewayOptions): App {
     config: runtime.config,
     supervisor,
   })
-  const jobStore = new JobStore({ homeDir: getHome() })
+  const jobStore = new JobStore({
+    homeDir: getHome(),
+    ...(events ? { logger: events } : {}),
+    ...(opts.clock ? { now: opts.clock } : {}),
+  })
   const queueRef: JobQueueRef = { current: null }
   const jobStart = createJobStart(queueRef)
   const tripo = resolveBuildTripo(opts)
@@ -215,7 +223,16 @@ export function buildGatewayApp(opts: BuildGatewayOptions): App {
   const sessions = createGatewaySessions(runtime, addonClient, supervisor)
   registryRef.current = sessions
   const cache = homeLayout.ok ? undefined : null
-  const jobQueue = createAppJobQueue(sessions, runtime, engine, cache, supervisor, jobStore)
+  const jobQueue = createAppJobQueue(
+    sessions,
+    runtime,
+    engine,
+    cache,
+    supervisor,
+    jobStore,
+    events,
+    opts.clock,
+  )
   queueRef.current = jobQueue
   return createApp({
     runtimeEnv: runtime,

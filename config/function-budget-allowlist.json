@@ -1388,6 +1388,51 @@
       "reason": "Engine composition root wiring runtime paths, metrics, logger/clock, kernel and injected App services in one explicit context object.",
       "owner": "runtime",
       "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/execution/trajectory/read.ts",
+      "name": "createTrajectoryWrapper",
+      "lines": 86,
+      "classification": "orchestration",
+      "reason": "Trajectory wrapper factory; isolates optional recording around engine surface methods.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/execution/trajectory/read.ts",
+      "name": "withTrajectory",
+      "lines": 83,
+      "classification": "orchestration",
+      "reason": "Recursive surface proxy wiring for bounded trajectory recording.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/execution/trajectory/record.ts",
+      "name": "trajRecord",
+      "lines": 82,
+      "classification": "formatting",
+      "reason": "Single-row trajectory JSONL redaction, bounding and correlation formatting.",
+      "owner": "host",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/gateway/build.ts",
+      "name": "buildGatewayApp",
+      "lines": 81,
+      "classification": "orchestration",
+      "reason": "Gateway composition root wiring addon, engine, sessions, jobs, observability and App.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/services/jobs/queue.ts",
+      "name": "finish",
+      "lines": 104,
+      "classification": "orchestration",
+      "reason": "Job terminal result/promote/complete orchestration across store and render cache.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
     }
   ]
 }

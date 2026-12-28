@@ -175,4 +175,29 @@ describe('observability documentation contract', () => {
     expect(arch).toContain('runtime/transport/addon-errors.ts')
     expect(arch).toContain('installAddonSend')
   })
+  it('documents job trace, lifecycle events, store integrity and trajectory failures', () => {
+    const tut = read('docs/操作教程.md')
+    const arch = read('docs/architecture.md')
+    for (const token of [
+      'job_submitted',
+      'job_state',
+      'job_finished',
+      'job_promote_failed',
+      'job_store_events_corrupt',
+      'trajectory_write_failed',
+      'trajectoryStatus',
+      'JobRecord.trace',
+      'promoteError',
+      'queueWaitMs',
+      'promoteFailures',
+      'createJobQueue',
+      'createAppJobQueue',
+      'stats()',
+    ]) {
+      expect(tut + arch, token).toContain(token)
+    }
+    expect(arch).toContain('runtime/services/jobs/queue.ts')
+    expect(arch).toContain('runtime/execution/trajectory/record.ts')
+    expect(arch).toContain('JobStore')
+  })
 })
