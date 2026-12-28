@@ -1197,6 +1197,67 @@
         "modeling_revision_conflict",
         "modeling_coverage_incomplete"
       ]
+    },
+    {
+      "op": "modeling_box_create",
+      "owner": "P",
+      "tier": "blender-session",
+      "effect": "write",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "按毫米尺寸与中心位置新建长方体，返回独立的对象和网格引用",
+      "parameters": {
+        "length_mm": {
+          "type": "length_mm",
+          "required": true
+        },
+        "width_mm": {
+          "type": "length_mm",
+          "required": true
+        },
+        "height_mm": {
+          "type": "length_mm",
+          "required": true
+        },
+        "x_mm": {
+          "type": "gn_number",
+          "required": false,
+          "default": 0
+        },
+        "y_mm": {
+          "type": "gn_number",
+          "required": false,
+          "default": 0
+        },
+        "z_mm": {
+          "type": "gn_number",
+          "required": false,
+          "default": 0
+        },
+        "name": {
+          "type": "text",
+          "required": false
+        },
+        "persistence": {
+          "type": "persistence",
+          "required": true,
+          "const": "bake"
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "session_required",
+        "session_not_ready",
+        "unsupported",
+        "scope_conflict",
+        "modeling_recovery_required",
+        "modeling_resource_missing",
+        "modeling_revision_conflict"
+      ]
     }
   ],
   "errors": {
