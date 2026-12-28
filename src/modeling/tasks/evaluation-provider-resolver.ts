@@ -17,6 +17,10 @@ import type { RecoveryProvider } from './rollup.js'
 
 export interface EvaluationProviderResolver {
   providerFor(scope: EvaluationEvidenceScope): RevisionProvider | undefined
+  resolveForCall?(
+    scope: EvaluationEvidenceScope,
+    exec: unknown,
+  ): Promise<RevisionProvider | undefined>
   recordExecution(
     scope: EvaluationEvidenceScope,
     taskId: string,
@@ -77,15 +81,51 @@ function scopeForVerifiedIdentity(identity: {
 }): EvaluationEvidenceScope {
   return { profile: identity.profile, sessionId: identity.rootId, rootId: identity.rootId }
 }
+function providerForScope(
+  resolver: EvaluationProviderResolver,
+  scope: EvaluationEvidenceScope,
+): RecoveryProvider {
+  let resolved: unknown
+  try {
+    resolved = resolver.providerFor(scope)
+  } catch {
+    return FAIL_CLOSED_PROVIDER
+  }
+  return isRecoveryProvider(resolved) ? resolved : FAIL_CLOSED_PROVIDER
+}
 export function providerForIdentity(
   resolver: EvaluationProviderResolver | undefined,
   fallback: RecoveryProvider,
   identity: { profile: 'web' | 'desktop'; rootId: string },
 ): RecoveryProvider {
   if (!resolver) return fallback
+  return providerForScope(resolver, scopeForVerifiedIdentity(identity))
+}
+export function hasResolveForCallHook(resolver: EvaluationProviderResolver | undefined): boolean {
+  if (!resolver) return false
+  try {
+    return resolver.resolveForCall !== undefined
+  } catch {
+    return true
+  }
+}
+/** 仅为当前这次账本调用按真实 exec 解析 provider；缺失、抛错或畸形一律失败关闭，不回退 providerFor/旧 provider。 */
+export async function providerForCall(
+  resolver: EvaluationProviderResolver,
+  identity: { profile: 'web' | 'desktop'; rootId: string },
+  exec: unknown,
+): Promise<RecoveryProvider> {
+  const scope = scopeForVerifiedIdentity(identity)
+  let hook: unknown
+  try {
+    hook = resolver.resolveForCall
+  } catch {
+    return FAIL_CLOSED_PROVIDER
+  }
+  if (typeof hook !== 'function') return FAIL_CLOSED_PROVIDER
   let resolved: unknown
   try {
-    resolved = resolver.providerFor(scopeForVerifiedIdentity(identity))
+    resolved = await hook.call(resolver, scope, exec)
   } catch {
     return FAIL_CLOSED_PROVIDER
   }
