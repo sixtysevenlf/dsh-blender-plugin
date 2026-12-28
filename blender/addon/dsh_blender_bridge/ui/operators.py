@@ -2,6 +2,7 @@
 
 import bpy
 
+from ..commands import selection as selection_commands
 from ..commands.selection import best_collection_for_selection, record_selection_send, send_collection_to_dsh, send_selection_to_dsh
 from .. import config
 from ..config import RODIN_FREE_TRIAL_KEY, get_dshbb_addon_preferences, set_session_credential
@@ -86,12 +87,59 @@ class DSHBB_OT_SendSelectionToDSH(bpy.types.Operator):
             return False
 
     def execute(self, context):
-        result = record_selection_send(send_selection_to_dsh())
+        result = record_selection_send(send_selection_to_dsh(context))
         if result.get("ok"):
             self.report({'INFO'}, "已发送选中到 DSH（seq %s）" % result.get("seq"))
         else:
             self.report({'WARNING'}, "发送失败：%s"
                         % (result.get("error") or result.get("hint") or "unknown"))
+        try:
+            context.area.tag_redraw()
+        except Exception:
+            pass
+        return {'FINISHED'}
+
+
+def send_asset_to_dsh(selected_assets, timeout=3.0):
+    """Late-bound wrapper so test/UI patches to commands.selection remain live."""
+    return selection_commands.send_asset_to_dsh(selected_assets, timeout=timeout)
+
+
+class DSHBB_OT_SendAssetToDSH(bpy.types.Operator):
+    """发送 Asset Browser 选中的本地资产到 DSH 草稿（不自动发送）"""
+    bl_idname = "dshbb.send_asset_to_dsh"
+    bl_label = "发送资产到 DSH"
+    bl_description = "把选中的 1–20 个本地资产 POST 给 DSH 插件后端并插入草稿"
+    bl_options = {'REGISTER'}
+
+    @classmethod
+    def poll(cls, context):
+        try:
+            selected = list(getattr(context, "selected_assets", []) or [])
+            return 1 <= len(selected) <= 20
+        except Exception:
+            return False
+
+    def execute(self, context):
+        try:
+            selected = list(getattr(context, "selected_assets", []) or [])
+        except Exception:
+            selected = []
+        try:
+            result = record_selection_send(send_asset_to_dsh(selected))
+        except Exception as exc:
+            result = {"ok": False, "error": "send_failed", "hint": str(exc)}
+        if result.get("ok"):
+            self.report(
+                {'INFO'},
+                "已发送 %d 个资产到 DSH（seq %s）" % (len(selected), result.get("seq")),
+            )
+        else:
+            self.report(
+                {'WARNING'},
+                "发送资产失败：%s"
+                % (result.get("error") or result.get("hint") or "unknown"),
+            )
         try:
             context.area.tag_redraw()
         except Exception:
@@ -194,7 +242,7 @@ class DSHBB_OT_SendCollectionToDSH(bpy.types.Operator):
     def execute(self, context):
         target = getattr(context.scene, "dshbb_collection_target", None)
         name = getattr(target, "name", None) if target else None
-        result = record_selection_send(send_collection_to_dsh(collection_name=name))
+        result = record_selection_send(send_collection_to_dsh(context, collection=name))
         if result.get("ok"):
             self.report({'INFO'}, "已发送集合「%s」到 DSH（seq %s）" % (name, result.get("seq")))
         else:

@@ -1,3 +1,5 @@
+import { ASSET_ID_TYPE_COLLECTIONS } from './core/plan/asset/id-types.js'
+
 /**
  * selectionstore.ts —— 「Blender 原生选中 → DSH」事件存储（v2.3）。
  *
@@ -28,6 +30,42 @@ export const MAX_SUB_BONES = 500
 export const MAX_SUB_POINTS = 2000
 /** 子元素类型白名单（其他类型只保留 note，不猜测语义）。 */
 const SUB_TYPES = new Set(['MESH', 'ARMATURE', 'CURVE', 'LATTICE', 'OTHER'])
+/** asset 选择：1..20 个严格 AssetRef；标签/路径长度上限。 */
+export const MAX_ASSET_SELECTION_REFS = 20
+export const MAX_ASSET_TAGS = 20
+export const MAX_ASSET_TAG_CHARS = 100
+export const MAX_ASSET_LIBRARY_CHARS = 500
+export type AssetSelectionSource = 'dsh' | 'user' | 'essentials' | 'current_file'
+export type SelectionAsset = {
+  source: AssetSelectionSource
+  library: string | null
+  id_type: string
+  name: string
+  tags?: string[]
+}
+const ASSET_SOURCES = new Set<string>(['dsh', 'user', 'essentials', 'current_file'])
+const ASSET_REF_KEYS = new Set(['source', 'library', 'id_type', 'name', 'tags'])
+const ASSET_SELECTION_KEYS = new Set([
+  'kind',
+  'count',
+  'names',
+  'assets',
+  'objects',
+  'collections',
+  'active',
+  'mode',
+  'collection',
+  'truncated',
+  'sub',
+])
+function isAbsoluteLibrary(library: string): boolean {
+  return (
+    /^[A-Za-z]:[\\/]/.test(library) ||
+    library.startsWith('/') ||
+    /^\\\\[^\\]+\\[^\\]+/.test(library)
+  )
+}
+type AssetSelectionResult = { ok: true; assets: SelectionAsset[] } | { ok: false; detail: string }
 /** 未消费的选中超过这个年龄只做提示，不阻止消费。 */
 export const STALE_MS = 10 * 60 * 1000
 
@@ -46,7 +84,7 @@ export type SelectionSub = {
   points?: Array<[number, number]>
 }
 export type SanitizedSelection = {
-  kind: 'objects' | 'collection'
+  kind: 'objects' | 'collection' | 'asset'
   collection: string | null
   count: number
   names: string[]
@@ -56,6 +94,7 @@ export type SanitizedSelection = {
   objects: SelectionObject[]
   collections: SelectionCollection[]
   sub: SelectionSub | null
+  assets?: SelectionAsset[]
 }
 export type SanitizedActivity = {
   state: string | null
@@ -222,12 +261,155 @@ export function sanitizeSubSelection(sub: unknown): SelectionSub | null {
   return out
 }
 
+/** 严格清洗 kind=asset 的 selection.assets：失败整条拒绝，不截断/猜测。 */
+function sanitizeAssetSelection(sel: Record<string, unknown>): AssetSelectionResult {
+  for (const key of Object.keys(sel)) {
+    if (!ASSET_SELECTION_KEYS.has(key)) {
+      return { ok: false, detail: 'unknown selection field: ' + key }
+    }
+  }
+  const raw = sel.assets
+  if (!Array.isArray(raw)) return { ok: false, detail: 'assets must be an array' }
+  if (raw.length < 1) return { ok: false, detail: 'assets must not be empty' }
+  if (raw.length > MAX_ASSET_SELECTION_REFS) {
+    return { ok: false, detail: 'too many assets (max 20)' }
+  }
+  const assets: SelectionAsset[] = []
+  const seen = new Set<string>()
+  for (const item of raw) {
+    if (item === null || typeof item !== 'object' || Array.isArray(item)) {
+      return { ok: false, detail: 'asset entry must be a plain object' }
+    }
+    const proto = Object.getPrototypeOf(item)
+    if (proto !== Object.prototype && proto !== null) {
+      return { ok: false, detail: 'asset entry must be a plain object' }
+    }
+    const rec = item as Record<string, unknown>
+    for (const key of Object.keys(rec)) {
+      if (!ASSET_REF_KEYS.has(key)) return { ok: false, detail: 'unknown asset field: ' + key }
+    }
+    const source = rec.source
+    if (typeof source !== 'string' || !ASSET_SOURCES.has(source)) {
+      return { ok: false, detail: 'invalid asset source' }
+    }
+    const idType = rec.id_type
+    if (
+      typeof idType !== 'string' ||
+      !Object.prototype.hasOwnProperty.call(ASSET_ID_TYPE_COLLECTIONS, idType)
+    ) {
+      return { ok: false, detail: 'invalid asset id_type' }
+    }
+    const name = rec.name
+    if (typeof name !== 'string' || name.length < 1 || name.length > MAX_STRING_CHARS) {
+      return { ok: false, detail: 'invalid asset name' }
+    }
+    const library = rec.library
+    if (library !== null && typeof library !== 'string') {
+      return { ok: false, detail: 'invalid asset library' }
+    }
+    if (typeof library === 'string' && library.length > MAX_ASSET_LIBRARY_CHARS) {
+      return { ok: false, detail: 'asset library too long' }
+    }
+    if (source === 'dsh' || source === 'user') {
+      if (typeof library !== 'string' || library.length < 1 || !isAbsoluteLibrary(library)) {
+        return { ok: false, detail: 'source ' + source + ' requires an absolute library path' }
+      }
+    }
+    const cleaned: SelectionAsset = {
+      source: source as AssetSelectionSource,
+      library: library as string | null,
+      id_type: idType,
+      name: name,
+    }
+    if (rec.tags !== undefined) {
+      if (!Array.isArray(rec.tags)) return { ok: false, detail: 'tags must be an array' }
+      if (rec.tags.length > MAX_ASSET_TAGS) return { ok: false, detail: 'too many tags (max 20)' }
+      const tags: string[] = []
+      const seenTags = new Set<string>()
+      for (const tag of rec.tags) {
+        if (typeof tag !== 'string' || tag.length > MAX_ASSET_TAG_CHARS) {
+          return { ok: false, detail: 'invalid tag' }
+        }
+        if (!seenTags.has(tag)) {
+          seenTags.add(tag)
+          tags.push(tag)
+        }
+      }
+      cleaned.tags = tags
+    }
+    const key = JSON.stringify([cleaned.source, cleaned.library, cleaned.id_type, cleaned.name])
+    if (seen.has(key)) continue
+    seen.add(key)
+    assets.push(cleaned)
+  }
+  return { ok: true, assets: assets }
+}
+
+function buildAssetPayload(
+  src: Record<string, unknown>,
+  assets: SelectionAsset[],
+): SanitizedPayload {
+  const sel = asRec(src.selection)
+  const scene = asRec(src.scene)
+  const activityRec =
+    src.activity && typeof src.activity === 'object' && !Array.isArray(src.activity)
+      ? (src.activity as Record<string, unknown>)
+      : null
+  return {
+    v: 1,
+    source: cleanString(src.source, 40) || 'unknown',
+    sent_at: Number.isFinite(Number(src.sent_at)) ? Math.trunc(Number(src.sent_at)) : null,
+    selection: {
+      kind: 'asset',
+      collection: cleanString(sel.collection),
+      count: assets.length,
+      names: assets.map((asset) => asset.name),
+      truncated: false,
+      active: cleanString(sel.active),
+      mode: cleanString(sel.mode, 40),
+      objects: [],
+      collections: [],
+      sub: null,
+      assets: assets,
+    },
+    scene: { name: cleanString(scene.name), file: cleanString(scene.file) },
+    activity:
+      activityRec === null
+        ? null
+        : {
+            state: cleanString(activityRec.state, 20),
+            human_active: activityRec.human_active === true,
+            agent_active: activityRec.agent_active === true,
+          },
+  }
+}
+
+export type SelectionValidationResult =
+  | { ok: true; payload: SanitizedPayload }
+  | { ok: false; error: 'invalid_asset_selection'; detail: string }
+
+/**
+ * 校验并清洗 payload；asset 分支可结构化拒绝（供 HTTP 400 使用）。
+ * 既有 objects/collection 分支保持原来的宽容截断语义。
+ */
+export function validateSelectionPayload(payload: unknown): SelectionValidationResult {
+  const src = asRec(payload)
+  const sel = asRec(src.selection)
+  if (sel.kind === 'asset') {
+    const result = sanitizeAssetSelection(sel)
+    if (!result.ok) return { ok: false, error: 'invalid_asset_selection', detail: result.detail }
+    return { ok: true, payload: buildAssetPayload(src, result.assets) }
+  }
+  return { ok: true, payload: sanitizeLegacySelectionPayload(payload) }
+}
+
 /**
  * 消毒 addon 推来的 payload。保留字段名（客户端文本生成依赖它们），超出部分丢弃。
+ * kind=asset 非法时抛出 code=invalid_asset_selection（put 走 validateSelectionPayload 返回结构错误）。
  * @param payload addon 的 JSON body
  * @returns 可存储的规范化 payload
  */
-export function sanitizeSelectionPayload(payload: unknown): SanitizedPayload {
+function sanitizeLegacySelectionPayload(payload: unknown): SanitizedPayload {
   const src = asRec(payload)
   const sel = asRec(src.selection)
   const rawNameCount = Array.isArray(sel.names) ? sel.names.length : 0
@@ -305,6 +487,17 @@ export function sanitizeSelectionPayload(payload: unknown): SanitizedPayload {
   }
 }
 
+export function sanitizeSelectionPayload(payload: unknown): SanitizedPayload {
+  const result = validateSelectionPayload(payload)
+  if (!result.ok) {
+    const error = new Error(result.error) as Error & { code?: string; detail?: string }
+    error.code = result.error
+    error.detail = result.detail
+    throw error
+  }
+  return result.payload
+}
+
 /**
  * 建一个选择事件存储（纯内存；`now` 可注入，便于单测）。
  * @param now 时钟（毫秒）
@@ -323,10 +516,11 @@ export function createSelectionStore(now: () => number = () => Date.now()): Sele
     if (payload === null || typeof payload !== 'object' || Array.isArray(payload)) {
       return { ok: false, error: 'invalid_payload' }
     }
-    const sanitized = sanitizeSelectionPayload(payload)
+    const result = validateSelectionPayload(payload)
+    if (!result.ok) return { ok: false, error: result.error }
     // 空选中也接收（用户可能先清空再发；由客户端决定是否插入文本），但必须是"一个对象"。
     seq += 1
-    latest = { seq: seq, received_at: now(), payload: sanitized }
+    latest = { seq: seq, received_at: now(), payload: result.payload }
     return { ok: true, seq: latest.seq, received_at: latest.received_at }
   }
 

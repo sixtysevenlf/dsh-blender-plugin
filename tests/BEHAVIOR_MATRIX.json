@@ -1603,8 +1603,8 @@
     ]
   },
   "behaviorMatrix": {
-    "total": 336,
-    "covered": 334,
+    "total": 342,
+    "covered": 340,
     "planned": 0,
     "exempt": 2
   }

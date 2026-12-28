@@ -50,3 +50,30 @@ def test_unknown_runtime_field_is_rejected():
     payload = _valid()
     payload["runtime"]["extra"] = 1
     assert schema.validate_payload(payload) == "settings.runtime.extra does not allow field extra"
+
+
+def test_assets_root_schema_is_declared_and_validated():
+    assets = schema.SETTINGS_SCHEMA["properties"].get("assets")
+    assert assets == {
+        "type": "object",
+        "required": ["root"],
+        "additionalProperties": False,
+        "properties": {"root": {"type": "string", "minLength": 1}},
+    }, assets
+    payload = _valid()
+    payload["assets"] = {"root": "/tmp/dsh-assets"}
+    assert schema.validate_payload(payload) is None
+    old_payload = _valid()
+    assert schema.validate_payload(old_payload) is None
+    missing = _valid()
+    missing["assets"] = {}
+    assert schema.validate_payload(missing) == "settings.assets.root missing field root"
+    wrong = _valid()
+    wrong["assets"] = {"root": 123}
+    assert schema.validate_payload(wrong) == "settings.assets.root must be string"
+    empty = _valid()
+    empty["assets"] = {"root": ""}
+    assert schema.validate_payload(empty) == "settings.assets.root must be at least 1 characters"
+    extra = _valid()
+    extra["assets"] = {"root": "/tmp/dsh-assets", "extra": 1}
+    assert schema.validate_payload(extra) == "settings.assets.extra does not allow field extra"

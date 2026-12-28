@@ -165,7 +165,7 @@ def test_handshake_is_sent_before_serving_and_carries_the_31_contract():
         handshake = gateway.handshake
         assert handshake["type"] == "handshake"
         assert handshake["kind"] == "user-gui"
-        assert handshake["version"] == "2.1.1"
+        assert handshake["version"] == "2.2.0"
         assert handshake["protocol"] == 13
         assert handshake["instanceId"] == server_module._INSTANCE_ID
         assert handshake["instanceId"]

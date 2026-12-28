@@ -1,6 +1,6 @@
 /** blender_op action=plan 的回执收尾：receipt.v2 信封 + 产物附图。 */
 import type { HostContext } from '../../host/context.js'
-import { attachPaths, planImagePaths } from '../../utils/image.js'
+import { attachPaths, cleanupTempImages, planImagePaths } from '../../utils/image.js'
 import { asRecord, isRecord, text } from '../../contracts/dynamic.js'
 
 /** plan 回执统一收尾：信封 + 附图（调用方已经拿到 op 结果）。 */
@@ -23,27 +23,43 @@ export async function finishPlanResponse(
           'visualreport_report',
           'qc_visual_report',
           'shapesolve_solve',
+          'asset_get',
         ].indexOf(op) >= 0
+  const cleanupPaths = op === 'asset_get' ? planImagePaths(res) : []
   let images: unknown[] = []
   let attachNote = ''
-  if (attachWanted) {
-    const att = await attachPaths(
-      ctx,
-      planImagePaths(res),
-      'plan-' + op.replace(/[^a-z0-9_]+/gi, '_'),
-      2,
-    )
-    images = att.images
-    if (att.used.length)
-      attachNote =
-        String.fromCharCode(10) +
-        '附图：' +
-        String(att.used.length) +
-        ' 张（' +
-        att.used.join(' · ') +
-        '）'
-    if (att.failed.length)
-      attachNote += String.fromCharCode(10) + '⚠ 部分图未附：' + att.failed.slice(0, 2).join(' · ')
+  let cleanupNote = ''
+  try {
+    if (attachWanted) {
+      const att = await attachPaths(
+        ctx,
+        planImagePaths(res),
+        'plan-' + op.replace(/[^a-z0-9_]+/gi, '_'),
+        op === 'asset_get' ? 1 : 2,
+      )
+      images = att.images
+      if (att.used.length)
+        attachNote =
+          String.fromCharCode(10) +
+          '附图：' +
+          String(att.used.length) +
+          ' 张（' +
+          att.used.join(' · ') +
+          '）'
+      if (att.failed.length)
+        attachNote +=
+          String.fromCharCode(10) + '⚠ 部分图未附：' + att.failed.slice(0, 2).join(' · ')
+    }
+  } finally {
+    if (op === 'asset_get' && cleanupPaths.length) {
+      const cleaned = cleanupTempImages(cleanupPaths)
+      if (cleaned.diagnostics.length) {
+        cleanupNote =
+          String.fromCharCode(10) +
+          '⚠ 临时图清理失败：' +
+          cleaned.diagnostics.slice(0, 2).join(' · ')
+      }
+    }
   }
   const head =
     'OP ' +
@@ -54,6 +70,7 @@ export async function finishPlanResponse(
     text(env.verdict) +
     (env.summary ? ' · ' + text(env.summary) : '') +
     attachNote +
+    cleanupNote +
     String.fromCharCode(10)
   return {
     text:

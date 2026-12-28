@@ -9,6 +9,13 @@ import { asArray, asRecord, text } from '../../contracts/dynamic.js'
 export const SELECTION_DRAFT_NAME_LIMIT = 24
 export const SUB_DRAFT_INDEX_LIMIT = 12
 
+const ASSET_SOURCE_LABELS: Record<string, string> = {
+  dsh: 'DSH 托管库',
+  user: '用户库',
+  essentials: 'Essentials 内置库',
+  current_file: '当前文件',
+}
+
 export function subSelectionText(selection: unknown): string | null {
   const sub = asRecord(selection).sub
   if (!sub || typeof sub !== 'object') return null
@@ -104,11 +111,55 @@ export function subSelectionText(selection: unknown): string | null {
 export function selectionMessageText(payload: unknown): string | null {
   const selection = asRecord(asRecord(payload).selection)
   if (!selection || Object.keys(selection).length === 0) return null
-  const kind = selection.kind === 'collection' ? 'collection' : 'objects'
+  const kind =
+    selection.kind === 'collection'
+      ? 'collection'
+      : selection.kind === 'asset'
+        ? 'asset'
+        : 'objects'
   const names = asArray(selection.names)
     .filter((name) => typeof name === 'string' && name.length > 0)
     .map(String)
   const count = typeof selection.count === 'number' ? selection.count : names.length
+
+  if (kind === 'asset') {
+    const entries = asArray(selection.assets)
+      .map((item) => {
+        const row = asRecord(item)
+        const name = typeof row.name === 'string' ? row.name : ''
+        const rawSource = typeof row.source === 'string' ? row.source : ''
+        const label = ASSET_SOURCE_LABELS[rawSource] || rawSource || '未知来源'
+        return { name, label }
+      })
+      .filter((entry) => entry.name.length > 0)
+    if (!entries.length && names.length) {
+      for (const name of names) entries.push({ name, label: '未知来源' })
+    }
+    if (!entries.length) return null
+    const assetCount = Number.isFinite(count) && count > 0 ? count : entries.length
+    const shown = entries.slice(0, SELECTION_DRAFT_NAME_LIMIT)
+    const listing = shown.map((entry) => entry.name + '（' + entry.label + '）').join('、')
+    const more =
+      selection.truncated === true || assetCount > shown.length || entries.length > shown.length
+    let message: string
+    if (assetCount === 1 && entries.length === 1) {
+      message = 'Blender 资产：' + listing + '。'
+    } else {
+      message = 'Blender 资产：' + String(assetCount) + ' 件（' + listing
+      if (more) message += '，只列前 ' + String(shown.length) + ' 件…'
+      message += '）。'
+    }
+    const plural = assetCount > 1
+    message +=
+      '请用 asset_import 导入' +
+      (plural ? '（最多 20 个）' : '') +
+      '或用 asset_get 查看详情；用户说"' +
+      (plural ? '这些资产' : '这个资产') +
+      '"时指' +
+      (plural ? '它们' : '它') +
+      '。'
+    return message
+  }
 
   if (kind === 'collection') {
     const collection =

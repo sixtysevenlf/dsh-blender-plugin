@@ -15,7 +15,6 @@ import { executeLoop } from './loop.js'
 import { executeOpt } from './opt.js'
 import { executePlan } from './plan.js'
 import { executePreset } from './preset.js'
-import { READ_ONLY } from './read-only.js'
 import { opGateMode } from './session-read.js'
 import type { GatewayBinding } from '../../host/gateway-binding.js'
 import { TOOL_OP_PLAN_OPS, TOOL_OP_SUBACTIONS } from '#shared/protocol/tool-surface.generated.js'
@@ -23,7 +22,7 @@ import { TOOL_OP_PLAN_OPS, TOOL_OP_SUBACTIONS } from '#shared/protocol/tool-surf
 export function opHelp(): string {
   return [
     'blender_op 动作（catalog 算子与参数搜索；执行型需要 GUI 会话）：',
-    '  action=plan   op=<catalog op> args={...}：36 family / 240 op 的主入口（op=catalog 看目录）',
+    '  action=plan   op=<catalog op> args={...}：37 family / 246 op 的主入口（op=catalog 看目录）',
     '  action=loop   op=start|status|stop|board|export|help|bench：参数搜索内环（target=gui|session）',
     '  action=opt    op=analyze|join|help：对象精简分析/合并',
     '  action=preset op=list|get|apply|save|delete|export|import|help：配方库',
@@ -128,7 +127,7 @@ export async function executeOp(
         message: 'OP ' + op + ' 失败 · args 不是合法 JSON 对象：' + text(args.args).slice(0, 200),
         next_action: 'args 传 JSON 对象，例如 {"family":"audit"}',
       })
-    const mode = opGateMode(op, dryRun(args.args), READ_ONLY)
+    const mode = opGateMode(op, dryRun(args.args), asRecord(jsonPayload(args.args)))
     const routed = await gate(binding, mode.needsSession, text(args.session_id).trim())
     if (!routed.ok) return routed.failure
     return executePlan(ctx, binding, args, routed)
