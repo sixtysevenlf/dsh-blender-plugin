@@ -414,7 +414,12 @@ describe('gateway bound modeling call context', () => {
       }),
     ).toBeNull()
 
-    const request = { op: 'modeling_observe', input: { view: 'base' }, sessionId: SESSION_ID, instanceId: INSTANCE_ID }
+    const request = {
+      op: 'modeling_observe',
+      input: { view: 'base' },
+      sessionId: SESSION_ID,
+      instanceId: INSTANCE_ID,
+    }
     const code = modelingInstruction(request, writeContext!)
     expectClosedInstruction(code, writeContext!)
     expect(literalOf(code, 'payload')).toEqual({ op: 'modeling_observe', input: { view: 'base' } })
@@ -446,12 +451,16 @@ describe('gateway bound modeling call context', () => {
         decision_grant: { token: 'fake-grant' },
         user_accepted: true,
       }
-      h.setActImpl(async () => markerReply('modeling_observe', { ok: true, op: 'modeling_observe' }))
-      const mainRead = resultToResp(
-        await h.modelingCall('/plan', readBody(forgedInput), MAIN),
+      h.setActImpl(async () =>
+        markerReply('modeling_observe', { ok: true, op: 'modeling_observe' }),
       )
+      const mainRead = resultToResp(await h.modelingCall('/plan', readBody(forgedInput), MAIN))
       expect(mainRead.status, mainRead.text).toBe(200)
-      expect(mainRead.json).toEqual({ ok: true, op: 'modeling_observe', result: { ok: true, op: 'modeling_observe' } })
+      expect(mainRead.json).toEqual({
+        ok: true,
+        op: 'modeling_observe',
+        result: { ok: true, op: 'modeling_observe' },
+      })
       expect(h.actCalls).toHaveLength(1)
       const mainCode = h.actCalls[0].code
       const mainContext = modelingBoundContext({
@@ -482,12 +491,26 @@ describe('gateway bound modeling call context', () => {
         })!,
       )
 
+      h.setActImpl(async () =>
+        markerReply('modeling_bevel_add', { ok: true, op: 'modeling_bevel_add' }),
+      )
+      const mainWrite = resultToResp(await h.modelingCall('/act', writeBody(), MAIN))
+      expect(mainWrite.status, mainWrite.text).toBe(200)
+      expectClosedInstruction(
+        h.actCalls[2].code,
+        modelingBoundContext({
+          callerId: 'root',
+          role: 'main',
+          sessionId: SESSION_ID,
+          effect: 'write',
+        })!,
+      )
+
       await h.grantSub()
-      h.setActImpl(async () => markerReply('modeling_bevel_add', { ok: true, op: 'modeling_bevel_add' }))
       const subWrite = resultToResp(await h.modelingCall('/act', writeBody(), SUB))
       expect(subWrite.status, subWrite.text).toBe(200)
       expectClosedInstruction(
-        h.actCalls[2].code,
+        h.actCalls[3].code,
         modelingBoundContext({
           callerId: 'child',
           role: 'sub',
@@ -498,18 +521,6 @@ describe('gateway bound modeling call context', () => {
       expect(h.sessions.getSession(SESSION_ID)?.activePy).toBeNull()
       expect(h.app.context.leases.view().holder).toBe(HOLDER)
 
-      const mainWrite = resultToResp(await h.modelingCall('/act', writeBody(), MAIN))
-      expect(mainWrite.status, mainWrite.text).toBe(200)
-      expectClosedInstruction(
-        h.actCalls[3].code,
-        modelingBoundContext({
-          callerId: 'root',
-          role: 'main',
-          sessionId: SESSION_ID,
-          effect: 'write',
-        })!,
-      )
-
       h.actCalls.length = 0
       const bareRead = resultToResp(await h.noProofCall('/plan', readBody(), MAIN))
       expect(bareRead.status, bareRead.text).toBe(409)
@@ -518,11 +529,7 @@ describe('gateway bound modeling call context', () => {
       expect(bareWrite.status, bareWrite.text).toBe(409)
       expect(bareWrite.json).toMatchObject({ ok: false, code: 'scope_forbidden' })
       const wrongSession = resultToResp(
-        await h.modelingCall(
-          '/plan',
-          { ...readBody(), sessionId: 'user-gui:other' },
-          MAIN,
-        ),
+        await h.modelingCall('/plan', { ...readBody(), sessionId: 'user-gui:other' }, MAIN),
       )
       expect(wrongSession.status, wrongSession.text).toBe(409)
       expect(h.actCalls).toHaveLength(0)
@@ -580,6 +587,7 @@ describe('gateway bound modeling call context', () => {
         caller: 'sub',
         hook: (h) => {
           h.fixture.end()
+          h.app.delegation.receive({ kind: 'ended', runId: h.fixture.link.runId })
         },
         code: 'scope_forbidden',
       },
@@ -622,10 +630,9 @@ describe('gateway bound modeling call context', () => {
     const h = await createHarness()
     try {
       h.setActImpl(async () => {
-        const error = Object.assign(
-          new Error('addon timeout at ' + SERVER_PATH + ' ' + SECRET),
-          { code: 'addon_timeout' },
-        )
+        const error = Object.assign(new Error('addon timeout at ' + SERVER_PATH + ' ' + SECRET), {
+          code: 'addon_timeout',
+        })
         throw error
       })
       const timeout = resultToResp(await h.modelingCall('/act', writeBody(), MAIN))
