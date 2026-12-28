@@ -368,6 +368,20 @@ def _run_guarded(op, value, trusted, scene, plan, refs, scope, tx_id, bake_mesh_
     return _compensate(tx)
 
 
+def validate_trusted_context(trusted):
+    """Validate trusted caller/session/exclusive-scope facts for a formal write."""
+    return _validate_trusted(trusted)
+
+
+def submit_coordinated(actor, plan, trusted, execute):
+    """Run one trusted write callback under the shared resource coordinator lock."""
+    token = _AUTH.set({"trusted": trusted, "plan": plan})
+    try:
+        return _COORDINATOR.submit(actor, plan, execute, wait_ms=0)
+    finally:
+        _AUTH.reset(token)
+
+
 def execute_write(op, value, trusted, *, scene=None):
     """Guard one trusted formal modeling write with plan, coordination, checkpoint and recovery."""
     if not isinstance(op, str) or op not in intents.WRITE_ACTIONS:

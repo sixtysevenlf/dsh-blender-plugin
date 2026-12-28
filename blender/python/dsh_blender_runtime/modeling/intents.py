@@ -19,6 +19,17 @@ MODIFIER_ENABLE = "modeling_modifier_enable"
 MODIFIER_REMOVE = "modeling_modifier_remove"
 MODIFIER_BAKE = "modeling_modifier_bake"
 BOOLEAN_ADD = "modeling_boolean_add"
+GN_CATALOG = "modeling_gn_catalog"
+GN_INSPECT = "modeling_gn_inspect"
+GN_SAMPLE = "modeling_gn_sample"
+GN_CREATE = "modeling_gn_create"
+GN_ADD = "modeling_gn_add"
+GN_PROPERTY = "modeling_gn_property"
+GN_DEFAULT = "modeling_gn_default"
+GN_CONNECT = "modeling_gn_connect"
+GN_EXPOSE = "modeling_gn_expose"
+GN_ATTACH = "modeling_gn_attach"
+GN_VALUE = "modeling_gn_value"
 
 READ_ACTIONS = (MODIFIER_LIST,)
 WRITE_ACTIONS = (
@@ -31,6 +42,12 @@ WRITE_ACTIONS = (
     BOOLEAN_ADD,
 )
 ACTION_NAMES = (MODIFIER_LIST,) + WRITE_ACTIONS
+GN_READ_ACTIONS = (GN_CATALOG, GN_INSPECT, GN_SAMPLE)
+GN_GRAPH_ACTIONS = (GN_ADD, GN_PROPERTY, GN_DEFAULT, GN_CONNECT, GN_EXPOSE)
+GN_WRITE_ACTIONS = (GN_CREATE, GN_ADD, GN_PROPERTY, GN_DEFAULT, GN_CONNECT, GN_EXPOSE, GN_ATTACH, GN_VALUE)
+GN_ACTIONS = GN_READ_ACTIONS + GN_WRITE_ACTIONS
+GN_SOCKET_TYPES = ("NodeSocketInt", "NodeSocketFloat", "NodeSocketGeometry")
+GN_DIRECTIONS = ("INPUT", "OUTPUT")
 PERSISTENCE_VALUES = ("keep_live", "bake")
 BOOLEAN_OPERATIONS = ("difference", "union", "intersect")
 SEGMENTS_MIN = 1
@@ -425,12 +442,118 @@ def build_write_plan(op, args, context):
     }
 
 
+def _gn_text(value, label):
+    if not isinstance(value, str) or value.strip() == "":
+        raise resources.ModelingError("invalid_params", label + " must be a non-empty string", {label: value})
+    return value
+
+
+def _gn_number(value, label):
+    if not _is_finite_number(value):
+        raise resources.ModelingError("invalid_params", label + " must be a finite number", {label: value})
+    return value
+
+
+def _gn_ref(value, label, kind):
+    ref = _validate_resource(value, label, kind)
+    return ref
+
+
+def _gn_shared(args):
+    if "shared" not in args:
+        return False
+    value = args["shared"]
+    if not isinstance(value, bool):
+        raise resources.ModelingError("invalid_params", "shared must be a boolean", {"shared": value})
+    return value
+
+
+def validate_gn_action_args(op, args):
+    """Validate closed geometry nodes write arguments without touching the scene."""
+    if op not in GN_WRITE_ACTIONS:
+        raise resources.ModelingError("invalid_params", "geometry nodes write action is required", {"op": op})
+    args = _require_dict(args)
+    if op == GN_CREATE:
+        _check_keys(args, ("target",), ("name",))
+        params = {"target": _gn_ref(args["target"], "target", "object")}
+        if "name" in args:
+            params["name"] = _gn_text(args["name"], "name")
+        return params
+    if op == GN_ATTACH:
+        _check_keys(args, ("target", "tree"))
+        return {
+            "target": _gn_ref(args["target"], "target", "object"),
+            "tree": _gn_ref(args["tree"], "tree", "node_tree"),
+        }
+    if op == GN_VALUE:
+        _check_keys(args, ("target", "tree", "identifier", "value"))
+        return {
+            "target": _gn_ref(args["target"], "target", "object"),
+            "tree": _gn_ref(args["tree"], "tree", "node_tree"),
+            "identifier": _gn_text(args["identifier"], "identifier"),
+            "value": _gn_number(args["value"], "value"),
+        }
+    if op == GN_ADD:
+        _check_keys(args, ("target", "node_type"), ("shared",))
+        return {
+            "target": _gn_ref(args["target"], "target", "node_tree"),
+            "node_type": _gn_text(args["node_type"], "node_type"),
+            "shared": _gn_shared(args),
+        }
+    if op == GN_PROPERTY:
+        _check_keys(args, ("target", "node", "property", "choice"), ("shared",))
+        return {
+            "target": _gn_ref(args["target"], "target", "node_tree"),
+            "node": _gn_text(args["node"], "node"),
+            "property": _gn_text(args["property"], "property"),
+            "choice": _gn_text(args["choice"], "choice"),
+            "shared": _gn_shared(args),
+        }
+    if op == GN_DEFAULT:
+        _check_keys(args, ("target", "node", "socket", "value"), ("shared",))
+        return {
+            "target": _gn_ref(args["target"], "target", "node_tree"),
+            "node": _gn_text(args["node"], "node"),
+            "socket": _gn_text(args["socket"], "socket"),
+            "value": _gn_number(args["value"], "value"),
+            "shared": _gn_shared(args),
+        }
+    if op == GN_CONNECT:
+        _check_keys(args, ("target", "source", "destination"), ("shared",))
+        return {
+            "target": _gn_ref(args["target"], "target", "node_tree"),
+            "source": _gn_text(args["source"], "source"),
+            "destination": _gn_text(args["destination"], "destination"),
+            "shared": _gn_shared(args),
+        }
+    _check_keys(args, ("target", "name", "socket_type", "direction"), ("default_value", "minimum", "maximum", "shared"))
+    socket_type = args["socket_type"]
+    if socket_type not in GN_SOCKET_TYPES:
+        raise resources.ModelingError("invalid_params", "socket_type is not supported", {"socket_type": socket_type})
+    direction = args["direction"]
+    if direction not in GN_DIRECTIONS:
+        raise resources.ModelingError("invalid_params", "direction must be INPUT or OUTPUT", {"direction": direction})
+    params = {
+        "target": _gn_ref(args["target"], "target", "node_tree"),
+        "name": _gn_text(args["name"], "name"),
+        "socket_type": socket_type,
+        "direction": direction,
+        "shared": _gn_shared(args),
+    }
+    for key in ("default_value", "minimum", "maximum"):
+        if key in args:
+            params[key] = _gn_number(args[key], key)
+    return params
+
+
 GLOBAL_STATE_EFFECTS = ("scene.active_object", "scene.selection", "scene.render_settings")
 INTERNAL_VERBS = (
     "mesh_data_write",
     "material_write",
     "gn_graph_write",
     "gn_instance_write",
+    "gn_create",
+    "gn_attach",
     "global_state_write",
 )
 
@@ -450,6 +573,26 @@ def build_internal_intent(verb, targets=None, *, effect=None, parameters=None, p
             "parameters": dict(parameters or {}),
             "effects": [verb],
             "persistence": persistence,
+        }
+    if verb == "gn_create":
+        if len(refs) != 1 or refs[0]["kind"] != "object":
+            raise resources.ModelingError("invalid_params", "gn_create requires one object target")
+        return {
+            "verb": verb,
+            "targets": refs,
+            "parameters": dict(parameters or {}),
+            "effects": ["gn_create"],
+            "persistence": None,
+        }
+    if verb == "gn_attach":
+        if len(refs) != 2 or refs[0]["kind"] != "object" or refs[1]["kind"] != "node_tree":
+            raise resources.ModelingError("invalid_params", "gn_attach requires object and node_tree targets")
+        return {
+            "verb": verb,
+            "targets": refs,
+            "parameters": dict(parameters or {}),
+            "effects": ["gn_attach"],
+            "persistence": None,
         }
     if verb == "gn_instance_write":
         if len(refs) != 2 or refs[0]["kind"] != "object" or refs[1]["kind"] != "modifier":
