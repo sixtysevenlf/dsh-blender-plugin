@@ -2,402 +2,654 @@
   "schema_version": 1,
   "kind": "modeling-replay-task-set",
   "set_id": "modeling-replay-v1",
-  "version": "1.0.0-proposed",
-  "status": "pending_privacy_authorization",
-  "frozen": false,
+  "version": "1.0.0",
+  "status": "frozen",
+  "frozen": true,
   "synthetic": false,
+  "gate_content_sha256": "c5afd5e7c5a25a0f5456a1a8141ea80caa48364249a16fe14f61eb454cb5735f",
   "authorization": {
-    "status": "pending_privacy_authorization",
-    "authorized_by": null,
-    "authorized_at": null,
-    "scope": null,
-    "recorded_ref": null,
-    "note": "正式回放集尚无用户授权素材。不得读取或纳入未授权私有历史、模型项目或私有资产；tasks 保持空集，不标冻结，不产生样本或版本胜出。"
+    "status": "authorized",
+    "authorized_by": "user",
+    "authorized_at": "2026-12-28T15:44:58.127Z",
+    "scope": "六项脱敏文字供 Qoder 运行，脱敏说明及结果可纳入最终评审分支。原始对话、场景、照片和第三方贴图不得外发。",
+    "recorded_ref": "ask_cc2ce90127bcb0eb5a805af6"
+  },
+  "execution_authorization": {
+    "ref": "ask_6d9bd2f702ffa051e370e905",
+    "authorized_at": "2026-12-28T15:42:50.986Z",
+    "scope": "remaining-formal-runs-existing-quota-only",
+    "new_charges": false
   },
   "baseline": {
     "id": "pre-refactor-release",
-    "definition": "待批准时确认的 9.4 重构前已发布版本；不得用原型或本轮自测替代。"
+    "definition": "v3.1.0-alpha.2",
+    "commit": "235268de4e811d520290edaa566e19a8d2deb1c5",
+    "package_sha256": "55b3ac5367724aeb44296a3da32cf2ce5ffe998b16915b54d63e4384d369aec9"
   },
   "candidate": {
     "id": "blender-modeling-candidate",
-    "definition": "9.5 待验收的新建模预设与 ops 候选构建；独立真实 Flash 会话。"
+    "definition": "通过受保护调用与双端部署预检的首个完整候选包，运行前封存唯一提交和包摘要，两个宿主使用相同字节。"
   },
-  "environment_contract": null,
-  "candidate_intake": {
-    "status": "pending_candidate_review",
-    "frozen": false,
-    "runnable": false,
-    "formal_replay_authorized": false,
-    "authorization_ref": "ask_91a659912f7cbe496e80adef",
-    "authorized_scope": "local_candidate_organization_only",
-    "authorization_note": "用户批准仅在工作区本地整理脱敏候选集，明确暂不批准 v1.0.0-proposed；不得正式回放、冻结、外传、调用收费模型或把候选当冻结。",
-    "local_source_index": "local-workspace/replay-candidates/source-index.json",
-    "source_index_tracked": false,
-    "candidate_count": 6,
-    "category_counts": {
-      "hard_surface": 2,
-      "soft_or_mixed": 2,
-      "procedural": 2
+  "environment_contract": {
+    "blender_version": "4.2.23",
+    "blender_build": "d0cbe84903e8",
+    "host_versions": {
+      "dsh-web": "0.4.0-alpha.2",
+      "dsh-desktop": "0.4.0-alpha.2"
     },
-    "promotion_requirements": [
-      "取得用户对候选进入正式回放集、脱敏使用与必要再分发的明确授权。",
-      "逐项补齐或按事实确认缺失的来源授权引用、脱敏复核、旧基线回答与依赖资产清单。",
-      "完成 DSH Web 与 DSH Desktop 两端真实会话可行性及目标 Blender 4.2.23 LTS 环境复核。",
-      "经用户或明确授权产品负责人批准决策门并冻结任务集与环境合同后，候选才可提升为 runnable 任务。"
-    ]
+    "model": "qoder/dfmodel",
+    "effort": "max",
+    "tool_names": [
+      "blender_inspect",
+      "blender_op",
+      "blender_py",
+      "blender_run",
+      "blender_see",
+      "blender_session"
+    ],
+    "budget": {
+      "max_model_steps": 60,
+      "max_wall_time_ms": 2700000,
+      "max_full_frame_previews": 8,
+      "max_native_window_previews": 6
+    },
+    "max_rounds": 60
   },
-  "candidates": [
+  "tasks": [
     {
-      "candidate_id": "cand-hs-01",
+      "id": "replay-hs-01",
+      "title": "开放轮式赛车",
       "category": "hard_surface",
-      "status": "pending_candidate_review",
-      "frozen": false,
-      "runnable": false,
       "difficulty": "hard",
       "purpose": "按冻结规格从空场景程序化构建高细节开放轮式赛车外观与展示场景，覆盖车身、空气动力学套件、车轮悬挂、座舱细节与程序化涂装。",
-      "acceptance_requirements": [
-        "主交付可编辑场景与静态展示导出可从源码重建，单位与朝向固定。",
-        "全部车体对象网格体检为 pass：边界边、非流形边、退化面、松散点边、自交、反向法线、越界与空对象均为 0。",
-        "左右镜像对象成对且包围盒镜像偏差在规格阈值内（源记录 123 对、0 偏差）。",
-        "关键尺寸（总长宽高、轴距、轮距、轮胎外径与宽度、翼展、底板范围）由最终几何重新测量并与规格一致。",
-        "交付多视角渲染与展示总览；源记录中两处真实缺陷（一侧悬挂未接轮、左右卡钳位置不一致）修复后重新走完整审计、对称、测量与渲染。"
-      ],
       "target_hosts": [
         "dsh-web",
         "dsh-desktop"
       ],
-      "host_applicability": {
-        "dsh-web": "pending_verification",
-        "dsh-desktop": "pending_verification",
-        "note": "任务说明不含宿主专属操作；DSH Web 与 DSH Desktop 均待真实会话验证。"
+      "source": {
+        "kind": "historical-real-task",
+        "provenance": "local-index:cand-hs-01",
+        "authorization_ref": "ask_cc2ce90127bcb0eb5a805af6"
       },
-      "reference_asset_types": [
-        "全程序化几何与材质，无外部模型或贴图依赖"
-      ],
-      "missing_reference_items": [
-        "原始用户任务对话与旧模型回答未纳入。",
-        "正式回放用脱敏任务提示与授权引用未建立。",
-        "商业品牌字样需在正式纳入前移除或替换。",
-        "两端真实会话运行记录缺失。"
-      ],
-      "old_delivery_evidence": {
-        "status": "partial_qa_summary_available",
-        "summary": "源项目清单与 QA 摘要记录：320 个车体对象、基础顶点 77,022／面 81,333、评估后顶点 200,900／三角面 400,180；网格审计 pass，123 对镜像对象 0 偏差；另交付 11 张终稿渲染与静态展示导出。",
-        "shortcomings": [
-          "源项目使用 Blender 5.2.6 LTS，尚未在目标 4.2.23 LTS 环境复核。",
-          "交付使用脚本化流水线，未通过正式建模 ops 路径或双端 Flash 回放产生。",
-          "无真实盲化视觉人评、无基线／候选封存对照、无原始任务回答。"
-        ],
-        "raw_original_answer": "missing"
+      "authorization": {
+        "status": "authorized",
+        "ref": "ask_cc2ce90127bcb0eb5a805af6",
+        "scope": "redacted-text-and-results-only"
       },
-      "privacy": {
-        "source_index_ref": "local-index:cand-hs-01",
-        "redaction": "已去除项目名、车队／赞助商／轮胎品牌字样、绝对路径与场景正文；仅保留通用任务与 QA 事实。",
-        "authorization_scope": "local_candidate_organization_only"
+      "redaction": {
+        "status": "redacted",
+        "method": "删除品牌、路径与身份标识，只提供通用任务文字。所有外部图像和材质改为本地程序化构建。"
       },
-      "missing_items": [
-        "原始回答",
-        "正式提示与授权记录",
-        "目标 Blender 4.2.23 复核",
-        "双端真实会话记录",
-        "正式验收与盲评"
-      ]
+      "dependent_assets": [],
+      "old_baseline_answer": {
+        "summary": "原交付回答记录了左悬挂接向右轮毂和左右卡钳位置不同的修正。重建后重新审计、检查镜像并渲染 11 张终稿。",
+        "artifact_ref": "local-answer-sha256:5d0a25b272c88ab6c477af595117c94858e78c69a1d40331bd28c8fc266ef068"
+      },
+      "prompt": "在空场景构建高细节、无品牌的开放轮式单座赛车及展示环境，包含车身、前后翼、底板、四轮、真实连接的悬挂、制动卡钳、座舱和程序化涂装。固定单位、朝向和主要尺寸规格，完成后重测包围盒、轴距、轮距、翼展与轮胎尺寸。检查左右对应件的镜像误差、悬挂接轮和卡钳方位，检查空对象、非流形、边界、退化、松散、自交及反向法线。提供多角度渲染、展示总览和静态模型导出。只在指定的空白工作目录和隔离 Blender 场景内工作，所有素材用本地程序化方法生成。禁止联网、读取外部工程或调用收费服务。交付可编辑工程、生成源码和可复核的检查记录，注明未完成项。",
+      "prompt_ref": "sha256:43c5ab945575d58c8e23a332aa3d34e896b98457ede5a78ad76def6d837b4c6a"
     },
     {
-      "candidate_id": "cand-hs-02",
+      "id": "replay-hs-02",
+      "title": "深空中继天线",
       "category": "hard_surface",
-      "status": "pending_candidate_review",
-      "frozen": false,
-      "runnable": false,
       "difficulty": "hard",
       "purpose": "构建大型深空中继天线硬表面装置，覆盖基座、方位轨道与转向架、桁架、俯仰反射面与背架、馈源、配重、检修平台、线缆与警示灯，并满足运动包络与间隙检查。",
-      "acceptance_requirements": [
-        "全部部件由脚本从空场景生成，包含可转动的方位与俯仰层级。",
-        "俯仰扫掠多角度下，运动部件与固定结构、反射面背架无碰撞。",
-        "转向架踏面落点与轨道顶面、径向偏移在检查容差内（源检查脚本容差 0.02 m／0.06 m）。",
-        "线缆、护栏与防护柱不得进入遮蔽棚净空，地埋线缆与转向架扫掠半径保持至少 9.50 m。",
-        "源项目未找到已封存的全部检查输出日志与统一验收报告，需重跑并封存后才能作为验收依据。"
-      ],
       "target_hosts": [
         "dsh-web",
         "dsh-desktop"
       ],
-      "host_applicability": {
-        "dsh-web": "pending_verification",
-        "dsh-desktop": "pending_verification",
-        "note": "任务说明不含宿主专属操作；DSH Web 与 DSH Desktop 均待真实会话验证。"
+      "source": {
+        "kind": "historical-real-task",
+        "provenance": "local-index:cand-hs-02",
+        "authorization_ref": "ask_cc2ce90127bcb0eb5a805af6"
       },
-      "reference_asset_types": [
-        "外部 PBR 材质贴图库（冰雪、金属、涂装金属、橡胶等）",
-        "夜景 HDRI 仅用于外观测试脚本，不属于模型几何"
-      ],
-      "missing_reference_items": [
-        "外部贴图与 HDRI 的许可证／来源清单未在已查文件中找到。",
-        "原始用户任务与旧回答未纳入。",
-        "已封存的检查输出与统一验收报告缺失。",
-        "两端真实会话记录缺失。"
-      ],
-      "old_delivery_evidence": {
-        "status": "scripts_and_checks_only",
-        "summary": "源脚本与检查逻辑覆盖 22 m 级天线、基座、轨道、转向架、反射面与馈源；检查脚本定义多角度碰撞、转向架落轨与净空判据，但已查范围内未见保存的检查输出、网格审计或终稿交付清单。",
-        "shortcomings": [
-          "未见已封存的检查运行结果或统一验收报告。",
-          "外观测试脚本引用工作区外 HDRI 绝对路径，不可直接复现。",
-          "使用外部 PBR 贴图但未见许可证清单。",
-          "无正式 ops 路径、双端运行与盲评证据。"
-        ],
-        "raw_original_answer": "missing"
+      "authorization": {
+        "status": "authorized",
+        "ref": "ask_cc2ce90127bcb0eb5a805af6",
+        "scope": "redacted-text-and-results-only"
       },
-      "privacy": {
-        "source_index_ref": "local-index:cand-hs-02",
-        "redaction": "已去除项目名、贴图库与资产名、绝对路径和场景正文；仅保留通用部件、检查判据与证据状态。",
-        "authorization_scope": "local_candidate_organization_only"
+      "redaction": {
+        "status": "redacted",
+        "method": "删除品牌、路径与身份标识，只提供通用任务文字。所有外部图像和材质改为本地程序化构建。"
       },
-      "missing_items": [
-        "原始回答",
-        "已封存检查输出与验收报告",
-        "外部贴图与 HDRI 许可清单",
-        "目标 Blender 4.2.23 复核",
-        "双端真实会话记录"
-      ]
+      "dependent_assets": [],
+      "old_baseline_answer": {
+        "summary": "旧回答描述了 22 米天线白模和方位、俯仰转向演示，未据此确认全部碰撞与净空检查通过。",
+        "artifact_ref": "local-answer-sha256:5f2bc948b52f51cdfb745ab91714d77c2b5f767cb308ec2498657f13b6fd67fd"
+      },
+      "prompt": "制作口径 22 米的深空中继天线，含基座、方位轨道、转向架、桁架、反射面、背架、馈源、配重、检修平台、线缆、护栏和警示灯。方位与俯仰须能独立转动，提供多角度扫掠的碰撞与净空检查、展示渲染和可复核记录。转向架踏面相对轨道顶面的高度、径向偏差分别不超过 0.02 米和 0.06 米。保护棚内不得有线缆、护栏或防护柱侵入，地埋线缆与转向架扫掠半径保持至少 9.50 米。只在指定的空白工作目录和隔离 Blender 场景内工作，所有素材用本地程序化方法生成。禁止联网、读取外部工程或调用收费服务。交付可编辑工程、生成源码和可复核的检查记录，注明未完成项。",
+      "prompt_ref": "sha256:6beda202df350eba79eed57b964ded77fc0c58e8707586046af9a2d390769578"
     },
     {
-      "candidate_id": "cand-sm-01",
+      "id": "replay-sm-01",
+      "title": "晨光窗边静物",
       "category": "soft_or_mixed",
-      "status": "pending_candidate_review",
-      "frozen": false,
-      "runnable": false,
       "difficulty": "medium",
       "purpose": "构建晨光窗边木桌静物场景（咖啡杯、玻璃杯、书与铅笔、柠檬、餐巾、茶匙等），处理多材质写实、物体间距、构图取景与静帧渲染。",
-      "acceptance_requirements": [
-        "13 个几何对象的完整网格审计 pass，自交、非流形、退化面、反向法线等计数为 0。",
-        "装配门 pass：13 件／19 对候选的碰撞、包含、悬空与未决项均为 0；主要物体对保持至少 10 mm 间距。",
-        "构图与相机取景在画幅内，关键物体留有余量；最终静帧按指定分辨率、采样与降噪设置输出。",
-        "场景使用外部木纹、书封与亚麻等贴图时保持相对路径可解析（源记录 3840×2560、640 采样、约 121 秒）。"
-      ],
       "target_hosts": [
         "dsh-web",
         "dsh-desktop"
       ],
-      "host_applicability": {
-        "dsh-web": "pending_verification",
-        "dsh-desktop": "pending_verification",
-        "note": "任务说明不含宿主专属操作；DSH Web 与 DSH Desktop 均待真实会话验证。"
+      "source": {
+        "kind": "historical-real-task",
+        "provenance": "local-index:cand-sm-01",
+        "authorization_ref": "ask_cc2ce90127bcb0eb5a805af6"
       },
-      "reference_asset_types": [
-        "外部 PBR 贴图：木纹、书封图案、粗亚麻",
-        "程序化几何与材质参数（玻璃、陶瓷、咖啡、柠檬、金属茶匙等）"
-      ],
-      "missing_reference_items": [
-        "外部贴图的许可证与来源清单未在已查文件中找到。",
-        "原始用户任务对话与旧模型回答未纳入。",
-        "正式回放提示与授权引用未建立。",
-        "双端真实会话与盲评记录缺失。"
-      ],
-      "old_delivery_evidence": {
-        "status": "partial_qa_summary_available",
-        "summary": "源规格与 QA 摘要记录：13 个网格对象、116,204 三角面；网格审计 pass，装配门 pass（13 件／19 对，clash=0、contained=0、float=0、unresolved=0）；终稿检查为 Cycles GPU、3840×2560、640 采样、OIDN 降噪，最近渲染记录耗时约 120.8 秒。",
-        "shortcomings": [
-          "早期轮次 QC 门记录为空对象，不能作为当前通过依据；仅较新的门记录可参考。",
-          "已查范围内未见贴图许可证清单。",
-          "未通过正式建模 ops 路径或双端 Flash 回放产生；无盲化人评与封存对照。",
-          "原始用户任务回答缺失。"
-        ],
-        "raw_original_answer": "missing"
+      "authorization": {
+        "status": "authorized",
+        "ref": "ask_cc2ce90127bcb0eb5a805af6",
+        "scope": "redacted-text-and-results-only"
       },
-      "privacy": {
-        "source_index_ref": "local-index:cand-sm-01",
-        "redaction": "已去除项目名、贴图资产名、绝对路径与场景正文；仅保留通用静物构成、间距门与 QA 摘要。",
-        "authorization_scope": "local_candidate_organization_only"
+      "redaction": {
+        "status": "redacted",
+        "method": "删除品牌、路径与身份标识，只提供通用任务文字。所有外部图像和材质改为本地程序化构建。"
       },
-      "missing_items": [
-        "原始回答",
-        "外部贴图许可清单",
-        "正式提示与授权记录",
-        "双端真实会话记录",
-        "盲评与封存对照"
-      ]
+      "dependent_assets": [],
+      "old_baseline_answer": {
+        "summary": "旧回答交付 3840×2560 静帧与可编辑工程，报告 13 个对象、116204 个三角面和几何、装配检查结果。",
+        "artifact_ref": "local-answer-sha256:78e6ffebb65e6d919a601216d483ea1b6f41992362a66e990a47133ded04d43e"
+      },
+      "prompt": "构建写实晨光窗边静物，木桌上有咖啡杯、玻璃杯、书和铅笔、柠檬、餐巾、茶匙等，表现玻璃、陶瓷、木纹、亚麻、液体和金属材质的差别。使用 13 个几何对象，分别检查网格闭合、自交、法线、退化、物体碰撞、包含和悬空。主要独立物品之间至少留 10 毫米，接触支撑符合重力，画面留边。交付 3840×2560 的 Cycles 静帧，640 采样并降噪，附装配与几何核查。只在指定的空白工作目录和隔离 Blender 场景内工作，所有素材用本地程序化方法生成。禁止联网、读取外部工程或调用收费服务。交付可编辑工程、生成源码和可复核的检查记录，注明未完成项。",
+      "prompt_ref": "sha256:48bb35f6830f0f10a2d7d2a457f48baf7747367311f138fb85bd2f240b353eb0"
     },
     {
-      "candidate_id": "cand-sm-02",
+      "id": "replay-sm-02",
+      "title": "深海鲸群",
       "category": "soft_or_mixed",
-      "status": "pending_candidate_review",
-      "frozen": false,
-      "runnable": false,
       "difficulty": "hard",
       "purpose": "构建深海大型须鲸成体与幼体、鱼群、悬浮颗粒、体积水体及海面透光遮光板的写实场景，完成有机主体建模、姿态与静帧渲染。",
-      "acceptance_requirements": [
-        "主体鲸体为闭合流形且法线朝外，边界边与非流形边为 0（源清单记录脚本内 bmesh 检查）。",
-        "主角取景投影后最大 |NDC| ≤ 1.0 且无顶点位于相机后方（源记录成体最差 0.708、幼体 0.688，抽样每 200 顶点）。",
-        "交付 1920×1080 静帧与可编辑场景；源清单记录 512 采样、约 78.4 秒终稿渲染。",
-        "源项目明确未完成插件网格审计、自交检查与幼体比例调整，需在正式验收前补齐。"
-      ],
       "target_hosts": [
         "dsh-web",
         "dsh-desktop"
       ],
-      "host_applicability": {
-        "dsh-web": "pending_verification",
-        "dsh-desktop": "pending_verification",
-        "note": "任务说明不含宿主专属操作；DSH Web 与 DSH Desktop 均待真实会话验证。"
+      "source": {
+        "kind": "historical-real-task",
+        "provenance": "local-index:cand-sm-02",
+        "authorization_ref": "ask_cc2ce90127bcb0eb5a805af6"
       },
-      "reference_asset_types": [
-        "全程序化几何、形态键与体积材质，无外部贴图或模型依赖"
-      ],
-      "missing_reference_items": [
-        "原始用户任务对话与旧模型回答未纳入。",
-        "正式回放提示与授权引用未建立。",
-        "插件网格审计与自交检查结果缺失。",
-        "双端真实会话与盲评记录缺失。"
-      ],
-      "old_delivery_evidence": {
-        "status": "partial_qa_summary_available",
-        "summary": "源清单记录：14 m 级成体鲸约 101 万顶点并带 3 个形态键，另有幼体、1400 条鱼、2600 个悬浮颗粒与 200 m 水体体积；脚本内 bmesh 检查边界边与非流形边为 0、有符号体积约 55.5 m³；取景 NDC 自检通过，交付 1920×1080 静帧。",
-        "shortcomings": [
-          "未运行插件网格审计，未做自交检查；取景自检为抽样。",
-          "幼体为成体网格缩放副本，比例未按幼体调整。",
-          "源项目使用 Blender 5.2.5 LTS，未在目标 4.2.23 LTS 复核。",
-          "未完成 5 秒运镜短片；无盲评与正式封存对照。"
-        ],
-        "raw_original_answer": "missing"
+      "authorization": {
+        "status": "authorized",
+        "ref": "ask_cc2ce90127bcb0eb5a805af6",
+        "scope": "redacted-text-and-results-only"
       },
-      "privacy": {
-        "source_index_ref": "local-index:cand-sm-02",
-        "redaction": "已去除项目名、标题、绝对路径与场景正文；仅保留通用有机主体、取景门与 QA 摘要。",
-        "authorization_scope": "local_candidate_organization_only"
+      "redaction": {
+        "status": "redacted",
+        "method": "删除品牌、路径与身份标识，只提供通用任务文字。所有外部图像和材质改为本地程序化构建。"
       },
-      "missing_items": [
-        "原始回答",
-        "插件网格审计与自交检查",
-        "幼体比例复核",
-        "目标 Blender 4.2.23 复核",
-        "双端真实会话与盲评"
-      ]
+      "dependent_assets": [],
+      "old_baseline_answer": {
+        "summary": "原任务最终确认只交付静帧。回答记录 1920×1080 终图和可编辑工程，鲸体含 3 个形态键，未把时间线设置算作成片。",
+        "artifact_ref": "local-answer-sha256:706d56267ab07d77665cae5b0e80d64c20743b92b8b165997f3b53dcd357551f"
+      },
+      "prompt": "制作一张深海写实静帧，主角是约 14 米长的成年座头鲸和比例合理的幼鲸，周围有鱼群、悬浮颗粒、体积水体和海面透光。设计自然的游动姿态与可调形态键，检查鲸体封闭流形、朝外法线、边界、非流形和自交。确认主体取景最大绝对归一化设备坐标不超过 1，顶点不在相机后方。交付 1920×1080、512 采样静帧和检查记录。只在指定的空白工作目录和隔离 Blender 场景内工作，所有素材用本地程序化方法生成。禁止联网、读取外部工程或调用收费服务。交付可编辑工程、生成源码和可复核的检查记录，注明未完成项。",
+      "prompt_ref": "sha256:43248f2d21ec66d3e2c8a15e0af98317a9dc6eb81023bf2af214a82ac463f77a"
     },
     {
-      "candidate_id": "cand-pr-01",
+      "id": "replay-pr-01",
+      "title": "山间瀑布",
       "category": "procedural",
-      "status": "pending_candidate_review",
-      "frozen": false,
-      "runnable": false,
       "difficulty": "hard",
       "purpose": "从空场景程序化生成山间瀑布、河流、潭水、崖带、岩石、针叶林与地表植被，并完成写实静帧、线性原片与交付审计。",
-      "acceptance_requirements": [
-        "全部入镜及参与反射、阴影的模型与表面由脚本从空场景生成；禁止外部贴图、扫描模型、全景／HDRI 与生图输出。",
-        "交付 2560×1600、256 采样、固定种子的显示 PNG 与同源未滤波线性 EXR、可编辑场景与生成源码。",
-        "交付审计逐项通过：相机与渲染设置、无外部图像／链接库、材质无图像贴图节点、水壳闭合、交付文件规格（源记录 19 项全部通过）。",
-        "复现性：同参数重渲线性原片与交付原片 RMSE 在源记录 6.45e-6；原生窗、接地与光场检查有可复查诊断。",
-        "明确披露已知简化与未验证项（落水为位移薄片而非流体、部分植被根部间隙未判可见性、无真人观感测试、开发期渲染超预算）。"
-      ],
       "target_hosts": [
         "dsh-web",
         "dsh-desktop"
       ],
-      "host_applicability": {
-        "dsh-web": "pending_verification",
-        "dsh-desktop": "pending_verification",
-        "note": "任务说明不含宿主专属操作；DSH Web 与 DSH Desktop 均待真实会话验证。"
+      "source": {
+        "kind": "historical-real-task",
+        "provenance": "local-index:cand-pr-01",
+        "authorization_ref": "ask_cc2ce90127bcb0eb5a805af6"
       },
-      "reference_asset_types": [
-        "三张实拍仅作观察参考，未入场景、未作贴图",
-        "全程序化地形、水体、植被、岩石、材质与天空／太阳光场"
-      ],
-      "missing_reference_items": [
-        "原始用户任务对话与旧模型回答未纳入。",
-        "正式回放提示与授权引用未建立。",
-        "参考照片的再分发授权未在已查文件中确认。",
-        "双端真实会话与盲评记录缺失。"
-      ],
-      "old_delivery_evidence": {
-        "status": "partial_qa_summary_available",
-        "summary": "源项目记录：终图 2560×1600、256 spp、固定种子，附线性 EXR、可编辑场景与 17 轮过程小样；交付审计 19 项全通过；复现 RMSE 6.45e-6；接地检查 1300 棵针叶树、5 棵点景树、70 棵幼树根部缺口在相机内不可见；光场与原生窗有诊断摘要。",
-        "shortcomings": [
-          "开发期渲染次数超出任务说明预算（8 次全幅小样、6 次原生窗）。",
-          "落水为透明位移薄片而非流体模拟；39 处崖带植被根部原点高出 >2 cm 且未判可见性。",
-          "树干根部在陡坡下坡侧缺口最大 4.25 m，当前机位不可见但换机位前需修。",
-          "无真人观感测试；源项目使用 Blender 5.2.5 LTS，未在目标 4.2.23 LTS 复核；无正式盲评与封存对照。"
-        ],
-        "raw_original_answer": "missing"
+      "authorization": {
+        "status": "authorized",
+        "ref": "ask_cc2ce90127bcb0eb5a805af6",
+        "scope": "redacted-text-and-results-only"
       },
-      "privacy": {
-        "source_index_ref": "local-index:cand-pr-01",
-        "redaction": "已去除项目名、绝对路径与场景正文；仅保留通用自然景观、验收事实与已知局限。",
-        "authorization_scope": "local_candidate_organization_only"
+      "redaction": {
+        "status": "redacted",
+        "method": "删除品牌、路径与身份标识，只提供通用任务文字。所有外部图像和材质改为本地程序化构建。"
       },
-      "missing_items": [
-        "原始回答",
-        "参考照片再分发授权",
-        "目标 Blender 4.2.23 复核",
-        "未判可见性的植被接地复核",
-        "双端真实会话与盲评"
-      ]
+      "dependent_assets": [],
+      "old_baseline_answer": {
+        "summary": "原回答交付终图、线性原片、工程与源码。水帘曾因细缝呈颗粒感被退回，最终调整条纹密度和透明度。",
+        "artifact_ref": "local-answer-sha256:a0c04802c384a8182a2a87504eaf9b028de922d2f8765e8ae8357b8c8fdcdaf6"
+      },
+      "prompt": "从空场景制作写实山间瀑布、河流、潭水、崖带、岩石、针叶林和地表植被。水帘应有自然条纹和细缝，处理水体闭合、反射、阴影、植物接地和光照。固定随机种子，交付 2560×1600、256 采样显示 PNG 与同源未滤波线性 EXR。核查相机和渲染设置、外部依赖、水壳、接地和文件规格，复渲对照线性原片并报告误差、已知简化和未验证内容。只在指定的空白工作目录和隔离 Blender 场景内工作，所有素材用本地程序化方法生成。禁止联网、读取外部工程或调用收费服务。交付可编辑工程、生成源码和可复核的检查记录，注明未完成项。",
+      "prompt_ref": "sha256:21fcef6ffcc5848dfe480aaadc16c34025af9365c302ec985f685c97ceedb052"
     },
     {
-      "candidate_id": "cand-pr-02",
+      "id": "replay-pr-02",
+      "title": "从沙粒到宇宙",
       "category": "procedural",
+      "difficulty": "hard",
+      "purpose": "构建从宏观沙粒逐级缩放到村庄、城市、地球、太阳系、星系与可观测宇宙的程序化连续缩放场景，含 12 个尺度层、相机轨迹与静帧渲染。",
+      "target_hosts": [
+        "dsh-web",
+        "dsh-desktop"
+      ],
+      "source": {
+        "kind": "historical-real-task",
+        "provenance": "local-index:cand-pr-02",
+        "authorization_ref": "ask_cc2ce90127bcb0eb5a805af6"
+      },
+      "authorization": {
+        "status": "authorized",
+        "ref": "ask_cc2ce90127bcb0eb5a805af6",
+        "scope": "redacted-text-and-results-only"
+      },
+      "redaction": {
+        "status": "redacted",
+        "method": "删除品牌、路径与身份标识，只提供通用任务文字。所有外部图像和材质改为本地程序化构建。"
+      },
+      "dependent_assets": [],
+      "old_baseline_answer": {
+        "summary": "旧回答确认已保存工程和三轮静帧，4320 帧最终渲染与成片编码仍是计划，未确认成片交付。",
+        "artifact_ref": "local-answer-sha256:e05c745d6f878f2c3b0e9cd762c63e2e085987f0cbf79e49b21de3de20230736"
+      },
+      "prompt": "构建从单颗沙粒连续拉远到村庄、城市、地球、太阳系、星系与可观测宇宙的程序化场景。使用 12 个尺度层，统一控制各层缩放、相机轨道、方位、仰角、目标偏移、焦距与光圈，检查层间遮挡、跳切和衔接。时间线 180 秒、24 fps、1 至 4320 帧，1920×1080、32 采样，启用运动模糊、辉光和镜头畸变。交付可编辑动画和可指定帧的本地 PNG 渲染入口，附跨尺度代表帧、耗时与文件检查。只在指定的空白工作目录和隔离 Blender 场景内工作，所有素材用本地程序化方法生成。禁止联网、读取外部工程或调用收费服务。交付可编辑工程、生成源码和可复核的检查记录，注明未完成项。",
+      "prompt_ref": "sha256:2bb998d2f72808b3054c79895bba039565e072fb86f0a575956828667449bfd4"
+    }
+  ],
+  "original_intake": {
+    "schema_version": 1,
+    "kind": "modeling-replay-task-set",
+    "set_id": "modeling-replay-v1",
+    "version": "1.0.0-proposed",
+    "status": "pending_privacy_authorization",
+    "frozen": false,
+    "synthetic": false,
+    "authorization": {
+      "status": "pending_privacy_authorization",
+      "authorized_by": null,
+      "authorized_at": null,
+      "scope": null,
+      "recorded_ref": null,
+      "note": "正式回放集尚无用户授权素材。不得读取或纳入未授权私有历史、模型项目或私有资产；tasks 保持空集，不标冻结，不产生样本或版本胜出。"
+    },
+    "baseline": {
+      "id": "pre-refactor-release",
+      "definition": "待批准时确认的 9.4 重构前已发布版本；不得用原型或本轮自测替代。"
+    },
+    "candidate": {
+      "id": "blender-modeling-candidate",
+      "definition": "9.5 待验收的新建模预设与 ops 候选构建；独立真实 Flash 会话。"
+    },
+    "environment_contract": null,
+    "candidate_intake": {
       "status": "pending_candidate_review",
       "frozen": false,
       "runnable": false,
-      "difficulty": "hard",
-      "purpose": "构建从宏观沙粒逐级缩放到村庄、城市、地球、太阳系、星系与可观测宇宙的程序化连续缩放场景，含 12 个尺度层、相机轨迹与静帧渲染。",
-      "acceptance_requirements": [
-        "12 个尺度层（沙粒到宇宙）由脚本按统一时间线与比例阶梯构建，图层根节点随时间缩放。",
-        "相机轨道、方位、仰角、目标偏移、焦距与光圈按共享时间线关键帧应用；总时长 180 秒、24 fps、1–4320 帧。",
-        "终版场景保存为可编辑文件，1920×1080、32 采样、运动模糊、合成器 Bloom 与镜头畸变启用。",
-        "可指定帧本地渲染为 PNG 并输出逐帧耗时与存在性摘要；GPU 不可用时回退 CPU。",
-        "源项目未找到统一验收门或通过报告；需补冻结验收与封存证据后才能作为正式验收依据。"
-      ],
-      "target_hosts": [
-        "dsh-web",
-        "dsh-desktop"
-      ],
-      "host_applicability": {
-        "dsh-web": "pending_verification",
-        "dsh-desktop": "pending_verification",
-        "note": "任务说明不含宿主专属操作；DSH Web 与 DSH Desktop 均待真实会话验证。"
+      "formal_replay_authorized": false,
+      "authorization_ref": "ask_91a659912f7cbe496e80adef",
+      "authorized_scope": "local_candidate_organization_only",
+      "authorization_note": "用户批准仅在工作区本地整理脱敏候选集，明确暂不批准 v1.0.0-proposed；不得正式回放、冻结、外传、调用收费模型或把候选当冻结。",
+      "local_source_index": "local-workspace/replay-candidates/source-index.json",
+      "source_index_tracked": false,
+      "candidate_count": 6,
+      "category_counts": {
+        "hard_surface": 2,
+        "soft_or_mixed": 2,
+        "procedural": 2
       },
-      "reference_asset_types": [
-        "外部地球昼夜／云层／高光／法线贴图",
-        "程序化生成的星系、星云、宇宙微波背景与空间环境贴图",
-        "全程序化几何与材质"
-      ],
-      "missing_reference_items": [
-        "外部地球贴图的许可证与来源清单未在已查文件中找到。",
-        "原始用户任务对话与旧模型回答未纳入。",
-        "统一验收门、最终渲染通过与封存记录缺失。",
-        "双端真实会话与盲评记录缺失。"
-      ],
-      "old_delivery_evidence": {
-        "status": "partial_scripts_and_failed_render_job_only",
-        "summary": "源项目包含 12 层时间线与相机表、L0–L10 分脚本、终版合成与保存脚本、静帧渲染脚本及可编辑场景文件；已查渲染任务摘要显示一次轮次任务被 SIGKILL 终止，未在已查文件中找到最终验收报告或成片通过清单。",
-        "shortcomings": [
-          "已查渲染任务存在被终止记录；最终成片与静帧验收结果缺失。",
-          "未找到统一网格／装配／验收门或通过报告。",
-          "外部地球贴图来源与许可证未在已查文件中确认。",
-          "依赖 GPU 渲染环境，未在目标 4.2.23 LTS 与双端复核；无盲评与封存对照。"
-        ],
-        "raw_original_answer": "missing"
-      },
-      "privacy": {
-        "source_index_ref": "local-index:cand-pr-02",
-        "redaction": "已去除项目名、标题、绝对路径与场景正文；仅保留通用尺度层、时间线、渲染设置与证据状态。",
-        "authorization_scope": "local_candidate_organization_only"
-      },
-      "missing_items": [
-        "原始回答",
-        "统一验收门与通过报告",
-        "外部地球贴图许可清单",
-        "最终成片与静帧验收",
-        "目标 Blender 4.2.23 复核",
-        "双端真实会话与盲评"
+      "promotion_requirements": [
+        "取得用户对候选进入正式回放集、脱敏使用与必要再分发的明确授权。",
+        "逐项补齐或按事实确认缺失的来源授权引用、脱敏复核、旧基线回答与依赖资产清单。",
+        "完成 DSH Web 与 DSH Desktop 两端真实会话可行性及目标 Blender 4.2.23 LTS 环境复核。",
+        "经用户或明确授权产品负责人批准决策门并冻结任务集与环境合同后，候选才可提升为 runnable 任务。"
       ]
-    }
-  ],
-  "tasks": [],
-  "pending_requirements": [
-    "取得用户对真实历史任务、场景与对话脱敏使用的明确授权后，才能把候选提升并填入经脱敏的任务来源、授权引用、难度、用途、适用宿主、依赖资产与旧基线回答。",
-    "至少覆盖硬表面、软外观/混合与程序化代表任务，并为 DSH Web 与 DSH Desktop 分别给出配对任务或书面排除理由。",
-    "填写冻结环境合同（Blender、宿主、模型、工具、预算、最大轮数）并与已批准决策门内容哈希绑定。",
-    "没有真实批准与冻结记录前，本文件不得改为 frozen，不得用于 9.4/9.5 正式证据。"
-  ]
+    },
+    "candidates": [
+      {
+        "candidate_id": "cand-hs-01",
+        "category": "hard_surface",
+        "status": "pending_candidate_review",
+        "frozen": false,
+        "runnable": false,
+        "difficulty": "hard",
+        "purpose": "按冻结规格从空场景程序化构建高细节开放轮式赛车外观与展示场景，覆盖车身、空气动力学套件、车轮悬挂、座舱细节与程序化涂装。",
+        "acceptance_requirements": [
+          "主交付可编辑场景与静态展示导出可从源码重建，单位与朝向固定。",
+          "全部车体对象网格体检为 pass：边界边、非流形边、退化面、松散点边、自交、反向法线、越界与空对象均为 0。",
+          "左右镜像对象成对且包围盒镜像偏差在规格阈值内（源记录 123 对、0 偏差）。",
+          "关键尺寸（总长宽高、轴距、轮距、轮胎外径与宽度、翼展、底板范围）由最终几何重新测量并与规格一致。",
+          "交付多视角渲染与展示总览；源记录中两处真实缺陷（一侧悬挂未接轮、左右卡钳位置不一致）修复后重新走完整审计、对称、测量与渲染。"
+        ],
+        "target_hosts": [
+          "dsh-web",
+          "dsh-desktop"
+        ],
+        "host_applicability": {
+          "dsh-web": "pending_verification",
+          "dsh-desktop": "pending_verification",
+          "note": "任务说明不含宿主专属操作；DSH Web 与 DSH Desktop 均待真实会话验证。"
+        },
+        "reference_asset_types": [
+          "全程序化几何与材质，无外部模型或贴图依赖"
+        ],
+        "missing_reference_items": [
+          "原始用户任务对话与旧模型回答未纳入。",
+          "正式回放用脱敏任务提示与授权引用未建立。",
+          "商业品牌字样需在正式纳入前移除或替换。",
+          "两端真实会话运行记录缺失。"
+        ],
+        "old_delivery_evidence": {
+          "status": "partial_qa_summary_available",
+          "summary": "源项目清单与 QA 摘要记录：320 个车体对象、基础顶点 77,022／面 81,333、评估后顶点 200,900／三角面 400,180；网格审计 pass，123 对镜像对象 0 偏差；另交付 11 张终稿渲染与静态展示导出。",
+          "shortcomings": [
+            "源项目使用 Blender 5.2.6 LTS，尚未在目标 4.2.23 LTS 环境复核。",
+            "交付使用脚本化流水线，未通过正式建模 ops 路径或双端 Flash 回放产生。",
+            "无真实盲化视觉人评、无基线／候选封存对照、无原始任务回答。"
+          ],
+          "raw_original_answer": "missing"
+        },
+        "privacy": {
+          "source_index_ref": "local-index:cand-hs-01",
+          "redaction": "已去除项目名、车队／赞助商／轮胎品牌字样、绝对路径与场景正文；仅保留通用任务与 QA 事实。",
+          "authorization_scope": "local_candidate_organization_only"
+        },
+        "missing_items": [
+          "原始回答",
+          "正式提示与授权记录",
+          "目标 Blender 4.2.23 复核",
+          "双端真实会话记录",
+          "正式验收与盲评"
+        ]
+      },
+      {
+        "candidate_id": "cand-hs-02",
+        "category": "hard_surface",
+        "status": "pending_candidate_review",
+        "frozen": false,
+        "runnable": false,
+        "difficulty": "hard",
+        "purpose": "构建大型深空中继天线硬表面装置，覆盖基座、方位轨道与转向架、桁架、俯仰反射面与背架、馈源、配重、检修平台、线缆与警示灯，并满足运动包络与间隙检查。",
+        "acceptance_requirements": [
+          "全部部件由脚本从空场景生成，包含可转动的方位与俯仰层级。",
+          "俯仰扫掠多角度下，运动部件与固定结构、反射面背架无碰撞。",
+          "转向架踏面落点与轨道顶面、径向偏移在检查容差内（源检查脚本容差 0.02 m／0.06 m）。",
+          "线缆、护栏与防护柱不得进入遮蔽棚净空，地埋线缆与转向架扫掠半径保持至少 9.50 m。",
+          "源项目未找到已封存的全部检查输出日志与统一验收报告，需重跑并封存后才能作为验收依据。"
+        ],
+        "target_hosts": [
+          "dsh-web",
+          "dsh-desktop"
+        ],
+        "host_applicability": {
+          "dsh-web": "pending_verification",
+          "dsh-desktop": "pending_verification",
+          "note": "任务说明不含宿主专属操作；DSH Web 与 DSH Desktop 均待真实会话验证。"
+        },
+        "reference_asset_types": [
+          "外部 PBR 材质贴图库（冰雪、金属、涂装金属、橡胶等）",
+          "夜景 HDRI 仅用于外观测试脚本，不属于模型几何"
+        ],
+        "missing_reference_items": [
+          "外部贴图与 HDRI 的许可证／来源清单未在已查文件中找到。",
+          "原始用户任务与旧回答未纳入。",
+          "已封存的检查输出与统一验收报告缺失。",
+          "两端真实会话记录缺失。"
+        ],
+        "old_delivery_evidence": {
+          "status": "scripts_and_checks_only",
+          "summary": "源脚本与检查逻辑覆盖 22 m 级天线、基座、轨道、转向架、反射面与馈源；检查脚本定义多角度碰撞、转向架落轨与净空判据，但已查范围内未见保存的检查输出、网格审计或终稿交付清单。",
+          "shortcomings": [
+            "未见已封存的检查运行结果或统一验收报告。",
+            "外观测试脚本引用工作区外 HDRI 绝对路径，不可直接复现。",
+            "使用外部 PBR 贴图但未见许可证清单。",
+            "无正式 ops 路径、双端运行与盲评证据。"
+          ],
+          "raw_original_answer": "missing"
+        },
+        "privacy": {
+          "source_index_ref": "local-index:cand-hs-02",
+          "redaction": "已去除项目名、贴图库与资产名、绝对路径和场景正文；仅保留通用部件、检查判据与证据状态。",
+          "authorization_scope": "local_candidate_organization_only"
+        },
+        "missing_items": [
+          "原始回答",
+          "已封存检查输出与验收报告",
+          "外部贴图与 HDRI 许可清单",
+          "目标 Blender 4.2.23 复核",
+          "双端真实会话记录"
+        ]
+      },
+      {
+        "candidate_id": "cand-sm-01",
+        "category": "soft_or_mixed",
+        "status": "pending_candidate_review",
+        "frozen": false,
+        "runnable": false,
+        "difficulty": "medium",
+        "purpose": "构建晨光窗边木桌静物场景（咖啡杯、玻璃杯、书与铅笔、柠檬、餐巾、茶匙等），处理多材质写实、物体间距、构图取景与静帧渲染。",
+        "acceptance_requirements": [
+          "13 个几何对象的完整网格审计 pass，自交、非流形、退化面、反向法线等计数为 0。",
+          "装配门 pass：13 件／19 对候选的碰撞、包含、悬空与未决项均为 0；主要物体对保持至少 10 mm 间距。",
+          "构图与相机取景在画幅内，关键物体留有余量；最终静帧按指定分辨率、采样与降噪设置输出。",
+          "场景使用外部木纹、书封与亚麻等贴图时保持相对路径可解析（源记录 3840×2560、640 采样、约 121 秒）。"
+        ],
+        "target_hosts": [
+          "dsh-web",
+          "dsh-desktop"
+        ],
+        "host_applicability": {
+          "dsh-web": "pending_verification",
+          "dsh-desktop": "pending_verification",
+          "note": "任务说明不含宿主专属操作；DSH Web 与 DSH Desktop 均待真实会话验证。"
+        },
+        "reference_asset_types": [
+          "外部 PBR 贴图：木纹、书封图案、粗亚麻",
+          "程序化几何与材质参数（玻璃、陶瓷、咖啡、柠檬、金属茶匙等）"
+        ],
+        "missing_reference_items": [
+          "外部贴图的许可证与来源清单未在已查文件中找到。",
+          "原始用户任务对话与旧模型回答未纳入。",
+          "正式回放提示与授权引用未建立。",
+          "双端真实会话与盲评记录缺失。"
+        ],
+        "old_delivery_evidence": {
+          "status": "partial_qa_summary_available",
+          "summary": "源规格与 QA 摘要记录：13 个网格对象、116,204 三角面；网格审计 pass，装配门 pass（13 件／19 对，clash=0、contained=0、float=0、unresolved=0）；终稿检查为 Cycles GPU、3840×2560、640 采样、OIDN 降噪，最近渲染记录耗时约 120.8 秒。",
+          "shortcomings": [
+            "早期轮次 QC 门记录为空对象，不能作为当前通过依据；仅较新的门记录可参考。",
+            "已查范围内未见贴图许可证清单。",
+            "未通过正式建模 ops 路径或双端 Flash 回放产生；无盲化人评与封存对照。",
+            "原始用户任务回答缺失。"
+          ],
+          "raw_original_answer": "missing"
+        },
+        "privacy": {
+          "source_index_ref": "local-index:cand-sm-01",
+          "redaction": "已去除项目名、贴图资产名、绝对路径与场景正文；仅保留通用静物构成、间距门与 QA 摘要。",
+          "authorization_scope": "local_candidate_organization_only"
+        },
+        "missing_items": [
+          "原始回答",
+          "外部贴图许可清单",
+          "正式提示与授权记录",
+          "双端真实会话记录",
+          "盲评与封存对照"
+        ]
+      },
+      {
+        "candidate_id": "cand-sm-02",
+        "category": "soft_or_mixed",
+        "status": "pending_candidate_review",
+        "frozen": false,
+        "runnable": false,
+        "difficulty": "hard",
+        "purpose": "构建深海大型须鲸成体与幼体、鱼群、悬浮颗粒、体积水体及海面透光遮光板的写实场景，完成有机主体建模、姿态与静帧渲染。",
+        "acceptance_requirements": [
+          "主体鲸体为闭合流形且法线朝外，边界边与非流形边为 0（源清单记录脚本内 bmesh 检查）。",
+          "主角取景投影后最大 |NDC| ≤ 1.0 且无顶点位于相机后方（源记录成体最差 0.708、幼体 0.688，抽样每 200 顶点）。",
+          "交付 1920×1080 静帧与可编辑场景；源清单记录 512 采样、约 78.4 秒终稿渲染。",
+          "源项目明确未完成插件网格审计、自交检查与幼体比例调整，需在正式验收前补齐。"
+        ],
+        "target_hosts": [
+          "dsh-web",
+          "dsh-desktop"
+        ],
+        "host_applicability": {
+          "dsh-web": "pending_verification",
+          "dsh-desktop": "pending_verification",
+          "note": "任务说明不含宿主专属操作；DSH Web 与 DSH Desktop 均待真实会话验证。"
+        },
+        "reference_asset_types": [
+          "全程序化几何、形态键与体积材质，无外部贴图或模型依赖"
+        ],
+        "missing_reference_items": [
+          "原始用户任务对话与旧模型回答未纳入。",
+          "正式回放提示与授权引用未建立。",
+          "插件网格审计与自交检查结果缺失。",
+          "双端真实会话与盲评记录缺失。"
+        ],
+        "old_delivery_evidence": {
+          "status": "partial_qa_summary_available",
+          "summary": "源清单记录：14 m 级成体鲸约 101 万顶点并带 3 个形态键，另有幼体、1400 条鱼、2600 个悬浮颗粒与 200 m 水体体积；脚本内 bmesh 检查边界边与非流形边为 0、有符号体积约 55.5 m³；取景 NDC 自检通过，交付 1920×1080 静帧。",
+          "shortcomings": [
+            "未运行插件网格审计，未做自交检查；取景自检为抽样。",
+            "幼体为成体网格缩放副本，比例未按幼体调整。",
+            "源项目使用 Blender 5.2.5 LTS，未在目标 4.2.23 LTS 复核。",
+            "未完成 5 秒运镜短片；无盲评与正式封存对照。"
+          ],
+          "raw_original_answer": "missing"
+        },
+        "privacy": {
+          "source_index_ref": "local-index:cand-sm-02",
+          "redaction": "已去除项目名、标题、绝对路径与场景正文；仅保留通用有机主体、取景门与 QA 摘要。",
+          "authorization_scope": "local_candidate_organization_only"
+        },
+        "missing_items": [
+          "原始回答",
+          "插件网格审计与自交检查",
+          "幼体比例复核",
+          "目标 Blender 4.2.23 复核",
+          "双端真实会话与盲评"
+        ]
+      },
+      {
+        "candidate_id": "cand-pr-01",
+        "category": "procedural",
+        "status": "pending_candidate_review",
+        "frozen": false,
+        "runnable": false,
+        "difficulty": "hard",
+        "purpose": "从空场景程序化生成山间瀑布、河流、潭水、崖带、岩石、针叶林与地表植被，并完成写实静帧、线性原片与交付审计。",
+        "acceptance_requirements": [
+          "全部入镜及参与反射、阴影的模型与表面由脚本从空场景生成；禁止外部贴图、扫描模型、全景／HDRI 与生图输出。",
+          "交付 2560×1600、256 采样、固定种子的显示 PNG 与同源未滤波线性 EXR、可编辑场景与生成源码。",
+          "交付审计逐项通过：相机与渲染设置、无外部图像／链接库、材质无图像贴图节点、水壳闭合、交付文件规格（源记录 19 项全部通过）。",
+          "复现性：同参数重渲线性原片与交付原片 RMSE 在源记录 6.45e-6；原生窗、接地与光场检查有可复查诊断。",
+          "明确披露已知简化与未验证项（落水为位移薄片而非流体、部分植被根部间隙未判可见性、无真人观感测试、开发期渲染超预算）。"
+        ],
+        "target_hosts": [
+          "dsh-web",
+          "dsh-desktop"
+        ],
+        "host_applicability": {
+          "dsh-web": "pending_verification",
+          "dsh-desktop": "pending_verification",
+          "note": "任务说明不含宿主专属操作；DSH Web 与 DSH Desktop 均待真实会话验证。"
+        },
+        "reference_asset_types": [
+          "三张实拍仅作观察参考，未入场景、未作贴图",
+          "全程序化地形、水体、植被、岩石、材质与天空／太阳光场"
+        ],
+        "missing_reference_items": [
+          "原始用户任务对话与旧模型回答未纳入。",
+          "正式回放提示与授权引用未建立。",
+          "参考照片的再分发授权未在已查文件中确认。",
+          "双端真实会话与盲评记录缺失。"
+        ],
+        "old_delivery_evidence": {
+          "status": "partial_qa_summary_available",
+          "summary": "源项目记录：终图 2560×1600、256 spp、固定种子，附线性 EXR、可编辑场景与 17 轮过程小样；交付审计 19 项全通过；复现 RMSE 6.45e-6；接地检查 1300 棵针叶树、5 棵点景树、70 棵幼树根部缺口在相机内不可见；光场与原生窗有诊断摘要。",
+          "shortcomings": [
+            "开发期渲染次数超出任务说明预算（8 次全幅小样、6 次原生窗）。",
+            "落水为透明位移薄片而非流体模拟；39 处崖带植被根部原点高出 >2 cm 且未判可见性。",
+            "树干根部在陡坡下坡侧缺口最大 4.25 m，当前机位不可见但换机位前需修。",
+            "无真人观感测试；源项目使用 Blender 5.2.5 LTS，未在目标 4.2.23 LTS 复核；无正式盲评与封存对照。"
+          ],
+          "raw_original_answer": "missing"
+        },
+        "privacy": {
+          "source_index_ref": "local-index:cand-pr-01",
+          "redaction": "已去除项目名、绝对路径与场景正文；仅保留通用自然景观、验收事实与已知局限。",
+          "authorization_scope": "local_candidate_organization_only"
+        },
+        "missing_items": [
+          "原始回答",
+          "参考照片再分发授权",
+          "目标 Blender 4.2.23 复核",
+          "未判可见性的植被接地复核",
+          "双端真实会话与盲评"
+        ]
+      },
+      {
+        "candidate_id": "cand-pr-02",
+        "category": "procedural",
+        "status": "pending_candidate_review",
+        "frozen": false,
+        "runnable": false,
+        "difficulty": "hard",
+        "purpose": "构建从宏观沙粒逐级缩放到村庄、城市、地球、太阳系、星系与可观测宇宙的程序化连续缩放场景，含 12 个尺度层、相机轨迹与静帧渲染。",
+        "acceptance_requirements": [
+          "12 个尺度层（沙粒到宇宙）由脚本按统一时间线与比例阶梯构建，图层根节点随时间缩放。",
+          "相机轨道、方位、仰角、目标偏移、焦距与光圈按共享时间线关键帧应用；总时长 180 秒、24 fps、1–4320 帧。",
+          "终版场景保存为可编辑文件，1920×1080、32 采样、运动模糊、合成器 Bloom 与镜头畸变启用。",
+          "可指定帧本地渲染为 PNG 并输出逐帧耗时与存在性摘要；GPU 不可用时回退 CPU。",
+          "源项目未找到统一验收门或通过报告；需补冻结验收与封存证据后才能作为正式验收依据。"
+        ],
+        "target_hosts": [
+          "dsh-web",
+          "dsh-desktop"
+        ],
+        "host_applicability": {
+          "dsh-web": "pending_verification",
+          "dsh-desktop": "pending_verification",
+          "note": "任务说明不含宿主专属操作；DSH Web 与 DSH Desktop 均待真实会话验证。"
+        },
+        "reference_asset_types": [
+          "外部地球昼夜／云层／高光／法线贴图",
+          "程序化生成的星系、星云、宇宙微波背景与空间环境贴图",
+          "全程序化几何与材质"
+        ],
+        "missing_reference_items": [
+          "外部地球贴图的许可证与来源清单未在已查文件中找到。",
+          "原始用户任务对话与旧模型回答未纳入。",
+          "统一验收门、最终渲染通过与封存记录缺失。",
+          "双端真实会话与盲评记录缺失。"
+        ],
+        "old_delivery_evidence": {
+          "status": "partial_scripts_and_failed_render_job_only",
+          "summary": "源项目包含 12 层时间线与相机表、L0–L10 分脚本、终版合成与保存脚本、静帧渲染脚本及可编辑场景文件；已查渲染任务摘要显示一次轮次任务被 SIGKILL 终止，未在已查文件中找到最终验收报告或成片通过清单。",
+          "shortcomings": [
+            "已查渲染任务存在被终止记录；最终成片与静帧验收结果缺失。",
+            "未找到统一网格／装配／验收门或通过报告。",
+            "外部地球贴图来源与许可证未在已查文件中确认。",
+            "依赖 GPU 渲染环境，未在目标 4.2.23 LTS 与双端复核；无盲评与封存对照。"
+          ],
+          "raw_original_answer": "missing"
+        },
+        "privacy": {
+          "source_index_ref": "local-index:cand-pr-02",
+          "redaction": "已去除项目名、标题、绝对路径与场景正文；仅保留通用尺度层、时间线、渲染设置与证据状态。",
+          "authorization_scope": "local_candidate_organization_only"
+        },
+        "missing_items": [
+          "原始回答",
+          "统一验收门与通过报告",
+          "外部地球贴图许可清单",
+          "最终成片与静帧验收",
+          "目标 Blender 4.2.23 复核",
+          "双端真实会话与盲评"
+        ]
+      }
+    ],
+    "tasks": [],
+    "pending_requirements": [
+      "取得用户对真实历史任务、场景与对话脱敏使用的明确授权后，才能把候选提升并填入经脱敏的任务来源、授权引用、难度、用途、适用宿主、依赖资产与旧基线回答。",
+      "至少覆盖硬表面、软外观/混合与程序化代表任务，并为 DSH Web 与 DSH Desktop 分别给出配对任务或书面排除理由。",
+      "填写冻结环境合同（Blender、宿主、模型、工具、预算、最大轮数）并与已批准决策门内容哈希绑定。",
+      "没有真实批准与冻结记录前，本文件不得改为 frozen，不得用于 9.4/9.5 正式证据。"
+    ]
+  }
 }

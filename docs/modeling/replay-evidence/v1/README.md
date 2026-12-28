@@ -1,6 +1,6 @@
-# 真实回放持久证据包 v1（占位）
+# 真实回放持久证据包 v1
 
-> **状态：尚无正式证据。** 当前目录只有本说明。[9.3 决策门与协议](../../replay-protocol.md)已由用户于 2026-12-28 批准并冻结；正式回放集仍保持空集并标记 `pending_privacy_authorization`；6 项脱敏候选仍为 `pending_candidate_review`，未冻结、不可运行。用户授权先运行一对试验（pilot），其记录不属于 9.4／9.5 正式封存；尚未产生已冻结样本、评分、报告或版本胜出。
+> 决策门与六份脱敏输入均已冻结。用户已授权按现有额度执行两端正式回放。此前一对试验均达到步数上限，不计入正式样本。以下目录中的封存清单决定实际进度，未封存的结果不得计为通过。
 
 本目录按[任务 9.3](../../../../openspec/changes/rebuild-agent-modeling-workflow/tasks.md) 的 Scope 预留为版本化持久证据包根目录，后续 9.4、9.5、9.6 分别在此持久化基线、候选与报告。原始私有会话只可留在受控本地；进入版本化证据的只能是脱敏逐任务表、评分记录、SHA-256 清单与生成版本，不得含凭据、用户私密原文或未授权模型项目内容。
 
@@ -8,9 +8,9 @@
 
 | 文件 | 作用 | 状态 |
 | --- | --- | --- |
-| [回放协议与待批准门](../../replay-protocol.md) | 9.3 协议、拟定门槛、盲评流程与批准要求 | 未批准提案 |
-| [待批准决策门](../../../../tests/fixtures/modeling/replay-decision-gate.json) | 版本化决策门提案与内容哈希 | `proposed_unapproved`，无真实批准 |
-| [回放集与 pending 候选](../../../../tests/fixtures/modeling/replay-tasks.json) | 正式回放集夹具与本地脱敏候选 | `pending_privacy_authorization`，`tasks: []`；候选 `pending_candidate_review`、`frozen: false`、`runnable: false` |
+| [回放协议](../../replay-protocol.md) | 9.3 门槛、独立盲评与来源核验 | 已批准 |
+| [决策门](../../../../tests/fixtures/modeling/replay-decision-gate.json) | 版本化门与内容哈希 | `approved`，`frozen: true` |
+| [回放集](../../../../tests/fixtures/modeling/replay-tasks.json) | 每端 6 项脱敏文字，另存初始征集快照 | 已冻结，运行需校验摘要和宿主 |
 | [聚合脚本](../../../../scripts/modeling-replay-summary.mjs) | 只读封存输入、逐端三态聚合 | 仅工具，不生成正式证据 |
 
 ## 后续持久化约定（尚未创建）
@@ -24,9 +24,9 @@
 
 ## 复核入口
 
-- 协议、拟定阈值与待批准事项：[replay-protocol.md](../../replay-protocol.md)
-- 待批准决策门：[replay-decision-gate.json](../../../../tests/fixtures/modeling/replay-decision-gate.json)
-- 回放集与 pending 候选：[replay-tasks.json](../../../../tests/fixtures/modeling/replay-tasks.json)
+- 协议与阈值见 [replay-protocol.md](../../replay-protocol.md)
+- 已批准的门见 [replay-decision-gate.json](../../../../tests/fixtures/modeling/replay-decision-gate.json)
+- 已冻结任务见 [replay-tasks.json](../../../../tests/fixtures/modeling/replay-tasks.json)
 - 本地源索引（gitignored，不提交、不外发）：`local-workspace/replay-candidates/source-index.json`
 - 封存聚合工具：[modeling-replay-summary.mjs](../../../../scripts/modeling-replay-summary.mjs)
 - 9.3 任务与验证：[tasks.md](../../../../openspec/changes/rebuild-agent-modeling-workflow/tasks.md)

@@ -1,17 +1,17 @@
 # 真实建模任务回放协议与已批准决策门（9.3）
 
-> **状态：决策门已批准并冻结，正式回放集仍为空集。** 用户本人于 2026-12-28 批准原方案 `v1.0.0-proposed` 的全部阈值、样本策略与评者策略并冻结（批准引用 `ask_9d5e2e67381583f2ca762dff`，内容哈希 `c5afd5e7c5a25a0f5456a1a8141ea80caa48364249a16fe14f61eb454cb5735f`）。正式回放集仍为空集（`tasks: []`）并标记 `pending_privacy_authorization`，未冻结，尚无正式样本、评分、胜出版本或验收结论。用户另授权先以已有模型额度运行一对试验（pilot），再决定余下批次；该授权只覆盖一对，不批准其余任务、批量运行或版本胜出。实现者不自行更改已冻结阈值，也不代作用户批准或验收。
+> **输入已冻结，尚无正式评分。** 用户于 2026-12-28 批准 `v1.0.0-proposed` 的全部阈值、样本策略和评者策略，批准引用为 `ask_9d5e2e67381583f2ca762dff`。门的内容摘要为 `c5afd5e7c5a25a0f5456a1a8141ea80caa48364249a16fe14f61eb454cb5735f`。2026-12-29 固定六项脱敏输入，任务集摘要为 `d18afe7ce78a1cc8af01ac189424a1af9ee4fd1af2e2c99926d5aebb0078a711`。每端六对，两端共二十四次正式执行。此前的一对 Web 试验均达步数上限，单独保留，不能冲抵正式样本。
 
-本文件只覆盖[任务 9.3](../../openspec/changes/rebuild-agent-modeling-workflow/tasks.md) 的协议、已批准冻结的门、聚合工具与待授权夹具；不执行 9.4 基线、9.5 候选、9.6 报告或 9.11 正式推荐切换，也不勾选任务或归档 change。预注册门的设计约束见[回放与评分的设计约定](../../openspec/changes/rebuild-agent-modeling-workflow/design.md)，证据持久化位置见[持久证据包占位说明](replay-evidence/v1/README.md)。
+本协议对应[任务 9.3](../../openspec/changes/rebuild-agent-modeling-workflow/tasks.md)。[持久证据目录](replay-evidence/v1/README.md)分别收录正式基线、候选和独立人评。输入冻结不代表运行、验收或推荐切换已经完成。
 
 ## 1. 当前状态与不可越过的边界
 
 | 对象 | 当前状态 | 说明 |
 | --- | --- | --- |
 | [已批准决策门](../../tests/fixtures/modeling/replay-decision-gate.json) | `approved` · `frozen: true` | 用户本人 2026-12-28 批准原方案并冻结；批准记录绑定内容哈希 `c5afd5e7…`，冻结后改阈值即失效 |
-| [回放集夹具](../../tests/fixtures/modeling/replay-tasks.json) | `pending_privacy_authorization` · `frozen: false` · `tasks: []` | 正式回放集为空；未读取或纳入未授权私有历史、原始场景正文或用户配置 |
-| 本地候选集整理 | `pending_candidate_review` · 6 项脱敏候选（每类 2 项）· `frozen: false` · `runnable: false` | 用户授权仅限本地整理；源索引保存在 gitignored 本地目录，tracked 文件只含脱敏候选与 pending 状态 |
-| 真实基线／候选运行 | 未运行 | 9.3 不实际运行基线或候选，不产生正式证据；用户授权的一对试验（pilot）不属于 9.4／9.5 正式封存 |
+| [正式回放集](../../tests/fixtures/modeling/replay-tasks.json) | `frozen` · 6 项 | 每类 2 项，适用 Web、Desktop。模型只接收选定的 `task.prompt` 和必要运行反馈 |
+| 初次征集的历史记录 | `original_intake` | 只用于检验未经授权的候选无法直接执行。该快照的缺失项与权限只描述当时状态 |
+| 正式执行 | 待独立封存 | 基线包、预算、主机构建和输入已固定，候选包须在候选首轮前核对。任何中止保留原始原因 |
 | 人评记录 | 无 | 单测只使用 OS 临时目录中的合成隔离样本，并标记 `synthetic: true` |
 | 版本胜出／正式推荐 | 未声明 | 聚合器逐端只输出三态结论，不输出胜出方，也不切换推荐 |
 
@@ -81,13 +81,13 @@
 - 优先级：任一守卫违反 → `fail`（即使人评缺失也保留失败）；否则证据不足（有效配对、缺失／中止、类别、覆盖率、未裁决分歧、无可用视觉分）→ `insufficient_evidence`；否则任一主要目标未达 → `fail`；全部满足 → `pass`。
 - 全部负面发现与逐任务行必须保留，不得按结果删样本、改权重或事后放宽门。
 
-### 2.7 本地脱敏候选集（pending_candidate_review，不是冻结样本）
+### 2.7 已批准的脱敏输入及历史来源
 
-- 用户决定 `ask_91a659912f7cbe496e80adef` 仅批准在当前工作区本地整理脱敏候选集；`authorized_scope` 固定为 `local_candidate_organization_only`，`formal_replay_authorized` 固定为 `false`，决策门此后由用户另行批准冻结，该批准不改变候选的 pending 状态。
-- tracked [回放集夹具](../../tests/fixtures/modeling/replay-tasks.json) 的 `candidates` 含 6 项脱敏候选：硬表面 2 项、软外观／混合 2 项、程序化 2 项。每项列出脱敏代号、难度、用途、验收要求、两端适用性（均为 `pending_verification`）、参考资产种类、缺失参考项、旧交付／证据摘要与不足、缺失项；无原始回答时按事实标为 `missing`，不编造旧回答或旧任务。
-- 候选只存在于 `candidate_intake` 与 `candidates`，`tasks` 仍为空。候选状态、冻结标记、可运行标记任一被改为冻结或可运行，或候选被提前移入 `tasks`，均被拒绝（`CANDIDATE_INTAKE_NOT_PENDING`、`CANDIDATE_INTAKE_RUNNABLE_FORBIDDEN`、`CANDIDATE_NOT_PENDING`、`CANDIDATE_RUNNABLE_FORBIDDEN`、`CANDIDATE_PROMOTED_WITHOUT_REVIEW`）；少于每类 2 项也被拒绝（`CANDIDATE_CATEGORY_MINIMUM`）。
-- 可识别项目名、路径、文件哈希与商业／识别性备注只保存在 gitignored 的 `local-workspace/replay-candidates/source-index.json`；该文件不提交、不外发，也不进入证据包。tracked 候选只引用 `local-index:<candidate_id>`。
-- 候选提升为正式任务前必须另行取得授权、补齐或按事实确认缺失项、完成两端与目标 Blender 4.2.23 LTS 复核，并由用户或明确授权产品负责人批准决策门与冻结任务集。除用户授权的一对试验外不运行正式回放，不把候选标为已冻结或任何版本胜出。
+- `ask_6d9bd2f702ffa051e370e905` 授权按已有额度运行剩余批次，无新增收费。`ask_cc2ce90127bcb0eb5a805af6` 授权把六份通用文字发给 Qoder，并允许把脱敏说明与结果纳入最终评审分支。仅在本机查阅对应项目的交付回答。
+- 任务为开放轮式赛车、深空天线、窗边静物、深海鲸群、山间瀑布和连续尺度缩放。原始素材全部排除，纹理、光照与环境用本地程序化方法构建。每项提示独立校验 UTF-8 摘要。旧回答、归档及评分字段不得进入模型提示。
+- `local-answer-sha256` 是本地会话标识、一个零字节、回答标识拼接后计算的 SHA-256。可用受控本地定位表复核，不提交会话标识或回答原文。旧回答只记录当时交付，不能证明本轮通过。
+- [重构前发布版](https://github.com/sixtysevenlf/dsh-blender-plugin/releases/tag/v3.1.0-alpha.2)指向 `235268de4e811d520290edaa566e19a8d2deb1c5`，官方包与本机归档 SHA-256 同为 `55b3ac5367724aeb44296a3da32cf2ce5ffe998b16915b54d63e4384d369aec9`。
+- 统一使用 DSH `0.4.0-alpha.2`、Blender `4.2.23` 构建 `d0cbe84903e8` 和 `qoder/dfmodel` 最高推理档。每次最多 60 个模型步骤、45 分钟、8 次全幅预览、6 次原生窗口预览。两端使用相同六工具，运行前检查真实宿主和隔离场景。
 
 ## 3. 双端盲评与封存流程
 
@@ -126,7 +126,7 @@ node scripts/modeling-replay-summary.mjs --gate <gate.json> --tasks <tasks.json>
 
 ## 5. 证据隔离与可复现验证
 
-- 单测只读取真实夹具以确认正式回放集保持 pending／空集、决策门保持已批准且哈希绑定，其余样本全部在 OS 临时目录合成并标记 `synthetic: true`，不写入版本化证据目录，也不混入正式证据。
+- 单测分别校验已批准的真实任务集和 `original_intake` 的历史拒绝行为，检查六个独立提示、六个回答出处、两端配对、预算及授权引用。其余测试材料均标记为合成数据，不进入正式证据目录。
 - 隔离单测覆盖：未批准／未冻结门、冻结后改阈值、空集／pending 授权、缺字段、静默排除、封存缺失／漂移／重复、跨端缺配对、环境与臂漂移、无原因 `py` 绕路、评者资格／独立性／重复、未盲化与客观分代填、覆盖率不足、分歧无裁决与独立裁决、守卫失败优先、质量与效率目标未达、样本类别不足、缺失／中止处理、合成证据隔离，以及 pending 候选不可被误判为冻结／可运行或提前提升为正式任务。
 - 验证命令：
 
@@ -140,8 +140,8 @@ npm run format:check
 
 1. **已决定（2026-12-28）**：用户本人批准本协议及全部阈值、守卫上限、每端最小配对数、缺失／中止容忍、评者数量／资格与分歧裁决规则，按原方案冻结；批准引用 `ask_9d5e2e67381583f2ca762dff`。
 2. **已决定（2026-12-28）**：批准人为用户本人，批准记录已写入决策门并绑定冻结内容哈希。
-3. **部分决定**：用户授权先以已有模型额度运行一对试验（pilot），只发送脱敏任务描述与运行所需反馈，不外发私有对话、原场景、密钥或未授权资产；其余历史任务范围、脱敏方式与素材清单仍未授权，正式回放集继续保持空集 `pending_privacy_authorization`。
-4. **未决**：确认 9.4 基线构建、9.5 候选构建与各端环境合同后再进入正式运行；在此之前不勾选 9.3 完成、不归档、不宣称任何版本胜出。
-5. **未决**：审阅本地 pending 候选集（6 项脱敏候选）及其缺失项；决定哪些候选在补齐授权／脱敏／复核后可进入正式任务集。
+3. 用户已批准六个任务的脱敏文字和结果，允许按现有额度运行正式批次。原始对话、原工程、外部图片、支付和第三方素材均未纳入。
+4. 正式候选运行前必须固定候选包和提交，并逐端完成运行环境预检。正式基线封存前不运行候选。
+5. 全部验收结束后才更新原评审分支。独立人评、异常裁决和最终推荐仍需实际证据。
 
 相关：[启用和回退](rollout-and-rollback.md) · [持久证据包占位说明](replay-evidence/v1/README.md) · [决策门夹具](../../tests/fixtures/modeling/replay-decision-gate.json) · [回放集夹具](../../tests/fixtures/modeling/replay-tasks.json) · [隔离单测](../../tests/unit/js/modeling/replay-summary.test.ts)
