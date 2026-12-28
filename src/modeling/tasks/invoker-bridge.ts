@@ -20,6 +20,12 @@ import type {
   OperatorReceipt,
 } from '../operators/types.js'
 import type { TaskActionSession, WithTaskSession } from './actions.js'
+import {
+  providerForIdentity,
+  selectTaskProvider,
+  type EvaluationProviderResolver,
+  type TaskProviderInput,
+} from './evaluation-provider-resolver.js'
 import { isValidLedgerHome, resolveLedgerFile } from './ledger-path.js'
 import { LedgerServiceError, type LedgerCaller } from './service.js'
 import type { RecoveryProvider } from './rollup.js'
@@ -48,7 +54,7 @@ interface Identity {
   caller: OperatorCaller
   ledgerCaller: LedgerCaller
   link: Delegation | null
-  profile: string
+  profile: 'web' | 'desktop'
   rootId: string
 }
 type IdentityResult = { ok: true; identity: Identity } | { ok: false; code: string }
@@ -64,9 +70,10 @@ interface CallState extends Identity {
 }
 interface BridgeRuntime {
   ctx: HostContext
-  profile: string
+  profile: 'web' | 'desktop'
   selectors: OperatorSelectors
   provider: RecoveryProvider
+  resolver: EvaluationProviderResolver | undefined
   invoker: OperatorInvoker
   callScope: AsyncLocalStorage<CallState>
   services(): HostServices | undefined
@@ -85,17 +92,11 @@ const ATTEMPT_NAMES: Record<string, string> = {
   modeling_task_reopen: 'reopen',
   modeling_task_revise: 'reviseAcceptance',
 }
-const UNAVAILABLE_PROVIDER: RecoveryProvider = Object.freeze({
-  resolveEvidence: () => undefined,
-  currentResource: () => undefined,
-  currentRuleVersion: () => undefined,
-})
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 const nonBlank = (v: unknown): v is string => typeof v === 'string' && v.trim() !== ''
-function profileOf(ctx: HostContext): string | null {
+function profileOf(ctx: HostContext): 'web' | 'desktop' | null {
   const name = ctx.profileContext?.name
   return name === 'web' || name === 'desktop' ? name : null
 }
@@ -471,7 +472,7 @@ async function invokeEnabled(
     exec,
     storeModule,
     storeFile: runtime.storeFile(current.identity.rootId),
-    provider: runtime.provider,
+    provider: providerForIdentity(runtime.resolver, runtime.provider, current.identity),
     serviceAudited: false,
     canAssign: (id) => canAssign(runtime, state, id),
     op,
@@ -494,20 +495,11 @@ function invokeTask(
     () => invokeEnabled(runtime, op, input, exec),
   )
 }
-function selectProvider(provider: RecoveryProvider | undefined): RecoveryProvider {
-  if (!provider || typeof provider !== 'object') return UNAVAILABLE_PROVIDER
-  const candidate = provider as unknown as Record<string, unknown>
-  const complete =
-    typeof candidate.resolveEvidence === 'function' &&
-    typeof candidate.currentResource === 'function' &&
-    typeof candidate.currentRuleVersion === 'function'
-  return complete ? provider : UNAVAILABLE_PROVIDER
-}
 function buildBridge(
   ctx: HostContext,
   home: string,
   selectors: OperatorSelectors,
-  provider?: RecoveryProvider,
+  provider?: TaskProviderInput,
 ): ModelingOpBinding | undefined {
   const profile = profileOf(ctx)
   if (!profile || !isValidLedgerHome(home)) return undefined
@@ -558,11 +550,13 @@ function buildBridge(
   registerTaskActions(registry, selectors, withSession)
   const invoker = createOperatorInvoker(registry)
   let storePromise: Promise<StoreModule> | undefined
+  const selected = selectTaskProvider(provider)
   const active: BridgeRuntime = {
     ctx,
     profile,
     selectors,
-    provider: selectProvider(provider),
+    provider: selected.recovery,
+    resolver: selected.resolver,
     invoker,
     callScope,
     services: () => services,
@@ -579,7 +573,7 @@ export function createTaskInvokerBridge(
   ctx: HostContext,
   home: string,
   selectors: OperatorSelectors,
-  provider?: RecoveryProvider,
+  provider?: TaskProviderInput,
 ): ModelingOpBinding | undefined {
   return selectors.taskInvocation(
     () => undefined,
