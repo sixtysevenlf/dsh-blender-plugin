@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[4]
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / "blender/python"))
 
-from dsh_blender_runtime.modeling import dependencies, geometry_stats, observe, resources, revisions  # noqa: E402
+from dsh_blender_runtime.modeling import dependencies, observe, resources, revisions  # noqa: E402
 
 
 CUBE_VERTS = [
