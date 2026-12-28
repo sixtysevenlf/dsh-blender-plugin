@@ -115,9 +115,19 @@
   - Verify: npm run test:contract 与 npm run test:python -- tests/unit/python/test_modeling_boundary.py tests/unit/python/test_modeling_kernel_dispatch.py 退出 0。node node_modules/vitest/vitest.mjs run tests/integration/js/modeling/kernel-transport.test.ts tests/integration/js/modeling/kernel-ptc-smoke.test.ts tests/unit/js/modeling/rollout.test.ts 退出 0。未开 5.10 的旧面完整，新增声明、读写、错误、实际可见集合与权威投影逐项一致，资产模块登记且原 43 项仍在。
 
 - [ ] 1.23 让建模任务与只读投影用同一受信作用域查找评估证据
-  - Scope: src/modeling/tasks/{evaluation-provider-resolver,invoker-bridge}.ts、src/modeling/web/host-read-transport{,-state}.ts、tests/integration/js/modeling/evaluation-host-wiring.test.ts、tests/unit/js/modeling/evaluation-provider-resolver.test.ts、tests/contract/modeling/rollout-contract.test.ts、eslint.config.js
+  - Scope: src/modeling/tasks/{evaluation-provider-resolver,invoker-bridge}.ts、src/modeling/web/host-read-transport{,-state}.ts、tests/integration/js/modeling/evaluation-host-wiring.test.ts、tests/unit/js/modeling/evaluation-provider-resolver.test.ts、tests/contract/modeling/rollout-contract.test.ts、eslint.config.mjs
   - Out: 不扩充模型身份、UI 权限或自动签发批准，不从账本回填信任，不复制规则摘要，不把 Host 缓存的最后一次观察当实时资源，不把作用域测试冒充正式安装联合验收。生产评估与组合根独立接入。开关仍归 rollout 模块。
   - Verify: node node_modules/vitest/vitest.mjs run tests/unit/js/modeling/evaluation-provider-resolver.test.ts tests/integration/js/modeling/evaluation-host-wiring.test.ts tests/integration/js/modeling/tasks-invoker.test.ts tests/contract/modeling/rollout-contract.test.ts 退出 0。按 profile 与根隔离，缺源或来源失效拒绝，写与读可重查同一作用域，过期后禁止父完成，历史与同名外部会话不能伪造存档，既有选择器键与新增开关均逐项验证。
+
+- [ ] 1.24 以正式只读内核动作产出绑定任务版本的评估观察与判定
+  - Scope: blender/python/dsh_blender_runtime/modeling/evaluation/action.py、blender/python/dsh_blender_runtime/modeling/actions/dispatch.py、tests/unit/python/test_modeling_evaluation_action.py、tests/integration/blender/modeling/evaluation_action.py、contracts/source/modeling.json、tests/contract/modeling/evaluation-surface.test.ts。跨语言声明对照沿用 1.22 的全部测试与冻结说明路径，仅限这一个动作的增量。仅集成 owner 用 4.0 唯一生成器更新 shared/protocol/{tool-surface,op-policy}.generated.ts、runtime/catalog/data.generated.ts、contracts/derived/counts.json、blender/python/dsh_blender_runtime/generated/registry.py。
+  - Out: 不新增工具，不让模型提供结论、规则、授权、角色或修订来源，不把局部采样当最终验收，不修改评估规则、历史审批或校准值
+  - Verify: npm run test:python -- tests/unit/python/test_modeling_evaluation_action.py、node scripts/modeling-bpy-fixture.mjs tests/integration/blender/modeling/evaluation_action.py、node scripts/gen.mjs --check、node node_modules/vitest/vitest.mjs run tests/contract/modeling/evaluation-surface.test.ts 退出 0。真实对象的几何证据、规则、用途、覆盖和修订相符，缺资源或伪造字段拒绝，修改后不能沿用旧观察。
+
+- [ ] 1.25 绑定获权内核评估与当前资源再核验
+  - Scope: src/plugin.ts、src/modeling/rollout.ts、src/modeling/operators/{adapters,kernel-transport}.ts、src/modeling/tasks/{evaluation-runtime,evaluation-refresh}.ts、tests/integration/js/modeling/evidence-reopen-e2e.test.ts、tests/unit/js/modeling/evaluation-runtime.test.ts、tests/contract/modeling/rollout-contract.test.ts、tests/unit/js/modeling/rollout.test.ts、eslint.config.mjs
+  - Out: 不默认启用，不从模型请求或 SQLite 恢复信任，不转交用户凭据，不要求旧 H 账本调用建立 Blender 会话，不把无实时来源的 UI 标为新鲜，不以本地测试代替 9.2 双端验收
+  - Verify: node node_modules/vitest/vitest.mjs run tests/unit/js/modeling/evaluation-runtime.test.ts tests/integration/js/modeling/evidence-reopen-e2e.test.ts tests/contract/modeling/rollout-contract.test.ts 退出 0。仅开启并具有可信绑定的调用能登记，重新观测后旧修订或缺来源阻断，跨根隔离，关闭时保持旧路径，实际双端状态另记。
 
 ## Workflow follow-up
 
