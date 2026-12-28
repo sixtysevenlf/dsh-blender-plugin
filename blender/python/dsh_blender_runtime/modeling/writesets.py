@@ -131,6 +131,26 @@ def _validate_plan_intent(plan):
             raise resources.ModelingError("invalid_params", "instance plan omits its instance resources")
         if not exclusive and any(ref["id"] not in scope_res for ref in targets):
             raise resources.ModelingError("invalid_params", "instance plan scope omits instance resources")
+    if verb == "gn_create":
+        if len(targets) != 1 or targets[0]["kind"] != "object":
+            raise resources.ModelingError("invalid_params", "gn_create intent requires one object target")
+        target_id = targets[0]["id"]
+        if plan["writes"] != [target_id] or plan["affected"] != [target_id]:
+            raise resources.ModelingError("invalid_params", "gn_create plan must write and affect its target")
+        if not exclusive and target_id not in scope_res:
+            raise resources.ModelingError("invalid_params", "gn_create plan scope omits its target")
+    if verb == "gn_attach":
+        if len(targets) != 2 or targets[0]["kind"] != "object" or targets[1]["kind"] != "node_tree":
+            raise resources.ModelingError("invalid_params", "gn_attach intent requires object and node_tree refs")
+        object_id, tree_id = targets[0]["id"], targets[1]["id"]
+        if plan["writes"] != [object_id]:
+            raise resources.ModelingError("invalid_params", "gn_attach plan must write the target object")
+        if set(plan["affected"]) != {object_id, tree_id}:
+            raise resources.ModelingError("invalid_params", "gn_attach plan must affect the object and tree")
+        if object_id not in plan["reads"] or tree_id not in plan["reads"]:
+            raise resources.ModelingError("invalid_params", "gn_attach plan omits dependency reads")
+        if not exclusive and (object_id not in scope_res or tree_id not in scope_res):
+            raise resources.ModelingError("invalid_params", "gn_attach plan scope omits object or tree")
     if verb == "global_state_write":
         if not exclusive or plan["scope"]["kind"] != "exclusive" or not plan["global_writes"]:
             raise resources.ModelingError("invalid_params", "global state plan must be exclusive")
@@ -403,6 +423,116 @@ def _gn_instance_plan(intent, scene):
     return validate_write_plan(plan)
 
 
+def gn_instance_modifier(ob_block, tree_block):
+    """Return the live NODES modifier of an object that references the given node tree."""
+    target_pointer = getattr(tree_block, "as_pointer", lambda: None)()
+    for modifier in getattr(ob_block, "modifiers", []) or []:
+        if getattr(modifier, "type", None) != "NODES":
+            continue
+        node_group = getattr(modifier, "node_group", None)
+        if node_group is None:
+            continue
+        if node_group is tree_block:
+            return modifier
+        pointer = getattr(node_group, "as_pointer", lambda: None)()
+        if pointer is not None and pointer == target_pointer:
+            return modifier
+    return None
+
+
+def _gn_graph_action_plan(op, params, scene):
+    from .gn import graph as gn_graph
+
+    tree_ref = params["target"]
+    shared = bool(params.get("shared"))
+    if scene is not None:
+        resolved = resources.resolve(tree_ref, scene=scene, check_revision=False)
+        tree_ref = resolved.ref
+        users = gn_graph.users_of_tree(resolved.block, scene)
+        if len(users) > 1 and not shared:
+            raise resources.ModelingError(
+                "scope_forbidden",
+                "shared node tree write requires an explicit shared scope",
+                {
+                    "reason": "shared_scope_required",
+                    "tree_id": tree_ref["id"],
+                    "operation": op,
+                    "users": [user.get("object_name") for user in users],
+                },
+            )
+    intent = intents.build_internal_intent(
+        "gn_graph_write",
+        [tree_ref],
+        parameters={"operation": op, "shared": shared, "affected_ids": []},
+    )
+    return _gn_graph_plan(_validate_intent_shape(intent), scene)
+
+
+def _gn_value_action_plan(params, scene):
+    if scene is None:
+        raise resources.ModelingError("unsupported", "gn instance write plan requires a live scene")
+    target_resolved = resources.resolve(params["target"], scene=scene, check_revision=False)
+    tree_resolved = resources.resolve(params["tree"], scene=scene, check_revision=False)
+    modifier = gn_instance_modifier(target_resolved.block, tree_resolved.block)
+    if modifier is None:
+        raise resources.ModelingError(
+            "modeling_resource_missing",
+            "object has no modifier instance of this graph",
+            {
+                "reason": "missing_instance",
+                "object_name": getattr(target_resolved.block, "name", ""),
+                "tree_id": tree_resolved.ref["id"],
+            },
+        )
+    modifier_ref = resources.current_ref(modifier, "modifier", scene=scene, owner=target_resolved.block)
+    intent = intents.build_internal_intent(
+        "gn_instance_write",
+        [target_resolved.ref, modifier_ref],
+        parameters={"identifier": params["identifier"], "tree_id": tree_resolved.ref["id"]},
+    )
+    return _gn_instance_plan(_validate_intent_shape(intent), scene)
+
+
+def _gn_create_plan(intent, scene):
+    object_ref = intent["targets"][0]
+    vector = _dependency_part(object_ref, scene)
+    plan = _make_plan(
+        "gn_create",
+        reads=sorted(set([object_ref["id"]] + list(vector))),
+        writes=[object_ref["id"]],
+        consumes=[],
+        deletes=[],
+        affected=[object_ref["id"]],
+        scope={"kind": "resources", "resources": [object_ref["id"]]},
+        exclusive_scope=False,
+        dependencies=vector,
+        intent=intent,
+    )
+    return validate_write_plan(plan)
+
+
+def _gn_attach_plan(intent, scene):
+    object_ref, tree_ref = intent["targets"]
+    vector = {}
+    for ref in (object_ref, tree_ref):
+        vector.update(_dependency_part(ref, scene))
+    affected = sorted({object_ref["id"], tree_ref["id"]})
+    reads = sorted(set([object_ref["id"], tree_ref["id"]] + list(vector)))
+    plan = _make_plan(
+        "gn_attach",
+        reads=reads,
+        writes=[object_ref["id"]],
+        consumes=[],
+        deletes=[],
+        affected=affected,
+        scope={"kind": "resources", "resources": list(affected)},
+        exclusive_scope=False,
+        dependencies=vector,
+        intent=intent,
+    )
+    return validate_write_plan(plan)
+
+
 def _scene_object_id(block, scene):
     if block is None:
         return None
@@ -476,6 +606,17 @@ def derive_write_plan(intent_or_op, args=None, *, scene=None):
     """Derive a validated WritePlan from a declared action or an EditIntent."""
     if isinstance(intent_or_op, str):
         op = intent_or_op
+        if op in intents.GN_WRITE_ACTIONS:
+            params = intents.validate_gn_action_args(op, args)
+            if op in intents.GN_GRAPH_ACTIONS:
+                return _gn_graph_action_plan(op, params, scene)
+            if op == intents.GN_VALUE:
+                return _gn_value_action_plan(params, scene)
+            if op == intents.GN_CREATE:
+                intent = intents.build_internal_intent("gn_create", [params["target"]], parameters={"name": params.get("name")})
+                return _gn_create_plan(_validate_intent_shape(intent), scene)
+            intent = intents.build_internal_intent("gn_attach", [params["target"], params["tree"]])
+            return _gn_attach_plan(_validate_intent_shape(intent), scene)
         if op not in intents.WRITE_ACTIONS:
             raise resources.ModelingError("invalid_params", "write plan requires a write action", {"op": op})
         if not isinstance(args, dict):
