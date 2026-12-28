@@ -3,6 +3,7 @@ import { asArray, asRecord, text } from '../../contracts/dynamic.js'
 import type { PresenceRow, Obj, ReactLike } from './context.js'
 import { PRESENCE_POLL_MS, VIRTUAL_GUI_COLOR } from './data.js'
 import type { DataApi } from './data.js'
+import { showAndReportUiError } from './ui-diagnostics.js'
 
 export { PRESENCE_POLL_MS, VIRTUAL_GUI_COLOR }
 
@@ -34,6 +35,23 @@ interface PermissionState {
 let React: ReactLike
 let api: DataApi
 let rpcOf: () => Rpc | null
+
+function showPresenceError(
+  action: string,
+  message: string,
+  source: { response?: unknown; error?: unknown } = {},
+  display?: (text: string) => void,
+): void {
+  showAndReportUiError(api?.uiDiagnostics, {
+    view: 'presence',
+    action,
+    phase: 'rpc',
+    message,
+    response: source.response,
+    error: source.error,
+    display,
+  })
+}
 
 export function formatPresenceTime(ms: unknown): string {
   const value = Number(ms || 0)
@@ -325,12 +343,14 @@ function readPermission(
 ): void {
   const rpc = rpcOf()
   if (!rpc) {
-    setPermission({
-      loaded: true,
-      allowed: false,
-      source: 'config',
-      saving: false,
-      error: 'DSH 连接服务不可用',
+    showPresenceError('permission-read', 'DSH 连接服务不可用', {}, (text) => {
+      setPermission({
+        loaded: true,
+        allowed: false,
+        source: 'config',
+        saving: false,
+        error: text,
+      })
     })
     return
   }
@@ -350,23 +370,31 @@ function readPermission(
         return
       }
       const error = asRecord(r.error)
-      setPermission({
-        loaded: true,
-        allowed: false,
-        source: 'config',
-        saving: false,
-        error: String(error.message || '无法读取 virtual-gui 授权状态'),
-      })
+      showPresenceError(
+        'permission-read',
+        String(error.message || '无法读取 virtual-gui 授权状态'),
+        { response: res },
+        (text) =>
+          setPermission({
+            loaded: true,
+            allowed: false,
+            source: 'config',
+            saving: false,
+            error: text,
+          }),
+      )
     })
     .catch((error: unknown) => {
-      if (alive())
+      if (!alive()) return
+      showPresenceError('permission-read', api.errText(error), { error }, (text) =>
         setPermission({
           loaded: true,
           allowed: false,
           source: 'config',
           saving: false,
-          error: api.errText(error),
-        })
+          error: text,
+        }),
+      )
     })
 }
 
@@ -379,19 +407,37 @@ function usePresenceState(): [PresenceView, (next: PresenceView) => void] {
   })
   React.useEffect(() => {
     let alive = true
+    let pollFailed = false
+    let failureText: string | null = null
     function load(): void {
       api.webRpc('host-state').then((r) => {
         if (!alive) return
         const body = asRecord(r.body)
         if (!r.ok || !r.body) {
+          const message = r.error || 'Gateway 不可达'
+          if (!pollFailed) {
+            showPresenceError('host-state', message, { response: r }, (text) => {
+              failureText = text
+              setView({
+                loading: false,
+                error: text,
+                sessions: [],
+                virtualGui: virtualGuiCounts(null),
+              })
+            })
+            pollFailed = true
+            return
+          }
           setView({
             loading: false,
-            error: r.error || 'Gateway 不可达',
+            error: failureText || message,
             sessions: [],
             virtualGui: virtualGuiCounts(null),
           })
           return
         }
+        pollFailed = false
+        failureText = null
         const presence = asRecord(body.presence)
         setView({
           loading: false,
@@ -450,14 +496,17 @@ export function BlenderPresencePanel(): Element {
           return
         }
         const error = asRecord(r.error)
-        setPermission({
-          ...permission,
-          saving: false,
-          error: String(error.message || '无法更新 virtual-gui 授权'),
-        })
+        showPresenceError(
+          'permission-toggle',
+          String(error.message || '无法更新 virtual-gui 授权'),
+          { response: res },
+          (text) => setPermission({ ...permission, saving: false, error: text }),
+        )
       })
       .catch((error: unknown) => {
-        setPermission({ ...permission, saving: false, error: api.errText(error) })
+        showPresenceError('permission-toggle', api.errText(error), { error }, (text) =>
+          setPermission({ ...permission, saving: false, error: text }),
+        )
       })
   }
   const rows = presenceRowsFromState({ presence: { sessions: view.sessions } })

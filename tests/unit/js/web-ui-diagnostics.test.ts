@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { createUiDiagnostics } from '../../../src/surfaces/web/ui-diagnostics.js'
 import { createData } from '../../../src/surfaces/web/data.js'
 
@@ -96,7 +96,7 @@ describe('browser createUiDiagnostics', () => {
     const calls: any[] = []
     const d = createUiDiagnostics({
       now: () => now,
-      getRpc: () => async (_c, _e, payload) => {
+      getRpc: () => async (_c, _e, payload: any) => {
         calls.push(payload)
         return { ok: true, value: { logged: true, requestId: payload.clientRequestId } }
       },
@@ -104,7 +104,7 @@ describe('browser createUiDiagnostics', () => {
     const base = {
       view: 'presence',
       action: 'poll',
-      phase: 'rpc',
+      phase: 'rpc' as const,
       errorName: 'Error',
     }
     await Promise.all([
@@ -113,10 +113,10 @@ describe('browser createUiDiagnostics', () => {
     ])
     expect(calls).toHaveLength(1)
     now += 4000
-    await d.reportUiError({ ...base, message: 'failed' })
+    await d.reportUiError({ ...base, message: 'failed req-3 at 2026-12-29T01:00:02Z' })
     expect(calls).toHaveLength(1)
     now += 2000
-    await d.reportUiError({ ...base, message: 'failed' })
+    await d.reportUiError({ ...base, message: 'failed req-4 at 2026-12-29T01:00:03Z' })
     expect(calls).toHaveLength(2)
   })
 
@@ -129,7 +129,7 @@ describe('browser createUiDiagnostics', () => {
       target: target as never,
       uuid: () => `id-${++uuid}`,
       notify: (text) => notes.push(text),
-      getRpc: () => async (_c, _e, payload) => {
+      getRpc: () => async (_c, _e, payload: any) => {
         calls.push(payload)
         return { ok: true, value: { logged: true, requestId: payload.clientRequestId } }
       },
@@ -158,7 +158,7 @@ describe('browser createUiDiagnostics', () => {
       notify: () => {
         throw new Error('notify rejected')
       },
-      getRpc: () => async (_c, _e, payload) => {
+      getRpc: () => async (_c, _e, payload: any) => {
         calls.push(payload)
         return { ok: true, value: { logged: true, requestId: payload.clientRequestId } }
       },
@@ -177,7 +177,7 @@ describe('browser createUiDiagnostics', () => {
     const d = createUiDiagnostics({
       target: target as never,
       uuid: () => 'only-report',
-      getRpc: () => async (_c, _e, payload) => {
+      getRpc: () => async (_c, _e, payload: any) => {
         calls.push(payload)
         return { ok: true, value: { logged: true, requestId: payload.clientRequestId } }
       },

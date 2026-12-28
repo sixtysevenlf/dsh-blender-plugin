@@ -16,10 +16,10 @@ import { registerLifecycle } from './plugin-lifecycle.js'
 import { startHostObservability } from './host/observability/index.js'
 import { registerPortSwitchContext } from './host/port-switch.js'
 import { registerToolSurface, registerTuiSurface } from './plugin-surfaces.js'
-import {
-  configureVirtualGuiPermission,
-  registerVirtualGuiPermissionRpc,
-} from './host/virtual-gui-permission.js'
+import { configureVirtualGuiPermission } from './host/virtual-gui-permission.js'
+import { wireHostRpcDiagnostics } from './host/rpc-wiring.js'
+import type { GatewayBinding } from './host/gateway-binding.js'
+import type { EventLogger } from '#shared/observability/types.js'
 import { ensureGpuDiyAsset, ensureHostHomeLayout, resetDnnHomeCache } from './features/dnn/home.js'
 import { applyProfileEnvironment, resolveHostProfile } from './host/profile.js'
 import { acquireProfileLock } from './host/profile-lock.js'
@@ -163,54 +163,57 @@ function applyPluginSettings(input: unknown): void {
   warnIssues(applyPluginSettingsEnv(input, repaired.settings))
 }
 
-interface RuntimeRpcModule {
+export interface RuntimeRpcModule {
   registerRuntimeRpc: (
     ctx: unknown,
     binding: unknown,
-    deps: { sharedRoot: string; profileHome: string; env: NodeJS.ProcessEnv },
+    deps: {
+      sharedRoot: string
+      profileHome: string
+      env: NodeJS.ProcessEnv
+      logger?: EventLogger
+      rpcNow?: () => number
+    },
   ) => { dispose(): void }
 }
 
 /**
  * Host project (src) and runtime project (runtime) are separate TS build
  * graphs; load the compiled runtime RPC module from the built lib at runtime.
- * In Vitest/src runs lib/runtime is produced by ensure-build before tests.
+ * Exported so integration tests can exercise the real post-build resolution.
  */
-function registerRuntimeRpcHost(
-  ctx: HostContext,
-  binding: unknown,
-  deps: { sharedRoot: string; profileHome: string; env: NodeJS.ProcessEnv },
-): () => void {
-  let disposed = false
-  let registration: { dispose(): void } | null = null
+export async function loadRuntimeRpcModule(): Promise<RuntimeRpcModule> {
   const candidates = [
     new URL('./runtime/vision/runtime-rpc.js', import.meta.url),
     new URL('../lib/runtime/vision/runtime-rpc.js', import.meta.url),
     new URL('../runtime/vision/runtime-rpc.js', import.meta.url),
   ]
-  void (async () => {
-    for (const url of candidates) {
-      try {
-        const mod = (await import(url.href)) as RuntimeRpcModule
-        if (!mod || typeof mod.registerRuntimeRpc !== 'function') continue
-        const loaded = mod.registerRuntimeRpc(ctx, binding, deps)
-        if (disposed) loaded.dispose()
-        else registration = loaded
-        return
-      } catch {
-        /* try next resolved path */
-      }
-    }
-    ctx.logger?.warn?.('[dsh-blender] runtime RPC module unavailable in this build')
-  })()
-  return () => {
-    disposed = true
+  let lastError: unknown = null
+  for (const url of candidates) {
     try {
-      registration?.dispose()
-    } catch {
-      /* cleanup must not block shutdown */
+      const mod = (await import(url.href)) as RuntimeRpcModule
+      if (mod && typeof mod.registerRuntimeRpc === 'function') return mod
+      lastError = new TypeError('runtime RPC module missing registerRuntimeRpc: ' + url.href)
+    } catch (error) {
+      lastError = error
     }
   }
+  throw lastError instanceof Error
+    ? lastError
+    : new Error('runtime RPC module unavailable in this build')
+}
+
+function wireRpcHost(
+  ctx: HostContext,
+  binding: GatewayBinding,
+  logger: EventLogger | undefined,
+  profile: { home: string; sharedRoot: string },
+): () => void {
+  return wireHostRpcDiagnostics(ctx, binding, {
+    logger,
+    loader: loadRuntimeRpcModule,
+    runtimeDeps: { sharedRoot: profile.sharedRoot, profileHome: profile.home, env: process.env },
+  })
 }
 
 export function apply(ctx: HostContext, config: Config): void {
@@ -293,12 +296,7 @@ export function apply(ctx: HostContext, config: Config): void {
   if (homeLayout.ok) ensureGpuDiyAsset()
   const hostObs = startHostObservability({ home: hostProfile.home, port, autoStart })
   const binding = gatewayBindingFor(port)
-  registerVirtualGuiPermissionRpc(ctx, binding)
-  const disposeRuntimeRpc = registerRuntimeRpcHost(ctx, binding, {
-    sharedRoot: hostProfile.sharedRoot,
-    profileHome: hostProfile.home,
-    env: process.env,
-  })
+  const disposeRuntimeRpc = wireRpcHost(ctx, binding, hostObs.logger, hostProfile)
 
   registerTuiSurface(ctx, binding, cfgIn)
   let endpointRegistration: { hostId: string; profileLabel: string; sharedHome: string } | undefined

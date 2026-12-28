@@ -130,10 +130,10 @@ describe('shared RPC diagnostics wrapper', () => {
 
   it('classifies unknown endpoints/ops safely and no-ops without logger', async () => {
     const { logger, rows } = fakeLogger()
-    const wrapped = withHostRpcDiagnostics(
-      async () => ({ ok: true, value: null }),
-      { logger, classify: () => ({ endpoint: 'evil-endpoint', op: 'x'.repeat(500) }) },
-    )
+    const wrapped = withHostRpcDiagnostics(async () => ({ ok: true, value: null }), {
+      logger,
+      classify: () => ({ endpoint: 'evil-endpoint', op: 'x'.repeat(500) }),
+    })
     await wrapped('evil-endpoint', { op: 'x'.repeat(500) })
     expect(rows.at(-1)?.fields.endpoint).toBe('other')
     expect(String(rows.at(-1)?.fields.op).length).toBeLessThanOrEqual(128)
@@ -238,7 +238,10 @@ describe('host ui-event validation and rate limit', () => {
 describe('host rpc wiring and registration failures', () => {
   it('wires both channels, logs calls, logs missing module/register failures, and disposes once', async () => {
     const { logger, rows } = fakeLogger()
-    const handlers = new Map<string, (endpoint: string, payload: unknown, signal?: unknown, peer?: unknown) => Promise<unknown>>()
+    const handlers = new Map<
+      string,
+      (endpoint: string, payload: unknown, signal?: unknown, peer?: unknown) => Promise<unknown>
+    >()
     const ctx = {
       inject: (_names: string[], cb: (scope: any) => void) => {
         cb({
@@ -253,7 +256,15 @@ describe('host rpc wiring and registration failures', () => {
     }
     const dispose = vi.fn()
     const loader = async () => ({
-      registerRuntimeRpc: () => ({ dispose }),
+      registerRuntimeRpc: (c: any, _b: unknown, _d: unknown) => {
+        c.inject(['connection', 'webServer'], (scope: any) => {
+          scope.connection.rpc.handle(RUNTIME_RPC_CHANNEL, async () => ({
+            ok: true,
+            value: { ok: true },
+          }))
+        })
+        return { dispose }
+      },
     })
     const disposer = wireHostRpcDiagnostics(ctx as never, {} as never, {
       logger,
@@ -305,7 +316,9 @@ describe('host rpc wiring and registration failures', () => {
     const handlers = new Map<string, any>()
     const ctx = {
       inject: (_names: string[], cb: (scope: any) => void) => {
-        cb({ connection: { rpc: { handle: (channel: string, fn: any) => handlers.set(channel, fn) } } })
+        cb({
+          connection: { rpc: { handle: (channel: string, fn: any) => handlers.set(channel, fn) } },
+        })
       },
     }
     registerRuntimeRpc(ctx as never, {} as never, {

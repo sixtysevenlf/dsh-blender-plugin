@@ -43,6 +43,7 @@ interface ApplyCtx extends WebCtx {
   }
   sidebarRight?: { openTab?: (kind: string) => void }
   sidebarRightTabs?: { register: (options: Obj) => unknown }
+  notify?: (text: string) => void
 }
 
 interface Wiring {
@@ -81,6 +82,8 @@ export interface Selftest {
   dnnErrorText: typeof dnn.dnnErrorText
   dnnControlState: typeof dnn.dnnControlState
   dnnCandidateFromStatus: typeof dnn.dnnCandidateFromStatus
+  uiDiagnostics: DataApi['uiDiagnostics']
+  createUiRequestId: DataApi['createUiRequestId']
   [key: string]: unknown
 }
 
@@ -250,6 +253,8 @@ function buildSelftest(data: DataApi, bridge: Bridge): Selftest {
     formatPresenceTime,
     missingVirtualGuiPlans,
     virtualGuiCounts,
+    uiDiagnostics: data.uiDiagnostics,
+    createUiRequestId: data.createUiRequestId,
     ...dnn,
   }
 }
@@ -266,12 +271,23 @@ export function createWebPlugin(React: ReactLike): {
   let started = false
   const reset = () => {
     started = false
+    data.disposeUiDiagnostics()
   }
 
   function apply(ctx: ApplyCtx | object): void {
     if (started) return
     started = true
-    attach({ ctx: ctx as ApplyCtx, data, presence, settings, bridge, reset })
+    const scopeCtx = ctx as ApplyCtx
+    let notify: ((text: string) => void) | null = null
+    try {
+      const maybeNotify = asRecord(ctx).notify
+      if (typeof maybeNotify === 'function') notify = maybeNotify as (text: string) => void
+    } catch {
+      notify = null
+    }
+    data.setUiDiagnosticsNotify(notify)
+    data.installUiDiagnostics()
+    attach({ ctx: scopeCtx, data, presence, settings, bridge, reset })
   }
 
   return {
