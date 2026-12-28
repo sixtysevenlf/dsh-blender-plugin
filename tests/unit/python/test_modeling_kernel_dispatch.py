@@ -271,7 +271,11 @@ def test_read_has_no_scope_and_write_requires_exclusive_session_scope(monkeypatc
             "failure": None,
         }
 
+    def fake_write(op, value, trusted, *, scene=None):
+        return fake_modifier(op, value, trusted)
+
     monkeypatch.setattr(kernel_dispatch.modifier_stack, "dispatch", fake_modifier)
+    monkeypatch.setattr(kernel_dispatch.guarded_write, "execute_write", fake_write)
     with kernel_dispatch.bound_call(context(scope=EXCLUSIVE)):
         result = kernel_dispatch.execute(intents.MODIFIER_LIST, read_args)
     expect_failure("scope_forbidden", result)
@@ -446,7 +450,11 @@ def test_modifier_dispatch_compacts_observations_and_preserves_receipt_fields(mo
             "stack": [],
         }
 
+    def fake_write(op, value, trusted, *, scene=None):
+        return fake_modifier(op, value, trusted)
+
     monkeypatch.setattr(kernel_dispatch.modifier_stack, "dispatch", fake_modifier)
+    monkeypatch.setattr(kernel_dispatch.guarded_write, "execute_write", fake_write)
     with kernel_dispatch.bound_call(context()):
         read_result = kernel_dispatch.execute(intents.MODIFIER_LIST, {"target": target})
     assert read_result["ok"] is True and read_result["complete"] is True
@@ -500,7 +508,10 @@ def test_boolean_consumption_never_inferred_and_input_cannot_self_report_trust(m
             "failure": None,
         }
 
-    monkeypatch.setattr(kernel_dispatch.modifier_stack, "dispatch", fake_modifier)
+    def fake_write(op, value, trusted, *, scene=None):
+        return fake_modifier(op, value, trusted)
+
+    monkeypatch.setattr(kernel_dispatch.guarded_write, "execute_write", fake_write)
     with kernel_dispatch.bound_call(context(scope=EXCLUSIVE)):
         rejected = kernel_dispatch.execute(intents.BOOLEAN_ADD, consume_args)
     expect_failure("unsupported", rejected)
