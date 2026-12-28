@@ -31,6 +31,7 @@ const TARGET_DOMAINS = [
   'animation',
 ]
 const COMPAT_DOMAINS = ['core', 'geometry', 'assembly', 'render', 'export', 'animation']
+export const INTERNAL_DOMAINS = ['modeling']
 
 const fail = (message) => {
   throw new Error('python-registry: ' + message)
@@ -80,6 +81,9 @@ function validate(config) {
   if (!target || typeof target !== 'object' || Array.isArray(target))
     fail('target must be an object')
   assertExactDomains(target.domains, TARGET_DOMAINS, 'target.domains')
+  if (Object.hasOwn(target, 'internalDomains')) {
+    assertExactDomains(target.internalDomains, INTERNAL_DOMAINS, 'target.internalDomains')
+  }
   assertStringArray(target.nonAddresses, 'target.nonAddresses')
   assertStringArray(target.packages, 'target.packages')
   if (!target.packageRoot || typeof target.packageRoot !== 'object')
@@ -838,6 +842,9 @@ function renderRegistry(config, hash, opsDoc, modeling) {
     '',
     'DOMAINS = ' + JSON.stringify(config.target.domains),
     '',
+    ...(Array.isArray(config.target.internalDomains) && config.target.internalDomains.length
+      ? ['INTERNAL_DOMAINS = ' + JSON.stringify(config.target.internalDomains), '']
+      : []),
     'NON_ADDRESSES = ' + JSON.stringify(config.target.nonAddresses),
     '',
     'PACKAGES = ' + JSON.stringify(config.target.packages),
