@@ -195,6 +195,9 @@ def test_repair_schema_rejects_non_declared_or_unsafe_inputs():
         repair_args(ref, merge_threshold=float("nan")),
         repair_args(ref, merge_threshold=True),
         repair_args(ref, merge_threshold="0.1"),
+        repair_args(ref, merge_threshold=10**400),
+        repair_args(ref, eps_area=10**400),
+        {**repair_args(ref), 1: "x", "z": 2},
         repair_args(ref, eps_area=-0.1),
         repair_args(ref, eps_area=1.1),
         repair_args(ref, eps_area=False),
@@ -237,6 +240,9 @@ def test_decimate_schema_rejects_ambiguous_or_out_of_range_inputs():
         {"target": ref, "ratio": float("nan")},
         {"target": ref, "ratio": True},
         {"target": ref, "ratio": "0.5"},
+        {"target": ref, "ratio": 10**400},
+        {"target": ref, "target_tris": 10**400},
+        {"target": ref, "ratio": 0.5, 1: "x", "z": 2},
         {"target": ref, "target_tris": 0.5},
         {"target": ref, "target_tris": 1e9 + 1},
         {"target": ref, "target_tris": True},
@@ -332,6 +338,16 @@ def test_invalid_arguments_and_missing_callback_fail_closed_without_bpy():
         mesh_fix.handle_decimate({"target": ref, "ratio": 0.5, "apply": spy}, trusted(), apply=spy),
         "invalid_params",
         mesh_fix.MESH_DECIMATE,
+    )
+    expect_failure(
+        mesh_fix.handle_repair(repair_args(ref, merge_threshold=10**400), trusted(), apply=spy),
+        "invalid_params",
+        mesh_fix.MESH_REPAIR,
+    )
+    expect_failure(
+        mesh_fix.handle_repair({**repair_args(ref), 1: "x", "z": 2}, trusted(), apply=spy),
+        "invalid_params",
+        mesh_fix.MESH_REPAIR,
     )
     missing_repair = mesh_fix.handle_repair(repair_args(ref), trusted(), apply=None)
     expect_failure(missing_repair, "unsupported", mesh_fix.MESH_REPAIR)
