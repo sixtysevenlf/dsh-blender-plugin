@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   RUNTIME_RPC_CHANNEL,
   RUNTIME_RPC_ENDPOINT,
@@ -152,7 +152,9 @@ describe('vision runtime RPC wiring (task 6.1 integration)', () => {
     expect(visionSource).not.toMatch(/runtime\s*[._-]?(install|remove)/i)
   })
   it('registers through the real built runtime loader and logs RPC events', async () => {
-    let handler: ((endpoint: string, payload: unknown, signal?: unknown, peer?: unknown) => Promise<unknown>) | null = null
+    let handler:
+      | ((endpoint: string, payload: unknown, signal?: unknown, peer?: unknown) => Promise<unknown>)
+      | null = null
     let channel = ''
     const ctx = {
       inject: (names: string[], callback: (scope: any) => void) => {
@@ -186,33 +188,40 @@ describe('vision runtime RPC wiring (task 6.1 integration)', () => {
       loader: loadRuntimeRpcModule,
       runtimeDeps: { sharedRoot: tempRoot(), platform: 'win32-x64', now: () => NOW },
     })
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(channel).toBe(RUNTIME_RPC_CHANNEL)
+    await vi.waitFor(() => expect(channel).toBe(RUNTIME_RPC_CHANNEL), { timeout: 3000 })
     expect(handler).toBeTypeOf('function')
     if (!handler) return
-    const ok = (await handler(
+    const callHandler = handler as unknown as (
+      endpoint: string,
+      payload: unknown,
+      signal?: unknown,
+      peer?: unknown,
+    ) => Promise<any>
+    const ok = await callHandler(
       RUNTIME_RPC_ENDPOINT,
       { method: 'vision.runtime.catalog' },
       undefined,
       OWNER,
-    )) as any
+    )
     expect(ok.ok).toBe(true)
     const logged = rows.find(
       (row) => row.event === 'host_rpc_completed' && row.fields.endpoint === 'runtime',
     )
-    expect(logged).toMatchObject({ level: 'info', fields: { outcome: 'success', op: 'vision.runtime.catalog' } })
+    expect(logged).toMatchObject({
+      level: 'info',
+      fields: { outcome: 'success', op: 'vision.runtime.catalog' },
+    })
     expect(typeof logged.fields.requestId).toBe('string')
     expect(logged.fields.requestId).toMatch(/^req-/)
-    const failed = (await handler(
+    const failed = await callHandler(
       RUNTIME_RPC_ENDPOINT,
       { method: 'vision.runtime.catalog' },
       undefined,
       AGENT,
-    )) as any
+    )
     expect(failed.ok).toBe(false)
     expect(failed.error.details.requestId).toMatch(/^req-/)
     dispose()
     dispose()
   })
-
 })

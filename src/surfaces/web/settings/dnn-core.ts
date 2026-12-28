@@ -6,6 +6,7 @@ import type { Dispatch, RefObject, SetStateAction } from 'react'
 import { asArray, asRecord } from '../../../contracts/dynamic.js'
 import type { Obj, ReactLike } from '../context.js'
 import type { DataApi } from '../data.js'
+import { showAndReportUiError } from '../ui-diagnostics.js'
 import {
   DNN_STATUS_POLL_MS,
   dnnApplyPayload,
@@ -36,7 +37,29 @@ export interface DnnCore {
   view: DnnView
   setView: Dispatch<SetStateAction<DnnView>>
   aliveRef: RefObject<boolean>
-  loadStatus(showLoading: boolean): Promise<void>
+  loadStatus(showLoading: boolean, options?: { poll?: boolean }): Promise<void>
+}
+
+function showDnnError(
+  action: string,
+  message: string,
+  source: { response?: unknown; error?: unknown } = {},
+  display?: (text: string) => void,
+): void {
+  showAndReportUiError(api?.uiDiagnostics, {
+    view: 'settings-dnn',
+    action,
+    phase: 'rpc',
+    message,
+    response: source.response,
+    error: source.error,
+    display,
+  })
+}
+
+function showDnnCaught(action: string, error: unknown, display?: (text: string) => void): void {
+  const message = api?.errText ? api.errText(error) : String((error as Error)?.message || error)
+  showDnnError(action, message, { error }, display)
 }
 
 export type DnnModalKind = 'download' | 'probe' | null
@@ -57,17 +80,44 @@ export function dnnRpc(payload: Obj): Promise<unknown> {
   return rpc('/dsh-blender', 'dnn', payload)
 }
 
+function handleDnnLoadFailure(
+  setView: Dispatch<SetStateAction<DnnView>>,
+  pollRef: { current: { failed: boolean; text: string } },
+  message: string,
+  source: { response?: unknown; error?: unknown },
+  poll: boolean,
+): void {
+  if (poll) {
+    if (pollRef.current.failed) {
+      setView((prev) => ({
+        ...prev,
+        loading: false,
+        error: pollRef.current.text || message,
+      }))
+      return
+    }
+    pollRef.current.failed = true
+    showDnnError('status', message, source, (text) => {
+      pollRef.current.text = text
+      setView((prev) => ({ ...prev, loading: false, error: text }))
+    })
+    return
+  }
+  showDnnError('status', message, source, (text) =>
+    setView((prev) => ({ ...prev, loading: false, error: text })),
+  )
+}
+
 export function useDnnConfigCore(): DnnCore {
-  const state = react.useState<DnnView>({
+  const [view, setView] = react.useState<DnnView>({
     loading: true,
     error: null,
     status: null,
     busy: false,
   })
-  const [view, setView] = state
   const aliveRef = react.useRef(true)
-
-  function loadStatus(showLoading: boolean): Promise<void> {
+  const pollRef = react.useRef({ failed: false, text: '' })
+  function loadStatus(showLoading: boolean, options?: { poll?: boolean }): Promise<void> {
     if (showLoading) {
       setView((prev) => ({ ...prev, loading: true, error: null }))
     }
@@ -76,17 +126,30 @@ export function useDnnConfigCore(): DnnCore {
         if (!aliveRef.current) return
         const record = asRecord(res)
         if (!res || !record.ok || !record.value) {
-          setView((prev) => ({ ...prev, loading: false, error: dnnErrorText(res) }))
+          handleDnnLoadFailure(
+            setView,
+            pollRef,
+            dnnErrorText(res),
+            { response: res },
+            options?.poll === true,
+          )
           return
         }
+        pollRef.current.failed = false
+        pollRef.current.text = ''
         setView((prev) => ({ ...prev, loading: false, error: null, status: record.value }))
       })
       .catch((error: unknown) => {
         if (!aliveRef.current) return
-        setView((prev) => ({ ...prev, loading: false, error: api.errText(error) }))
+        handleDnnLoadFailure(
+          setView,
+          pollRef,
+          api.errText(error),
+          { error },
+          options?.poll === true,
+        )
       })
   }
-
   react.useEffect(() => {
     aliveRef.current = true
     void loadStatus(true)
@@ -94,19 +157,17 @@ export function useDnnConfigCore(): DnnCore {
       aliveRef.current = false
     }
   }, [])
-
   const phaseConfig = asRecord(asRecord(view.status).config)
   const phase = phaseConfig.phase ? String(phaseConfig.phase) : ''
   react.useEffect(() => {
     if (phase !== 'pending' && phase !== 'switching') return
     const timer = window.setInterval(() => {
-      void loadStatus(false)
+      void loadStatus(false, { poll: true })
     }, DNN_STATUS_POLL_MS)
     return () => {
       window.clearInterval(timer)
     }
   }, [phase])
-
   return { view: view, setView: setView, aliveRef: aliveRef, loadStatus: loadStatus }
 }
 
@@ -151,7 +212,9 @@ export function runDnnAction(deps: DnnActions, payload: Obj): void {
       ? dnnCandidateInvalidReason(payload.candidate)
       : null
   if (reason) {
-    deps.setFeedback({ kind: 'error', text: reason })
+    showDnnError(String(payload.op || 'validate'), reason, {}, (text) =>
+      deps.setFeedback({ kind: 'error', text }),
+    )
     return
   }
   runDnnRequest(deps.core, payload, (res) => {
@@ -169,8 +232,10 @@ function handleDnnDownload(deps: DnnActions, res: unknown): void {
         '预设校验值尚未采集，下载被拒绝（dnn_pin_unavailable）。' +
         (outcome.message ? ' ' + String(outcome.message) : '')
     }
-    deps.setDownloadError(message)
-    deps.setFeedback({ kind: 'error', text: message })
+    showDnnError('download', message, { response: res }, (text) => {
+      deps.setDownloadError(text)
+      deps.setFeedback({ kind: 'error', text })
+    })
     void deps.core.loadStatus(false)
     return
   }
@@ -198,8 +263,10 @@ function handleDnnDownload(deps: DnnActions, res: unknown): void {
 function handleDnnResult(deps: DnnActions, payload: Obj, res: unknown): void {
   const record = asRecord(res)
   if (payload.op === 'probe') {
-    if (!res || !record.ok || !record.value) deps.setProbe({ error: dnnErrorText(res) })
-    else deps.setProbe(record.value)
+    if (!res || !record.ok || !record.value) {
+      const message = dnnErrorText(res)
+      showDnnError('probe', message, { response: res }, (text) => deps.setProbe({ error: text }))
+    } else deps.setProbe(record.value)
     deps.setModal('probe')
     return
   }
@@ -208,7 +275,10 @@ function handleDnnResult(deps: DnnActions, payload: Obj, res: unknown): void {
     return
   }
   if (!res || !record.ok || !record.value) {
-    deps.setFeedback({ kind: 'error', text: dnnErrorText(res) })
+    const message = dnnErrorText(res)
+    showDnnError(String(payload.op || 'request'), message, { response: res }, (text) =>
+      deps.setFeedback({ kind: 'error', text }),
+    )
     return
   }
   const value = asRecord(record.value)
@@ -272,7 +342,9 @@ export function useDnnRuntimeCore(): DnnRuntimeCore {
   function reload(): Promise<void> {
     const rpc = api.getPresenceRpc()
     if (!rpc) {
-      setView((prev) => ({ ...prev, loading: false, error: 'DSH 连接服务不可用' }))
+      showDnnError('runtime-catalog', 'DSH 连接服务不可用', {}, (text) =>
+        setView((prev) => ({ ...prev, loading: false, error: text })),
+      )
       return Promise.resolve()
     }
     setView((prev) => ({ ...prev, loading: true, error: null }))
@@ -284,26 +356,41 @@ export function useDnnRuntimeCore(): DnnRuntimeCore {
         if (!aliveRef.current) return
         const catalogRecord = asRecord(catalogRes)
         const statusRecord = asRecord(statusRes)
-        const error =
-          catalogRecord.ok === false
+        if (catalogRecord.ok === false || statusRecord.ok === false) {
+          const isCatalog = catalogRecord.ok === false
+          const message = isCatalog
             ? String(asRecord(catalogRecord.error).message || 'runtime catalog 读取失败')
-            : statusRecord.ok === false
-              ? String(asRecord(statusRecord.error).message || 'runtime status 读取失败')
-              : null
+            : String(asRecord(statusRecord.error).message || 'runtime status 读取失败')
+          showDnnError(
+            isCatalog ? 'runtime-catalog' : 'runtime-status',
+            message,
+            { response: isCatalog ? catalogRes : statusRes },
+            (text) =>
+              setView({
+                loading: false,
+                error: text,
+                catalog: catalogRecord.ok === true ? catalogRecord.value : null,
+                status: statusRecord.ok === true ? statusRecord.value : null,
+              }),
+          )
+          return
+        }
         setView({
           loading: false,
-          error,
-          catalog: catalogRecord.ok === true ? catalogRecord.value : null,
-          status: statusRecord.ok === true ? statusRecord.value : null,
+          error: null,
+          catalog: asRecord(catalogRes).value,
+          status: asRecord(statusRes).value,
         })
       })
       .catch((error: unknown) => {
         if (!aliveRef.current) return
-        setView((prev) => ({
-          ...prev,
-          loading: false,
-          error: api.errText(error),
-        }))
+        showDnnCaught('runtime-catalog', error, (text) =>
+          setView((prev) => ({
+            ...prev,
+            loading: false,
+            error: text,
+          })),
+        )
       })
   }
 
