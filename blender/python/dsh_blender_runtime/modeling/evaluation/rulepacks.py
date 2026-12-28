@@ -683,14 +683,14 @@ def _check_profile_calibration(
             )
 
 
-def parse_rulepack(
+def _parse_rulepack(
     data: Any,
     *,
     repo_root: Path | str | None = None,
     expected_pack_version: str | None = "v1",
     embedded_high_risk_categories: Any | None = None,
 ) -> RulePack:
-    """严格解析规则包；未知字段、过期／不支持版本、引用或摘要不符均拒绝。"""
+    """内部解析入口；内嵌分类只供包内已批准策略加载器使用。"""
     if not isinstance(data, Mapping):
         fail("invalid-type", "rulepack", "expected object")
     obj = require_object(
@@ -732,6 +732,16 @@ def parse_rulepack(
     )
 
 
+def parse_rulepack(
+    data: Any,
+    *,
+    repo_root: Path | str | None = None,
+    expected_pack_version: str | None = "v1",
+) -> RulePack:
+    """严格解析规则包；未知字段、过期／不支持版本、引用或摘要不符均拒绝。"""
+    return _parse_rulepack(data, repo_root=repo_root, expected_pack_version=expected_pack_version)
+
+
 def load_rulepack(
     path: Path | str,
     *,
@@ -740,6 +750,6 @@ def load_rulepack(
 ) -> RulePack:
     file_path = Path(path)
     if not file_path.is_file():
-        fail("missing-rulepack", "path", "missing rule pack fixture: " + str(file_path))
+        fail("missing-rulepack", "path", "missing rule pack fixture")
     data = parse_json_strict(file_path.read_text(encoding="utf-8"))
     return parse_rulepack(data, repo_root=repo_root, expected_pack_version=expected_pack_version)
