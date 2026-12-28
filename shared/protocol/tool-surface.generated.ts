@@ -2746,7 +2746,7 @@ export const TOOL_OUTPUT_SCHEMAS = {
 } as const satisfies Record<ToolName, ValueSchemaSpec>
 
 // Modeling-Source: contracts/source/modeling.json
-// modeling-source-sha256: 6822cebdbaa20648effed4920871b1c6f47455ed2f4c038b861f2cad00dcaa1b
+// modeling-source-sha256: 43b1f1e60e008a9ddd985de875b30b7e9999caa96c7b5d45414464e7960bbe3f
 
 export const MODELING_ACTION_ENUM = [
   'modeling_task_read',
@@ -2777,6 +2777,7 @@ export const MODELING_ACTION_ENUM = [
   'modeling_gn_expose',
   'modeling_gn_attach',
   'modeling_gn_value',
+  'modeling_evaluate',
 ] as const
 
 export const MODELING_ACTION_SCHEMAS = {
@@ -3892,6 +3893,39 @@ export const MODELING_ACTION_SCHEMAS = {
       },
     },
     required: ['target', 'tree', 'identifier', 'value'],
+    additionalProperties: false,
+  },
+  modeling_evaluate: {
+    type: 'object',
+    properties: {
+      target: {
+        type: 'object',
+        properties: {
+          id: {
+            type: 'string',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+          },
+          generation: {
+            type: 'integer',
+          },
+        },
+        required: ['id', 'kind', 'revision', 'generation'],
+        additionalProperties: false,
+      },
+      task_id: {
+        type: 'string',
+      },
+      acceptance_version: {
+        type: 'integer',
+      },
+    },
+    required: ['target', 'task_id', 'acceptance_version'],
     additionalProperties: false,
   },
 } as const
@@ -5269,6 +5303,48 @@ export const MODELING_ACTION_VALIDATION = {
       },
     },
   },
+  modeling_evaluate: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['target', 'task_id', 'acceptance_version'],
+    properties: {
+      target: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['id', 'kind', 'revision', 'generation'],
+        properties: {
+          id: {
+            type: 'string',
+            pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+            minimum: 1,
+            maximum: 9007199254740991,
+          },
+          generation: {
+            type: 'integer',
+            minimum: 0,
+            maximum: 9007199254740991,
+          },
+        },
+      },
+      task_id: {
+        type: 'string',
+        minLength: 1,
+        pattern: '^[a-zA-Z0-9._:-]+$',
+      },
+      acceptance_version: {
+        type: 'integer',
+        minimum: 1,
+        maximum: 9007199254740991,
+      },
+    },
+  },
 } as const
 
 export const MODELING_ERROR_CATALOG = {
@@ -5898,6 +5974,26 @@ export const MODELING_ACTION_DESCRIPTORS = [
       'modeling_resource_missing',
       'modeling_revision_conflict',
       'out_of_range',
+    ],
+    status: 'declaration-only',
+  },
+  {
+    op: 'modeling_evaluate',
+    owner: 'P',
+    tier: 'blender-session',
+    effect: 'read',
+    roles: ['main', 'sub'],
+    summary: '为指定任务与验收版本记录当前对象的几何观察及独立质量判定',
+    errors: [
+      'invalid_params',
+      'caller_identity_required',
+      'scope_forbidden',
+      'session_required',
+      'session_not_ready',
+      'unsupported',
+      'modeling_resource_missing',
+      'modeling_revision_conflict',
+      'modeling_coverage_incomplete',
     ],
     status: 'declaration-only',
   },

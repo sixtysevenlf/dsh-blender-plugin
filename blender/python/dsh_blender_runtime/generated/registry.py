@@ -290,7 +290,7 @@ MODULES = {
 }
 
 # Modeling-Source: contracts/source/modeling.json
-# modeling-source-sha256: 6822cebdbaa20648effed4920871b1c6f47455ed2f4c038b861f2cad00dcaa1b
+# modeling-source-sha256: 43b1f1e60e008a9ddd985de875b30b7e9999caa96c7b5d45414464e7960bbe3f
 
 MODELING_ACTIONS = {
     "modeling_observe": {
@@ -769,6 +769,29 @@ MODELING_ACTIONS = {
             "modeling_resource_missing",
             "modeling_revision_conflict",
             "out_of_range"
+        ],
+        "status": "declaration-only"
+    },
+    "modeling_evaluate": {
+        "op": "modeling_evaluate",
+        "owner": "P",
+        "tier": "blender-session",
+        "effect": "read",
+        "roles": [
+            "main",
+            "sub"
+        ],
+        "summary": "为指定任务与验收版本记录当前对象的几何观察及独立质量判定",
+        "errors": [
+            "invalid_params",
+            "caller_identity_required",
+            "scope_forbidden",
+            "session_required",
+            "session_not_ready",
+            "unsupported",
+            "modeling_resource_missing",
+            "modeling_revision_conflict",
+            "modeling_coverage_incomplete"
         ],
         "status": "declaration-only"
     }
