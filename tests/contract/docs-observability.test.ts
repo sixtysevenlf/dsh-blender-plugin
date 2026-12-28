@@ -79,4 +79,22 @@ describe('observability documentation contract', () => {
     expect(tut).toMatch(/捕获|stdout|stderr/)
     expect(tut).toContain('gateway_bootstrap_log_unavailable')
   })
+  it('documents Host probe diagnostics and tool error correlation', () => {
+    const tut = read('docs/操作教程.md')
+    for (const token of [
+      'probeHealth',
+      'x-request-id',
+      'attemptRequestIds',
+      'tool_failed',
+      'py_error',
+      'httpStatus',
+      'contentType',
+      'rawExcerpt',
+      'parseError',
+      'traceback',
+    ]) {
+      expect(tut, token).toContain(token)
+    }
+    expect(tut).toMatch(/timeout|connect|malformed|unknown_occupant/)
+  })
 })

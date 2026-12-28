@@ -3,11 +3,11 @@ import { ensureGateway } from '../shared/gateway.js'
 import { gatewayPost } from '../../gateway-client/index.js'
 import { leasedText } from '../../gateway-client/payload.js'
 import { fetchFrame } from '../../gateway-client/frame.js'
-import { text } from '../../contracts/dynamic.js'
+import { isRecord, text } from '../../contracts/dynamic.js'
 import type { HostContext } from '../../host/context.js'
 import { dedupeNote, frameDedupe } from '../../utils/frame-cache.js'
 import { toAttachment } from '../../utils/image.js'
-import { toolError } from '../errors.js'
+import { redactSecrets, toolError } from '../errors.js'
 import { gatewayFailure } from '../shared/session.js'
 import { formatActText } from './envelope.js'
 import type { GatewayBinding } from '../../host/gateway-binding.js'
@@ -48,12 +48,35 @@ export async function executePy(
   const lt = leasedText(r)
   if (lt) return { text: lt }
   if (r && typeof r.code === 'string' && r.code) return gatewayFailure(r, 'PY')
-  if (!r || r.ok !== true)
-    return toolError('py_error', {
-      message: 'PY 执行失败 · ' + text(r.error || r.raw || 'unknown'),
-      next_action:
-        '看 traceback/stderr 修脚本；脚本可以重跑。需要后台执行时用 blender_run(kind=headless)。',
-    })
+  if (!r || r.ok !== true) {
+    const evidence: Record<string, unknown> = isRecord(r?.evidence) ? { ...r.evidence } : {}
+    for (const key of [
+      'requestId',
+      'addonRequestId',
+      'jobId',
+      'traceback',
+      'exception',
+      'stdout',
+      'stderr',
+    ] as const) {
+      if (r && r[key] !== undefined && evidence[key] === undefined) evidence[key] = r[key]
+    }
+    const root = redactSecrets(text(r?.root_cause || r?.error || r?.raw || 'unknown'))
+      .split(/\r?\n/)[0]
+      .trim()
+    return toolError(
+      'py_error',
+      {
+        message: 'PY 执行失败 · ' + (root || 'unknown'),
+        root_cause: root || 'PY 执行失败',
+        fix: '看 traceback/stderr 修脚本；脚本可以重跑。需要后台执行时用 blender_run(kind=headless)。',
+        next_action:
+          '看 traceback/stderr 修脚本；脚本可以重跑。需要后台执行时用 blender_run(kind=headless)。',
+        evidence,
+      },
+      'addon',
+    )
+  }
   const out: Record<string, unknown> = { text: formatActText(r).join(String.fromCharCode(10)) }
   if (args.see !== false) await appendSee(ctx, binding, args, session, out)
   return out
