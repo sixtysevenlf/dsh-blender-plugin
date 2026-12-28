@@ -11,7 +11,7 @@
     {
       "task": "舞台道具的预留开口在重拓扑后换了位置，旧例外还能沿用吗",
       "route": "改形后复查旧例外",
-      "read": ["topology-intent-and-exceptions", "modeling-task-hygiene", "task-init-and-review"],
+      "read": ["topology-intent-and-exceptions", "high-risk-v1", "modeling-task-hygiene", "task-init-and-review"],
       "review": "对照新旧几何、原始发现与规则版本，重开受影响的验收并说明哪些证据仍可用。"
     },
     {
