@@ -383,6 +383,7 @@ describe('workflow selectors', () => {
     'externalFence',
     'graphActions',
     'kernelActions',
+    'primitiveActions',
     'taskPanel',
     'taskProjection',
     'taskTransport',
@@ -401,6 +402,7 @@ describe('workflow selectors', () => {
     '5.10',
     '6.7',
     '6.9',
+    '8.3',
   ]
   const routes = [() => 'legacy', () => 'candidate'] as const
   const envFor = (
@@ -495,6 +497,83 @@ describe('workflow selectors', () => {
       expect(outcomes(other, envFor(target, ['4.1', '4.2', '4.9', '4.10', '6.7']))).toEqual(
         allLegacy,
       )
+    },
+  )
+
+  it.each(['web', 'desktop'] as const)(
+    'keeps primitive creation independent from 5.10, 6.9 and 4.10 on %s',
+    (target) => {
+      const other = target === 'web' ? 'desktop' : 'web'
+      const kernel = ['4.1', '4.2', '4.9', '4.10']
+      const primitive = envFor(target, [...kernel, '8.3'])
+      const pick = (profile: string, env: NodeJS.ProcessEnv) => {
+        const s = workflowSelectors(profile, env)
+        return {
+          primitive: s.primitiveActions(...routes),
+          graph: s.graphActions(...routes),
+          evaluation: s.evaluationEvidence(...routes),
+          kernel: s.kernelActions(...routes),
+        }
+      }
+      expect(pick(target, primitive)).toEqual({
+        primitive: 'candidate',
+        graph: 'legacy',
+        evaluation: 'legacy',
+        kernel: 'candidate',
+      })
+      expect(pick(other, primitive)).toEqual({
+        primitive: 'legacy',
+        graph: 'legacy',
+        evaluation: 'legacy',
+        kernel: 'legacy',
+      })
+      expect(pick(target, envFor(target, kernel)).primitive).toBe('legacy')
+      expect(pick(target, envFor(target, [...kernel, '5.10']))).toEqual({
+        primitive: 'legacy',
+        graph: 'candidate',
+        evaluation: 'legacy',
+        kernel: 'candidate',
+      })
+      expect(pick(target, envFor(target, [...kernel, '6.9']))).toEqual({
+        primitive: 'legacy',
+        graph: 'legacy',
+        evaluation: 'candidate',
+        kernel: 'candidate',
+      })
+      expect(pick(target, envFor(target, [...kernel, '8.3', '5.10', '6.9']))).toEqual({
+        primitive: 'candidate',
+        graph: 'candidate',
+        evaluation: 'candidate',
+        kernel: 'candidate',
+      })
+      for (const omitted of ['4.1', '4.2', '4.9', '4.10', '8.3']) {
+        const partial = envFor(
+          target,
+          [...kernel, '8.3'].filter((id) => id !== omitted),
+        )
+        expect(pick(target, partial).primitive, omitted).toBe('legacy')
+      }
+      expect(pick(target, envFor(target, [...kernel, '8.3'], alpha1)).primitive).toBe('legacy')
+      expect(pick(target, envFor(target, [...kernel, '8.3', '3.1'])).primitive).toBe('legacy')
+      for (const version of [
+        '0.4.0-alpha.20',
+        '0.4.0-alpha.3',
+        '0.4.0-alpha.2+local',
+        '0.4.0',
+        '0.4.0-alpha.2 ',
+      ]) {
+        expect(
+          pick(target, envFor(target, [...kernel, '8.3'], version)).primitive,
+          version,
+        ).toBe('legacy')
+      }
+      const env: NodeJS.ProcessEnv = {}
+      const select = workflowSelectors(target, env).primitiveActions
+      expect(select(...routes)).toBe('legacy')
+      env[key] = JSON.stringify({ [target]: { version: alpha2, enable: [...kernel, '8.3'] } })
+      expect(select(...routes)).toBe('candidate')
+      delete env[key]
+      expect(select(...routes)).toBe('legacy')
     },
   )
 
@@ -666,7 +745,7 @@ describe('workflow selectors', () => {
   it('keeps alpha.1 matrix semantics while workflow selectors run only at exact alpha.2', () => {
     const env = envFor('web', full, alpha1)
     const rollout = new ModelingRollout(env)
-    for (const id of ['3.8', '3.9', '3.10', '4.9', '4.10', '6.7']) {
+    for (const id of ['3.8', '3.9', '3.10', '4.9', '4.10', '6.7', '8.3']) {
       expect(rollout.inspect('web', id)).toEqual({
         ok: true,
         enabled: true,

@@ -65,21 +65,24 @@ const H_P_ENABLE = ['4.1', '4.2', '3.6', '3.7', '4.9', '4.10'] as const
 const H_OPS = MODELING_ACTION_DESCRIPTORS.filter(
   (entry) => entry.owner === 'H' && entry.tier === 'host-local',
 ).map((entry) => entry.op)
+const CREATION_OP = 'modeling_box_create'
 const P_OPS = MODELING_ACTION_DESCRIPTORS.filter(
   (entry) => entry.owner === 'P' && entry.tier === 'blender-session',
 ).map((entry) => entry.op)
+const ORIGINAL_OPS = P_OPS.filter(
+  (op) => !op.startsWith('modeling_gn_') && op !== 'modeling_evaluate' && op !== CREATION_OP,
+)
 
 function expectOriginalKernel(ops: readonly string[]) {
   const graph = P_OPS.filter((op) => op.startsWith('modeling_gn_'))
-  const original = P_OPS.filter(
-    (op) => !op.startsWith('modeling_gn_') && op !== 'modeling_evaluate',
-  )
   expect(P_OPS).toContain('modeling_evaluate')
+  expect(P_OPS).toContain(CREATION_OP)
   expect(ops).not.toContain('modeling_evaluate')
-  expect(original).toHaveLength(9)
+  expect(ORIGINAL_OPS).toHaveLength(9)
   expect(graph).toHaveLength(11)
-  for (const op of original) expect(ops).toContain(op)
+  for (const op of ORIGINAL_OPS) expect(ops).toContain(op)
   for (const op of graph) expect(ops).not.toContain(op)
+  expect(ops).not.toContain(CREATION_OP)
 }
 
 const MAIN: CallerInfo = {
@@ -674,6 +677,16 @@ describe('4.10 first kernel ops PTC smoke', () => {
     expect(asRecord(asRecord(pOnly.opTool().parameters).properties).modeling).toBeDefined()
     expect(pEnum.indexOf('modeling_observe')).toBeLessThan(pEnum.indexOf('modeling_boolean_add'))
     await pOnly.dispose()
+
+    const graphEval = await createHost(
+      gateway,
+      'web',
+      rolloutEnv('web', ['4.1', '4.2', '4.9', '4.10', '5.10', '6.9']),
+    )
+    const geEnum = graphEval.opEnum()
+    expect(geEnum).not.toContain(CREATION_OP)
+    for (const op of ORIGINAL_OPS) expect(geEnum).toContain(op)
+    await graphEval.dispose()
   })
 
   it('runs the first kernel flow inside one real SDK PTC run_code through plugin.apply, Gateway gates and supervised IPC', async () => {
