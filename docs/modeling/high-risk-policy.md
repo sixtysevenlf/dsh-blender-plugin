@@ -74,3 +74,12 @@
 - 本地测试严格固定批准记录（批准人、日期、事件引用、原话、用途、边界）、稳定版本 `high-risk-v1`、五类分类的规范化摘要与参数、原草案版本与摘要，防止版本或分类漂移，并验证批准不可作为个别豁免、真实记录不可被自报替换。
 - 2.2 目录在冻结的三个 kind 内，仅允许 `references/rules/high-risk-v1.md` 与后续 `budget-calibration.md` 以现有 `method` 类型登记；`high-risk-v1.md` 已发布并在 `references/foundation/README.md` 增加短索引，未新增第 4 个 kind、未改冻结哈希、未放宽未知目录；`budget-calibration.md` 当前不存在，未伪造导航。
 - 本次未写高风险门代码（6.4），不签发或消费 `DecisionGrant` / `HumanDecisionRef`，不调整功能旗标或历史断言；原草案原字节保留在 `local-workspace/risk-approval/high-risk-v1-original.md`。
+
+## 独立安装态策略打包（任务 1.12）
+
+独立安装后包内没有 `tests/`，交付策略不再从源仓库 fixture 读取；构建阶段把脱敏批准锚、已批准规则数据与五类分类正文写入 `lib/modeling/evaluation-policy-v1.json`，作为唯一可加载的已批准策略来源：
+
+- 脱敏批准锚位于 [`config/modeling-policy-approval-v1.json`](../../config/modeling-policy-approval-v1.json)，只保留批准日期 `2026-12-28`、来源类型 `developer-explicit-content-acceptance`、用户消息摘要与三项规范摘要；不包含批准人账号、事件标识、原话或工作目录。
+- 构建入口 [`scripts/build-modeling-policy.mjs`](../../scripts/build-modeling-policy.mjs) 在每次构建开始时先删除旧输出，再校验批准锚、规则包摘要、高风险分类摘要与完整批准记录；任一源缺失、被改写或批准记录缺失都会失败退出，不留下可供打包的旧产物。
+- 运行时 [`approved_policy.py`](../../blender/python/dsh_blender_runtime/modeling/evaluation/approved_policy.py) 只从包根固定位置加载，不接受调用方传入的路径、信任开关或授权布尔值；缺失策略、批准锚／规则／分类摘要不符、版本过期或字段被改写均以 `EvaluationValidationError` 失败关闭。开发仓库仍从源 fixture 加载并校验完整批准记录；独立安装目录没有 `pyproject.toml`，只使用包内已批准策略，不读取 cwd、源仓库或网络。
+- 打包策略的独立安装、隔离 Python 与 Blender 加载、篡改／删除失败关闭由 [`test_modeling_packaged_policy.py`](../../tests/integration/python/test_modeling_packaged_policy.py) 覆盖。
