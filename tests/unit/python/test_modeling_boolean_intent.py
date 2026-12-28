@@ -65,10 +65,16 @@ def test_validate_boolean_args_defaults_and_rejects_invalid_shapes():
     assert params["consume_cutter"] is False
     assert params["target"]["kind"] == "object" and params["cutter"]["kind"] == "object"
     for operation in ("difference", "union", "intersect"):
-        assert intents.validate_action_args(
-            intents.BOOLEAN_ADD, valid_boolean_args(operation=operation))["operation"] == operation
-    assert intents.validate_action_args(
-        intents.BOOLEAN_ADD, valid_boolean_args(persistence="bake", consume_cutter=True))["consume_cutter"] is True
+        assert (
+            intents.validate_action_args(intents.BOOLEAN_ADD, valid_boolean_args(operation=operation))["operation"]
+            == operation
+        )
+    assert (
+        intents.validate_action_args(intents.BOOLEAN_ADD, valid_boolean_args(persistence="bake", consume_cutter=True))[
+            "consume_cutter"
+        ]
+        is True
+    )
 
     args = valid_boolean_args()
     same_id = args["target"]["id"]
@@ -93,56 +99,109 @@ def test_validate_boolean_args_defaults_and_rejects_invalid_shapes():
         {**args, "checkpoint": CHECKPOINT},
     ]
     for candidate in bad_cases:
-        expect_error("invalid_params", lambda candidate=candidate: intents.validate_action_args(intents.BOOLEAN_ADD, candidate))
+        expect_error(
+            "invalid_params", lambda candidate=candidate: intents.validate_action_args(intents.BOOLEAN_ADD, candidate)
+        )
 
 
 def test_boolean_trusted_context_scope_and_checkpoint_rules():
     keep_live = intents.validate_action_args(intents.BOOLEAN_ADD, valid_boolean_args())
-    assert intents.validate_trusted_context(
-        intents.BOOLEAN_ADD, keep_live, context(scope=resource_scope(keep_live["target"]["id"])))["scope"]["kind"] == "resources"
-    assert intents.validate_trusted_context(
-        intents.BOOLEAN_ADD, keep_live, context(scope=EXCLUSIVE))["scope"]["kind"] == "exclusive"
-    expect_error("scope_forbidden", lambda: intents.validate_trusted_context(
-        intents.BOOLEAN_ADD, keep_live, context(scope=resource_scope(keep_live["cutter"]["id"]))))
-    expect_error("caller_identity_required", lambda: intents.validate_trusted_context(intents.BOOLEAN_ADD, keep_live, None))
-    expect_error("session_required", lambda: intents.validate_trusted_context(
-        intents.BOOLEAN_ADD, keep_live, context(scope=EXCLUSIVE, session_fact={})))
-    expect_error("session_not_ready", lambda: intents.validate_trusted_context(
-        intents.BOOLEAN_ADD, keep_live, context(scope=EXCLUSIVE, session_fact=session(active=False))))
-    expect_error("scope_forbidden", lambda: intents.validate_trusted_context(
-        intents.BOOLEAN_ADD, keep_live, context(scope=EXCLUSIVE, session_fact=session(authorized=False))))
+    assert (
+        intents.validate_trusted_context(
+            intents.BOOLEAN_ADD, keep_live, context(scope=resource_scope(keep_live["target"]["id"]))
+        )["scope"]["kind"]
+        == "resources"
+    )
+    assert (
+        intents.validate_trusted_context(intents.BOOLEAN_ADD, keep_live, context(scope=EXCLUSIVE))["scope"]["kind"]
+        == "exclusive"
+    )
+    expect_error(
+        "scope_forbidden",
+        lambda: intents.validate_trusted_context(
+            intents.BOOLEAN_ADD, keep_live, context(scope=resource_scope(keep_live["cutter"]["id"]))
+        ),
+    )
+    expect_error(
+        "caller_identity_required", lambda: intents.validate_trusted_context(intents.BOOLEAN_ADD, keep_live, None)
+    )
+    expect_error(
+        "session_required",
+        lambda: intents.validate_trusted_context(
+            intents.BOOLEAN_ADD, keep_live, context(scope=EXCLUSIVE, session_fact={})
+        ),
+    )
+    expect_error(
+        "session_not_ready",
+        lambda: intents.validate_trusted_context(
+            intents.BOOLEAN_ADD, keep_live, context(scope=EXCLUSIVE, session_fact=session(active=False))
+        ),
+    )
+    expect_error(
+        "scope_forbidden",
+        lambda: intents.validate_trusted_context(
+            intents.BOOLEAN_ADD, keep_live, context(scope=EXCLUSIVE, session_fact=session(authorized=False))
+        ),
+    )
 
     bake = intents.validate_action_args(
-        intents.BOOLEAN_ADD, valid_boolean_args(persistence="bake", consume_cutter=True))
+        intents.BOOLEAN_ADD, valid_boolean_args(persistence="bake", consume_cutter=True)
+    )
     both_scope = resource_scope(bake["target"]["id"], bake["cutter"]["id"])
     target_only_scope = resource_scope(bake["target"]["id"])
 
     keep_live_consuming = intents.validate_action_args(
-        intents.BOOLEAN_ADD, valid_boolean_args(persistence="keep_live", consume_cutter=True))
-    expect_error("invalid_params", lambda: intents.validate_trusted_context(
-        intents.BOOLEAN_ADD, keep_live_consuming,
-        context(scope=resource_scope(keep_live_consuming["target"]["id"], keep_live_consuming["cutter"]["id"]),
-                checkpoint=CHECKPOINT)))
+        intents.BOOLEAN_ADD, valid_boolean_args(persistence="keep_live", consume_cutter=True)
+    )
+    expect_error(
+        "invalid_params",
+        lambda: intents.validate_trusted_context(
+            intents.BOOLEAN_ADD,
+            keep_live_consuming,
+            context(
+                scope=resource_scope(keep_live_consuming["target"]["id"], keep_live_consuming["cutter"]["id"]),
+                checkpoint=CHECKPOINT,
+            ),
+        ),
+    )
 
-    expect_error("scope_forbidden", lambda: intents.validate_trusted_context(
-        intents.BOOLEAN_ADD, bake, context(scope=target_only_scope, checkpoint=CHECKPOINT)))
-    for bad_checkpoint in (None, {}, {"id": "cp-1", "verified": False, "identity": "i", "digest": "d"},
-                           {"id": "cp-1", "verified": True, "identity": "", "digest": "d"},
-                           {"id": "cp-1", "verified": True, "identity": "i", "digest": " "},
-                           {"id": "", "verified": True, "identity": "i", "digest": "d"}):
-        expect_error("unsupported", lambda bad=bad_checkpoint: intents.validate_trusted_context(
-            intents.BOOLEAN_ADD, bake, context(scope=both_scope, checkpoint=bad)))
+    expect_error(
+        "scope_forbidden",
+        lambda: intents.validate_trusted_context(
+            intents.BOOLEAN_ADD, bake, context(scope=target_only_scope, checkpoint=CHECKPOINT)
+        ),
+    )
+    for bad_checkpoint in (
+        None,
+        {},
+        {"id": "cp-1", "verified": False, "identity": "i", "digest": "d"},
+        {"id": "cp-1", "verified": True, "identity": "", "digest": "d"},
+        {"id": "cp-1", "verified": True, "identity": "i", "digest": " "},
+        {"id": "", "verified": True, "identity": "i", "digest": "d"},
+    ):
+        expect_error(
+            "unsupported",
+            lambda bad=bad_checkpoint: intents.validate_trusted_context(
+                intents.BOOLEAN_ADD, bake, context(scope=both_scope, checkpoint=bad)
+            ),
+        )
     normalized = intents.validate_trusted_context(
-        intents.BOOLEAN_ADD, bake, context(scope=both_scope, checkpoint=CHECKPOINT))
-    assert normalized["scope"] == {"id": "scope-2", "kind": "resources",
-                                   "resources": [bake["target"]["id"], bake["cutter"]["id"]]}
+        intents.BOOLEAN_ADD, bake, context(scope=both_scope, checkpoint=CHECKPOINT)
+    )
+    assert normalized["scope"] == {
+        "id": "scope-2",
+        "kind": "resources",
+        "resources": [bake["target"]["id"], bake["cutter"]["id"]],
+    }
     assert normalized["checkpoint"] == CHECKPOINT
 
     non_consuming_bake = intents.validate_action_args(
         intents.BOOLEAN_ADD,
-        {"target": bake["target"], "cutter": bake["cutter"], "operation": "difference", "persistence": "bake"})
+        {"target": bake["target"], "cutter": bake["cutter"], "operation": "difference", "persistence": "bake"},
+    )
     normalized = intents.validate_trusted_context(
-        intents.BOOLEAN_ADD, non_consuming_bake, context(scope=target_only_scope))
+        intents.BOOLEAN_ADD, non_consuming_bake, context(scope=target_only_scope)
+    )
     assert normalized["checkpoint"] is None
 
 
@@ -158,7 +217,8 @@ def test_boolean_intent_plan_and_consumption_requirements():
     assert "bake_modifier" not in intent["effects"] and "consume_cutter" not in intent["effects"]
 
     keep_live_plan = intents.build_write_plan(
-        intents.BOOLEAN_ADD, args, context(scope=resource_scope(args["target"]["id"])))
+        intents.BOOLEAN_ADD, args, context(scope=resource_scope(args["target"]["id"]))
+    )
     assert keep_live_plan["writes"] == [args["target"]["id"]]
     assert keep_live_plan["reads"] == [args["target"]["id"], args["cutter"]["id"]]
     assert keep_live_plan["consumes"] == [] and keep_live_plan["deletes"] == []
@@ -169,7 +229,8 @@ def test_boolean_intent_plan_and_consumption_requirements():
     bake_intent = intents.build_edit_intent(intents.BOOLEAN_ADD, bake_args)
     assert "bake_modifier" in bake_intent["effects"] and "consume_cutter" not in bake_intent["effects"]
     bake_plan = intents.build_write_plan(
-        intents.BOOLEAN_ADD, bake_args, context(scope=resource_scope(bake_args["target"]["id"])))
+        intents.BOOLEAN_ADD, bake_args, context(scope=resource_scope(bake_args["target"]["id"]))
+    )
     assert bake_plan["persistence"] == "bake"
     assert bake_plan["consumes"] == [] and bake_plan["deletes"] == []
     assert bake_plan["requires_checkpoint"] is False and bake_plan["consuming"] is False
@@ -178,8 +239,12 @@ def test_boolean_intent_plan_and_consumption_requirements():
     consume_intent = intents.build_edit_intent(intents.BOOLEAN_ADD, consume_args)
     assert "consume_cutter" in consume_intent["effects"] and "bake_modifier" in consume_intent["effects"]
     consume_plan = intents.build_write_plan(
-        intents.BOOLEAN_ADD, consume_args,
-        context(scope=resource_scope(consume_args["target"]["id"], consume_args["cutter"]["id"]), checkpoint=CHECKPOINT))
+        intents.BOOLEAN_ADD,
+        consume_args,
+        context(
+            scope=resource_scope(consume_args["target"]["id"], consume_args["cutter"]["id"]), checkpoint=CHECKPOINT
+        ),
+    )
     assert consume_plan["consumes"] == [consume_args["cutter"]["id"]]
     assert consume_plan["deletes"] == [consume_args["cutter"]["id"]]
     assert consume_plan["requires_checkpoint"] is True and consume_plan["consuming"] is True
@@ -203,13 +268,19 @@ def test_boolean_intent_plan_and_consumption_requirements():
         "required_scope_ids": [consume_args["target"]["id"], consume_args["cutter"]["id"]],
         "consumes": [consume_args["cutter"]["id"]],
     }
-    expect_error("invalid_params", lambda: intents.boolean_consumption_requirements(
-        intents.BEVEL_ADD, intents.validate_action_args(intents.BEVEL_ADD, {
-            "target": ref("object"), "width_mm": 10, "segments": 1, "angle_deg": 30, "persistence": "keep_live"})))
+    expect_error(
+        "invalid_params",
+        lambda: intents.boolean_consumption_requirements(
+            intents.BEVEL_ADD,
+            intents.validate_action_args(
+                intents.BEVEL_ADD,
+                {"target": ref("object"), "width_mm": 10, "segments": 1, "angle_deg": 30, "persistence": "keep_live"},
+            ),
+        ),
+    )
 
 
-def test_boolean_handler_registration_and_prewrite_failures_without_bpy():
-    assert "bpy" not in sys.modules
+def _boolean_prewrite_checks():
     assert intents.BOOLEAN_ADD in intents.ACTION_NAMES
     assert intents.BOOLEAN_ADD in intents.WRITE_ACTIONS
     assert intents.BOOLEAN_ADD in modifier_stack.P_ACTION_HANDLERS
@@ -227,27 +298,47 @@ def test_boolean_handler_registration_and_prewrite_failures_without_bpy():
     scope_both = resource_scope(consuming["target"]["id"], consuming["cutter"]["id"])
     keep_live_consuming = valid_boolean_args(persistence="keep_live", consume_cutter=True)
     invalid = modifier_stack.dispatch(
-        intents.BOOLEAN_ADD, keep_live_consuming,
-        context(scope=resource_scope(keep_live_consuming["target"]["id"], keep_live_consuming["cutter"]["id"]),
-                checkpoint=CHECKPOINT))
+        intents.BOOLEAN_ADD,
+        keep_live_consuming,
+        context(
+            scope=resource_scope(keep_live_consuming["target"]["id"], keep_live_consuming["cutter"]["id"]),
+            checkpoint=CHECKPOINT,
+        ),
+    )
     assert invalid["ok"] is False and invalid["failure"]["code"] == "invalid_params"
     assert invalid["failure"]["code"] in modifier_stack.DECLARED_ERRORS[intents.BOOLEAN_ADD]
 
     missing_checkpoint = modifier_stack.dispatch(
-        intents.BOOLEAN_ADD, consuming, context(scope=scope_both, checkpoint=None))
+        intents.BOOLEAN_ADD, consuming, context(scope=scope_both, checkpoint=None)
+    )
     assert missing_checkpoint["ok"] is False and missing_checkpoint["failure"]["code"] == "unsupported"
     assert missing_checkpoint["failure"]["code"] in modifier_stack.DECLARED_ERRORS[intents.BOOLEAN_ADD]
 
     missing_cutter_scope = modifier_stack.dispatch(
-        intents.BOOLEAN_ADD, consuming,
-        context(scope=resource_scope(consuming["target"]["id"]), checkpoint=CHECKPOINT))
+        intents.BOOLEAN_ADD, consuming, context(scope=resource_scope(consuming["target"]["id"]), checkpoint=CHECKPOINT)
+    )
     assert missing_cutter_scope["ok"] is False and missing_cutter_scope["failure"]["code"] == "scope_forbidden"
     assert missing_cutter_scope["failure"]["code"] in modifier_stack.DECLARED_ERRORS[intents.BOOLEAN_ADD]
     for result in (invalid, missing_checkpoint, missing_cutter_scope):
         json.dumps(result, allow_nan=False)
         assert result["committed"] is False and result["failure"]["recovery"] == "rejected_before_write"
         assert result["failure"]["scene_changed"] is False
-    assert "bpy" not in sys.modules
+
+
+def test_boolean_handler_registration_and_prewrite_failures_without_bpy():
+    _boolean_prewrite_checks()
+    code = "\n".join(
+        [
+            "import runpy, sys",
+            "sys.path.insert(0, %r)" % str(PACKAGE_ROOT),
+            "module = runpy.run_path(%r)" % str(Path(__file__).resolve()),
+            "assert 'bpy' not in sys.modules, 'bpy imported before checks'",
+            "module['_boolean_prewrite_checks']()",
+            "assert 'bpy' not in sys.modules, 'bpy imported by checks'",
+        ]
+    )
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120)
+    assert result.returncode == 0, result.stdout + result.stderr
 
 
 def test_boolean_modules_import_without_bpy():

@@ -68,9 +68,15 @@ def expect_error(code, call):
 
 
 def test_validate_action_args_accepts_declared_shapes_for_all_modifier_ops():
-    for op in (intents.MODIFIER_LIST, intents.BEVEL_ADD, intents.BEVEL_SET,
-               intents.MODIFIER_MOVE, intents.MODIFIER_ENABLE, intents.MODIFIER_REMOVE,
-               intents.MODIFIER_BAKE):
+    for op in (
+        intents.MODIFIER_LIST,
+        intents.BEVEL_ADD,
+        intents.BEVEL_SET,
+        intents.MODIFIER_MOVE,
+        intents.MODIFIER_ENABLE,
+        intents.MODIFIER_REMOVE,
+        intents.MODIFIER_BAKE,
+    ):
         params = intents.validate_action_args(op, valid_args(op))
         assert params["target"]["kind"] == "object"
         if op not in (intents.MODIFIER_LIST, intents.BEVEL_ADD):
@@ -78,16 +84,31 @@ def test_validate_action_args_accepts_declared_shapes_for_all_modifier_ops():
     bake_add = valid_args(intents.BEVEL_ADD)
     bake_add["persistence"] = "bake"
     assert intents.validate_action_args(intents.BEVEL_ADD, bake_add)["persistence"] == "bake"
-    bevel_set = {"target": ref("object"), "modifier": ref("modifier", 2),
-                 "width_mm": 25, "segments": 1, "angle_deg": 180}
+    bevel_set = {
+        "target": ref("object"),
+        "modifier": ref("modifier", 2),
+        "width_mm": 25,
+        "segments": 1,
+        "angle_deg": 180,
+    }
     normalized = intents.validate_action_args(intents.BEVEL_SET, bevel_set)
     assert normalized["width_mm"] == 25.0 and normalized["segments"] == 1 and normalized["angle_deg"] == 180.0
-    assert intents.validate_action_args(intents.MODIFIER_ENABLE, {
-        "target": ref("object"), "modifier": ref("modifier", 2), "enabled": False})["enabled"] is False
-    assert intents.validate_action_args(intents.MODIFIER_MOVE, {
-        "target": ref("object"), "modifier": ref("modifier", 2), "index": 3})["index"] == 3
-    assert intents.validate_action_args(intents.BEVEL_ADD, {
-        "target": ref("object"), "width_mm": 0.001, "segments": 64, "angle_deg": 0, "persistence": "keep_live"})
+    assert (
+        intents.validate_action_args(
+            intents.MODIFIER_ENABLE, {"target": ref("object"), "modifier": ref("modifier", 2), "enabled": False}
+        )["enabled"]
+        is False
+    )
+    assert (
+        intents.validate_action_args(
+            intents.MODIFIER_MOVE, {"target": ref("object"), "modifier": ref("modifier", 2), "index": 3}
+        )["index"]
+        == 3
+    )
+    assert intents.validate_action_args(
+        intents.BEVEL_ADD,
+        {"target": ref("object"), "width_mm": 0.001, "segments": 64, "angle_deg": 0, "persistence": "keep_live"},
+    )
 
 
 def test_validate_action_args_rejects_invalid_parameters_and_self_reported_context():
@@ -128,7 +149,10 @@ def test_validate_action_args_rejects_invalid_parameters_and_self_reported_conte
         (intents.MODIFIER_ENABLE, {"target": target, "modifier": modifier, "enabled": "yes"}),
         (intents.MODIFIER_ENABLE, {"target": target, "modifier": modifier, "enabled": 1}),
         (intents.MODIFIER_BAKE, {"target": target, "modifier": modifier, "persistence": "keep_live"}),
-        (intents.MODIFIER_BAKE, {"target": target, "modifier": modifier, "persistence": "bake", "consume_cutter": True}),
+        (
+            intents.MODIFIER_BAKE,
+            {"target": target, "modifier": modifier, "persistence": "bake", "consume_cutter": True},
+        ),
     ]
     for op, args in bad_cases:
         expect_error("invalid_params", lambda op=op, args=args: intents.validate_action_args(op, args))
@@ -136,33 +160,65 @@ def test_validate_action_args_rejects_invalid_parameters_and_self_reported_conte
 
 def test_trusted_context_enforces_identity_session_and_resource_scope():
     params = intents.validate_action_args(intents.MODIFIER_LIST, valid_args(intents.MODIFIER_LIST))
-    expect_error("caller_identity_required", lambda: intents.validate_trusted_context(intents.MODIFIER_LIST, params, None))
-    expect_error("caller_identity_required", lambda: intents.validate_trusted_context(intents.MODIFIER_LIST, params, {}))
-    expect_error("caller_identity_required", lambda: intents.validate_trusted_context(
-        intents.MODIFIER_LIST, params, context(caller_id=" ")))
-    expect_error("caller_identity_required", lambda: intents.validate_trusted_context(
-        intents.MODIFIER_LIST, params, context(role="admin")))
+    expect_error(
+        "caller_identity_required", lambda: intents.validate_trusted_context(intents.MODIFIER_LIST, params, None)
+    )
+    expect_error(
+        "caller_identity_required", lambda: intents.validate_trusted_context(intents.MODIFIER_LIST, params, {})
+    )
+    expect_error(
+        "caller_identity_required",
+        lambda: intents.validate_trusted_context(intents.MODIFIER_LIST, params, context(caller_id=" ")),
+    )
+    expect_error(
+        "caller_identity_required",
+        lambda: intents.validate_trusted_context(intents.MODIFIER_LIST, params, context(role="admin")),
+    )
     assert intents.validate_trusted_context(intents.MODIFIER_LIST, params, context())["caller"]["role"] == "main"
-    assert intents.validate_trusted_context(intents.MODIFIER_LIST, params, context(role="sub"))["caller"]["role"] == "sub"
-    expect_error("session_required", lambda: intents.validate_trusted_context(
-        intents.MODIFIER_LIST, params, context(session_fact={})))
-    expect_error("session_not_ready", lambda: intents.validate_trusted_context(
-        intents.MODIFIER_LIST, params, context(session_fact=session(active=False))))
-    expect_error("scope_forbidden", lambda: intents.validate_trusted_context(
-        intents.MODIFIER_LIST, params, context(session_fact=session(authorized=False))))
+    assert (
+        intents.validate_trusted_context(intents.MODIFIER_LIST, params, context(role="sub"))["caller"]["role"] == "sub"
+    )
+    expect_error(
+        "session_required",
+        lambda: intents.validate_trusted_context(intents.MODIFIER_LIST, params, context(session_fact={})),
+    )
+    expect_error(
+        "session_not_ready",
+        lambda: intents.validate_trusted_context(
+            intents.MODIFIER_LIST, params, context(session_fact=session(active=False))
+        ),
+    )
+    expect_error(
+        "scope_forbidden",
+        lambda: intents.validate_trusted_context(
+            intents.MODIFIER_LIST, params, context(session_fact=session(authorized=False))
+        ),
+    )
 
     bevel_add = intents.validate_action_args(intents.BEVEL_ADD, valid_args(intents.BEVEL_ADD))
-    expect_error("scope_forbidden", lambda: intents.validate_trusted_context(
-        intents.BEVEL_ADD, bevel_add, context(scope=None)))
-    expect_error("scope_forbidden", lambda: intents.validate_trusted_context(
-        intents.BEVEL_ADD, bevel_add, context(scope=resource_scope(ref("object")["id"]))))
-    assert intents.validate_trusted_context(intents.BEVEL_ADD, bevel_add, context(scope=EXCLUSIVE))["scope"]["kind"] == "exclusive"
+    expect_error(
+        "scope_forbidden", lambda: intents.validate_trusted_context(intents.BEVEL_ADD, bevel_add, context(scope=None))
+    )
+    expect_error(
+        "scope_forbidden",
+        lambda: intents.validate_trusted_context(
+            intents.BEVEL_ADD, bevel_add, context(scope=resource_scope(ref("object")["id"]))
+        ),
+    )
+    assert (
+        intents.validate_trusted_context(intents.BEVEL_ADD, bevel_add, context(scope=EXCLUSIVE))["scope"]["kind"]
+        == "exclusive"
+    )
     covered = context(scope=resource_scope(bevel_add["target"]["id"]))
     assert intents.validate_trusted_context(intents.BEVEL_ADD, bevel_add, covered)["scope"]["kind"] == "resources"
 
     bevel_set = intents.validate_action_args(intents.BEVEL_SET, valid_args(intents.BEVEL_SET))
-    expect_error("scope_forbidden", lambda: intents.validate_trusted_context(
-        intents.BEVEL_SET, bevel_set, context(scope=resource_scope(bevel_set["target"]["id"]))))
+    expect_error(
+        "scope_forbidden",
+        lambda: intents.validate_trusted_context(
+            intents.BEVEL_SET, bevel_set, context(scope=resource_scope(bevel_set["target"]["id"]))
+        ),
+    )
     both = context(scope=resource_scope(bevel_set["target"]["id"], bevel_set["modifier"]["id"]))
     assert intents.validate_trusted_context(intents.BEVEL_SET, bevel_set, both)["scope"]["kind"] == "resources"
 
@@ -207,10 +263,16 @@ def test_edit_intent_and_write_plan_shapes_for_modifier_actions():
     bake_args = valid_args(intents.MODIFIER_BAKE)
     bake_plan = intents.build_write_plan(intents.MODIFIER_BAKE, bake_args, context(scope=EXCLUSIVE))
     assert bake_plan["persistence"] == "bake" and bake_plan["deletes"] == [bake_args["modifier"]["id"]]
-    resource_plan = intents.build_write_plan(intents.BEVEL_ADD, args, context(scope=resource_scope(args["target"]["id"])))
+    resource_plan = intents.build_write_plan(
+        intents.BEVEL_ADD, args, context(scope=resource_scope(args["target"]["id"]))
+    )
     assert resource_plan["exclusive_scope"] is False
-    expect_error("invalid_params", lambda: intents.build_write_plan(
-        intents.MODIFIER_LIST, valid_args(intents.MODIFIER_LIST), context(scope=EXCLUSIVE)))
+    expect_error(
+        "invalid_params",
+        lambda: intents.build_write_plan(
+            intents.MODIFIER_LIST, valid_args(intents.MODIFIER_LIST), context(scope=EXCLUSIVE)
+        ),
+    )
 
 
 def test_modifier_stack_pure_conversions_and_order_planning():
@@ -247,11 +309,16 @@ def test_modifier_stack_pure_conversions_and_order_planning():
     assert modifier_stack.scene_scale_length(Scene()) == 0.001
 
 
-def test_dispatch_failures_are_structured_and_use_declared_codes_without_bpy():
-    assert "bpy" not in sys.modules
-    for op in (intents.MODIFIER_LIST, intents.BEVEL_ADD, intents.BEVEL_SET,
-               intents.MODIFIER_MOVE, intents.MODIFIER_ENABLE, intents.MODIFIER_REMOVE,
-               intents.MODIFIER_BAKE):
+def _modifier_prewrite_checks():
+    for op in (
+        intents.MODIFIER_LIST,
+        intents.BEVEL_ADD,
+        intents.BEVEL_SET,
+        intents.MODIFIER_MOVE,
+        intents.MODIFIER_ENABLE,
+        intents.MODIFIER_REMOVE,
+        intents.MODIFIER_BAKE,
+    ):
         assert op in modifier_stack.P_ACTION_HANDLERS
         assert op in modifier_stack.DECLARED_ERRORS
 
@@ -273,11 +340,28 @@ def test_dispatch_failures_are_structured_and_use_declared_codes_without_bpy():
     json.dumps(bad_args, allow_nan=False)
 
     bad_scope = modifier_stack.dispatch(
-        intents.BEVEL_SET, valid_args(intents.BEVEL_SET),
-        context(scope=resource_scope(valid_args(intents.BEVEL_SET)["target"]["id"])))
+        intents.BEVEL_SET,
+        valid_args(intents.BEVEL_SET),
+        context(scope=resource_scope(valid_args(intents.BEVEL_SET)["target"]["id"])),
+    )
     assert bad_scope["ok"] is False and bad_scope["failure"]["code"] == "scope_forbidden"
     assert bad_scope["failure"]["code"] in modifier_stack.DECLARED_ERRORS[intents.BEVEL_SET]
-    assert "bpy" not in sys.modules
+
+
+def test_dispatch_failures_are_structured_and_use_declared_codes_without_bpy():
+    _modifier_prewrite_checks()
+    code = "\n".join(
+        [
+            "import runpy, sys",
+            "sys.path.insert(0, %r)" % str(PACKAGE_ROOT),
+            "module = runpy.run_path(%r)" % str(Path(__file__).resolve()),
+            "assert 'bpy' not in sys.modules, 'bpy imported before checks'",
+            "module['_modifier_prewrite_checks']()",
+            "assert 'bpy' not in sys.modules, 'bpy imported by checks'",
+        ]
+    )
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120)
+    assert result.returncode == 0, result.stdout + result.stderr
 
 
 def test_modules_import_without_bpy():
@@ -299,8 +383,14 @@ def test_modules_import_without_bpy():
     )
     assert result.returncode == 0, result.stderr
     payload = json.loads([line for line in result.stdout.splitlines() if line.strip()][-1])
-    for op in (intents.MODIFIER_LIST, intents.BEVEL_ADD, intents.BEVEL_SET,
-               intents.MODIFIER_MOVE, intents.MODIFIER_ENABLE, intents.MODIFIER_REMOVE,
-               intents.MODIFIER_BAKE):
+    for op in (
+        intents.MODIFIER_LIST,
+        intents.BEVEL_ADD,
+        intents.BEVEL_SET,
+        intents.MODIFIER_MOVE,
+        intents.MODIFIER_ENABLE,
+        intents.MODIFIER_REMOVE,
+        intents.MODIFIER_BAKE,
+    ):
         assert op in payload["actions"]
     assert payload["supported"] == ["BEVEL", "BOOLEAN"]
