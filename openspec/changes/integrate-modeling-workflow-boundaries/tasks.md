@@ -105,9 +105,9 @@
   - Verify: node node_modules/vitest/vitest.mjs run tests/integration/js/modeling/modeling-args-guidance.test.ts tests/contract/modeling/operators-contract.test.ts 退出 0。已启用动作省略或错放 modeling 时模型看到顶层修正方法，结构回执合法，无业务写入、无 Gateway 调用。
 
 - [ ] 1.21 对照已合入资产库的 dev 生成基线并验证历史调用完整性
-  - Scope: tests/contract/modeling/contract-generation.test.ts、tests/fixtures/modeling/contract-generation.json
+  - Scope: tests/contract/modeling/contract-generation.test.ts、tests/fixtures/modeling/contract-generation.json、tests/unit/python/test_modeling_inventory.py
   - Out: 不修改资产库、旧算子清单、旧基线摘要、生产代码或生成器，不以派生实现表替代完整目录
-  - Verify: node node_modules/vitest/vitest.mjs run tests/contract/modeling/contract-generation.test.ts tests/contract/modeling/python-boundary.test.ts 退出 0。核对 58e9719 的 23 件产物，去掉私有域后逐文件摘要与上游一致，私有域只影响 Python registry，历史目录无删除，增量正好是 Vision 一项和资产六项。
+  - Verify: node node_modules/vitest/vitest.mjs run tests/contract/modeling/contract-generation.test.ts tests/contract/modeling/python-boundary.test.ts 与 npm run test:python -- tests/unit/python/test_modeling_inventory.py 退出 0。核对 58e9719 的 23 件产物，去掉私有域后逐文件摘要与上游一致，私有域只影响 Python registry，历史目录无删除，增量正好是 Vision 一项和资产六项。
 
 - [ ] 1.22 对照首批声明与新增图动作的并集，独立校验安装、公开模块及旧分片可见性
   - Scope: tests/contract/modeling/{contract-freeze,first-ops-surface,kernel-binding,python-boundary,contract-generation}.test.ts、tests/fixtures/modeling/contract-generation.json、tests/unit/python/test_modeling_{boundary,kernel_dispatch}.py、tests/integration/js/modeling/{kernel-transport,kernel-ptc-smoke,kernel-authorization,kernel-supervised}.test.ts、tests/unit/js/modeling/rollout.test.ts、docs/modeling/interface-freeze-v1.md
