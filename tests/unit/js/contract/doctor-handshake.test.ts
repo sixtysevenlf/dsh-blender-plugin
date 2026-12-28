@@ -31,7 +31,7 @@ describe('doctor handshake diagnosis', () => {
     expect(String(view.hint)).toContain('确认握手设置')
     expect(String(view.hint)).toContain('import dsh_blender_runtime')
     // The version advice must not be the first thing someone reads.
-    expect(String(view.hint)).not.toContain('升级到 2.1.1')
+    expect(String(view.hint)).not.toContain('升级到 2.2.0')
   })
 
   it('attributes a manifest mismatch to a second copy of the tree', () => {
@@ -47,7 +47,7 @@ describe('doctor handshake diagnosis', () => {
     })
     expect(view.upgrade_required).toBe(true)
     expect(String(view.summary)).toContain('addon 版本/协议不匹配')
-    expect(handshakeHint('unsupported_protocol')).toContain('升级到 2.1.1')
+    expect(handshakeHint('unsupported_protocol')).toContain('升级到 2.2.0')
   })
 })
 

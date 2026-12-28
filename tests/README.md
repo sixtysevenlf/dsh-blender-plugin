@@ -75,7 +75,8 @@ Current end-to-end shape:
 - B host-side backend test: `tests/e2e/gui/test_qc_backend.py` talks HTTP to a running backend,
   no Blender; skips with a reason when the backend is absent.
 - M manual probe: `node scripts/manual/gui-channel-probe.mjs` against a GUI Blender + add-on + backend.
-- E extension install/upgrade smoke: `node tests/e2e/addon_extension_install.mjs` (needs `DSH_BLENDER_EXE` and the `v3.0.6` tag for the legacy starting point; checks `bl_ext.*`, 2.1.1/protocol 13 and the Gateway handshake).
+- E extension install/upgrade smoke: `node tests/e2e/addon_extension_install.mjs` (needs `DSH_BLENDER_EXE` and the `v3.0.6` tag for the legacy starting point; checks `bl_ext.*`, 2.2.0/protocol 13 and the Gateway handshake).
+- A asset library native modules: `tests/e2e/blender/native/asset.py` (headless save/list/get/import/selftest/current_file/39-ID probe) and `tests/e2e/gui/native/asset_browser.py` (DSH Assets panel + `dshbb.send_asset_to_dsh` + `/host/selection` draft) run on the real Blender 4.2.23 baseline; the 4.2/5.2 header and cross-version matrix live in `tests/unit/python/test_asset_naming.py` and `docs/操作教程.md` §13.
 
 Headless + add-on: `DSH_BLENDER_EXE=/path/to/blender npm run test:e2e`
 GUI + backend: `DSH_BLENDER_EXE=/path/to/blender npm run test:e2e:gui`
@@ -97,6 +98,8 @@ recorded entries still fails the gate.
 lock owns catalog counts and family membership; `public-contract.json` owns tool names, action sets,
 route counts, add-on identity, and protocol. Contract tests assert those facts directly instead of
 grepping source.
+
+Asset library behavior is covered by the asset family contract/policy tests, `tests/unit/js/selection-asset.test.ts`, `tests/unit/js/asset-local.test.ts`, `tests/unit/js/plan-response-asset.test.ts`, `tests/integration/js/asset-library-flow.test.ts`, the Python `test_asset_*` / `test_addon_asset_*` / `test_addon_settings_schema.py` suites, and the native/GUI asset modules above.
 
 Coverage is resolved in one place: `scripts/coverage-base.mjs` uses `COVERAGE_BASE_REF` or the
 merge-base with `origin/main`, `scripts/coverage-diff.mjs` compares against that commit, and

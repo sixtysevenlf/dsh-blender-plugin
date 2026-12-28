@@ -5,13 +5,13 @@ shape, the boundaries that must stay stable, and the constraints that determine 
 Git history and the local refactor workspace keep older rationale outside the published repository.
 
 <!-- dsh:counts:model:start -->
-6 tools · 36 families · 240 ops
+6 tools · 37 families · 246 ops
 <!-- dsh:counts:model:end -->
 <!-- dsh:counts:addon:start -->
 25 commands · 26 wire · protocol 13
 <!-- dsh:counts:addon:end -->
 <!-- dsh:counts:version:start -->
-plugin 3.1.0-alpha.2 · addon 2.1.1
+plugin 3.1.0-alpha.2 · addon 2.2.0
 <!-- dsh:counts:version:end -->
 
 ## 1. System shape
@@ -41,7 +41,7 @@ host and Gateway only; it is not a fifth unit and is never published as a standa
 durable rationale for this split is [ADR-0001](adr/0001-ownership-directories.md).
 
 The public model surface is 6 tools (blender_session, blender_op, blender_py, blender_see,
-blender_run, blender_inspect), 36 planning families, 240 operations, 25 addon commands
+blender_run, blender_inspect), 37 planning families, 246 operations, 25 addon commands
 (25 registered commands; the transport-only ping makes 26 wire commands), 29 HTTP routes, and
 protocol 13. These counts are facts, not goals; changing one requires updating the catalog, lock,
 tests, and migration notes in the same change.
@@ -313,7 +313,7 @@ behaviour (one beauty output, no manifest, no cache lookup).
 
 `runtime/vision/` owns the long-lived Python worker and the DNN configuration state machine. The host exposes no new HTTP route: the owner-only `/dsh-blender` RPC multiplexes `virtual-gui`, `permission`, `dnn` (`src/features/dnn/config.ts`) and the Gateway port RPCs. The host writes `<profile home>/vision/runtime.json` atomically with a monotonic revision and no secrets; the Gateway only reads it, at `/doctor` and at each `vision_*` boundary, and reconciles. Fields that need a new worker (`vision.python`, `vision.venv`, `backend`, `device`) use two-phase switching: idle applies immediately, whereas in-flight requests keep the old revision and new worker-backed calls get `dnn_config_switching` (retryable). A failed start keeps the old active configuration and reports `dnn_config_switch_failed` with a pending revision that can be cancelled or rolled back. Changing only `features.dnn` or `vision.model` does not restart the worker.
 
-The shared visual assets live under `<shared root>/vision/` (models, `models.yml`, labels, managed venv, cache, the single cross-process `install.lock`, install state/log and notices), while each profile keeps only its runtime snapshot, active model selection and private caches. A profile reuses matching shared model files instead of copying or re-downloading them; other profiles' selections never change a profile's default (`yolov5n`). `features.dnn` defaults off and there is no automatic download or model substitution: only human-confirmed fixed YOLOv5 presets may be downloaded, only YOLOv5 `postprocessing` is supported, and missing default models fail explicitly (`vision_model_unconfigured` / `vision_model_missing`) with no automatic download. All shared model/manifest/venv writes serialize on the one `install.lock` with atomic renames and never overwrite existing same-name manifest keys; legacy shared vision assets (models, venv, cache) stay in place and remain reusable. Probe is a one-shot Python process with a 10 s timeout; it validates imports, execution providers, and `models.yml` without loading ONNX, writing snapshots, or using the network. Model downloads are host-side and single-concurrency, use `.part` → byte/SHA-256 check → atomic rename, and never bypass the pinned URL table.
+The shared visual assets live under `<shared root>/vision/` (models, `models.yml`, labels, managed venv, cache, the single cross-process `install.lock`, install state/log and notices), while each profile keeps only its runtime snapshot, active model selection and private caches. A profile reuses matching shared model files instead of copying or re-downloading them; other profiles' selections never change a profile's default (`yolov5n`). `features.dnn` defaults off and there is no automatic download or model substitution: only human-confirmed fixed YOLOv5 presets may be downloaded; the legacy `models.yml`/`vision_detect` path is YOLOv5 only, while general models use `model.json` manifests via `vision_infer`; missing default models fail explicitly (`vision_model_unconfigured` / `vision_model_missing`) with no automatic download. All shared model/manifest/venv writes serialize on the one `install.lock` with atomic renames and never overwrite existing same-name manifest keys; legacy shared vision assets (models, venv, cache) stay in place and remain reusable. Probe is a one-shot Python process with a 10 s timeout; it validates imports, execution providers, and `models.yml` without loading ONNX, writing snapshots, or using the network. Model downloads are host-side and single-concurrency, use `.part` → byte/SHA-256 check → atomic rename, and never bypass the pinned URL table.
 
 ### Vision ops and pass analysis
 
@@ -342,6 +342,63 @@ never returned. A pass missing from a manifest is `vision_pass_manifest_invalid`
 in `degraded` (then the frame carries a `frame_degraded` warning and its other passes are still analysed); a
 pass requested by the caller but absent from every manifest is `vision_pass_unsupported`. Object ordering is
 a visible-coverage/median-depth approximation, reported as such, never a hidden-surface reconstruction.
+
+### Asset library and Asset Browser (asset family)
+
+The `asset` family adds six planning ops — `asset_save`, `asset_list`, `asset_get`, `asset_import`,
+`asset_selftest`, `asset_help` — with no new model tool, addon command or HTTP route (6 tools /
+37 families / 246 ops; one asset GUI dispatch route makes 43 GUI dispatch routes). Every reference is
+a uniform `AssetRef` with fields `{source, library, id_type, name}` and four local sources: `dsh`
+(managed `<profile home>/assets`, passed to the addon as `settings.assets.root` and to headless as
+`DSH_ASSET_ROOT`), `user` (registered writable Blender asset library), `essentials` (built-in
+Blender Essentials, local and importable) and `current_file` (live GUI file). `library` is an
+absolute `.blend` path when available or `null` for current-file/built-in Essentials cases; `id_type`
+is one of the 36 assetable Blender ID types verified on Blender 4.2.23 (KEY, LIBRARY and WINDOWMANAGER are non-linkable and rejected by asset_mark in 4.2.23; see task 6.1a). The managed root is derived from the profile private
+home; there is no host `assetLibraryDir` config key. Refs/selection inputs reject `sourceVersion`,
+`thumbnail` and pixels; `asset_not_local` is returned only by the add-on send boundary for
+online/not-downloaded items and never for Essentials or `asset_import`.
+
+`runtime/core/plan/asset/` serves `asset_help` locally and runs file-library `asset_list`/`asset_get`
+synchronously through the existing headless path (no new HTTP route; 60 s bound with structured
+`asset_query_timeout`/`blender_exe_missing`/`asset_query_failed` failures). `current_file` list/get
+are session-read operations routed to the GUI addon. `asset_save`, `asset_import` and
+`asset_selftest` are write-gated ops served by the shared Python `workflow.asset` module in both GUI
+and Gateway. Saves only create new files (never overwrite), use atomic placement with temp files plus
+`os.link`/`O_EXCL` fallback and race handling, refuse the current file as target, sanitize Windows
+reserved names and illegal characters cross-platform, plan `-2..-100` suffixes, and treat thumbnails
+as best-effort with a structured thumbnail receipt. If temporary unlink fails after a successful
+save, the save still succeeds and returns a warnings entry with code `temp_cleanup_failed` and
+`message`; scans ignore `.tmp-*`. The add-on resolves the target Blender library and subfolder through
+its own preferences (`asset_library_name` default `DSH Assets`, `asset_subfolder`, read-only
+`resolved_library_path`). A user-selected external library owns the saved asset; the
+`register_target_provider` / `SaveTarget` seam keeps the Python saver independent of addon
+preferences or host config. `asset_import` appends or links 1–20 local refs, rolls back newly created
+data on failure, returns `asset_already_in_scene` when already present (no `.001` copy), and imports
+Essentials locally. `asset_selftest` runs an isolated save → list → get → import loop in a temporary
+directory and cleans up without touching real libraries or the scene.
+
+`asset_list`/`asset_get`/`asset_help` are in `readOnlyOps` and `sessionFreeOps`, but the generated
+args-aware policy gives `asset_list.source=current_file` and `asset_get.ref.source=current_file` a
+`sessionRead`/`needsSession` mode that requires a ready GUI session even when `dry_run=true`; host
+`opGateMode`, Gateway middleware and `/plan` all consume the same args-aware result. `asset_save`,
+`asset_import` and `asset_selftest` remain behind the normal write gate. `asset_get` attaches at most
+one image by default and always best-effort unlinks its returned temporary PNGs (success, read/save
+failure or explicit `attach_images:false`) with `toWslPath` compatibility; cleanup failure is
+diagnostic only. Asset lists and metadata never return pixels in JSON; temporary PNGs live in the OS
+temp directory with `dsh-asset-*.png` names.
+
+The add-on `DSH Assets` panel in the Asset Browser sidebar (`FILE_BROWSER`/`TOOL_PROPS`) reads
+`context.selected_assets`, shows names/id types/source labels/paths and multi-select counts, disables
+sending at 0 or 21+ with a max-20 hint (never truncates), catches draw errors via `log_panel_error`,
+and is read-only (no scene/selection/thumbnail/version work). `dshbb.send_asset_to_dsh` polls 1–20
+and reuses the existing `/host/selection` POST via `build_asset_payload`/`send_asset_to_dsh` with
+`selection.kind=asset`, active-first deduped refs and optional metadata tags only. The host
+`selectionstore` validates `kind=asset` wholesale: 1–20 refs, four sources, 36 host id types, name
+non-empty and at most 200 chars, `library` null or at most 500 chars with absolute-path form for
+`dsh`/`user`, optional tags max 20 with each item at most 100 chars and deduped; any violation returns
+structured `invalid_asset_selection` (HTTP 400) and does not advance `seq`. Server-derived
+`count`/`names` come from cleaned refs; legacy objects/collection behavior is unchanged. Web and TUI
+share the `selectionMessageText` asset plain-text draft; TUI additionally uses `selectionChipTitle`, while DSH desktop/Web `InputActions.insertText` inserts plain text without creating a native reference chip.
 
 ### Animation analysis (animation family)
 
@@ -385,7 +442,7 @@ Python code is grouped into seven domains, not a flat file list:
 
 - kernel: act, boot, dispatch, engine, errors, facts, kit, offline bootstrap, paths, result, runner,
   session, worker;
-- workflow: audit, contract, evalharness, gate, pipeline, plan, presets, txn;
+- workflow: asset, audit, contract, evalharness, gate, pipeline, plan, presets, txn;
 - geometry: blockout, faceeval, generator, geo, mesh_fix, sculpt, shapegen, shapesolve, surface,
   sweep, uv_tools;
 - assembly: assembly, clearance, human, vehicle;
@@ -432,7 +489,7 @@ commands, state, protocol, selection, recorders, assets, integrations, and UI la
 is gone; `protocol/commands.py` is the declaration and `generated/commands.py` is the projection. The release artifact is a deterministic zip built from that
 package.
 
-The addon version is 2.1.1 and protocol is 13; it installs only as a Blender extension. A
+The addon version is 2.2.0 and protocol is 13; it installs only as a Blender extension. A
 register/unregister round trip is part of the tests.
 `blender/addon/dsh_blender_bridge/protocol/commands.py` is the only command declaration; the
 generated projections are `generated/commands.py` and `runtime/catalog/commands.generated.ts`.
@@ -445,6 +502,11 @@ protocol do not change during that migration.
 
 The addon has two enforced internal boundaries: `assets.io` may not import `commands`, and
 `ui.panels` may not import `integrations`. Both are import-linter contracts in `pyproject.toml`.
+The Asset Browser sidebar (`ui/panels/asset_browser.py`, `DSHBB_PT_AssetBrowser`) and
+`dshbb.send_asset_to_dsh` are thin read-only adapters over `commands.selection`; sending reuses the
+existing selection POST and adds no wire command. Add-on preferences expose `asset_library_name`
+(default `DSH Assets`), `asset_subfolder` and read-only `resolved_library_path`; the SaveTarget
+provider seam is registered lazily before GUI execution.
 
 Credentials have one owner: the add-on preferences. `config.get_credential` reads a process-local
 session override (the Hyper3D free-trial button), then the preferences, then the `DSHBB_*` environment
@@ -460,7 +522,7 @@ manual-port, and confirm/reject controls in the N-panel. Preferences are written
 thread and published as an immutable snapshot; the connection thread only reads that snapshot and
 reports bound-port changes through a callback. `auto_follow` is off by default, explicit env/manual
 port locks suppress prompts, and unbound hosts never prompt. This discovery/reconnect layer does not
-change the handshake or protocol version (still 2.1.1 / protocol 13).
+change the handshake or protocol version (still 2.2.0 / protocol 13).
 
 ## 6. Build, package, and release
 
@@ -507,7 +569,7 @@ all runtime Python is typed. There is no checked-in ruff baseline: every violati
 
 These are the rules that protect the architecture:
 
-- 6 tools / 7 capabilities / 36 families / 240 ops / 25 addon commands / 29 routes / protocol 13 stay stable unless a
+- 6 tools / 7 capabilities / 37 families / 246 ops / 25 addon commands / 29 routes / protocol 13 stay stable unless a
   declared migration changes them. The 25 addon commands are the registered dispatch surface; the
   transport-only ping is the 26th wire command.
 - src/index.ts stays entry-only; production files stay under the line budgets enforced by the
@@ -605,15 +667,17 @@ from the size scanners and validated by that row.
   render both the TypeScript projection and the addon's Python schema.
 - `tools.json` is the one source for the six public tool schemas. The `blender_op.op` enum is projected from
 the runtime catalog's public `prefix + local name` values, three local meta ops and the action-scoped
-`loop`/`opt`/`preset` subactions: 240 raw catalog entries collapse to 239 unique public names, plus 3 meta and
-13 unique subactions gives 255 values. The host uses the generated plan-name set for early validation, and each
+`loop`/`opt`/`preset` subactions: 246 raw catalog entries collapse to 245 unique public names, plus 3 meta and
+13 unique subactions gives 261 values. The host uses the generated plan-name set for early validation, and each
 HTTP subaction route validates against its own group before dispatch. `AttachmentRef` is an expanded object
 schema (`attachmentId`, `mediaType`, `bytes`, `width`, `height`; optional `name`) on all six tools; host producers
 return that shape directly rather than error strings. `blender_run` preserves the boolean-or-name `camera` union,
 plain-object-or-JSON-string `tune.args`, and the full headless field set documented in the tutorial.
 - `op-policy.json` separates three axes: no write grant (`readOnly`), whether a real GUI scene is needed
-(`needsSession` / `sessionRead`), and membership in the explicit 15-op `sessionFreeOps` allowlist. The generated
-`planGateMode` and Gateway middleware both consume it. Session-free ops bypass only the `/plan` session gate;
+(`needsSession` / `sessionRead`), and membership in the explicit 19-op `sessionFreeOps` allowlist
+(including `asset_list`/`asset_get`/`asset_help`, with args-aware `current_file` rules that require a
+read-only session even under `dry_run` so `dry_run` never bypasses the session gate). The generated
+`planGateMode`, host `opGateMode` and Gateway middleware all consume the same args-aware result. Session-free ops bypass only the `/plan` session gate;
 `audit_mesh` and other scene reads still need an attached session without acquiring a write lease, and writes
 remain gated. Unknown or cross-action names are rejected as `invalid_params`, not guessed.
 - `runtime/core/dispatcher/plan-call.ts` adapts declarative `montage` arguments at the TypeScript boundary:

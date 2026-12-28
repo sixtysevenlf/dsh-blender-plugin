@@ -14,6 +14,21 @@ export function selectionChipTitle(sel: unknown): string {
     const t = String(v == null ? '' : v)
     return t.length > n ? t.slice(0, n - 1) + '…' : t
   }
+  if (s.kind === 'asset') {
+    const assets = asArray(s.assets)
+    const first = asRecord(assets[0])
+    const names = asArray(s.names)
+    const count =
+      typeof s.count === 'number' && Number.isFinite(s.count)
+        ? s.count
+        : assets.length || names.length
+    if (count === 1) {
+      const name = clip(names[0] || first.name, 20)
+      const source = text(first.source) || 'unknown'
+      return 'Blender 资产 · ' + (name || '1 件') + '（' + source + '）'
+    }
+    return 'Blender 资产 · ' + String(Number(count) || 0) + ' 件'
+  }
   if (s.kind === 'collection')
     return 'Blender 集合 · ' + clip(s.collection) + '（' + String(Number(s.count) || 0) + ' 件）'
   const sub = asRecord(s.sub)
@@ -57,7 +72,11 @@ export async function selectionTick(deps: {
     )
   }
   if (!txt) {
-    await done(false, { reason: '没有对象名可插入（空选中）' })
+    const reason =
+      asRecord(selection).kind === 'asset'
+        ? '没有可插入的资产引用（空选中）'
+        : '没有对象名可插入（空选中）'
+    await done(false, { reason: reason })
     return
   }
   let staged: boolean

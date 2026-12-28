@@ -6,6 +6,7 @@
     "packages": [
       "animation",
       "assembly",
+      "asset",
       "audit",
       "blockout",
       "contract",
@@ -112,6 +113,9 @@
       "targetDomain": "assembly",
       "legacyDomain": "assembly",
       "legacyModule": "assembly"
+    },
+    "asset": {
+      "targetDomain": "workflow"
     },
     "audit": {
       "targetDomain": "workflow",

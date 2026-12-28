@@ -6,16 +6,16 @@
 
 This repository is the **DSH × Blender plugin** (v3.1.0-alpha.2): a DeepSeek Harness plugin that drives a live
 Blender session over a loopback TCP bridge. Model surface: **6 tools** (`blender_session` / `blender_op` / `blender_py` / `blender_see` / `blender_run` / `blender_inspect`); planning surface:
-**36 families / 240 ops**; Blender addon **v2.1.1 / protocol 13** (Blender extension install); Gateway `127.0.0.1:29877`, addon dials the Gateway (no inbound port). Historical note: the retired defaults 39877/9877 appear only in historical records. Ports, config keys, and paths are facts of [docs/配置参考.md](docs/配置参考.md) — never invent them.
+**37 families / 246 ops**; Blender addon **v2.2.0 / protocol 13** (Blender extension install); Gateway `127.0.0.1:29877`, addon dials the Gateway (no inbound port). Historical note: the retired defaults 39877/9877 appear only in historical records. Ports, config keys, and paths are facts of [docs/配置参考.md](docs/配置参考.md) — never invent them.
 
 <!-- dsh:counts:model:start -->
-6 tools · 36 families · 240 ops
+6 tools · 37 families · 246 ops
 <!-- dsh:counts:model:end -->
 <!-- dsh:counts:addon:start -->
 25 commands · 26 wire · protocol 13
 <!-- dsh:counts:addon:end -->
 <!-- dsh:counts:version:start -->
-plugin 3.1.0-alpha.2 · addon 2.1.1
+plugin 3.1.0-alpha.2 · addon 2.2.0
 <!-- dsh:counts:version:end -->
 
 ## 1. Commands (single source)
@@ -63,7 +63,7 @@ Flow: DSH host → `src/` tools → backend HTTP → engine dispatch → Blender
 
 - **Installed means verified.** GUI: `doctor` returns `kind=ok`; headless: `blender_run(kind="headless")` submit + `wait`/`collect` returns outputs. Never report success otherwise.
 - **Install, config, and troubleshooting facts** live in [docs/操作教程.md](docs/操作教程.md) and [docs/配置参考.md](docs/配置参考.md); read them before advising.
-- **Only the bundled addon is supported** (`blender/addon/dsh_blender_bridge.zip`, v2.1.1 / protocol 13); MCP for Blender is unsupported since v2.3; migration is in [MIGRATIONS.md](MIGRATIONS.md).
+- **Only the bundled addon is supported** (`blender/addon/dsh_blender_bridge.zip`, v2.2.0 / protocol 13); MCP for Blender is unsupported since v2.3; migration is in [MIGRATIONS.md](MIGRATIONS.md).
 - **Tool and op names come from the catalog**: `blender_op(op="catalog")`; fix from `did_you_mean`.
 - **Not installed / not covered**: landmark and face (no cv2 or MediaPipe), OCR, DXF, Open3D / manifold3d / glTF-Validator. Never document them as supported.
 - **GUI first, headless jobs.** Work over one minute goes to `blender_run(action="submit", kind=render|headless)`; poll by job id — a client timeout is not a failed job.
@@ -76,6 +76,7 @@ Flow: DSH host → `src/` tools → backend HTTP → engine dispatch → Blender
   product's own OS-temp/home behavior in tests. `local-workspace/` is disposable agent scratch; fix
   generators rather than hiding junk in `.gitignore`.
 - **No new rule files.** A lesson learned goes into this file or the architecture guide.
+- **Asset library (`asset_*`)**: six ops (`asset_save/list/get/import/selftest/help`) share `AssetRef` over `dsh/user/essentials/current_file` (36 assetable ID types verified on Blender 4.2.23; KEY/LIBRARY/WINDOWMANAGER excluded); managed root is `<profile home>/assets` via `settings.assets.root`/`DSH_ASSET_ROOT` (no host `assetLibraryDir`); saves only create new atomic files with filename sanitization, Essentials are locally importable, `asset_get` attaches max 1 temp PNG and cleans it, `asset_not_local` is addon-send-only, current_file session-read applies even with `dry_run`; see [docs/配置参考.md](docs/配置参考.md) §14.
 
 ## 4. Task routing
 
@@ -92,8 +93,8 @@ Flow: DSH host → `src/` tools → backend HTTP → engine dispatch → Blender
 
 ## 5. Definition of done
 
-- Typecheck and the tests for the touched layer pass; contract counts stay 6 tools / 36 families /
-  240 ops / 25 addon commands / 29 routes / protocol 13 unless the change declares a new count.
+- Typecheck and the tests for the touched layer pass; contract counts stay 6 tools / 37 families /
+  246 ops / 25 addon commands / 29 routes / protocol 13 unless the change declares a new count.
   The addon count is 25 **registered** commands; the transport-only `ping` makes 26 wire commands.
   The single truth is `blender/addon/dsh_blender_bridge/protocol/commands.py` (see architecture §5).
 - Every spec MUST has a task and a verification that can fail; the plan review checks it.

@@ -140,7 +140,10 @@ export function dispatchVirtualGuiRpc(binding: GatewayBinding) {
 /** 把权限/安装端点挂到 DSH 的认证 RPC 通道；没有 connection 服务时静默跳过。 */
 export function registerVirtualGuiPermissionRpc(ctx: HostContext, binding: GatewayBinding): void {
   if (typeof ctx.inject !== 'function') return
-  ctx.inject(['connection'], (scope: HostContext) => {
+  // DSH 0.4 HostConnectionService registers the route via owner.effect and
+  // requires webServer on that effect; wait for both services so startup order
+  // cannot drop the route before the HTTP server service exists.
+  ctx.inject(['connection', 'webServer'], (scope: HostContext) => {
     const connection = connectionOf(scope)
     if (!connection) return
     try {
