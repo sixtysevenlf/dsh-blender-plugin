@@ -37,3 +37,42 @@
 - 并行 DNN change 的隔离基线测试不以本 change 为前置；建模新增的生成物（建模动作 enum、描述、schema 分支）不写入 DNN 基线策略与 `blender_op` 基础参数表，也不改写 `vision_*` 列表或既有视觉回执。
 - 共用面（`contracts/source/op-policy.json`、`contracts/source/modeling.json`、生成协议、tool-surface、计数锁、`src/plugin.ts`／`plugin-lifecycle.ts`、`package.json`、`CHANGELOG`／docs）由集成 owner 在合流后串行运行生成器统一重算计数与锁测试；本任务不手改生成物、不写死合并后的计数，也不勾选任务清单。
 - 未验边界：本集成测试不执行真实 DNN 推理／模型下载／GPU 路径，不替代 DNN change 自身的 worker、模型与运行时测试；`vision_selftest` 只验证可见性与策略；DSH Web／Desktop 的真实宿主安装验收由相应回放与双端任务另行记录。
+
+## 8.4 world-space join：坐标语义行为修正与显式 breaking 迁移
+
+本条目对应[任务 8.4](../../openspec/changes/rebuild-agent-modeling-workflow/tasks.md)，记录本次交付的 Python 内核、真实 Blender 4.2 回归与迁移说明。契约声明、Host 描述、生成物与公开分派接线不在本次写面，阻塞见下方。旧 [1.2 黄金语义夹具](../../tests/integration/blender/modeling/legacy_geometry_semantics.py) 与其黄金文件保持原样，本条目不改写 1.2 历史证据或断言。
+
+### 行为修正（breaking）
+
+- 旧 `geometry.geo.join(objs, name=None, coll=None, owner=None)` 直接 `bm.from_mesh(o.data)` 合并基础网格并丢弃每个对象的 `matrix_world`：A 在世界 x[0,1]、B 基础数据 x[0,1] 但 `object.location.x=3` 时，旧结果只剩 x[0,1]（1.2 黄金记录 `legacy_join_discards_world_transform`）。
+- 新内核 `blender/python/dsh_blender_runtime/modeling/immediate/join.py`（临时动作常量 `modeling_join_world_space`，尚未冻结或接线）把每个源对象的完整 `matrix_world`（平移、旋转、非均匀缩放；负行列式源自动翻转面绕序）烘焙进顶点，结果网格位于世界坐标，结果对象（首个目标）的 `matrix_world` 重置为单位阵。同一旧例的世界 x 覆盖 `[0,1]` 与 `[3,4]`，顶点 16／边 24／面 12／三角面 24。
+- 材质：按出现顺序合并材质槽（同一材质数据块去重），面 `material_index` 按源槽映射重写；示例保留 `MatA`→槽 0 与 `MatB`→槽 1，各 6 个面。
+- 归属与身份：首个目标对象保留稳定资源 ID，提交后 revision 前进 1；其 `dsh.owner` 默认保留，可用显式 `owner` 覆盖；`name` 可重命名结果对象与网格。其余源对象及其独占网格被消费删除并在资源索引中 tombstone：旧引用解析为 `modeling_resource_missing`，旧 revision 为 `modeling_revision_conflict`。回执 `plan` 标记 `exclusive_scope=true` 并列出读、写、消费、删除集，`intent.persistence="bake"`。
+- 拒绝：新内核不接受任何请求旧丢变换语义的字段（如 `apply_transform`、`preserve_world` → `invalid_params`）；空或重复 targets、非对象引用、非网格对象、带 modifier 或带子对象的目标、共享网格（`users != 1`）均在任何写入前拒绝；未知动作名（含旧别名 `modeling_join`）返回 `unsupported`。缺少可信 caller／session／独占 scope 或 scope 不匹配均 fail-closed，不绕过既有保护。
+
+### 影响调用者
+
+- 任何依赖 `geo.join` 只合并基础局部坐标、或期待其它对象世界变换被静默丢弃的调用者都受 breaking 影响：合并结果位于世界坐标，结果对象变换为单位阵，先前挂在结果对象上的变换不再参与二次变换。
+- 仍需要“局部数据坐标合并”的调用者必须先显式把各对象变换烘焙或清零（使 `matrix_world == identity`）再调用 join；新内核不提供旧错误语义选项或兼容开关。
+- 带 modifier 的源对象不会被静默丢 modifier：先显式固化或移除 modifier 再 join；共享网格、带子对象的目标先拆分或解除父子关系。
+- 仍调用旧 `geometry.geo.join` 的调用者当前继续得到旧行为；迁移后应改用新的内核入口（见下）或等待公开动作接线完成。
+
+### 迁移方式
+
+1. 为待合并对象及其独占网格建立稳定引用：通过 `resources.adopt(mesh, "mesh")` 与 `resources.adopt(ob, "object")`（或既有内核引用）。
+2. 构造新调用：`from dsh_blender_runtime.modeling.immediate import join as join_kernel`，调用 `join_kernel.dispatch(join_kernel.JOIN_WORLD_SPACE, {"targets": [base_ref, other_ref, ...], "name"?: "...", "owner"?: "..."}, trusted_context)`；`trusted_context` 必须包含可信 `caller`（`main`／`sub`）、活跃且已授权的 `session` 以及 `{"id": session_id, "kind": "exclusive"}` 写 scope；全部 `targets` 为 `ResourceRef`，首个目标为结果对象。
+3. 始终使用回执 `affected[0]`／`joined.base` 的新对象引用与 `joined.mesh` 的新网格引用；不要复用旧 revision 或已消费源引用。`joined.sources` 记录每个源的顶点／面／三角面／材质归属，`joined.materials` 为合并后的槽顺序。
+4. 接线完成后可由模型面经新动作名调用同一内核；本内核不提供旧名转发、隐藏 alias 或旧语义兼容开关。
+
+### 接线阻塞
+
+- 协议与生成物：`contracts/source/modeling.json` 尚未声明 `modeling_join_world_space`；`contracts/source/**`、`contracts/derived/**`、`shared/protocol/**`、`runtime/catalog/data.generated.ts`、`runtime/core/dispatcher/routes.generated.ts`、`blender/python/dsh_blender_runtime/generated/registry.py` 均未更新，须由集成 owner 按 4.0 生成器流程在声明后重算；本次不改契约、生成器、TS、OpenSpec 或计数锁。
+- Host 描述与公开分派：`src/modeling/operators/descriptors.ts` 未加入新动作描述；`modeling/intents.py` 与 `modeling/actions/dispatch.py` 不在本任务写面，因此 `actions.dispatch.execute("modeling_join_world_space", ...)`（以及 `modeling_join`）当前返回 `unsupported` 且零场景改写（回归已覆盖该拒绝例）。
+- 旧 `geometry.geo.join` 移除／改义：受 1.2 冻结黄金约束，`legacy_geometry_semantics.py` 与 `legacy-geometry-golden.json` 仍断言旧缺陷 `legacy_join_discards_world_transform`；按本任务要求不改 1.2 历史证据／断言，故旧 helper 暂保留未改，也未删除旧公开 op。因此在接线与旧 helper 处理前，“旧错误语义不可经旧名调用”尚未满足；需用户或集成 owner 决定更新 1.2 证据或在同一波次移除旧 helper。新内核不委托也不别名到旧 helper（回归以替换哨兵证明）。
+- 未退役任何旧名：8.10 的旧建模名退役、迁移台账勾选、算子目录／帮助／计数更新均未执行；8.3 的其它立即几何搬移未混入本提交。
+
+### 回归证据
+
+- 精确命令：`node scripts/modeling-bpy-fixture.mjs tests/integration/blender/modeling/join_world_space.py`（真实 Blender 4.2.23 隔离背景进程，factory startup）。
+- 覆盖：旧例 A/B 的世界范围 `[0,1]`＋`[3,4]` 与顶点／三角面／材质槽／面归属／`dsh.owner`／资源引用与 tombstone；旋转＋非均匀缩放对象矩阵回归（含源与结果边界、体积、材质归属、重命名与 owner 覆盖）；负行列式镜像源绕序修正；拒绝例（旧别名、旧语义字段、空／重复 targets、非对象引用、非网格、带 modifier、带子对象、共享网格、缺失或过期引用、上下文与 scope 拒绝、公开分派未接线拒绝）；迁移文档与 CHANGELOG 契约断言。
+- 红绿记录：实现前该 fixture 在真实 Blender 4.2.23 以 `ModuleNotFoundError: dsh_blender_runtime.modeling.immediate` 失败（红例提交 `1a27af1`）；实现后同命令退出 0。
