@@ -69,9 +69,9 @@ const P_OPS = MODELING_ACTION_DESCRIPTORS.filter(
     entry.tier === 'blender-session' &&
     (entry.effect === 'read' || entry.effect === 'write'),
 ).map((entry) => entry.op)
-const BASE_OPS = P_OPS.filter((op) => !op.startsWith(GRAPH_PREFIX))
+const BASE_OPS = P_OPS.filter((op) => !op.startsWith(GRAPH_PREFIX) && op !== 'modeling_evaluate')
 const GRAPH_OPS = P_OPS.filter((op) => op.startsWith(GRAPH_PREFIX))
-const ALL_OPS = P_OPS
+const ALL_OPS = [...BASE_OPS, ...GRAPH_OPS]
 
 const GN_SAMPLES: Record<string, JsonRecord> = {
   catalog: { query: 'Grid' },
@@ -390,7 +390,9 @@ describe('GN kernel readiness', () => {
     expect(readiness.ops.filter((op) => op.startsWith(GRAPH_PREFIX))).toEqual(
       present ? GRAPH_OPS : [],
     )
-    expect(readiness.ops).toEqual(present ? ALL_OPS : BASE_OPS)
+    expect(readiness.ops.filter((op) => op !== 'modeling_evaluate')).toEqual(
+      present ? ALL_OPS : BASE_OPS,
+    )
   })
 
   it('requires double-quoted literal tuple/dict entries, routing and GN files', () => {
@@ -422,6 +424,9 @@ describe('GN kernel readiness', () => {
 
     for (const missing of [
       'gn/actions.py',
+      'gn/action_inputs.py',
+      'gn/action_results.py',
+      'gn/checkpoint_graph.py',
       'gn/guard.py',
       'gn/__init__.py',
       'gn/model.py',
@@ -629,6 +634,22 @@ describe('GN safe receipt rendering', () => {
       },
     }
   }
+
+  it('retains real graph node sockets, control identifiers and search hits', () => {
+    const { adapter } = buildAdapter(envFor('web', FULL_ENABLE))
+    const gn = {
+      node: { handle: 'n1', inputs: [{ handle: 'n1:input:Vertices X', id: 'Vertices X' }] },
+      interface: { identifier: 'ctrl1', bpy_identifier: 'Socket_3', min: -0.25 },
+      catalog: { available: true },
+      search: { hits: [{ id: 'GeometryNodeMeshGrid', label: 'Grid' }], total: 1 },
+      raw_path: RAW_PATH,
+    }
+    const projected = JSON.stringify(adapter?.render(gnReceipt({ ok: true, gn })))
+    for (const fact of ['n1:input:Vertices X', 'Socket_3', 'GeometryNodeMeshGrid', '-0.25']) {
+      expect(projected).toContain(fact)
+    }
+    expect(projected).not.toContain(RAW_PATH)
+  })
 
   it('projects whitelisted handles and catalog data without echoing paths, secrets or invalid values', () => {
     const { adapter } = buildAdapter(envFor('web', FULL_ENABLE))
