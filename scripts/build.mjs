@@ -32,7 +32,9 @@ const tsc = (printed.stdout || '').trim()
 
 function buildPolicy() {
   const script = path.join(HERE, 'build-modeling-policy.mjs')
-  console.log('build: modeling evaluation policy (config + approved rulepack → lib/modeling/evaluation-policy-v1.json)')
+  console.log(
+    'build: modeling evaluation policy (config + approved rulepack → lib/modeling/evaluation-policy-v1.json)',
+  )
   if (!fs.existsSync(script)) {
     console.error('build: scripts/build-modeling-policy.mjs 不存在 —— 评估策略无法打包')
     return 1
