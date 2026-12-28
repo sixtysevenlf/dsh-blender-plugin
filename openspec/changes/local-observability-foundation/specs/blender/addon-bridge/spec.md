@@ -4,7 +4,7 @@
 
 ### Requirement: Addon 使用标准库能力写结构化实例日志
 
-Addon MUST 使用 Python 标准库日志设施输出单行 JSONL，不引入第三方 Python 依赖；每个 Blender/addon 实例 MUST 写独立文件到受管日志目录（可由环境变量覆盖），字段至少含时间、级别、事件、service=addon、pid 与可用 instanceId/requestId。日志故障 MUST 回退到 stderr/内存状态且不得使命令失败。
+Addon MUST 使用 Python 标准库日志设施输出单行 JSONL，不引入第三方 Python 依赖；每个 addon 进程 MUST 写 pid 唯一的独立文件到受管实例目录（可由环境变量覆盖）并持有该 pid 的独占活性锁，握手被拒绝或同实例的并发进程不得共用/破坏活跃进程文件；字段至少含时间、级别、事件、service=addon、pid 与可用 instanceId/requestId。日志故障 MUST 回退到 stderr/内存状态且不得使命令失败。
 
 #### Scenario: 连接生命周期写入实例日志
 - **WHEN** addon 连接 Gateway、断开、重连失败或拒绝握手
