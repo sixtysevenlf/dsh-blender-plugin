@@ -3,8 +3,9 @@ import {
   ModelingRollout,
   modelingSelectors,
   operatorSelectors,
+  workflowSelectors,
 } from '../../../../src/modeling/rollout.js'
-import type { OperatorSelectors } from '../../../../src/modeling/rollout.js'
+import type { OperatorSelectors, WorkflowSelectors } from '../../../../src/modeling/rollout.js'
 
 const version = '0.4.0-alpha.1'
 const plan = (...enable: string[]) => ({ version, enable })
@@ -367,6 +368,328 @@ describe('operator selectors', () => {
     const selectors = operatorSelectors('web', envFor('web', ['4.1', '4.2']))
     expect(() =>
       selectors.operators(legacy, () => {
+        throw new Error('already started')
+      }),
+    ).toThrow('already started')
+    expect(legacy).not.toHaveBeenCalled()
+  })
+})
+
+describe('workflow selectors', () => {
+  const alpha2 = '0.4.0-alpha.2'
+  const alpha1 = '0.4.0-alpha.1'
+  const keys = [
+    'externalFence',
+    'kernelActions',
+    'taskPanel',
+    'taskProjection',
+    'taskTransport',
+    'viewEvidence',
+  ]
+  const full = ['4.1', '4.2', '3.6', '3.7', '3.8', '3.9', '3.10', '4.9', '4.10', '6.7']
+  const routes = [() => 'legacy', () => 'candidate'] as const
+  const envFor = (
+    target: 'web' | 'desktop',
+    enable: readonly string[],
+    version: unknown = alpha2,
+  ) => ({
+    [key]: JSON.stringify({ [target]: { version, enable } }),
+  })
+  const outcomes = (profile: string | null | undefined, env: NodeJS.ProcessEnv) => [
+    workflowSelectors(profile, env).taskProjection(...routes),
+    workflowSelectors(profile, env).taskTransport(...routes),
+    workflowSelectors(profile, env).taskPanel(...routes),
+    workflowSelectors(profile, env).externalFence(...routes),
+    workflowSelectors(profile, env).kernelActions(...routes),
+    workflowSelectors(profile, env).viewEvidence(...routes),
+  ]
+  const allLegacy = ['legacy', 'legacy', 'legacy', 'legacy', 'legacy', 'legacy']
+
+  it('returns a frozen six-selector surface that defaults to legacy on both targets', () => {
+    for (const target of ['web', 'desktop'] as const) {
+      const selectors: WorkflowSelectors = workflowSelectors(target, {})
+      expect(Object.isFrozen(selectors)).toBe(true)
+      expect(Object.keys(selectors).sort()).toEqual(keys)
+      for (const choose of Object.values(selectors)) {
+        expect(choose.length).toBe(2)
+        const candidate = vi.fn(() => 'candidate')
+        expect(choose(() => 'legacy', candidate)).toBe('legacy')
+        expect(candidate).not.toHaveBeenCalled()
+      }
+    }
+  })
+
+  it.each(['web', 'desktop'] as const)(
+    'enables workflow selectors cumulatively on %s only when every prerequisite is opted in',
+    (target) => {
+      const other = target === 'web' ? 'desktop' : 'web'
+      const base = ['4.1', '4.2', '3.6', '3.7']
+      expect(outcomes(target, envFor(target, base))).toEqual(allLegacy)
+      expect(outcomes(target, envFor(target, [...base, '3.8']))).toEqual([
+        'candidate',
+        'legacy',
+        'legacy',
+        'legacy',
+        'legacy',
+        'legacy',
+      ])
+      expect(outcomes(target, envFor(target, [...base, '3.8', '3.9']))).toEqual([
+        'candidate',
+        'candidate',
+        'legacy',
+        'legacy',
+        'legacy',
+        'legacy',
+      ])
+      const panel = envFor(target, [...base, '3.8', '3.9', '3.10'])
+      expect(outcomes(target, panel)).toEqual([
+        'candidate',
+        'candidate',
+        'candidate',
+        'legacy',
+        'legacy',
+        'legacy',
+      ])
+      expect(outcomes(other, panel)).toEqual(allLegacy)
+      expect(outcomes(target, envFor(target, ['4.1', '4.2']))).toEqual(allLegacy)
+      expect(outcomes(target, envFor(target, ['4.1', '4.2', '4.9']))).toEqual([
+        'legacy',
+        'legacy',
+        'legacy',
+        'candidate',
+        'legacy',
+        'legacy',
+      ])
+      expect(outcomes(target, envFor(target, ['4.1', '4.2', '4.9', '4.10']))).toEqual([
+        'legacy',
+        'legacy',
+        'legacy',
+        'candidate',
+        'candidate',
+        'legacy',
+      ])
+      expect(outcomes(target, envFor(target, ['4.1', '4.2', '4.10']))).toEqual(allLegacy)
+      expect(outcomes(target, envFor(target, ['4.1', '4.2', '6.7']))).toEqual([
+        'legacy',
+        'legacy',
+        'legacy',
+        'legacy',
+        'legacy',
+        'candidate',
+      ])
+      expect(outcomes(other, envFor(target, ['4.1', '4.2', '4.9', '4.10', '6.7']))).toEqual(
+        allLegacy,
+      )
+    },
+  )
+
+  it('closes only selectors whose own prerequisites are missing', () => {
+    const base = ['4.1', '4.2', '3.6', '3.7']
+    const cases: Array<[string[], boolean, boolean, boolean, boolean, boolean, boolean]> = [
+      [['4.1', '4.2', '3.6', '3.8'], false, false, false, false, false, false],
+      [['4.1', '4.2', '3.6', '3.7', '3.9'], false, false, false, false, false, false],
+      [['4.1', '4.2', '3.6', '3.7', '3.8', '3.10'], true, false, false, false, false, false],
+      [['4.1', '4.2', '3.6', '3.7', '3.8', '3.9'], true, true, false, false, false, false],
+      [[...base, '3.8', '3.9', '3.10'], true, true, true, false, false, false],
+      [['4.1', '4.9'], false, false, false, false, false, false],
+      [['4.2', '4.9'], false, false, false, false, false, false],
+      [['4.1', '4.2', '4.9'], false, false, false, true, false, false],
+      [['4.1', '4.2', '4.10'], false, false, false, false, false, false],
+      [['4.1', '4.2', '4.9', '4.10'], false, false, false, true, true, false],
+      [['4.1', '4.2', '6.7'], false, false, false, false, false, true],
+      [['4.1', '6.7'], false, false, false, false, false, false],
+    ]
+    for (const [
+      enable,
+      taskProjection,
+      taskTransport,
+      taskPanel,
+      externalFence,
+      kernelActions,
+      viewEvidence,
+    ] of cases) {
+      const selectors = workflowSelectors('web', envFor('web', enable))
+      expect([
+        selectors.taskProjection(...routes),
+        selectors.taskTransport(...routes),
+        selectors.taskPanel(...routes),
+        selectors.externalFence(...routes),
+        selectors.kernelActions(...routes),
+        selectors.viewEvidence(...routes),
+      ]).toEqual([
+        taskProjection ? 'candidate' : 'legacy',
+        taskTransport ? 'candidate' : 'legacy',
+        taskPanel ? 'candidate' : 'legacy',
+        externalFence ? 'candidate' : 'legacy',
+        kernelActions ? 'candidate' : 'legacy',
+        viewEvidence ? 'candidate' : 'legacy',
+      ])
+    }
+  })
+
+  it('re-reads the environment on every call and skips the candidate while disabled', () => {
+    const env: NodeJS.ProcessEnv = {}
+    const selectors = workflowSelectors('web', env)
+    const legacy = vi.fn(() => 'legacy')
+    const candidate = vi.fn(() => 'candidate')
+    expect(selectors.taskProjection(legacy, candidate)).toBe('legacy')
+    expect(candidate).not.toHaveBeenCalled()
+    env[key] = JSON.stringify({
+      web: { version: alpha2, enable: ['4.1', '4.2', '3.6', '3.7', '3.8'] },
+    })
+    expect(selectors.taskProjection(legacy, candidate)).toBe('candidate')
+    env[key] = JSON.stringify({ web: { version: alpha2, enable: ['4.1', '4.2', '3.6', '3.7'] } })
+    expect(selectors.taskProjection(legacy, candidate)).toBe('legacy')
+    delete env[key]
+    expect(selectors.taskProjection(legacy, candidate)).toBe('legacy')
+    expect(candidate).toHaveBeenCalledTimes(1)
+    expect(legacy).toHaveBeenCalledTimes(3)
+  })
+
+  it('evaluates all prerequisites from one environment value per call', () => {
+    let reads = 0
+    const value = JSON.stringify({ web: { version: alpha2, enable: full } })
+    const env = {
+      get DSH_BLENDER_MODELING_ROLLOUT() {
+        reads += 1
+        return value
+      },
+    } as NodeJS.ProcessEnv
+    const selectors = workflowSelectors('web', env)
+    expect(selectors.taskPanel(...routes)).toBe('candidate')
+    expect(reads).toBe(1)
+    for (const choose of Object.values(selectors)) {
+      expect(choose(...routes)).toBe('candidate')
+    }
+    expect(reads).toBe(7)
+  })
+
+  it.each([
+    ['{', 'invalid_plan'],
+    ['null', 'invalid_plan'],
+    [JSON.stringify({ web: { version: alpha2, enable: '4.1' } }), 'invalid_plan'],
+    [JSON.stringify({ web: { version: alpha2, enable: [true] } }), 'invalid_plan'],
+    [
+      JSON.stringify({ web: { version: alpha2, enable: ['4.1', '4.2', '3.8', '3.8'] } }),
+      'invalid_plan',
+    ],
+    [
+      JSON.stringify({
+        web: { version: alpha2, enable: ['4.1', '4.2', '3.6', '3.7', '3.8', '3.1'] },
+      }),
+      'unsupported_version',
+    ],
+    [
+      JSON.stringify({ web: { version: alpha2, enable: ['4.1', '4.2', '3.6', '3.7', 'bad'] } }),
+      'unknown_slice',
+    ],
+    [JSON.stringify({ web: { version: 'next', enable: ['4.1', '4.2'] } }), 'unsupported_version'],
+    [
+      JSON.stringify({ web: { version: alpha2, enable: ['4.1', '4.2'], extra: true } }),
+      'invalid_plan',
+    ],
+  ])('workflow selectors fail closed for invalid scope %s', (value, code) => {
+    const env = { [key]: value }
+    expect(new ModelingRollout(env).inspect('web', '4.1')).toMatchObject({ ok: false, code })
+    for (const choose of Object.values(workflowSelectors('web', env))) {
+      expect(
+        choose(
+          () => 0,
+          () => 1,
+        ),
+      ).toBe(0)
+    }
+  })
+
+  it('keeps internal slices rejected at alpha.2 and closes every workflow selector', () => {
+    for (const internal of ['3.1', '3.2', '3.3', '3.4', '3.5', '3.11', '3.12', '3.13', '3.14']) {
+      const env = envFor('web', [...full, internal])
+      expect(new ModelingRollout(env).inspect('web', internal)).toMatchObject({ ok: false })
+      for (const choose of Object.values(workflowSelectors('web', env))) {
+        expect(
+          choose(
+            () => 0,
+            () => 1,
+          ),
+        ).toBe(0)
+      }
+    }
+  })
+
+  it('fails closed for near-miss alpha.2 versions and unknown profiles', () => {
+    for (const version of [
+      '0.4.0-alpha.20',
+      '0.4.0-alpha.3',
+      '0.4.0-alpha.2+local',
+      '0.4.0',
+      '0.4.0-alpha.2 ',
+      ['0.4.0-alpha.2'],
+    ]) {
+      const env = envFor('web', full, version)
+      for (const choose of Object.values(workflowSelectors('web', env))) {
+        expect(
+          choose(
+            () => 0,
+            () => 1,
+          ),
+        ).toBe(0)
+      }
+    }
+    const enabled = envFor('web', full)
+    for (const profile of ['tui', 'headless', '', '__proto__', 'constructor', undefined, null]) {
+      for (const choose of Object.values(workflowSelectors(profile, enabled))) {
+        expect(
+          choose(
+            () => 'legacy',
+            () => 'candidate',
+          ),
+        ).toBe('legacy')
+      }
+    }
+  })
+
+  it('keeps alpha.1 matrix semantics while workflow selectors run only at exact alpha.2', () => {
+    const env = envFor('web', full, alpha1)
+    const rollout = new ModelingRollout(env)
+    for (const id of ['3.8', '3.9', '3.10', '4.9', '4.10', '6.7']) {
+      expect(rollout.inspect('web', id)).toEqual({
+        ok: true,
+        enabled: true,
+        target: 'web',
+        version: alpha1,
+      })
+    }
+    for (const choose of Object.values(workflowSelectors('web', env))) {
+      expect(
+        choose(
+          () => 'legacy',
+          () => 'candidate',
+        ),
+      ).toBe('legacy')
+    }
+    for (const choose of Object.values(operatorSelectors('web', env))) {
+      expect(
+        choose(
+          () => 'legacy',
+          () => 'candidate',
+        ),
+      ).toBe('candidate')
+    }
+    for (const choose of Object.values(workflowSelectors('web', envFor('web', full)))) {
+      expect(
+        choose(
+          () => 'legacy',
+          () => 'candidate',
+        ),
+      ).toBe('candidate')
+    }
+  })
+
+  it('does not retry a failing workflow candidate through its legacy callback', () => {
+    const legacy = vi.fn()
+    const selectors = workflowSelectors('web', envFor('web', ['4.1', '4.2', '3.6', '3.7', '3.8']))
+    expect(() =>
+      selectors.taskProjection(legacy, () => {
         throw new Error('already started')
       }),
     ).toThrow('already started')

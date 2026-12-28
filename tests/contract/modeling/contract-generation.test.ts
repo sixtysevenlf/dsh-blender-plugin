@@ -46,6 +46,25 @@ type Fixture = {
   source: { sha256: string; tool: string; counts: Record<string, number> }
   baseline: Baseline & { sourceCommit: string; catalogAdditions: CatalogAddition[] }
   previousBaseline: Baseline
+  internalDomains: {
+    field: string
+    values: string[]
+    baseline: Baseline
+    changedFiles: string[]
+  }
+  python: {
+    counts: {
+      publicDomains: number
+      modules: number
+      compatDomains: number
+      compatDomainMap: number
+      compatModuleMap: number
+      addresses: number
+      modelingActions: number
+      importlinterContracts: number
+      internalDomainsFieldLines: number
+    }
+  }
   projections: Record<string, string>
   exports: Record<string, string>
   controlled: { hostLocal: string; blenderSession: string }
@@ -209,9 +228,7 @@ async function renderPythonRegistryWith(
     mutate?.(config)
     fs.writeFileSync(file, JSON.stringify(config, null, 2) + '\n', 'utf8')
     const module = await import('../../../scripts/gen/python-registry.mjs')
-    const render = Reflect.get(module, 'render') as (
-      root: string,
-    ) => Promise<{ files: File[] }>
+    const render = Reflect.get(module, 'render') as (root: string) => Promise<{ files: File[] }>
     return filesMap((await render(root)).files)
   } finally {
     fs.rmSync(root, { recursive: true, force: true })
@@ -506,8 +523,11 @@ describe('modeling contract generation', () => {
     const empty = structuredClone(realSource)
     empty.actions = []
     const renderedEmpty = await render(isolatedRoot, JSON.stringify(empty, null, 2))
+    const internal = fixture.internalDomains
     eq(renderedEmpty.length, fixture.baseline.fileCount)
-    eq(aggregateSha(renderedEmpty), fixture.baseline.aggregateSha256)
+    eq(renderedEmpty.length, internal.baseline.fileCount)
+    eq(aggregateSha(renderedEmpty), internal.baseline.aggregateSha256)
+    expect(internal.baseline.aggregateSha256).not.toBe(fixture.baseline.aggregateSha256)
     eq(snapshotGenerated(), before)
     const emptyMap = filesMap(renderedEmpty)
     for (const file of Object.values(fixture.projections)) {
@@ -527,10 +547,18 @@ describe('modeling contract generation', () => {
   it('reads target.internalDomains from python.json and registers INTERNAL_DOMAINS without exposing a new addressable domain', async () => {
     const realPython = readJson('contracts/source/python.json') as PythonSource
     eq(realPython.target.domains, PUBLIC_PY_DOMAINS, 'public domains')
-    eq(Object.keys(realPython.modules).length, 43, 'public modules')
+    eq(Object.keys(realPython.modules).length, fixture.python.counts.modules, 'public modules')
     eq(realPython.compat.domains, COMPAT_PY_DOMAINS, 'compat domains')
-    eq(Object.keys(realPython.compat.domainMap).length, 7, 'compat domainMap')
-    eq(Object.keys(realPython.compat.moduleMap).length, 43, 'compat moduleMap')
+    eq(
+      Object.keys(realPython.compat.domainMap).length,
+      fixture.python.counts.compatDomainMap,
+      'compat domainMap',
+    )
+    eq(
+      Object.keys(realPython.compat.moduleMap).length,
+      fixture.python.counts.compatModuleMap,
+      'compat moduleMap',
+    )
     eq(Object.hasOwn(realPython.modules, 'modeling'), false, 'modeling is not a public module')
 
     const without = await renderPythonRegistryWith((config) => {
@@ -547,7 +575,11 @@ describe('modeling contract generation', () => {
     expect(newRegistry).toContain('\nDOMAINS = ' + JSON.stringify(PUBLIC_PY_DOMAINS) + '\n')
     expect(newRegistry).not.toContain("'modeling.")
     expect(newRegistry).not.toContain("'domain': 'modeling'")
-    eq((newRegistry.match(/'module':/g) ?? []).length, 43, 'registry modules')
+    eq(
+      (newRegistry.match(/'module':/g) ?? []).length,
+      fixture.python.counts.modules,
+      'registry modules',
+    )
     eq(normalizePythonRegistry(newRegistry), normalizePythonRegistry(oldRegistry))
 
     for (const file of [PY_ADDRESSES, PY_ADDRESSES_TS, PY_OPS]) {
@@ -555,8 +587,16 @@ describe('modeling contract generation', () => {
     }
     const addresses = obj(JSON.parse(contentOf(withInternal, PY_ADDRESSES)), 'addresses')
     eq(addresses.domains, PUBLIC_PY_DOMAINS, 'addresses domains')
-    eq(Object.keys(obj(addresses.addresses, 'addresses')).length, 38, 'addresses count')
-    eq(Object.keys(obj(addresses.modules, 'modules')).length, 43, 'addresses modules')
+    eq(
+      Object.keys(obj(addresses.addresses, 'addresses')).length,
+      fixture.python.counts.addresses,
+      'addresses count',
+    )
+    eq(
+      Object.keys(obj(addresses.modules, 'modules')).length,
+      fixture.python.counts.modules,
+      'addresses modules',
+    )
     expect(JSON.stringify(addresses)).not.toContain('modeling')
   })
 
@@ -577,6 +617,89 @@ describe('modeling contract generation', () => {
         JSON.stringify(value),
       ).rejects.toThrow(/target\.internalDomains/)
     }
+  })
+
+  it('reaches the 06ae144 baseline by removing only target.internalDomains and changes only the python registry', async () => {
+    const internal = fixture.internalDomains
+    const realPythonText = fs.readFileSync(pkgPath('contracts/source/python.json'), 'utf8')
+    const realPython = JSON.parse(realPythonText) as PythonSource
+    eq(realPython.target.domains, PUBLIC_PY_DOMAINS, 'public domains')
+    eq(realPython.target.internalDomains, internal.values, internal.field)
+    eq(Object.keys(realPython.modules).length, fixture.python.counts.modules, 'public modules')
+
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-modeling-revert-'))
+    let renderedReverted: File[]
+    try {
+      fs.cpSync(isolatedRoot, root, { recursive: true })
+      const file = path.join(root, 'contracts', 'source', 'python.json')
+      const raw = fs.readFileSync(file, 'utf8')
+      const config = JSON.parse(raw) as PythonSource
+      eq(config.target.internalDomains, internal.values, 'isolated internalDomains')
+      const fieldLine = '    "internalDomains": ' + JSON.stringify(internal.values) + ',\n'
+      expect(raw.split(fieldLine).length - 1, 'single new field line').toBe(
+        fixture.python.counts.internalDomainsFieldLines,
+      )
+      const reverted = raw.replace(fieldLine, '')
+      const revertedConfig = JSON.parse(reverted) as PythonSource
+      eq(Object.hasOwn(revertedConfig.target, 'internalDomains'), false)
+      fs.writeFileSync(file, reverted, 'utf8')
+      const render = await loadRender()
+      const empty = structuredClone(realSource)
+      empty.actions = []
+      renderedReverted = await render(root, JSON.stringify(empty, null, 2))
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+    eq(renderedReverted.length, fixture.baseline.fileCount)
+    eq(aggregateSha(renderedReverted), fixture.baseline.aggregateSha256)
+
+    const render = await loadRender()
+    const empty = structuredClone(realSource)
+    empty.actions = []
+    const renderedNew = await render(isolatedRoot, JSON.stringify(empty, null, 2))
+    eq(renderedNew.length, internal.baseline.fileCount)
+    eq(aggregateSha(renderedNew), internal.baseline.aggregateSha256)
+
+    const oldMap = filesMap(renderedReverted)
+    const newMap = filesMap(renderedNew)
+    eq([...newMap.keys()].sort(), [...oldMap.keys()].sort())
+    const changed = [...oldMap.keys()].filter(
+      (file) => contentOf(newMap, file) !== contentOf(oldMap, file),
+    )
+    eq(changed.sort(), [...internal.changedFiles].sort())
+    eq(changed, [PY_REGISTRY])
+
+    const oldRegistry = contentOf(oldMap, PY_REGISTRY)
+    const newRegistry = contentOf(newMap, PY_REGISTRY)
+    expect(newRegistry).toContain('\nINTERNAL_DOMAINS = ' + JSON.stringify(internal.values) + '\n')
+    eq(normalizePythonRegistry(newRegistry), normalizePythonRegistry(oldRegistry))
+    const oldHash = /^# source-sha256: ([0-9a-f]{64})$/m.exec(oldRegistry)?.[1]
+    const newHash = /^# source-sha256: ([0-9a-f]{64})$/m.exec(newRegistry)?.[1]
+    eq(newHash, sourceSha(realPythonText))
+    expect(oldHash).toMatch(/^[0-9a-f]{64}$/)
+    expect(oldHash).not.toBe(newHash)
+
+    const realResult = await loadReal()
+    eq(realResult.ok, true)
+    eq(realResult.stale, [])
+    const realGenerated = contentOf(filesMap(realResult.files), PY_REGISTRY)
+    expect(realGenerated).toContain(
+      '\nINTERNAL_DOMAINS = ' + JSON.stringify(internal.values) + '\n',
+    )
+    expect(realGenerated).toContain('# source-sha256: ' + sourceSha(realPythonText))
+    expect(realGenerated).toContain('# Modeling-Source: contracts/source/modeling.json')
+    expect((realGenerated.match(/"op": "modeling_/g) ?? []).length).toBe(
+      fixture.python.counts.modelingActions,
+    )
+    const realAddresses = readJson(PY_ADDRESSES) as {
+      domains: string[]
+      addresses: Record<string, string>
+      modules: Record<string, unknown>
+    }
+    eq(realAddresses.domains, PUBLIC_PY_DOMAINS)
+    eq(Object.keys(realAddresses.addresses).length, fixture.python.counts.addresses)
+    eq(Object.keys(realAddresses.modules).length, fixture.python.counts.modules)
+    expect(JSON.stringify(realAddresses)).not.toContain('modeling')
   })
 
   it('projects controlled host-local and blender-session declarations without polluting legacy output', async () => {
