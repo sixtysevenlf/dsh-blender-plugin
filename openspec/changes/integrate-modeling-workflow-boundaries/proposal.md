@@ -15,6 +15,9 @@
 - **1.8 受信宿主装配。** 仅改 `src/modeling/operators/kernel-transport.ts`、`src/tools/op/{index,execute,plan}.ts`、`src/contracts/tool.ts`、`src/plugin.ts`、`src/modeling/tasks/invoker-bridge.ts` 与 `tests/integration/js/modeling/kernel-transport.test.ts`：按真实会话、读写权限、版本、回执校验跨 Host→Gateway，必须等 1.4／1.6／1.7，原 4.10 再做端到端；插件组合根及开关不重复实现，保持 H 旧路径。
 - **1.9 Host↔Gateway 受信通道绑定。** 仅改 `src/gateway-client/index.ts`、`src/contracts/exec-context.ts`、`src/host/backend/delegation-channel.ts`、`runtime/http/delegation-channel.ts`、`runtime/http/router.ts`、`runtime/http/middleware.ts`、`runtime/core/dispatcher/modeling.ts`、`tests/integration/js/modeling/kernel-gateway.test.ts` 与新建 `tests/integration/js/modeling/kernel-supervised.test.ts`：修复 `requestBody` 自动注入 `holder` 导致封闭请求被拒及 `delegationHeader` 未覆盖 `/plan` 导致真实 sub 读缺授权；仅 modeling 的 `/plan`、`/act` 请求由受信 Host 从闭包真实上下文显式标记并提供活跃校验函数，复用现有受监督 child IPC 与真实会话 `DelegationChannel` 的一次性 ticket，绑定 `hostId/agentId/sessionId/role/turn/call/method/path/实际 body`（5s、断连清空、不可重放或串用）；main 直接证明本次调用且不映射为假子／父，sub 同时复用真实活跃委派并沿用旧验证关系；Gateway 对 modeling 强制要求证明并拒绝裸完整 HTTP caller 头，modeling 路径把可信传输自动注入的 `holder` 绑定到证明后由内部传原 lease gate、保持输入封闭，未验证输入 `holder` 一律拒绝；保留旧 `/act` raw py、`/plan` 非 modeling 与旧 delegation 逻辑，暴露最小受信 wrapper 供 1.8 接入。
 
+- **1.10 Gateway 到 Python 的调用上下文。** 固定的 `execute(op,input)` 不能从输入推断权利。Gateway 经 1.9 核验且通过读写门后，在本次 Python 调用期间独立绑定实际 caller、会话与已获范围。写入先取得互斥，失败保持原恢复和超时语义。
+- **1.11 脚本与只读图像接线。** 在六工具装配中传入 1.2 的惰性选择器，供原 4.9、6.7 消费。关闭时保留旧构建和调用，接线本身不生成证据。
+
 ## Capabilities
 
 ### New Capabilities
@@ -27,4 +30,4 @@
 
 ## Impact
 
-只触及 1.1–1.9 各自 `Scope:` 声明的文件与新建的 `src/modeling/tasks/ledger-path.ts`、`runtime/core/dispatcher/modeling.ts`、`blender/python/dsh_blender_runtime/modeling/actions/{__init__,dispatch}.py`、`src/modeling/operators/kernel-transport.ts`、`tests/integration/js/modeling/kernel-supervised.test.ts` 及各自新测试；不改原任务、生成物、`contracts/source/**`、既有 Gateway 授权、DNN／Tripo、旧静态 fixture 或 SQLite DDL。六工具集合、旧 `blender_op` 参数与输出、H 账本动作路径保持不变。不联网、不推送、不请求付费模型、不操作用户工程。
+只触及 1.1–1.11 各自 `Scope:` 声明的文件与新建的 `src/modeling/tasks/ledger-path.ts`、`runtime/core/dispatcher/modeling.ts`、`blender/python/dsh_blender_runtime/modeling/actions/{__init__,dispatch}.py`、`src/modeling/operators/kernel-transport.ts`、`tests/integration/js/modeling/kernel-supervised.test.ts` 及各自新测试；不改原任务、生成物、`contracts/source/**`、既有 Gateway 授权、DNN／Tripo、旧静态 fixture 或 SQLite DDL。六工具集合、旧 `blender_op` 参数与输出、H 账本动作路径保持不变。不联网、不推送、不请求付费模型、不操作用户工程。
