@@ -17,13 +17,16 @@ import { canManageJob } from '../../core/sessions/job-owner.js'
 import type { CallerIdentity } from '../../core/sessions/types.js'
 import { TERMINAL_STATES, isTerminalState, transition } from './model.js'
 import type {
+  JobDiagnosticError,
   JobEvent,
   JobKind,
   JobRecord,
   JobState,
+  JobTrace,
   TransitionContext,
   TransitionMeta,
 } from './model.js'
+import type { EventLogger } from '#shared/observability/types.js'
 
 export const SNAPSHOT_SCHEMA = 2
 export const MAX_JOBS = 200
@@ -58,6 +61,26 @@ export interface JobStoreApi {
   ): JobRecord | null
   cancel(id: string, caller: CallerIdentity): Promise<JobRecord>
   close(): Promise<void>
+  recordLifecycleEvent?(event: Record<string, unknown>): void
+  diagnostics?(): JobStoreDiagnostics
+}
+
+export interface JobStoreDiagnostics {
+  eventsFile: string
+  eventsCorruptCount: number
+  eventsCorruptSamples: string[]
+  eventsCorruptLastAt: number | null
+  corruptEvents: number
+  corruptEventSamples: string[]
+  persistFailures: number
+  storageFailures: number
+  lastPersistError: string | null
+  lastPersistErrorAt: number | null
+  eventAppendFailures: number
+  lastEventAppendError: string | null
+  quarantineCount: number
+  lastQuarantineFile: string | null
+  lastQuarantineAt: number | null
 }
 
 /**
@@ -150,6 +173,7 @@ export interface JobStoreOptions {
    * queue owns the process handle. Absent means "cannot confirm the tree is gone".
    */
   cancelRunning?: (record: JobRecord) => Promise<RunningCancelOutcome>
+  logger?: EventLogger
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -209,6 +233,37 @@ function cacheRow(value: unknown): JobRecord['cache'] | null {
   }
 }
 
+function traceRow(value: unknown): JobTrace | undefined {
+  if (!isRecord(value)) return undefined
+  const trace: JobTrace = { submittedAt: num(value.submittedAt) }
+  for (const key of [
+    'requestId',
+    'hostId',
+    'sessionId',
+    'agentId',
+    'agentRole',
+    'parentAgentId',
+    'callId',
+    'turnId',
+  ] as const) {
+    const item = text(value[key])
+    if (item) trace[key] = item
+  }
+  return trace
+}
+
+function diagnosticErrorRow(value: unknown): JobDiagnosticError | undefined {
+  if (!isRecord(value)) return undefined
+  const message = text(value.message)
+  if (!message) return undefined
+  const code = text(value.code)
+  return {
+    message,
+    ...(code ? { code } : {}),
+    at: num(value.at),
+  }
+}
+
 function sanitizeRow(value: unknown): JobRecord | null {
   if (!isRecord(value)) return null
   const id = text(value.id)
@@ -252,6 +307,16 @@ function sanitizeRow(value: unknown): JobRecord | null {
       : [],
     ...(tempDir ? { tempDir } : {}),
     ...(cache ? { cache } : {}),
+    ...(traceRow(value.trace) ? { trace: traceRow(value.trace) } : {}),
+    ...(diagnosticErrorRow(value.promoteError)
+      ? { promoteError: diagnosticErrorRow(value.promoteError) }
+      : {}),
+    ...(diagnosticErrorRow(value.storageError)
+      ? { storageError: diagnosticErrorRow(value.storageError) }
+      : {}),
+    ...(typeof value.lastErrorAt === 'number' && Number.isFinite(value.lastErrorAt)
+      ? { lastErrorAt: value.lastErrorAt }
+      : {}),
   }
 }
 
@@ -270,10 +335,22 @@ export class JobStore implements JobStoreApi {
   private readonly maxJobs: number
   private readonly maxEventsPerJob: number
   private readonly eventsMaxBytes: number
+  private readonly logger?: EventLogger
   private cancelRunning?: (record: JobRecord) => Promise<RunningCancelOutcome>
   private readonly records = new Map<string, JobRecord>()
   private loaded = false
   private closed = false
+  private eventsCorruptCount = 0
+  private eventsCorruptSamples: string[] = []
+  private eventsCorruptLastAt: number | null = null
+  private persistFailures = 0
+  private lastPersistError: string | null = null
+  private lastPersistErrorAt: number | null = null
+  private eventAppendFailures = 0
+  private lastEventAppendError: string | null = null
+  private quarantineCount = 0
+  private lastQuarantineFile: string | null = null
+  private lastQuarantineAt: number | null = null
 
   constructor(opts: JobStoreOptions = {}) {
     this.homeDir = opts.homeDir || homePath()
@@ -286,7 +363,33 @@ export class JobStore implements JobStoreApi {
     this.maxEventsPerJob = Math.max(1, opts.maxEventsPerJob ?? MAX_EVENTS_PER_JOB)
     this.eventsMaxBytes = Math.max(1, opts.eventsMaxBytes ?? EVENTS_MAX_BYTES)
     this.cancelRunning = opts.cancelRunning
+    this.logger = opts.logger
     this.loadNow()
+  }
+
+  diagnostics(): JobStoreDiagnostics {
+    return {
+      eventsFile: this.eventsFile,
+      eventsCorruptCount: this.eventsCorruptCount,
+      eventsCorruptSamples: this.eventsCorruptSamples.slice(),
+      eventsCorruptLastAt: this.eventsCorruptLastAt,
+      corruptEvents: this.eventsCorruptCount,
+      corruptEventSamples: this.eventsCorruptSamples.slice(),
+      persistFailures: this.persistFailures,
+      storageFailures: this.persistFailures,
+      lastPersistError: this.lastPersistError,
+      lastPersistErrorAt: this.lastPersistErrorAt,
+      eventAppendFailures: this.eventAppendFailures,
+      lastEventAppendError: this.lastEventAppendError,
+      quarantineCount: this.quarantineCount,
+      lastQuarantineFile: this.lastQuarantineFile,
+      lastQuarantineAt: this.lastQuarantineAt,
+    }
+  }
+
+  /** Append one structured lifecycle event to events.jsonl (and never throw). */
+  recordLifecycleEvent(event: Record<string, unknown>): void {
+    this.appendStructured(event)
   }
 
   newId(): string {
@@ -381,9 +484,83 @@ export class JobStore implements JobStoreApi {
     })
     this.records.set(id, next)
     this.appendEvent(id, result.event)
+    this.recordTransitionEvents(current, next, result.event, at)
     this.trim()
     this.persist()
     return snapshot(next)
+  }
+
+  private traceFields(trace: JobTrace | undefined): Record<string, unknown> {
+    if (!trace) return {}
+    const fields: Record<string, unknown> = { trace }
+    for (const key of [
+      'requestId',
+      'hostId',
+      'sessionId',
+      'agentId',
+      'agentRole',
+      'parentAgentId',
+      'callId',
+      'turnId',
+    ] as const) {
+      if (trace[key]) fields[key] = trace[key]
+    }
+    return fields
+  }
+
+  private recordTransitionEvents(
+    previous: JobRecord,
+    next: JobRecord,
+    event: JobEvent,
+    at: number,
+  ): void {
+    const trace = this.traceFields(next.trace)
+    const stateEvent: Record<string, unknown> = {
+      type: 'job_state',
+      jobId: next.id,
+      kind: next.kind,
+      state: next.state,
+      from: event.from,
+      to: event.to,
+      at,
+      slot: event.slot,
+      pid: event.pid,
+      reason: event.reason,
+      ...trace,
+    }
+    const level = next.state === 'failed' || next.state === 'canceled' ? 'warn' : 'info'
+    try {
+      this.logger?.[level]('job_state', stateEvent)
+    } catch {
+      /* logging must not break transitions */
+    }
+    this.appendStructured(stateEvent)
+    if (!isTerminalState(next.state)) return
+    const finishedAt = next.finishedAt ?? at
+    const startedAt = next.startedAt ?? next.assignedAt ?? previous.startedAt ?? previous.assignedAt
+    const durationMs = Math.max(0, finishedAt - (startedAt ?? previous.createdAt ?? finishedAt))
+    const queueWaitMs = Math.max(0, (next.startedAt ?? finishedAt) - next.createdAt)
+    const finishedEvent: Record<string, unknown> = {
+      type: 'job_finished',
+      jobId: next.id,
+      kind: next.kind,
+      state: next.state,
+      outcome: next.state,
+      exitCode: next.result?.exitCode ?? null,
+      errorCode: next.error?.code ?? null,
+      durationMs,
+      queueWaitMs,
+      at,
+      ...trace,
+    }
+    try {
+      if (next.state === 'failed') this.logger?.error('job_finished', finishedEvent)
+      else if (next.state === 'completed') this.logger?.info('job_finished', finishedEvent)
+      else this.logger?.warn('job_finished', finishedEvent)
+    } catch {
+      /* logging must not break transitions */
+    }
+    this.appendStructured(finishedEvent)
   }
 
   async cancel(id: string, caller: CallerIdentity): Promise<JobRecord> {
@@ -430,6 +607,7 @@ export class JobStore implements JobStoreApi {
     if (this.loaded) return
     this.loaded = true
     this.loadSnapshot()
+    this.loadEventsIntegrity()
     this.trim()
   }
 
@@ -463,11 +641,87 @@ export class JobStore implements JobStoreApi {
     }
   }
 
+  private loadEventsIntegrity(): void {
+    let raw: string
+    try {
+      raw = fs.readFileSync(this.eventsFile, 'utf8')
+    } catch (e) {
+      if (isRecord(e) && (e as { code?: string }).code === 'ENOENT') return
+      this.lastPersistError = e instanceof Error ? e.message : String(e)
+      this.lastPersistErrorAt = this.now()
+      this.logger?.warn('job_store_events_unreadable', {
+        eventsFile: this.eventsFile,
+        error: this.lastPersistError,
+      })
+      return
+    }
+    const valid: string[] = []
+    const corrupt: string[] = []
+    for (const line of raw.split(/\r?\n/)) {
+      if (!line.trim()) continue
+      try {
+        const parsed = JSON.parse(line)
+        if (isRecord(parsed)) valid.push(line)
+        else corrupt.push(line)
+      } catch {
+        corrupt.push(line)
+      }
+    }
+    if (corrupt.length === 0) return
+    const at = this.now()
+    this.eventsCorruptCount += corrupt.length
+    this.eventsCorruptLastAt = at
+    for (const line of corrupt.slice(0, 5)) {
+      if (this.eventsCorruptSamples.length < 5) this.eventsCorruptSamples.push(line.slice(0, 512))
+    }
+    let quarantineFile: string | null = null
+    try {
+      quarantineFile = this.eventsFile + '.corrupt-' + String(at)
+      fs.appendFileSync(quarantineFile, corrupt.join('\n') + '\n', 'utf8')
+      fs.writeFileSync(this.eventsFile, valid.length ? valid.join('\n') + '\n' : '', 'utf8')
+    } catch (e) {
+      this.lastPersistError = e instanceof Error ? e.message : String(e)
+      this.lastPersistErrorAt = at
+    }
+    this.logger?.warn('job_store_events_corrupt', {
+      eventsFile: this.eventsFile,
+      corruptEvents: corrupt.length,
+      samples: this.eventsCorruptSamples.slice(),
+      quarantineFile,
+      at,
+    })
+    this.appendStructured({
+      type: 'job_store_events_corrupt',
+      eventsFile: this.eventsFile,
+      corruptEvents: corrupt.length,
+      samples: this.eventsCorruptSamples.slice(),
+      quarantineFile,
+      at,
+    })
+  }
+
   private quarantine(): void {
     try {
-      fs.renameSync(this.queueFile, this.queueFile + '.corrupt-' + String(this.now()))
-    } catch {
-      /* quarantine is best effort */
+      const target = this.queueFile + '.corrupt-' + String(this.now())
+      fs.renameSync(this.queueFile, target)
+      this.quarantineCount++
+      this.lastQuarantineFile = target
+      this.lastQuarantineAt = this.now()
+      this.logger?.warn('job_store_snapshot_corrupt', {
+        queueFile: this.queueFile,
+        quarantineFile: target,
+        at: this.lastQuarantineAt,
+      })
+    } catch (e) {
+      this.persistFailures++
+      this.lastPersistError = e instanceof Error ? e.message : String(e)
+      this.lastPersistErrorAt = this.now()
+      this.logger?.error('job_store_persist_failed', {
+        phase: 'quarantine',
+        queueFile: this.queueFile,
+        error: this.lastPersistError,
+        at: this.lastPersistErrorAt,
+      })
     }
   }
 
@@ -499,17 +753,53 @@ export class JobStore implements JobStoreApi {
 
   private persist(): void {
     const dir = path.dirname(this.queueFile)
-    fs.mkdirSync(dir, { recursive: true })
     const tmp = this.queueFile + '.tmp-' + String(process.pid) + '-' + randomUUID()
-    const body = JSON.stringify({ schema: SNAPSHOT_SCHEMA, jobs: this.snapshot() }, null, 2) + '\n'
     try {
+      fs.mkdirSync(dir, { recursive: true })
+      const body =
+        JSON.stringify({ schema: SNAPSHOT_SCHEMA, jobs: this.snapshot() }, null, 2) + '\n'
       fs.writeFileSync(tmp, body, 'utf8')
       fs.renameSync(tmp, this.queueFile)
+    } catch (e) {
+      this.persistFailures++
+      this.lastPersistError = e instanceof Error ? e.message : String(e)
+      this.lastPersistErrorAt = this.now()
+      try {
+        this.logger?.error('job_store_persist_failed', {
+          phase: 'persist',
+          queueFile: this.queueFile,
+          error: this.lastPersistError,
+          at: this.lastPersistErrorAt,
+        })
+      } catch {
+        /* logging must not break persistence fallback */
+      }
     } finally {
       try {
         fs.rmSync(tmp, { force: true })
       } catch {
-        /* the rename already consumed it */
+        /* best effort */
+      }
+    }
+  }
+
+  private appendStructured(event: Record<string, unknown>): void {
+    try {
+      fs.mkdirSync(path.dirname(this.eventsFile), { recursive: true })
+      this.rotateEvents()
+      fs.appendFileSync(this.eventsFile, JSON.stringify(event) + '\n', 'utf8')
+    } catch (e) {
+      this.eventAppendFailures++
+      this.lastEventAppendError = e instanceof Error ? e.message : String(e)
+      try {
+        this.logger?.error('job_store_event_append_failed', {
+          type: event.type,
+          jobId: event.jobId,
+          error: this.lastEventAppendError,
+          at: this.now(),
+        })
+      } catch {
+        /* logging must not break event appends */
       }
     }
   }
@@ -519,9 +809,18 @@ export class JobStore implements JobStoreApi {
       fs.mkdirSync(path.dirname(this.eventsFile), { recursive: true })
       this.rotateEvents()
       fs.appendFileSync(this.eventsFile, JSON.stringify({ jobId, event }) + '\n', 'utf8')
-    } catch {
-      // The in-memory transition is authoritative; a broken log disk must not
-      // turn a successful state change into a failed job.
+    } catch (e) {
+      this.eventAppendFailures++
+      this.lastEventAppendError = e instanceof Error ? e.message : String(e)
+      try {
+        this.logger?.error('job_store_event_append_failed', {
+          jobId,
+          error: this.lastEventAppendError,
+          at: this.now(),
+        })
+      } catch {
+        /* logging must not break transitions */
+      }
     }
   }
 
@@ -532,8 +831,19 @@ export class JobStore implements JobStoreApi {
       const rotated = this.eventsFile + '.1'
       fs.rmSync(rotated, { force: true })
       fs.renameSync(this.eventsFile, rotated)
-    } catch {
-      /* missing file: nothing to rotate */
+    } catch (e) {
+      if (isRecord(e) && (e as { code?: string }).code === 'ENOENT') return
+      this.eventAppendFailures++
+      this.lastEventAppendError = e instanceof Error ? e.message : String(e)
+      try {
+        this.logger?.error('job_store_event_rotate_failed', {
+          eventsFile: this.eventsFile,
+          error: this.lastEventAppendError,
+          at: this.now(),
+        })
+      } catch {
+        /* logging must not break transitions */
+      }
     }
   }
 }
