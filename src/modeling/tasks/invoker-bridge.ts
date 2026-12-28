@@ -21,6 +21,8 @@ import type {
 } from '../operators/types.js'
 import type { TaskActionSession, WithTaskSession } from './actions.js'
 import {
+  hasResolveForCallHook,
+  providerForCall,
   providerForIdentity,
   selectTaskProvider,
   type EvaluationProviderResolver,
@@ -462,6 +464,10 @@ async function invokeEnabled(
   } catch {
     return rejectedReceipt(op, 'invalid_params')
   }
+  const callProvider =
+    runtime.resolver && hasResolveForCallHook(runtime.resolver)
+      ? await providerForCall(runtime.resolver, initial.identity, exec)
+      : undefined
   const current = resolveIdentity(runtime, exec)
   if (!current.ok) return rejectedReceipt(op, current.code)
   if (!sameIdentity(initial.identity, current.identity)) {
@@ -472,7 +478,8 @@ async function invokeEnabled(
     exec,
     storeModule,
     storeFile: runtime.storeFile(current.identity.rootId),
-    provider: providerForIdentity(runtime.resolver, runtime.provider, current.identity),
+    provider:
+      callProvider ?? providerForIdentity(runtime.resolver, runtime.provider, current.identity),
     serviceAudited: false,
     canAssign: (id) => canAssign(runtime, state, id),
     op,
