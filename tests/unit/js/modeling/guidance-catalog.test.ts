@@ -27,6 +27,76 @@ function files(entry = header + routes) {
   ])
 }
 
+const approvedRules = [
+  ['high-risk-v1', 'references/rules/high-risk-v1.md'],
+  ['budget-calibration', 'references/rules/budget-calibration.md'],
+] as const
+
+function withRule(id: string, rule: string, kind = 'method', linked = true) {
+  const data = files()
+  const mapText = data.get(root)
+  if (mapText === undefined) throw Error('missing map')
+  if (linked) data.set(root, `${mapText} [rule](../${rule.slice('references/'.length)})`)
+  data.set(rule, article(id, kind))
+  return data
+}
+
+it.each(approvedRules)(
+  'registers the approved rule leaf %s under references/rules as method',
+  (id, rule) => {
+    const result = parseCatalog(withRule(id, rule))
+    expect(result.ok).toBe(true)
+    if (!result.ok) throw Error(result.reason)
+    expect(result.modules).toHaveLength(4)
+    expect(result.modules.find((m) => m.id === id)).toMatchObject({
+      kind: 'method',
+      path: rule,
+      stability: 'draft',
+    })
+  },
+)
+
+it.each([
+  ['an unapproved rule leaf name', 'references/rules/other.md', 'other', 'method'],
+  ['a rule leaf with recipe kind', 'references/rules/high-risk-v1.md', 'high-risk-v1', 'recipe'],
+  [
+    'a rule leaf with foundation kind',
+    'references/rules/budget-calibration.md',
+    'budget-calibration',
+    'foundation',
+  ],
+  ['an unknown directory', 'references/extra/high-risk-v1.md', 'high-risk-v1', 'method'],
+  [
+    'a nested path under rules',
+    'references/rules/nested/high-risk-v1.md',
+    'high-risk-v1',
+    'method',
+  ],
+  ['a mismatched rule id', 'references/rules/high-risk-v1.md', 'other', 'method'],
+])('rejects %s instead of widening the three frozen kinds', (_, rule, id, kind) => {
+  expect(parseCatalog(withRule(id, rule, kind))).toMatchObject({
+    ok: false,
+    reason: expect.any(String),
+  })
+})
+
+it('requires rule leaves in the navigation map and rejects invented links', () => {
+  expect(
+    parseCatalog(withRule('high-risk-v1', 'references/rules/high-risk-v1.md', 'method', false)),
+  ).toMatchObject({
+    ok: false,
+    reason: 'missing from map: high-risk-v1',
+  })
+  const invented = files()
+  const mapText = invented.get(root)
+  if (mapText === undefined) throw Error('missing map')
+  invented.set(root, `${mapText} [budget](../rules/budget-calibration.md)`)
+  expect(parseCatalog(invented)).toMatchObject({
+    ok: false,
+    reason: expect.stringContaining('broken link'),
+  })
+})
+
 it('keeps one copy of each typed leaf with metadata and local links', () => {
   const result = parseCatalog(files())
   expect(result.ok).toBe(true)
