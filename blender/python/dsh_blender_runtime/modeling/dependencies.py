@@ -135,46 +135,78 @@ def _iter_collection(value):
         return []
 
 
-def _outgoing(scene, block, kind, owner, index):
+def _outgoing_object(block):
     outgoing = []
-    if kind == "object":
-        data = _get_pointer(block, "data")
-        if data is not None:
-            data_kind = ID_KIND_MAP.get(getattr(data, "id_type", ""))
-            if data_kind is not None:
-                outgoing.append((data, data_kind, None, "data", {}))
-            for material in _iter_collection(_get_pointer(data, "materials")):
-                if material is not None:
-                    outgoing.append((material, "material", None, "material", {"owner": "data"}))
-        for slot in _iter_collection(_get_pointer(block, "material_slots")):
-            material = _get_pointer(slot, "material")
+    data = _get_pointer(block, "data")
+    if data is not None:
+        data_kind = ID_KIND_MAP.get(getattr(data, "id_type", ""))
+        if data_kind is not None:
+            outgoing.append((data, data_kind, None, "data", {}))
+        for material in _iter_collection(_get_pointer(data, "materials")):
             if material is not None:
-                outgoing.append((material, "material", None, "material", {"owner": "object"}))
-        for modifier in _iter_collection(_get_pointer(block, "modifiers")):
-            outgoing.append(
-                (
-                    modifier,
-                    "modifier",
-                    block,
-                    "modifier",
-                    {
-                        "persistent_uid": _get_pointer(modifier, "persistent_uid"),
-                        "name": getattr(modifier, "name", ""),
-                        "type": getattr(modifier, "type", ""),
-                    },
-                )
+                outgoing.append((material, "material", None, "material", {"owner": "data"}))
+    for slot in _iter_collection(_get_pointer(block, "material_slots")):
+        material = _get_pointer(slot, "material")
+        if material is not None:
+            outgoing.append((material, "material", None, "material", {"owner": "object"}))
+    for modifier in _iter_collection(_get_pointer(block, "modifiers")):
+        outgoing.append(
+            (
+                modifier,
+                "modifier",
+                block,
+                "modifier",
+                {
+                    "persistent_uid": _get_pointer(modifier, "persistent_uid"),
+                    "name": getattr(modifier, "name", ""),
+                    "type": getattr(modifier, "type", ""),
+                },
             )
-        return outgoing
-    if kind == "modifier":
-        if owner is None:
-            return outgoing
-        for prop in block.bl_rna.properties:
+        )
+    return outgoing
+
+
+def _outgoing_modifier(block):
+    outgoing = []
+    for prop in block.bl_rna.properties:
+        if prop.type != "POINTER" or prop.fixed_type is None:
+            continue
+        dep_kind = POINTER_KIND_MAP.get(prop.fixed_type.identifier)
+        if dep_kind is None:
+            continue
+        value = _get_pointer(block, prop.identifier)
+        if value is None:
+            continue
+        outgoing.append(
+            (
+                value,
+                dep_kind,
+                None,
+                "modifier_reference",
+                {"modifier_name": getattr(block, "name", ""), "property": prop.identifier},
+            )
+        )
+    return outgoing
+
+
+def _outgoing_mesh(block):
+    outgoing = []
+    for material in _iter_collection(_get_pointer(block, "materials")):
+        if material is not None:
+            outgoing.append((material, "material", None, "material", {"owner": "mesh"}))
+    return outgoing
+
+
+def _outgoing_node_tree(block):
+    outgoing = []
+    for node in _iter_collection(_get_pointer(block, "nodes")):
+        for prop in node.bl_rna.properties:
             if prop.type != "POINTER" or prop.fixed_type is None:
                 continue
             dep_kind = POINTER_KIND_MAP.get(prop.fixed_type.identifier)
             if dep_kind is None:
                 continue
-            value = _get_pointer(block, prop.identifier)
+            value = _get_pointer(node, prop.identifier)
             if value is None:
                 continue
             outgoing.append(
@@ -182,54 +214,41 @@ def _outgoing(scene, block, kind, owner, index):
                     value,
                     dep_kind,
                     None,
-                    "modifier_reference",
-                    {"modifier_name": getattr(block, "name", ""), "property": prop.identifier},
+                    "node_tree_reference",
+                    {"node": getattr(node, "name", ""), "node_type": node.bl_idname, "property": prop.identifier},
                 )
             )
-        return outgoing
-    if kind == "mesh":
-        for material in _iter_collection(_get_pointer(block, "materials")):
-            if material is not None:
-                outgoing.append((material, "material", None, "material", {"owner": "mesh"}))
-        return outgoing
-    if kind == "node_tree":
-        for node in _iter_collection(_get_pointer(block, "nodes")):
-            for prop in node.bl_rna.properties:
-                if prop.type != "POINTER" or prop.fixed_type is None:
-                    continue
-                dep_kind = POINTER_KIND_MAP.get(prop.fixed_type.identifier)
-                if dep_kind is None:
-                    continue
-                value = _get_pointer(node, prop.identifier)
-                if value is None:
-                    continue
-                outgoing.append(
-                    (
-                        value,
-                        dep_kind,
-                        None,
-                        "node_tree_reference",
-                        {"node": getattr(node, "name", ""), "node_type": node.bl_idname, "property": prop.identifier},
-                    )
+        for socket in _iter_collection(_get_pointer(node, "inputs")):
+            value = _socket_default(socket)
+            if value is None:
+                continue
+            dep_kind = ID_KIND_MAP.get(getattr(value, "id_type", None))
+            if dep_kind is None:
+                continue
+            outgoing.append(
+                (
+                    value,
+                    dep_kind,
+                    None,
+                    "node_tree_reference",
+                    {"node": getattr(node, "name", ""), "node_type": node.bl_idname, "socket": getattr(socket, "name", "")},
                 )
-            for socket in _iter_collection(_get_pointer(node, "inputs")):
-                value = _socket_default(socket)
-                if value is None:
-                    continue
-                dep_kind = ID_KIND_MAP.get(getattr(value, "id_type", None))
-                if dep_kind is None:
-                    continue
-                outgoing.append(
-                    (
-                        value,
-                        dep_kind,
-                        None,
-                        "node_tree_reference",
-                        {"node": getattr(node, "name", ""), "node_type": node.bl_idname, "socket": getattr(socket, "name", "")},
-                    )
-                )
-        return outgoing
+            )
     return outgoing
+
+
+def _outgoing(scene, block, kind, owner, index):
+    if kind == "object":
+        return _outgoing_object(block)
+    if kind == "modifier":
+        if owner is None:
+            return []
+        return _outgoing_modifier(block)
+    if kind == "mesh":
+        return _outgoing_mesh(block)
+    if kind == "node_tree":
+        return _outgoing_node_tree(block)
+    return []
 
 
 def dependency_snapshot(ref, *, scene=None, recursive=True, max_depth=MAX_DEPTH):
