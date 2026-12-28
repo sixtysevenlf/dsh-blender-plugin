@@ -107,7 +107,7 @@ def big_observation(target, revision=None, digest=DIGEST_A, coverage=None):
     }
 
 
-def test_declared_p_actions_are_exactly_the_implemented_nine():
+def test_declared_p_actions_are_exactly_the_nine_kernel_and_eleven_graph_actions():
     declared = registry.MODELING_ACTIONS
     expected = {
         "modeling_observe": "read",
@@ -119,6 +119,17 @@ def test_declared_p_actions_are_exactly_the_implemented_nine():
         "modeling_modifier_remove": "write",
         "modeling_modifier_bake": "write",
         "modeling_boolean_add": "write",
+        "modeling_gn_catalog": "read",
+        "modeling_gn_inspect": "read",
+        "modeling_gn_sample": "read",
+        "modeling_gn_create": "write",
+        "modeling_gn_add": "write",
+        "modeling_gn_property": "write",
+        "modeling_gn_default": "write",
+        "modeling_gn_connect": "write",
+        "modeling_gn_expose": "write",
+        "modeling_gn_attach": "write",
+        "modeling_gn_value": "write",
     }
     assert sorted(declared) == sorted(expected)
     assert set(kernel_dispatch.IMPLEMENTED_ACTIONS) == set(expected)
@@ -542,6 +553,15 @@ def test_boolean_consumption_never_inferred_and_input_cannot_self_report_trust(m
             expect_failure("invalid_params", result)
 
 
+def test_graph_actions_cannot_supply_their_own_trusted_context_or_share_write_authority():
+    with kernel_dispatch.bound_call(context()):
+        expect_failure("scope_forbidden", kernel_dispatch.execute("modeling_gn_create", {"target": ref(), "scope": EXCLUSIVE}))
+    with kernel_dispatch.bound_call(context(scope=EXCLUSIVE)):
+        expect_failure("scope_forbidden", kernel_dispatch.execute("modeling_gn_catalog", {}))
+    with kernel_dispatch.bound_call(context(session_fact={"id": SESSION_ID, "active": False, "authorized": True})):
+        expect_failure("session_not_ready", kernel_dispatch.execute("modeling_gn_sample", {}))
+
+
 def test_actions_dispatch_imports_without_bpy_or_gpu_modules():
     code = "\n".join(
         [
@@ -564,4 +584,5 @@ def test_actions_dispatch_imports_without_bpy_or_gpu_modules():
     assert result.returncode == 0, result.stderr
     payload = json.loads([line for line in result.stdout.splitlines() if line.strip()][-1])
     assert payload["actions"] == payload["supported"]
-    assert len(payload["actions"]) == 9
+    assert len(payload["actions"]) == 20
+    assert sum(not op.startswith("modeling_gn_") for op in payload["actions"]) == 9
