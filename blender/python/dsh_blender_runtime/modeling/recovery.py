@@ -1,13 +1,19 @@
 # -*- coding: utf-8 -*-
-"""Scoped recovery transactions: post-write recording, blind-overwrite refusal and commit checks.
+"""Scoped recovery transactions, persistent taint state and evidence invalidation linkage.
 
-The kernel executes writes serially below Gateway authorization. This module only
-manages the second-layer actor/task resource scope: it captures checkpoints, checks
-that a failed resource was not legally advanced by another commit before restoring,
-and verifies committed identity/revision/digest/dependency facts after a write.
+The kernel executes writes serially below Gateway authorization. This module owns the
+second-layer actor/task resource scope, persists unresolved recovery state in the scene
+so save/reopen still blocks failed resources, refuses blind overwrite after legal
+advances, and exposes explicit recovery/evidence verification gates.
 """
 
+import json
+
 from . import checkpoint, dependencies, resources
+
+RECOVERY_NAMESPACE = "dsh_modeling_recovery"
+RECOVERY_VERSION = 1
+RESOLUTION_MODES = ("compensated", "rebound", "reevidenced")
 
 
 def failure_result(code, recovery_state, *, scene_changed=None, details=None, conflicts=None):
@@ -49,20 +55,22 @@ def _normalize_committed_refs(committed_refs, record):
 
 def _conflict(resource_id, reason, expected, actual):
     return {"resource_id": resource_id, "reason": reason, "expected": expected, "actual": actual}
+
+
 def _dependency_conflict(vector, committed, resource_id):
     if not isinstance(vector, dict):
-        return {"resource_id": resource_id, "reason": "dependency_mismatch", "expected": "vector", "actual": type(vector).__name__}
+        return _conflict(resource_id, "dependency_mismatch", "vector", type(vector).__name__)
     root = vector.get(resource_id)
     expected = committed[resource_id]
     if not isinstance(root, dict):
-        return {"resource_id": resource_id, "reason": "dependency_mismatch", "expected": expected, "actual": None}
+        return _conflict(resource_id, "dependency_mismatch", expected, None)
     if (
         root.get("status", "live") != "live"
         or root.get("kind") != expected["kind"]
         or root.get("generation") != expected["generation"]
         or root.get("revision") != expected["revision"]
     ):
-        return {"resource_id": resource_id, "reason": "dependency_mismatch", "expected": expected, "actual": root}
+        return _conflict(resource_id, "dependency_mismatch", expected, root)
     for other_id, meta in vector.items():
         other_ref = committed.get(other_id)
         if other_ref is None:
@@ -74,7 +82,7 @@ def _dependency_conflict(vector, committed, resource_id):
             or meta.get("generation") != other_ref["generation"]
             or meta.get("revision") != other_ref["revision"]
         ):
-            return {"resource_id": resource_id, "reason": "dependency_mismatch", "expected": other_ref, "actual": meta}
+            return _conflict(resource_id, "dependency_mismatch", other_ref, meta)
     return None
 
 
@@ -96,6 +104,8 @@ def _commit_entry_conflict(resource_id, pre_ref, current, expected, observed, de
     if resource_id in deps:
         return _dependency_conflict(deps[resource_id], committed, resource_id)
     return None
+
+
 def verify_commit_state(
     record,
     committed_refs,
@@ -122,8 +132,13 @@ def verify_commit_state(
     order = record.get("order") or sorted(record.get("entries", {}))
     for resource_id in order:
         conflict = _commit_entry_conflict(
-            resource_id, record["entries"][resource_id]["ref"], committed[resource_id],
-            expected, observed, deps, committed,
+            resource_id,
+            record["entries"][resource_id]["ref"],
+            committed[resource_id],
+            expected,
+            observed,
+            deps,
+            committed,
         )
         if conflict is not None:
             conflicts.append(conflict)
@@ -168,10 +183,10 @@ def verify_post_commit(
             resolved = resources.resolve(ref, scene=scene, check_revision=True)
         except resources.ModelingError as error:
             reason = "revision_advanced" if error.code == "modeling_revision_conflict" else "resource_missing"
-            conflicts.append({"resource_id": resource_id, "reason": reason, "expected": ref, "actual": None})
+            conflicts.append(_conflict(resource_id, reason, ref, None))
             continue
         if resolved.ref != ref:
-            conflicts.append({"resource_id": resource_id, "reason": "identity_changed", "expected": ref, "actual": resolved.ref})
+            conflicts.append(_conflict(resource_id, "identity_changed", ref, resolved.ref))
             continue
         if resource_id not in observed:
             observed[resource_id] = checkpoint.resource_digest(ref, scene=scene)
@@ -203,20 +218,457 @@ def verify_post_commit(
     return verified
 
 
+def _empty_state():
+    return {"version": RECOVERY_VERSION, "checkpoints": {}, "taints": {}, "history": []}
+
+
+def _load_state(scene):
+    raw = scene.get(RECOVERY_NAMESPACE)
+    if raw is None:
+        return _empty_state()
+    if not isinstance(raw, str) or not raw:
+        raise resources.ModelingError("modeling_recovery_required", "persistent recovery state is corrupt")
+    try:
+        state = json.loads(raw)
+    except (TypeError, ValueError) as error:
+        raise resources.ModelingError("modeling_recovery_required", "persistent recovery state is corrupt") from error
+    if not isinstance(state, dict) or state.get("version") != RECOVERY_VERSION:
+        raise resources.ModelingError("modeling_recovery_required", "persistent recovery state has unsupported version")
+    if (
+        not isinstance(state.get("checkpoints"), dict)
+        or not isinstance(state.get("taints"), dict)
+        or not isinstance(state.get("history"), list)
+    ):
+        raise resources.ModelingError("modeling_recovery_required", "persistent recovery state is malformed")
+    return state
+
+
+def _save_state(scene, state):
+    scene[RECOVERY_NAMESPACE] = json.dumps(state, sort_keys=True, separators=(",", ":"))
+
+
+def _json_copy(value):
+    return json.loads(json.dumps(value, sort_keys=True))
+
+
+def _dependents_for_ref(ref, scene):
+    found = set()
+    try:
+        validated = resources.validate_ref(ref)
+        for dependent in dependencies.dependents_of(validated, scene=scene, recursive=True):
+            found.add(dependent["id"])
+    except resources.ModelingError:
+        return found
+    return found
+
+
+def _state_tainted_ids(state, scene):
+    ids = set(state["taints"])
+    for entry in state["taints"].values():
+        if not isinstance(entry, dict):
+            continue
+        for dependent_id in entry.get("dependents") or []:
+            if isinstance(dependent_id, str):
+                ids.add(dependent_id)
+        ref = entry.get("ref")
+        if isinstance(ref, dict):
+            ids.update(_dependents_for_ref(ref, scene))
+    return sorted(ids)
+
+
+def _rehydrate_checkpoints(scene):
+    state = _load_state(scene)
+    pointer = checkpoint._scene_pointer(scene)
+    changed = False
+    for checkpoint_id, raw_record in list(state["checkpoints"].items()):
+        if not isinstance(raw_record, dict):
+            raise resources.ModelingError("modeling_recovery_required", "persistent checkpoint record is malformed")
+        existing = checkpoint._SCOPED_CHECKPOINTS.get(checkpoint_id)
+        record = _json_copy(existing if existing is not None else raw_record)
+        record["scene_pointer"] = pointer
+        checkpoint._SCOPED_CHECKPOINTS[checkpoint_id] = record
+        tx_id = record.get("transaction_id")
+        if isinstance(tx_id, str):
+            checkpoint._TRANSACTION_INDEX[(pointer, tx_id)] = checkpoint_id
+        if raw_record.get("scene_pointer") != pointer or existing is not None:
+            state["checkpoints"][checkpoint_id] = _json_copy(record)
+            changed = True
+    if changed:
+        _save_state(scene, state)
+    return state
+
+
+def _persist_record(scene, record):
+    state = _load_state(scene)
+    state["checkpoints"][record["checkpoint_id"]] = _json_copy(record)
+    _save_state(scene, state)
+
+
+def _remove_record(scene, checkpoint_id):
+    state = _load_state(scene)
+    if checkpoint_id in state["checkpoints"]:
+        state["checkpoints"].pop(checkpoint_id)
+        _save_state(scene, state)
+
+
+def _record_refs(checkpoint_id, scene):
+    record = checkpoint._SCOPED_CHECKPOINTS.get(checkpoint_id)
+    if record is None:
+        return []
+    order = record.get("order") or sorted(record.get("entries", {}))
+    return [dict(record["entries"][resource_id]["ref"]) for resource_id in order if resource_id in record["entries"]]
+
+
+def _mark_taints(normalized_scope, refs, *, reason, failure_code, checkpoint_id, details, scene):
+    state = _load_state(scene)
+    for ref in refs:
+        validated = resources.validate_ref(ref)
+        try:
+            resolved = resources.resolve(validated, scene=scene, check_revision=False)
+            current = dict(resolved.ref)
+        except resources.ModelingError:
+            current = dict(validated)
+        state["taints"][validated["id"]] = {
+            "resource_id": validated["id"],
+            "ref": current,
+            "kind": current["kind"],
+            "actor_id": normalized_scope.actor_id,
+            "task_id": normalized_scope.task_id,
+            "reason": reason,
+            "failure_code": failure_code,
+            "checkpoint_id": checkpoint_id,
+            "details": _json_copy(details or {}),
+            "dependents": sorted(_dependents_for_ref(current, scene)),
+            "status": "needs_recovery",
+        }
+    affected = _state_tainted_ids(state, scene)
+    state["history"].append(
+        {
+            "event": "needs_recovery",
+            "sequence": len(state["history"]) + 1,
+            "actor_id": normalized_scope.actor_id,
+            "task_id": normalized_scope.task_id,
+            "reason": reason,
+            "failure_code": failure_code,
+            "checkpoint_id": checkpoint_id,
+            "resources": [ref["id"] for ref in refs],
+            "affected": affected,
+            "details": _json_copy(details or {}),
+        }
+    )
+    _save_state(scene, state)
+    return affected
+
+
+def _clear_checkpoint_taints(scene, checkpoint_id):
+    state = _load_state(scene)
+    removed = []
+    for resource_id, entry in list(state["taints"].items()):
+        if isinstance(entry, dict) and entry.get("checkpoint_id") == checkpoint_id:
+            state["taints"].pop(resource_id)
+            removed.append(resource_id)
+            state["history"].append(
+                {
+                    "event": "resolved",
+                    "sequence": len(state["history"]) + 1,
+                    "mode": "compensated",
+                    "resource_id": resource_id,
+                    "actor_id": entry.get("actor_id"),
+                    "task_id": entry.get("task_id"),
+                    "reason": "verified compensation",
+                    "previous": entry,
+                }
+            )
+    if removed:
+        _save_state(scene, state)
+    return sorted(removed)
+
+
+def _persist_checkpoint_failure(scene, checkpoint_id, reason, details, conflicts):
+    record = checkpoint._SCOPED_CHECKPOINTS.get(checkpoint_id)
+    if record is None:
+        raise resources.ModelingError("modeling_resource_missing", "scoped checkpoint is missing", {"checkpoint_id": checkpoint_id})
+    record["status"] = checkpoint.NEEDS_RECOVERY
+    _persist_record(scene, record)
+    refs = _record_refs(checkpoint_id, scene)
+    scope = {
+        "actor_id": record["actor_id"],
+        "task_id": record["task_id"],
+        "resources": list(record["resource_ids"]),
+    }
+    normalized = checkpoint.normalize_scope(scope)
+    payload = {"conflicts": conflicts or [], "details": details or {}}
+    return _mark_taints(
+        normalized,
+        refs,
+        reason=reason,
+        failure_code="modeling_recovery_required",
+        checkpoint_id=checkpoint_id,
+        details=payload,
+        scene=scene,
+    )
+
+
+def tainted_resources(scene=None):
+    """Return direct tainted resources plus their dependency-closure dependents."""
+    scene = resources._scene(scene)
+    return _state_tainted_ids(_load_state(scene), scene)
+
+
+def is_resource_tainted(resource_id, *, scene=None):
+    return isinstance(resource_id, str) and resource_id in set(tainted_resources(scene=scene))
+
+
+def resource_recovery_state(resource_id, *, scene=None):
+    scene = resources._scene(scene)
+    state = _load_state(scene)
+    affected = _state_tainted_ids(state, scene)
+    entry = state["taints"].get(resource_id)
+    if isinstance(entry, dict):
+        result = _json_copy(entry)
+        result["affected"] = affected
+        return result
+    if resource_id in affected:
+        sources = sorted(
+            direct_id
+            for direct_id, item in state["taints"].items()
+            if isinstance(item, dict) and (resource_id in (item.get("dependents") or []) or resource_id in _dependents_for_ref(item.get("ref"), scene))
+        )
+        return {
+            "resource_id": resource_id,
+            "status": "needs_recovery",
+            "affected_by": sources,
+            "affected": affected,
+        }
+    return None
+
+
+def list_recovery_states(*, scope=None, scene=None):
+    """Read-only persistent recovery view including append-only history."""
+    scene = resources._scene(scene)
+    if scope is not None:
+        checkpoint.normalize_scope(scope)
+    _rehydrate_checkpoints(scene)
+    state = _load_state(scene)
+    affected = _state_tainted_ids(state, scene)
+    checkpoints = []
+    for checkpoint_id in sorted(state["checkpoints"]):
+        record = state["checkpoints"][checkpoint_id]
+        checkpoints.append(
+            {
+                "checkpoint_id": checkpoint_id,
+                "transaction_id": record.get("transaction_id"),
+                "actor_id": record.get("actor_id"),
+                "task_id": record.get("task_id"),
+                "resource_ids": list(record.get("resource_ids") or []),
+                "status": record.get("status"),
+            }
+        )
+    return {
+        "version": state["version"],
+        "status": "needs_recovery" if state["taints"] else "clean",
+        "tainted": sorted(state["taints"]),
+        "affected": affected,
+        "resources": [_json_copy(state["taints"][resource_id]) for resource_id in sorted(state["taints"])],
+        "checkpoints": checkpoints,
+        "history": _json_copy(state["history"]),
+    }
+
+
+def mark_resource_needs_recovery(
+    scope,
+    refs,
+    *,
+    reason,
+    failure_code="modeling_recovery_required",
+    checkpoint_id=None,
+    details=None,
+    scene=None,
+):
+    """Persistently mark declared resources as needing recovery without publishing revisions."""
+    normalized = checkpoint.normalize_scope(scope)
+    ordered = checkpoint._normalize_refs(refs)
+    checkpoint.require_scope(normalized, ordered)
+    if not isinstance(reason, str) or not reason.strip():
+        raise resources.ModelingError("invalid_params", "recovery reason must be non-empty")
+    if not isinstance(failure_code, str) or not failure_code.strip():
+        raise resources.ModelingError("invalid_params", "failure_code must be non-empty")
+    scene = resources._scene(scene)
+    affected = _mark_taints(
+        normalized,
+        ordered,
+        reason=reason,
+        failure_code=failure_code,
+        checkpoint_id=checkpoint_id,
+        details=details,
+        scene=scene,
+    )
+    result = failure_result(failure_code, "needs_recovery", scene_changed=True, details=details)
+    result["resources"] = [ref["id"] for ref in ordered]
+    result["affected"] = affected
+    return result
+
+
+def assert_resource_observable(ref, *, scene=None):
+    """Fail closed when observing a tainted resource or any dependent resource."""
+    validated = resources.validate_ref(ref)
+    scene = resources._scene(scene)
+    affected = tainted_resources(scene=scene)
+    if validated["id"] in set(affected):
+        raise resources.ModelingError(
+            "modeling_recovery_required",
+            "resource requires recovery before observation",
+            {"id": validated["id"], "affected": affected},
+        )
+
+
+def assert_resource_writable(ref, *, scene=None):
+    """Fail closed when committing a tainted resource or one affecting a tainted dependent."""
+    validated = resources.validate_ref(ref)
+    scene = resources._scene(scene)
+    affected = set(tainted_resources(scene=scene))
+    if not affected:
+        return
+    related = {validated["id"]}
+    try:
+        for dependent in dependencies.dependents_of(validated, scene=scene, recursive=True):
+            related.add(dependent["id"])
+    except resources.ModelingError:
+        pass
+    blocked = sorted(related & affected)
+    if blocked:
+        raise resources.ModelingError(
+            "modeling_recovery_required",
+            "resource requires recovery before write",
+            {"id": validated["id"], "blocked": blocked, "affected": sorted(affected)},
+        )
+
+
+def _validate_taint_resolution(entry, ref, mode, evidence_digests, state, scene):
+    old_ref = entry.get("ref") if isinstance(entry.get("ref"), dict) else ref
+    try:
+        resolved = resources.resolve(old_ref, scene=scene, check_revision=False)
+        live_ref = dict(resolved.ref)
+        live = True
+        generation_conflict = False
+    except resources.ModelingError as error:
+        if error.code == "modeling_resource_missing":
+            live, live_ref, generation_conflict = False, None, False
+        elif error.code == "modeling_revision_conflict":
+            live, live_ref, generation_conflict = True, None, True
+        else:
+            raise
+    if mode == "compensated":
+        if not live or generation_conflict:
+            raise resources.ModelingError("modeling_recovery_required", "resource is not live for compensated resolution", {"id": ref["id"]})
+        checkpoint_id = entry.get("checkpoint_id")
+        record = state["checkpoints"].get(checkpoint_id) if checkpoint_id else None
+        if isinstance(record, dict) and record.get("status") == "needs_recovery":
+            raise resources.ModelingError("modeling_recovery_required", "active recovery checkpoint is unresolved", {"checkpoint_id": checkpoint_id})
+        return
+    if mode == "rebound":
+        if not live or generation_conflict:
+            return
+        if live_ref.get("generation", 0) <= old_ref.get("generation", 0):
+            raise resources.ModelingError("modeling_recovery_required", "resource identity was not rebound", {"id": ref["id"], "generation": live_ref.get("generation")})
+        return
+    if mode == "reevidenced":
+        if not live or generation_conflict or live_ref is None:
+            raise resources.ModelingError("modeling_recovery_required", "resource is not live for evidence verification", {"id": ref["id"]})
+        digest = evidence_digests.get(ref["id"]) if isinstance(evidence_digests, dict) else None
+        valid_digest = isinstance(digest, str) and len(digest) == 64 and all(ch in "0123456789abcdef" for ch in digest)
+        if not valid_digest:
+            raise resources.ModelingError("invalid_params", "evidence digest is required for explicit resolution", {"id": ref["id"]})
+        actual = checkpoint.resource_digest(live_ref, scene=scene)
+        if digest != actual:
+            raise resources.ModelingError("modeling_recovery_required", "evidence digest does not match live resource", {"id": ref["id"], "expected": digest, "actual": actual})
+        return
+    raise resources.ModelingError("invalid_params", "unknown recovery resolution mode", {"mode": mode})
+
+
+def resolve_recovery(scope, refs, *, mode, evidence_digests=None, reason="explicit recovery", scene=None):
+    """Explicitly clear taint only with trusted scope and verified recovery/identity/evidence."""
+    normalized = checkpoint.normalize_scope(scope)
+    ordered = checkpoint._normalize_refs(refs)
+    checkpoint.require_scope(normalized, ordered)
+    if mode not in RESOLUTION_MODES:
+        raise resources.ModelingError("invalid_params", "unknown recovery resolution mode", {"mode": mode})
+    if not isinstance(reason, str) or not reason.strip():
+        raise resources.ModelingError("invalid_params", "recovery resolution reason must be non-empty")
+    scene = resources._scene(scene)
+    _rehydrate_checkpoints(scene)
+    state = _load_state(scene)
+    resolved_ids = []
+    checkpoint_ids = set()
+    for ref in ordered:
+        entry = state["taints"].get(ref["id"])
+        if not isinstance(entry, dict):
+            continue
+        if entry.get("actor_id") not in (None, normalized.actor_id) or entry.get("task_id") not in (None, normalized.task_id):
+            raise resources.ModelingError("scope_forbidden", "taint belongs to another actor or task", {"id": ref["id"]})
+        _validate_taint_resolution(entry, ref, mode, evidence_digests, state, scene)
+        state["taints"].pop(ref["id"])
+        if isinstance(entry.get("checkpoint_id"), str):
+            checkpoint_ids.add(entry["checkpoint_id"])
+        state["history"].append(
+            {
+                "event": "resolved",
+                "sequence": len(state["history"]) + 1,
+                "mode": mode,
+                "resource_id": ref["id"],
+                "actor_id": normalized.actor_id,
+                "task_id": normalized.task_id,
+                "reason": reason,
+                "previous": entry,
+            }
+        )
+        resolved_ids.append(ref["id"])
+    _save_state(scene, state)
+    for checkpoint_id in sorted(checkpoint_ids):
+        if any(isinstance(item, dict) and item.get("checkpoint_id") == checkpoint_id for item in state["taints"].values()):
+            continue
+        try:
+            checkpoint.release_scoped_checkpoint(checkpoint_id, normalized, scene=scene)
+        except resources.ModelingError as error:
+            if error.code != "modeling_resource_missing":
+                raise
+        _remove_record(scene, checkpoint_id)
+    return {
+        "ok": True,
+        "recovery": None,
+        "resolved": sorted(resolved_ids),
+        "remaining": tainted_resources(scene=scene),
+        "history": _json_copy(state["history"]),
+    }
+
+
 class ScopedTransaction:
-    """Small transaction handle around checkpoint/recovery operations for one trusted scope."""
+    """Persistent transaction handle around scoped checkpoints and recovery state."""
 
     def __init__(self, checkpoint_id, scope, scene=None):
         self._checkpoint_id = checkpoint_id
         self._scope = checkpoint.normalize_scope(scope)
-        self._scene = scene
+        self._scene = resources._scene(scene)
 
     @classmethod
     def begin(cls, scope, refs, *, scene=None, transaction_id=None):
+        normalized = checkpoint.normalize_scope(scope)
         meta = checkpoint.capture_scoped_checkpoint(
-            scope, refs, scene=scene, transaction_id=transaction_id
+            normalized, refs, scene=scene, transaction_id=transaction_id
         )
-        return cls(meta["checkpoint_id"], scope, scene)
+        actual_scene = resources._scene(scene)
+        record = checkpoint._SCOPED_CHECKPOINTS.get(meta["checkpoint_id"])
+        if record is not None:
+            _persist_record(actual_scene, record)
+        return cls(meta["checkpoint_id"], normalized, actual_scene)
+
+    @classmethod
+    def resume(cls, checkpoint_id, scope, *, scene=None):
+        normalized = checkpoint.normalize_scope(scope)
+        actual_scene = resources._scene(scene)
+        _rehydrate_checkpoints(actual_scene)
+        checkpoint._visible_record(checkpoint_id, normalized, actual_scene)
+        return cls(checkpoint_id, normalized, actual_scene)
 
     @property
     def checkpoint_id(self):
@@ -231,40 +683,86 @@ class ScopedTransaction:
         }
 
     def record_post_write(self):
-        return checkpoint.record_post_write(self._checkpoint_id, self._scope, scene=self._scene)
+        scene = resources._scene(self._scene)
+        _rehydrate_checkpoints(scene)
+        result = checkpoint.record_post_write(self._checkpoint_id, self._scope, scene=scene)
+        record = checkpoint._SCOPED_CHECKPOINTS.get(self._checkpoint_id)
+        if record is not None:
+            _persist_record(scene, record)
+        return result
 
     def compensate(self, failure_code="modeling_recovery_required", *, details=None):
-        return checkpoint.compensate_scoped_checkpoint(
+        scene = resources._scene(self._scene)
+        _rehydrate_checkpoints(scene)
+        try:
+            result = checkpoint.compensate_scoped_checkpoint(
+                self._checkpoint_id, self._scope, failure_code=failure_code, scene=scene, details=details
+            )
+        except resources.ModelingError as error:
+            return self._failure_state(scene, {"cause": error.code, "message": error.message, "restore": dict(error.details)})
+        if result.get("recovery") == "compensated":
+            _remove_record(scene, self._checkpoint_id)
+            _clear_checkpoint_taints(scene, self._checkpoint_id)
+            return result
+        if result.get("recovery") == "needs_recovery":
+            payload = {"details": result.get("details"), "conflicts": result.get("conflicts") or []}
+            return self._failure_state(scene, payload, result)
+        return result
+
+    def _failure_state(self, scene, details, result=None):
+        affected = _persist_checkpoint_failure(
+            scene,
             self._checkpoint_id,
-            self._scope,
-            failure_code=failure_code,
-            scene=self._scene,
-            details=details,
+            "recovery requires explicit action",
+            details,
+            (result or {}).get("conflicts") or [],
         )
+        if result is None:
+            result = failure_result(
+                "modeling_recovery_required",
+                "needs_recovery",
+                scene_changed=True,
+                details=details,
+            )
+        output = dict(result)
+        output["resources"] = [ref["id"] for ref in _record_refs(self._checkpoint_id, scene)]
+        output["affected"] = affected
+        return output
 
     def abort_before_write(self, failure_code="modeling_recovery_required"):
-        released = checkpoint.release_scoped_checkpoint(
-            self._checkpoint_id, self._scope, scene=self._scene
-        )
+        released = self.release()
         result = checkpoint.failure_result(failure_code, "rejected_before_write")
         result["released"] = True
         result["dropped_backups"] = released["dropped_backups"]
         return result
 
     def verify_commit(self, committed_refs, *, expected_digests=None, dependencies_by_id=None):
-        return verify_post_commit(
-            self._checkpoint_id,
-            self._scope,
-            committed_refs,
-            expected_digests=expected_digests,
-            dependencies_by_id=dependencies_by_id,
-            scene=self._scene,
-        )
+        scene = resources._scene(self._scene)
+        _rehydrate_checkpoints(scene)
+        try:
+            result = verify_post_commit(
+                self._checkpoint_id,
+                self._scope,
+                committed_refs,
+                expected_digests=expected_digests,
+                dependencies_by_id=dependencies_by_id,
+                scene=scene,
+            )
+        except resources.ModelingError as error:
+            return self._failure_state(scene, {"cause": error.code, "message": error.message})
+        if result.get("ok"):
+            _remove_record(scene, self._checkpoint_id)
+            _clear_checkpoint_taints(scene, self._checkpoint_id)
+            return result
+        payload = {"conflicts": result.get("conflicts") or []}
+        return self._failure_state(scene, payload, result)
 
     def release(self):
-        return checkpoint.release_scoped_checkpoint(
-            self._checkpoint_id, self._scope, scene=self._scene
-        )
+        scene = resources._scene(self._scene)
+        _rehydrate_checkpoints(scene)
+        released = checkpoint.release_scoped_checkpoint(self._checkpoint_id, self._scope, scene=scene)
+        _remove_record(scene, self._checkpoint_id)
+        return released
 
 
 def begin_scoped_transaction(scope, refs, *, scene=None, transaction_id=None):
@@ -272,19 +770,21 @@ def begin_scoped_transaction(scope, refs, *, scene=None, transaction_id=None):
 
 
 def list_scoped_transactions(scope, *, scene=None):
-    return checkpoint.list_scoped_checkpoints(scope, scene=scene)
+    actual_scene = resources._scene(scene)
+    _rehydrate_checkpoints(actual_scene)
+    return checkpoint.list_scoped_checkpoints(scope, scene=actual_scene)
 
 
 def compensate_scoped_transaction(
     checkpoint_id, scope, *, failure_code="modeling_recovery_required", scene=None, details=None
 ):
-    return checkpoint.compensate_scoped_checkpoint(
-        checkpoint_id, scope, failure_code=failure_code, scene=scene, details=details
+    return ScopedTransaction.resume(checkpoint_id, scope, scene=scene).compensate(
+        failure_code=failure_code, details=details
     )
 
 
 def release_scoped_transaction(checkpoint_id, scope, *, scene=None):
-    return checkpoint.release_scoped_checkpoint(checkpoint_id, scope, scene=scene)
+    return ScopedTransaction.resume(checkpoint_id, scope, scene=scene).release()
 
 
 def verify_scoped_commit(
@@ -296,11 +796,8 @@ def verify_scoped_commit(
     dependencies_by_id=None,
     scene=None,
 ):
-    return verify_post_commit(
-        checkpoint_id,
-        scope,
+    return ScopedTransaction.resume(checkpoint_id, scope, scene=scene).verify_commit(
         committed_refs,
         expected_digests=expected_digests,
         dependencies_by_id=dependencies_by_id,
-        scene=scene,
     )
