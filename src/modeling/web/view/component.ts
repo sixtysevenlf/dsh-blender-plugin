@@ -360,13 +360,13 @@ export function createModelingTaskPanel(
       'svg',
       { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', 'aria-hidden': 'true' },
       React.createElement('path', {
-        d: 'M5 6.5h14v11H5z',
+        d: 'M 5 6.5 h 14 v 11 H 5 z',
         stroke: 'currentColor',
         strokeWidth: 1.8,
         strokeLinejoin: 'round',
       }),
       React.createElement('path', {
-        d: 'M8 10l1.5 1.5L12 9M8 14h8',
+        d: 'M 8 10 l 1.5 1.5 L 12 9 M 8 14 h 8',
         stroke: 'currentColor',
         strokeWidth: 1.8,
         strokeLinecap: 'round',
