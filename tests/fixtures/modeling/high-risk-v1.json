@@ -1,22 +1,37 @@
 {
   "version": 1,
-  "rule_version": "high-risk-v1.draft.1",
-  "status": "draft",
+  "rule_version": "high-risk-v1",
+  "status": "approved",
   "approval": {
-    "state": "pending",
-    "approved_by": null,
-    "approved_at": null,
+    "state": "approved",
+    "origin": "developer_explicit_content_acceptance",
+    "approved_by": "sixtysevenlf",
+    "approved_at": "2026-12-28",
+    "decision_ref": "ask_91a659912f7cbe496e80adef",
+    "decision_quote": "批准这五类规则和对应正文",
+    "purpose": "作为 6.4 的开发依据",
+    "includes_exemptions": false,
+    "is_individual_waiver": false,
     "task_checked": false,
-    "note": "仅为 6.0 开发准备的 draft/pending 提案。未获开发者内容验收，不触发新能力、不伪造用户批准、不据此勾选 6.0 或开启 6.4。"
+    "self_report_replaces_record": false,
+    "authority": "本记录仅由开发者明确内容验收构成；Agent 自报、普通文本、工具参数或模型自述不得替换本记录，也不构成任何个别风险豁免",
+    "boundaries": [
+      "仅限这五类规则及对应正文（high-risk-v1）",
+      "不含任何豁免或其它政策",
+      "不得将本批准用作任何个别风险豁免；每个高风险 finding 仍须修复，或取得宿主从真实用户事件签发的有效 HumanDecisionRef 后按该绑定范围放行并持续披露",
+      "本批准仅作为 6.4 的开发依据，不实现或开启 6.4 高风险门，不改变功能旗标",
+      "技术任务勾选仍由主代理与开发者处理，本记录不代勾"
+    ],
+    "note": "2026-12-28 开发者 sixtysevenlf 在事件 ask_91a659912f7cbe496e80adef 中明确接受草案 high-risk-v1.draft.1 的五类规则与对应正文，作为 6.4 的开发依据。范围仅此五类及对应正文。"
   },
-  "scope_note": "本规则只按明确用途与可观察求值证据判定高风险；不写通用审美分数，不给未测量的预算、着色或比例阈值填数。真实规则发布须有开发者验收。",
+  "scope_note": "本规则只按明确用途与可观察求值证据判定高风险；不写通用审美分数，不给未测量的预算、着色或比例阈值填数。稳定版本 high-risk-v1 已记录开发者内容验收；后续改类或范围外发布仍须开发者验收。",
   "ownership": {
     "rule_owner": "建模评估领域负责人（P 线 evaluation）",
-    "delivery_policy": "版本化交付策略",
+    "delivery_policy": "版本化交付策略；稳定版本 high-risk-v1",
     "extraction_owner": "P 线求值观察提取（6.2/6.3）",
     "gate_consumer": "高风险门（6.4 只消费已批准的规则版本，不私改分类）",
-    "change_process": "改类必须评审、递增 rule_version，并同步 tests/unit/python/test_modeling_high_risk_policy.py 与 docs/modeling/high-risk-policy.md",
-    "content_acceptance": "技能参考正文与策略须经开发者明确内容验收并记录授权（认可人、日期、版本、范围）后，才可发布真实规则或标记 6.0 完成"
+    "change_process": "改类必须评审、递增 rule_version，并同步 tests/unit/python/test_modeling_high_risk_policy.py、tests/fixtures/modeling/high-risk-v1.json 与 docs/modeling/high-risk-policy.md",
+    "content_acceptance": "技能参考正文与策略已记录开发者明确内容验收（见 approval）；后续改类、范围外内容或再次发布仍须开发者明确内容验收并记录授权"
   },
   "principles": [
     "只按明确用途与可观察求值证据分类，不按审美或风格打分",
@@ -29,7 +44,7 @@
     {
       "id": "non-finite-coordinates",
       "title": "求值几何含非有限坐标",
-      "version": "high-risk-v1.draft.1",
+      "version": "high-risk-v1",
       "disposition": "high_risk_block",
       "applicability": {
         "purpose": [
@@ -62,7 +77,7 @@
     {
       "id": "evaluation-unavailable",
       "title": "完整求值栈无法求值",
-      "version": "high-risk-v1.draft.1",
+      "version": "high-risk-v1",
       "disposition": "high_risk_block",
       "applicability": {
         "purpose": [
@@ -95,7 +110,7 @@
     {
       "id": "watertight-printability-promise-violated",
       "title": "违背明示水密或打印性承诺",
-      "version": "high-risk-v1.draft.1",
+      "version": "high-risk-v1",
       "disposition": "high_risk_block",
       "applicability": {
         "purpose": [
@@ -136,7 +151,7 @@
     {
       "id": "inconsistent-solid-orientation",
       "title": "明示封闭实体的面朝向不一致",
-      "version": "high-risk-v1.draft.1",
+      "version": "high-risk-v1",
       "disposition": "high_risk_block",
       "applicability": {
         "purpose": [
@@ -171,7 +186,7 @@
     {
       "id": "unusable-evaluated-geometry",
       "title": "所求交付几何为空或全部退化",
-      "version": "high-risk-v1.draft.1",
+      "version": "high-risk-v1",
       "disposition": "high_risk_block",
       "applicability": {
         "purpose": [
@@ -226,5 +241,14 @@
     "is_low_risk": false,
     "waivable": false,
     "rule": "规则缺失、覆盖不足或未知项必须单列 degraded 并说明原因，不能当作低风险，也不能由 Agent 自标例外或预算豁免。"
+  },
+  "stability": "reviewed",
+  "source_draft": {
+    "version": "high-risk-v1.draft.1",
+    "document_sha256": "740492E9601027CC47C5278868DC2FB647EE24A794CF6964EBF5EAF49775DF8A",
+    "policy_sha256": "70D65FFA77287D407BFCAE06901242067015FC4272E99046091E105313451557",
+    "original_staging_path": "temp/test-artifacts/skills/blender-modeling/references/rules/high-risk-v1.md",
+    "preserved_copy": "local-workspace/risk-approval/high-risk-v1-original.md",
+    "source_note": "原草案版本与摘要保留用于追溯；五类政策正文语义未改动，仅将版本登记为稳定版 high-risk-v1 并补充本批准记录。"
   }
 }
