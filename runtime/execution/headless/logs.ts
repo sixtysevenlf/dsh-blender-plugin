@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { wslToWin } from '../../config/platform.js'
 import { headlessLogNames } from '#shared/platform/file-guard.js'
-import type { HeadlessRunRec } from './types.js'
+import type { HeadlessRunRec, LogCaptureFailure } from './types.js'
 
 /** Fallback when live log streams could not be opened: write the captured output once at the end. */
 export function writeFallbackLogs(
@@ -11,6 +11,7 @@ export function writeFallbackLogs(
   runId: string,
   stdout: string,
   stderr: string,
+  failures?: LogCaptureFailure[],
 ): HeadlessRunRec['logs'] {
   try {
     fs.mkdirSync(logDirWsl, { recursive: true })
@@ -26,6 +27,12 @@ export function writeFallbackLogs(
       stderrWsl: sePath,
     }
   } catch (e) {
+    failures?.push({
+      stream: 'logs',
+      code: 'log_capture_failed',
+      message: String((e as { message?: unknown })?.message || e).slice(0, 500),
+      at: Date.now(),
+    })
     return null
   }
 }

@@ -1,10 +1,27 @@
 import type { HttpRouteDeps } from './deps.js'
 import type { RequestContext } from '../context.js'
 import { errorMessage, errorField } from '../../core/json.js'
+import { failureFromUnknownWithContext } from '#shared/protocol/failure.js'
+import { isWorkerRpcError } from '../../execution/workers/api.js'
 
 /** 失败信封：只透出插件约定的 code，并为已知配置错误补齐四问字段。 */
 function workerFailureBody(e: unknown, op: string): Record<string, unknown> {
   const error = errorMessage(e)
+  if (isWorkerRpcError(e)) {
+    const failure = failureFromUnknownWithContext(e, {})
+    return {
+      ...failure,
+      op,
+      error,
+      hint: failure.hint ?? null,
+      code: failure.code,
+      stage: failure.stage,
+      root_cause: failure.root_cause,
+      fix: failure.fix,
+      fallback: failure.fallback ?? null,
+      evidence: { ...(failure.evidence || {}), ...e.evidence() },
+    }
+  }
   const code = errorField(e, 'code')
   const known = code === 'blender_exe_missing'
   return {

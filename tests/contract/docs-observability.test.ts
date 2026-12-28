@@ -200,4 +200,28 @@ describe('observability documentation contract', () => {
     expect(arch).toContain('runtime/execution/trajectory/record.ts')
     expect(arch).toContain('JobStore')
   })
+  it('documents worker RPC, capture metadata and headless spawn classification', () => {
+    const tut = read('docs/操作教程.md')
+    const arch = read('docs/architecture.md')
+    for (const token of [
+      'WorkerRpcError',
+      'worker_closed',
+      'worker_eof',
+      'malformedLines',
+      'stdoutCapture',
+      'stderrCapture',
+      'logCaptureFailures',
+      'log_capture_failed',
+      'job_spawn_failed',
+      'capturedBytes',
+      'omittedBytes',
+      'worker_exited',
+      'lastExit',
+      'lastErrorAt',
+    ]) {
+      expect(tut + arch, token).toContain(token)
+    }
+    expect(arch).toContain('runtime/execution/workers/api.ts')
+    expect(arch).toContain('runtime/execution/headless/process.ts')
+  })
 })

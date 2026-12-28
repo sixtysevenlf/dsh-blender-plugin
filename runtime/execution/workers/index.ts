@@ -1,7 +1,16 @@
 // 热无头 worker 会话池入口（拆分）
 import { errorMessage } from '../../core/json.js'
 import type { WorkerRecord } from './api.js'
-import { workerAlive, workerCall, workerList, workerSnapshot, workerState } from './api.js'
+import { snapshotObservationContext } from '#shared/observability/context.js'
+import { redactText } from '#shared/observability/redact.js'
+import {
+  isWorkerRpcError,
+  workerAlive,
+  workerCall,
+  workerList,
+  workerSnapshot,
+  workerState,
+} from './api.js'
 import type { WorkersCtx, WorkersDeps } from './api.js'
 import { workerStart } from './worker-start.js'
 import { createWorkerReaper, workerRestart, workerStop } from './lifecycle.js'
@@ -9,6 +18,49 @@ import { createWorkerReaper, workerRestart, workerStop } from './lifecycle.js'
 export type { WorkersDeps, WorkerRecord } from './api.js'
 export type { WorkerInfo } from './worker-start.js'
 
+function logRpcFailure(ctx: WorkersCtx, w: WorkerRecord, op: string, e: unknown): void {
+  w.lastError = errorMessage(e)
+  w.lastErrorAt = Date.now()
+  const evidence = isWorkerRpcError(e)
+    ? e.evidence()
+    : { message: redactText(errorMessage(e)).slice(0, 500) }
+  if (isWorkerRpcError(e))
+    ctx.metrics.workerRpcFailures = Number(ctx.metrics.workerRpcFailures || 0) + 1
+  const observation = snapshotObservationContext() || {}
+  const trace = Object.fromEntries(
+    Object.entries(observation).filter(([, value]) => typeof value === 'string' && value),
+  )
+  try {
+    ctx.logger?.error('worker_rpc_failed', {
+      name: w.name,
+      workerName: w.name,
+      op,
+      pid: w.pid,
+      state: w.state,
+      ...evidence,
+      ...trace,
+    })
+  } catch {
+    /* logging must not mask the RPC error */
+  }
+}
+async function callWorker(
+  ctx: WorkersCtx,
+  w: WorkerRecord,
+  op: string,
+  req: Record<string, unknown>,
+  timeoutMs: number,
+): Promise<Record<string, unknown>> {
+  if (workerAlive(w) && w.ready) w.state = 'busy'
+  try {
+    return await workerCall(w, req, timeoutMs)
+  } catch (e) {
+    logRpcFailure(ctx, w, op, e)
+    throw e
+  } finally {
+    if (workerAlive(w) && w.ready && w.state === 'busy') w.state = 'ready'
+  }
+}
 export function createWorkersApi(E: WorkersDeps) {
   const ctx: WorkersCtx = {
     kernelBootstrap: E.kernelBootstrap,
@@ -20,6 +72,7 @@ export function createWorkersApi(E: WorkersDeps) {
     WORKERS: new Map<string, WorkerRecord>(),
     WORKER_PORT: Number(process.env.DSH_BLENDER_WORKER_PORT) || E.config.workerPort || 9879,
     supervisor: E.supervisor,
+    logger: E.logger,
   }
   const { metrics } = ctx
   const start = (opts: Record<string, unknown> = {}, nameArg?: unknown) =>
@@ -34,28 +87,20 @@ export function createWorkersApi(E: WorkersDeps) {
     if (!workerAlive(w) || !w.ready) await workerStart(ctx, {}, w.name)
     w.lastUsed = Date.now()
     metrics.workerExecs++
-    try {
-      return await workerCall(
-        w,
-        { op: 'exec', code: String(code || ''), purgePrefixes: purgePrefixes || undefined },
-        timeoutMs,
-      )
-    } catch (e) {
-      w.lastError = errorMessage(e)
-      throw e
-    }
+    return callWorker(
+      ctx,
+      w,
+      'exec',
+      { op: 'exec', code: String(code || ''), purgePrefixes: purgePrefixes || undefined },
+      timeoutMs,
+    )
   }
   async function workerSee(spec: unknown, nameArg?: unknown): Promise<Record<string, unknown>> {
     const w = workerState(ctx, nameArg)
     if (!workerAlive(w) || !w.ready) await workerStart(ctx, {}, w.name)
     w.lastUsed = Date.now()
     metrics.workerExecs = (metrics.workerExecs || 0) + 1
-    try {
-      return await workerCall(w, { op: 'see', spec: spec || {} }, 60000)
-    } catch (e) {
-      w.lastError = errorMessage(e)
-      throw e
-    }
+    return callWorker(ctx, w, 'see', { op: 'see', spec: spec || {} }, 60000)
   }
   async function workerWatch(spec: unknown, nameArg?: unknown): Promise<Record<string, unknown>> {
     const w = workerState(ctx, nameArg)
@@ -63,32 +108,21 @@ export function createWorkersApi(E: WorkersDeps) {
       await workerStart(ctx, { engine: 'workbench', warmup: true }, w.name)
     w.lastUsed = Date.now()
     metrics.workerExecs = (metrics.workerExecs || 0) + 1
-    try {
-      return await workerCall(w, { op: 'watch', spec: spec || {} }, 180000)
-    } catch (e) {
-      w.lastError = errorMessage(e)
-      throw e
-    }
+    return callWorker(ctx, w, 'watch', { op: 'watch', spec: spec || {} }, 180000)
   }
   async function workerReset(nameArg?: unknown): Promise<Record<string, unknown>> {
     const w = workerState(ctx, nameArg)
     if (!workerAlive(w) || !w.ready) await workerStart(ctx, {}, w.name)
-    try {
-      return await workerCall(w, { op: 'reset' }, 60000)
-    } catch (e) {
-      w.lastError = errorMessage(e)
-      throw e
-    }
+    return callWorker(ctx, w, 'reset', { op: 'reset' }, 60000)
   }
   async function workerStatus(nameArg?: unknown): Promise<Record<string, unknown>> {
     const w = workerState(ctx, nameArg)
     if (!workerAlive(w) || !w.ready) return workerSnapshot(w)
     w.lastUsed = Date.now()
     try {
-      const r = await workerCall(w, { op: 'status' }, 15000)
+      const r = await callWorker(ctx, w, 'status', { op: 'status' }, 15000)
       return Object.assign(workerSnapshot(w), { status: r.status || null })
     } catch (e) {
-      w.lastError = errorMessage(e)
       return Object.assign(workerSnapshot(w), { statusError: w.lastError })
     }
   }
