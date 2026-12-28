@@ -255,6 +255,29 @@ def decimate_bakes_new_revision_and_expires_evidence():
     assert_clean(scene)
 
 
+def noop_decimate_is_rejected_without_advancing_revision():
+    reset()
+    scene = bpy.context.scene
+    ob, mesh, obj_ref, mesh_ref = make_ico("NoopDense", scene)
+    before = mesh_snapshot(mesh)
+    before_digest = base_digest(mesh_ref, scene)
+    old_evidence = observe.observe(obj_ref, "evaluated", scene=scene)
+    assert triangles(mesh) == 320
+    for args in ({"ratio": 1.0}, {"target_tris": 320}, {"target_tris": 10000}):
+        result = mesh_fix_kernel.handle_decimate(
+            {"target": obj_ref, **args}, context(), apply=apply_decimate, scene=scene
+        )
+        expect_failure(result, mesh_fix_kernel.MESH_DECIMATE, "unsupported", "compensated")
+        assert result["failure"]["scene_changed"] is False, result["failure"]
+        assert mesh_snapshot(mesh) == before
+        assert base_digest(mesh_ref, scene) == before_digest
+        assert resources.resolve(mesh_ref, scene=scene, check_revision=True).ref == mesh_ref
+        check = observe.revalidate_observation(old_evidence, scene=scene)
+        assert check["ok"] is True and check["current"] is True and check["stale"] is False, check
+        assert len(ob.modifiers) == 0
+        assert_clean(scene)
+
+
 def repair_actions_commit_and_noop_compensates():
     reset()
     scene = bpy.context.scene
@@ -537,6 +560,8 @@ def unauthorized_and_inapplicable_rejections_keep_scene_intact():
 def main():
     decimate_bakes_new_revision_and_expires_evidence()
     print("PASS decimate_bakes_new_revision_and_expires_evidence")
+    noop_decimate_is_rejected_without_advancing_revision()
+    print("PASS noop_decimate_is_rejected_without_advancing_revision")
     repair_actions_commit_and_noop_compensates()
     print("PASS repair_actions_commit_and_noop_compensates")
     exception_compensation_restores_mesh_and_modifiers()
