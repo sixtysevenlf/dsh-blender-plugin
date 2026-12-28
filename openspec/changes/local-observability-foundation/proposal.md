@@ -1,0 +1,40 @@
+# Proposal — 本地可观测性与可调试性基座
+
+## Why
+
+项目当前（HEAD `3b00dbfc`）已有 Failure 信封、caller headers、JobStore/队列、trajectory JSONL、原始 `/health`、`/status`、`/doctor` 与 supervisor watchdog，但诊断能力仍是零散的：Host/Gateway 只有少量 `console.*`，Python addon 只有 `print`；一次工具失败缺少可跨 Host → Gateway → addon → job/worker 的关联 ID 和证据；HTTP 层把中断、流失败、HTTP 200 业务失败混记为成功；健康/探活只证明 HTTP 可达，采集器抛错还会被默认值掩盖；job/queue/worker 没有覆盖延迟、流量、错误、饱和度的本地信号；worker/headless 输出有截断、UTF-8、EOF 与错误分类问题；Python 业务域仍有被吞掉的失败。人和 Agent 目前只能读源码、手工 curl 与翻多份日志排障。
+
+之前暂存的 `harden-observability-and-debuggability` 是未评审即直接实验的自研快照（99 个文件），其自研 Diagnostics、EventLog 与轮转存在假健康、outcome 误记、caller 未进 ALS、吞错未清等问题，不应作为长期基座。本变更回到 HEAD 的真实基线，按“纯本地、不上报、不依赖 DSH 内部实现、通用日志与轮转使用成熟第三方”的方向重建，让人类与 Agent 能靠稳定 ID、可信健康、本地时间线与诊断 CLI 完成调试、测试和除错。
+
+## What Changes
+
+- **Node 日志内核（pino + pino-roll，受控使用）**：新增内部观测适配层，使用 `pino@10.4.0` 与 `pino-roll@4.0.0`（运行依赖，锁定版本）；Host 与 Gateway 各自写独立子目录下的 JSONL。按实测结论固化 guardrails：等待 transport ready、每个 writer 独立目录、`limit: { count, removeOtherLogFiles: true }`、明示 `size` 为软阈值、`flush → end() → 等待 finish/close` 关闭、同步 bootstrap/应急日志、写入失败降级可见。**不实现自研 logger、自研轮转或自建日志收集平台。**
+- **Python addon 标准库 logging**：用标准库 `logging` + JSON formatter + `RotatingFileHandler`/Write failure adapter，按实例写独立文件到共享日志目录；连接、握手、dispatcher tick、handler 异常输出结构化事件与 traceback 证据，日志降级通过已有 WebSocket event 帧回报 Gateway。不新增 Python 第三方依赖。
+- **关联 ID 与本地 trace**：Host 为每个 Gateway HTTP 请求生成/传递 `requestId`（`x-request-id`），Gateway 校验或生成并回显，用 AsyncLocalStorage 绑定 requestId + caller + job/addon/instance 等上下文；pino mixin 自动带入。Gateway→addon 继续使用 wire 的 `requestId`（addonRequestId），pending 与超时/断连保留两层 ID；JobRecord 增加可选 `trace`，trajectory 行带关联字段；Python 日志带 requestId/instanceId。CLI 按 ID 合并本地事件为时间线。**不引入 OpenTelemetry/Sentry/遥测上传，不读取或修改 DSH 日志系统。**
+- **错误保真与不吞错**：HTTP 终态由唯一 owner 记录一次（区分 HTTP 状态与业务 outcome；覆盖 abort、stream 失败、HTTP 200 `ok:false`、headers 已发后抛错、非法 JSON 400、未捕获异常仅服务端留 stack 并返回稳定 Failure + requestId）；Host gateway-client 保留 typed 探活原因与真实 HTTP 状态/解析错误/有界 raw 摘要，工具层保留 requestId、stage、fix、retryable、evidence、traceback；worker RPC 用正确 UTF-8 解码并监听 EOF/close 立即失败、输出截断带元数据、spawn errno 分类、JobStore 坏行隔离且不静默、trajectory 写失败可见；治理 generator/asset/purge/runner 等关键 Python 业务吞错。
+- **可信健康与黄金信号**：Gateway 引入 `prom-client@15.1.3` 私有 Registry（每 App 独立），覆盖延迟、流量、错误、饱和度与运行时默认指标；`/health`、`/status`、`/doctor`、`/host/state` 仅新增字段，不给新 HTTP 路由、不改工具/路由/命令计数；健康由带显式失败结果的采集器组成，绝不把 collector 异常降级为“健康”；修复/明确 worker 状态机、握手 active/history、队列不推进、addon 日志降级、事件循环滞后等静默失效检测；Host supervisor 探活失败/重启有原因，Blender 未就绪不触发 Gateway 重启。
+- **本地诊断入口**：新增 `runtime/diagnostics` 编译产物 CLI（`summary` / `trace <id>` / `collect`），离线读取本地日志、JobStore 事件与队列快照，输出有界、脱敏、可解释的时间线与摘要；status/doctor/TUI 显示问题、证据与日志位置；失败回执带 ID 便于 Agent 下一步定位。
+- **旧快照归档**：旧 Harden 暂存快照已按确认归档到仓库外并从工作树/索引清理（含旧 change、代码、测试、文档与旧编译产物），仓库恢复到 HEAD；不提交旧原型，不在其上打补丁。
+
+## Capabilities
+
+### New Capabilities
+
+- `blender/observability`: 本地诊断的事件契约、分级/脱敏/有界字段、pino + pino-roll 受控日志生命周期、关联 ID 与本地 trace、prom-client 黄金信号快照、可信健康/静默失效检测、诊断 CLI 与证据包，以及“无遥测、无 DSH 内部依赖”的边界。
+
+### Modified Capabilities
+
+- `blender/gateway`: HTTP 请求终态由单一 owner 记录；requestId 接收/回显与错误脱敏；流式/中断/业务失败的准确归类。
+- `blender/availability`: 健康/状态/doctor 使用同一可信就绪来源；collector 失败显式暴露；工具/探活失败保留 requestId、证据与真实原因（含 py_error traceback 摘要）。
+- `blender/addon-bridge`: addon 改用标准库 logging 的独立实例日志；命令异常带 traceback 证据；dispatcher tick/连接生命周期异常结构化记录；日志降级通过 event 回报。
+- `blender/job-queue`: job trace 与状态事件；队列/worker 统计与失败原因；worker RPC 快速 EOF 失败、UTF-8 完整性、输出截断元数据；JobStore 坏行隔离与 headless spawn 分类。
+- `blender/plugin-home`: Node writer 与 addon 实例日志在 profile home / shared root 下的目录归属、环境变量覆盖和不可写时的显式降级。
+- `repo-architecture`: 新增 `shared/observability`、`runtime/core/observability`、`runtime/diagnostics` 的模块归属/依赖方向/注入边界；pino 依赖与 Python 标准库约束。
+- `repo-packaging`: pino/pino-roll 作为 dependencies 随包安装；干净安装 smoke 验证 transport 解析与可用性；CLI 在打包产物中可执行；addon zip 包含 stdlib 日志模块。
+
+## Impact
+
+- **依赖**：`package.json`/`package-lock.json` 新增运行时依赖 `pino@10.4.0`、`pino-roll@4.0.0`（精确锁定；`pino-pretty` 如引入仅 devDependencies），Gateway 新增 `prom-client@15.1.3`；不引入 OTel/Sentry/GlitchTip，不引入 Python 第三方包。
+- **代码**：新增 `shared/observability/**`、`runtime/core/observability/**`、`runtime/diagnostics/**`、`src/host/observability/**`、`blender/addon/dsh_blender_bridge/log_setup.py`；修改 Host gateway-client/supervisor/spawn/tools presenter、Gateway HTTP/router/health/app/engine/addon-ws/jobs/workers/headless/trajectory、Python addon 与核心 Python 领域文件及 ESLint 边界配置。
+- **接口与数据**：HTTP/响应/JobRecord 仅新增可选/附加字段；不改变 6 工具 / 37 families / 246 ops / 25 注册命令（26 wire）/ 29 路由 / protocol 13；不改 wire 帧结构；新增本地日志文件与可选 `trace` 字段，旧 JobStore 记录继续可读。日志 `size` 明确为软阈值，不承诺字节级硬上限。
+- **文档与门禁**：新 ADR（`docs/adr/0016-local-observability.md`）、`docs/architecture.md`、`docs/配置参考.md`、`docs/操作教程.md` 同步；新增/更新单元、集成、Python 与打包 smoke 测试并跑完整 `npm run gate`。旧 Harden change 及其暂存改动已归档到仓库外并从仓库清理，不属于本变更交付物。

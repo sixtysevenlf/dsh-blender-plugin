@@ -1,0 +1,183 @@
+# Spec Delta
+
+## Purpose
+
+为 dsh-blender-plugin 定义纯本地的可观测与可调试行为：让人类和 Agent 通过统一关联标识、结构化事件、可信健康、本地黄金信号与离线诊断入口，定位一次失败或静默停止的完整路径和证据，同时不向外部上报任何遥测，也不依赖宿主内部诊断实现。
+
+## ADDED Requirements
+
+### Requirement: 本地诊断不上报且不依赖宿主内部
+
+系统产生的日志、指标、trace、健康与诊断包 MUST 只写本机磁盘或进程内快照；MUST NOT 向远端或宿主产品/会话遥测通道上传，也 MUST NOT 读取或修改宿主的日志、Session 导出或 Inspector。跨层关联只使用插件既有的 caller headers 与本地插件数据。
+
+#### Scenario: 没有网络遥测
+- **WHEN** 正常调用工具并触发日志、健康与指标输出
+- **THEN** 数据只进入本机文件或内存快照，不产生出站遥测连接或宿主遥测 API 调用
+
+#### Scenario: 宿主不在场也能读取历史诊断
+- **WHEN** Gateway 或插件曾产生本地日志，随后 Gateway 不可达
+- **THEN** 诊断 CLI 仍读取本地文件并给出历史摘要与时间线，且明确标注这不是实时健康
+
+### Requirement: 结构化诊断事件
+
+诊断日志 MUST 为单行 JSON 对象，至少包含 UTC 时间、级别（debug/info/warn/error）、事件名、服务名、进程标识以及当前可用的关联字段。级别过滤 MUST 在写入前生效；序列化或写入失败 MUST NOT 向业务调用方抛错，且必须以显式降级状态暴露。
+
+#### Scenario: 事件包含基础字段
+- **WHEN** Host 或 Gateway 产生一条诊断事件
+- **THEN** 落盘的一行可被 JSON.parse，包含时间、级别、事件名、service、pid 与当前关联字段
+
+#### Scenario: 写入失败不影响业务但可见
+- **WHEN** 日志文件不可写或日志 writer 报错
+- **THEN** 工具调用仍能完成，状态/健康报告日志降级与最近错误，并尝试同步应急记录
+
+#### Scenario: 级别过滤
+- **WHEN** 配置级别为 info 且发生一次 debug 事件
+- **THEN** 该事件不写入文件，warn/error 事件仍被记录
+
+### Requirement: 日志脱敏与有界字段
+
+事件 MUST 在写盘与展示前脱敏：按字段名隐藏 authorization、cookie、token、secret、password、apiKey 等值，并按文本模式隐藏 Bearer、sk- 密钥与 key=value 凭证。默认 MUST NOT 记录完整脚本、图片/base64、大请求体或环境变量；字符串、数组、堆栈与原始响应摘要 MUST 有长度上限并带截断标记。
+
+#### Scenario: 结构化秘密字段被隐藏
+- **WHEN** 事件或错误对象包含嵌套的 authorization 或 apiKey 字段
+- **THEN** 落盘内容与 CLI 输出中该值被替换，不出现原始秘密
+
+#### Scenario: 大负载被截断
+- **WHEN** 错误携带超长堆栈、超大响应体或图片数据
+- **THEN** 只保留有界片段并标明 truncated，不写入完整堆栈、base64 或脚本
+
+### Requirement: 日志轮转与保留
+
+每个 Node 日志 writer MUST 使用独立目录，Python addon 的每个实例 MUST 使用独立日志文件；各 writer 都必须自动轮转清理：达到配置阈值后写新文件，最多保留配置的轮转份数加当前活跃文件；重启后仍清理旧文件。大小阈值是软阈值，单次突发可以超出一个写批次，但不得无限累积或损坏 JSON 行。
+
+#### Scenario: 稳态轮转与保留
+- **WHEN** 持续写入超过阈值并产生多于保留份数的轮转文件
+- **THEN** 生成连续编号文件，保留数量不超过配置，旧文件被清理，活跃文件均为合法 JSONL
+
+#### Scenario: 重启后保持保留
+- **WHEN** 同一 writer 的进程重启后继续写日志
+- **THEN** 只识别该 writer 自己的编号文件，旧轮转文件仍按保留策略清理
+
+#### Scenario: 突发超限不损坏数据
+- **WHEN** 短时间突发大量日志使活跃文件超过阈值
+- **THEN** 不丢失或截断完整 JSON 行，随后轮转并受保留数量约束，文档不宣称字节级硬上限
+
+### Requirement: 日志生命周期与降级
+
+日志 writer MUST 在就绪后才接收常规事件；启动早期和致命错误 MUST 走同步应急通道；正常关闭 MUST 执行刷新并等待落盘完成；强制终止前尚未刷新的异步缓冲不保证落盘。日志降级 MUST 出现在健康/状态中，不得静默回退。
+
+#### Scenario: 启动早期失败留有原因
+- **WHEN** Gateway 在日志 writer 就绪前因端口冲突或启动失败退出
+- **THEN** 同步应急记录或父进程启动捕获文件包含原因，而不是只留下一条无法关联的 stdout 文本
+
+#### Scenario: 正常关闭完整落盘
+- **WHEN** Gateway 收到终止信号并完成停止流程
+- **THEN** 关闭前已接受的事件全部落盘且无半行非法 JSON
+
+#### Scenario: 强杀边界被明示
+- **WHEN** 进程被强制杀死
+- **THEN** 文档不承诺异步尾部事件完整，同时致命错误已通过同步应急通道留存
+
+### Requirement: 关联标识贯通
+
+一次工具调用 MUST 具备可关联的 requestId，并传播到 Host、Gateway、addon 请求、job、worker 与 trajectory（字段可用时）。Gateway MUST 接受合法 `x-request-id` 或生成新的 ID 并在响应头回显；caller 的 sessionId、agentId、callId、turnId 进入请求观察上下文，跨 await 与队列交接 MUST 保留。
+
+#### Scenario: 从工具调用追到 addon
+- **WHEN** Host 调用工具触发 addon 命令
+- **THEN** Host 事件、Gateway 请求事件、Gateway→addon 事件与 addon 命令事件可通过同一 requestId 链关联，并带 addonRequestId 与 instanceId
+
+#### Scenario: 提交 job 后可反查
+- **WHEN** 携带 requestId 的请求提交 job 并运行完成
+- **THEN** JobRecord.trace 保存 requestId 及可用 caller 字段，job 事件和 trajectory 行可反查同一请求
+
+#### Scenario: 非法 requestId 被替换
+- **WHEN** 客户端发送超长或含非法字符的 x-request-id
+- **THEN** Gateway 生成新的合法 ID 并回显，不把原始值写入日志字段或指标标签
+
+### Requirement: 本地 trace 时间线
+
+系统 MUST 提供按关联 ID（requestId、addonRequestId、jobId 等）合并本地事件的 trace 视图，按时间顺序展示服务、事件、关键阶段、耗时、outcome 与错误码；视图 MUST 不依赖远端 collector 或外部 UI，并在日志缺失、轮转或截断时明确提示。
+
+#### Scenario: 工具失败可按 ID 定位
+- **WHEN** 一次工具调用失败并返回 requestId
+- **THEN** trace 查询列出 Host、Gateway、addon/job 的相关事件并指出最后的失败阶段与错误码
+
+#### Scenario: 离线或数据缺失有说明
+- **WHEN** Gateway 已退出且部分旧日志已被轮转删除
+- **THEN** trace 仍从现存文件给出时间线，并标注缺失来源或可能不完整
+
+### Requirement: 本地指标覆盖黄金信号
+
+Gateway MUST 为每个 App 独立维护低基数进程内指标，覆盖请求流量、按 outcome 分类的错误、包含失败样本的延迟分布，以及在途数量、队列深度、最旧等待时间、容量与 worker 状态等饱和度信号，并包含事件循环、堆与 GC 等运行时指标。requestId、jobId、原始路径等 MUST NOT 作为指标标签；指标通过现有状态接口或 CLI 读取，不上报远端。
+
+#### Scenario: 失败样本进入指标
+- **WHEN** 同一路由先成功一次，再以业务失败或 HTTP 错误失败一次
+- **THEN** 请求计数为两次、耗时分布包含两次且失败 outcome 单列，不被记成成功
+
+#### Scenario: 未知路径不产生高基数标签
+- **WHEN** 客户端请求任意不存在的路径 /x/<random>
+- **THEN** 指标只出现固定的 route 类别如 unmatched，不出现原始随机路径
+
+#### Scenario: 队列与 worker 饱和度可见
+- **WHEN** 队列出现积压，或 worker 退出、卡在启动或未就绪
+- **THEN** 状态快照与指标能反映队列计数/最旧等待或 worker 状态及退出证据
+
+### Requirement: 可信健康与静默失效检测
+
+健康 MUST 由显式采集器结果组成；采集器抛错或失败 MUST 形成固定的采集失败 issue 并使健康降级，不能用 0 或空值冒充健康。健康 MUST 覆盖 addon 就绪与握手、bpy 就绪证据、engine 在途超时、队列不推进、worker 异常退出或启动卡住、事件循环滞后、请求/流停滞与日志 writer/addon 日志降级；证据不足 MUST 为未就绪。
+
+#### Scenario: 采集器抛错仍暴露问题
+- **WHEN** 任一健康采集器抛出异常
+- **THEN** /health 含 collector 失败 issue、错误来源与 checkedAt，必要时 ready=false，且其它采集器继续执行并记录事件
+
+#### Scenario: 静默停止被检测
+- **WHEN** addon 断连、worker 真实退出、队列有 queued 但无 running 且无进展，或日志 writer 降级
+- **THEN** 健康出现对应 issue 或 stall 及证据；HTTP 可应答本身不等于 ready
+
+### Requirement: 健康监测与生命周期变化
+
+Gateway MUST 周期采样健康并在停止时清理定时器；issue 或 ready 集合变化时 MUST 记录一条 health_changed 事件并更新 gauge，避免重复刷屏。首次请求与按需读取 MUST 不向 Blender 发起同步往返；`/health`、`/status`、`/doctor` 的就绪 MUST 同源，新增字段附加性保留旧字段；Blender 缺失 MUST NOT 触发 Gateway 进程重启。
+
+#### Scenario: 状态变化产生事件
+- **WHEN** 健康 issue 集合出现新增或消失
+- **THEN** 记录一条包含 added、removed、ready、checkedAt 的事件，且同一稳定集合不会每轮重复记录
+
+#### Scenario: 旧消费者保持兼容
+- **WHEN** 既有消费者读取 /health.ok、backend.pid、provenance、rtt 或 /status 的旧字段
+- **THEN** 这些字段仍存在且语义不被破坏，新增 diagnostics 字段可同时读取
+
+### Requirement: 离线诊断入口与证据包
+
+打包产物 MUST 提供可执行的本地诊断 CLI，至少支持 `summary`、`trace <id>`、`collect`：summary 展示本机日志位置、降级、最近问题与队列摘要；trace 输出按 ID 合并的时间线；collect 只写入指定本地目录并生成含来源、大小、截断、时间的 manifest，且内容脱敏有界。CLI MUST 不依赖 Gateway 存活，错误与退出码可供脚本判断。
+
+#### Scenario: 离线摘要可运行
+- **WHEN** 给定有效的 profile home 且在 Gateway 未运行时执行 summary
+- **THEN** CLI 读取本地文件，输出日志路径、可用事件或队列摘要及缺失说明，并返回可预期的成功退出码
+
+#### Scenario: 收集包脱敏有界
+- **WHEN** 执行 collect 到指定目录
+- **THEN** 只产生有界脱敏文件与 manifest，不含原始图片、完整脚本或凭证，也不发起网络请求
+
+### Requirement: 诊断面向人和 Agent 可发现
+
+状态与 doctor 工具回执及 TUI MUST 以正确类型展示就绪、问题、证据与日志位置，不得把就绪对象当作布尔值。失败的工具回执 MUST 在文本或结构化字段中包含 requestId（以及可用的 addonRequestId、jobId），使 Agent 可在下一步直接查询。
+
+#### Scenario: 就绪对象不被误判
+- **WHEN** readiness.bpy 是对象且 ok=false
+- **THEN** presenter 与 TUI 展示未就绪及原因，不显示为 ready
+
+#### Scenario: 失败回执可行动
+- **WHEN** 工具因 addon、job 或 worker 失败
+- **THEN** 回执含稳定错误码、requestId 与证据摘要，next_action 指向 status/doctor 或诊断查询
+
+### Requirement: 诊断数据保留与清理
+
+本地诊断数据 MUST 有界：日志按阈值与份数轮转清理；JobStore 事件与 trajectory 维持既有容量与字段上限，字段截断带元数据；collect 输出有界。日志目录不可写时 MUST 显式降级，不得静默改用未约定的临时目录冒充正常。
+
+#### Scenario: 日志目录不可写时显式降级
+- **WHEN** 配置的日志目录只读或 home 不可写
+- **THEN** 业务仍可用，降级状态与错误在健康或状态中可见，日志仅回退到同步 stderr/应急通道，不报告为健康
+
+#### Scenario: 多次重启后旧文件被清理
+- **WHEN** writer 跨多次启动产生的文件超过保留份数
+- **THEN** 旧轮转文件被清理，不因默认配置无限累积，诊断包也只含有限片段与 manifest
