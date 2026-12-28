@@ -45,7 +45,7 @@
 
 ## 4. Gateway 下游：add-on 通道、握手与 engine 错误分类
 
-- [ ] 4.1 深化 add-on pending 请求与握手状态：结构化保留 requestId/addonRequestId/instanceId/fix/retryable/evidence；新增内部 pending broker 清理超时/断连/写入失败；握手 active 与 history 分离并记录拒绝/断连事件；engine 按结构化 code/stage 而非 message 正则区分传输与业务失败。
+- [x] 4.1 深化 add-on pending 请求与握手状态：结构化保留 requestId/addonRequestId/instanceId/fix/retryable/evidence；新增内部 pending broker 清理超时/断连/写入失败；握手 active 与 history 分离并记录拒绝/断连事件；engine 按结构化 code/stage 而非 message 正则区分传输与业务失败。
   - Red: 先创建 `tests/unit/js/addon-ws-observability.test.ts`、`tests/unit/js/engine-observability.test.ts` 的失败断言并迁移 `tests/unit/js/gateway-addon-client.test.ts` 的既有断言语义到公开构造/假连接（移除 Object.create(AddonGateway.prototype) 与 private 访问），运行 `npm run test:unit -- -- ...`；实现前必须因 pending 不保留两级 ID、握手粘滞、旧 message 正则误判传输/业务或 GatewayChannelError 缺结构化字段而失败。
   - Scope: `runtime/transport/**`、`runtime/core/engine/lifecycle.ts`、`runtime/core/engine/index.ts`、`runtime/core/engine/context.ts`、`runtime/core/engine/assemble.ts`、`runtime/core/engine-api/metrics.ts`、`runtime/gateway/build.ts`、`runtime/gateway.ts`、`config/function-budget-allowlist.json`、`tests/unit/js/addon-ws-observability.test.ts`、`tests/unit/js/engine-observability.test.ts`、`tests/unit/js/addon-*.test.ts`、`tests/unit/js/engine-*.test.ts`、`tests/unit/js/gateway-addon-client.test.ts`、`docs/architecture.md`、`docs/操作教程.md`、`tests/integration/js/contract/release-consistency.test.ts`、`tests/contract/docs-observability.test.ts`。
   - Out: 不改 Python addon（T7 负责发送 log_state）；不改 HTTP/router；不实现 health/metrics 模块；不改 jobs/workers/headless/CLI；不新增 wire 命令或帧类型；旧 engine.metrics() 字段保持可读。

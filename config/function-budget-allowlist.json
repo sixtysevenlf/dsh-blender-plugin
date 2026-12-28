@@ -1379,6 +1379,15 @@
       "reason": "HttpObservation single-terminal-owner factory: wraps outcome/stream/abort state transitions and registry updates in one cohesive object.",
       "owner": "runtime",
       "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/core/engine/context.ts",
+      "name": "createEngineContext",
+      "lines": 81,
+      "classification": "orchestration",
+      "reason": "Engine composition root wiring runtime paths, metrics, logger/clock, kernel and injected App services in one explicit context object.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
     }
   ]
 }

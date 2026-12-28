@@ -29,6 +29,9 @@ import { checkUpgrade } from './addon-handshake.js'
 import { AddonHandshakeHost } from './addon-handshake-host.js'
 import type { RuntimeEnv } from '../app-context.js'
 import type { HandshakeHost } from './addon-handshake-host.js'
+import { AddonRequestBroker } from './addon-requests.js'
+import { GatewayChannelError } from './addon-errors.js'
+import type { EventLogger, ObservationContext } from '#shared/observability/types.js'
 
 import type { AddonHandshake, AddonHandshakeError, AddonInstanceView } from './addon-handshake.js'
 
@@ -50,25 +53,8 @@ export {
   GATEWAY_DEFAULT_PORT,
 } from './gateway-schema.generated.js'
 
-export class GatewayChannelError extends Error {
-  stage: string
-  code: string
-  instanceIds?: string[]
-  constructor(stage: string, code: string, message: string, instanceIds?: string[]) {
-    super(message)
-    this.name = 'GatewayChannelError'
-    this.stage = stage
-    this.code = code
-    if (instanceIds) this.instanceIds = instanceIds
-  }
-}
-
-interface PendingRequest {
-  resolve: (value: unknown) => void
-  reject: (error: Error) => void
-  timer: NodeJS.Timeout
-  instanceId: string
-}
+export { GatewayChannelError, classifyAddonFailure } from './addon-errors.js'
+export type { GatewayChannelErrorDetails, AddonFailureClassification } from './addon-errors.js'
 
 interface Connection {
   socket: Socket
@@ -93,6 +79,9 @@ export interface AddonGatewayOptions {
   settingsAckTimeoutMs?: number
   onEvent?: (event: Record<string, unknown>) => void
   runtime?: RuntimeEnv
+  events?: EventLogger
+  logger?: EventLogger
+  clock?: () => number
 }
 
 /**
@@ -104,12 +93,16 @@ export class AddonGateway {
   readonly instances = new Map<string, AddonInstanceView>()
   /** Most recent rejected handshake, so /doctor can report a version mismatch. */
   lastHandshakeError: AddonHandshakeError | null = null
+  /** Bounded handshake rejection history (most recent last). */
+  readonly handshakeHistory: AddonHandshakeError[] = []
   private readonly sockets = new Set<Connection>()
-  private readonly pending = new Map<string, PendingRequest>()
+  private readonly broker: AddonRequestBroker<Connection>
   private readonly heartbeatMs: number
   private readonly deadAfterMs: number
   private readonly maxMessageBytes: number
   private readonly onEvent?: (event: Record<string, unknown>) => void
+  private readonly logger?: EventLogger
+  private readonly clock: () => number
   private readonly handshakeHost: AddonHandshakeHost<Connection>
   private heartbeat: NodeJS.Timeout | null = null
   private nextEpoch = 1
@@ -121,6 +114,8 @@ export class AddonGateway {
     this.deadAfterMs = opts.deadAfterMs || HEARTBEAT_DEAD_MS
     this.maxMessageBytes = opts.maxMessageBytes || MAX_MESSAGE_BYTES
     this.onEvent = opts.onEvent
+    this.logger = opts.events ?? opts.logger
+    this.clock = opts.clock ?? (() => Date.now())
     // Identity validation, the duplicate guards and the settings exchange live in
     // their own module; every side effect comes back through this host interface.
     // A literal of closures (not `this`) keeps the API object acyclic: the
@@ -134,9 +129,7 @@ export class AddonGateway {
       holder: (instanceId) => this.connectionFor(instanceId),
       view: (instanceId) => this.instances.get(instanceId) || null,
       register: (view, superseded) => this.registerInstance(view, superseded),
-      error: (error) => {
-        this.lastHandshakeError = error
-      },
+      error: (error) => this.recordHandshakeRejection(error),
       event: (event) => this.onEvent?.(event),
     }
     if (!opts.runtime) throw new Error('AddonGateway requires the Gateway runtime')
@@ -145,6 +138,79 @@ export class AddonGateway {
       settingsAckTimeoutMs: opts.settingsAckTimeoutMs,
       runtime: opts.runtime,
     })
+    this.broker = new AddonRequestBroker<Connection>({
+      resolve: (sendOpts) => {
+        const resolved = this.resolveInstance(sendOpts?.instanceId)
+        return { instance: resolved.instance, connection: resolved.connection }
+      },
+      write: (connection, body) => {
+        connection.socket.write(encodeText(body))
+      },
+      logger: this.logger,
+      onEvent: this.onEvent,
+      clock: this.clock,
+    })
+  }
+
+  private now(): number {
+    try {
+      return this.clock()
+    } catch {
+      return Date.now()
+    }
+  }
+
+  private recordHandshakeRejection(error: AddonHandshakeError | null): void {
+    if (!error) {
+      this.lastHandshakeError = null
+      return
+    }
+    const at = error.at || this.now()
+    const normalized: AddonHandshakeError = {
+      ...error,
+      at,
+      reason: error.reason ?? error.message,
+    }
+    this.lastHandshakeError = normalized
+    this.handshakeHistory.push(normalized)
+    if (this.handshakeHistory.length > 20)
+      this.handshakeHistory.splice(0, this.handshakeHistory.length - 20)
+    const ids =
+      normalized.instanceIds && normalized.instanceIds.length
+        ? normalized.instanceIds.slice()
+        : normalized.instanceId
+          ? [normalized.instanceId]
+          : []
+    for (const id of ids) {
+      const view = this.instances.get(id)
+      if (!view) continue
+      view.lastHandshakeFailure = {
+        stage: normalized.stage,
+        code: normalized.code,
+        message: normalized.message,
+        reason: normalized.reason,
+        ...(normalized.fix ? { fix: normalized.fix } : {}),
+        ...(normalized.upgrade_required ? { upgrade_required: true } : {}),
+        at,
+      }
+    }
+    const fields = {
+      stage: normalized.stage,
+      code: normalized.code,
+      reason: normalized.reason ?? normalized.message,
+      message: normalized.message,
+      instanceIds: ids,
+      instanceId: ids[0],
+      ...(normalized.fix ? { fix: normalized.fix } : {}),
+      ...(normalized.upgrade_required ? { upgradeRequired: true } : {}),
+      at,
+    }
+    try {
+      this.logger?.warn('addon_handshake_rejected', fields)
+    } catch {
+      /* logging must not break handshake handling */
+    }
+    this.onEvent?.({ type: 'addon_handshake_rejected', ...fields })
   }
 
   /**
@@ -179,46 +245,9 @@ export class AddonGateway {
     type: string,
     params: Record<string, unknown> = {},
     timeoutMs = 120000,
-    opts: { instanceId?: string } = {},
+    opts: { instanceId?: string; context?: ObservationContext } = {},
   ): Promise<unknown> {
-    const { instance, connection } = this.resolveInstance(opts.instanceId)
-    const requestId = 'req-' + randomUUID()
-    const body = JSON.stringify({ type, params: params || {}, requestId })
-    return new Promise<unknown>((resolve, reject) => {
-      const timer = setTimeout(
-        () => {
-          this.pending.delete(requestId)
-          reject(
-            new GatewayChannelError(
-              'addon',
-              'addon_timeout',
-              'addon timeout: no reply to ' +
-                type +
-                ' within ' +
-                String(timeoutMs) +
-                'ms (instance=' +
-                instance.instanceId +
-                ')',
-            ),
-          )
-        },
-        Math.max(1, timeoutMs),
-      )
-      this.pending.set(requestId, { resolve, reject, timer, instanceId: instance.instanceId })
-      try {
-        connection.socket.write(encodeText(body))
-      } catch (e) {
-        clearTimeout(timer)
-        this.pending.delete(requestId)
-        reject(
-          new GatewayChannelError(
-            'transport',
-            'addon_write_failed',
-            '向 addon 写请求失败：' + (e instanceof Error ? e.message : String(e)),
-          ),
-        )
-      }
-    })
+    return this.broker.send(type, params, timeoutMs, { instanceId: opts.instanceId }, opts.context)
   }
 
   /**
@@ -247,7 +276,7 @@ export class AddonGateway {
     for (const conn of this.sockets) this.destroyConnection(conn, 1001, 'gateway stopped')
     this.sockets.clear()
     this.instances.clear()
-    this.rejectAll('Gateway 已停止')
+    this.broker.close('Gateway 已停止')
   }
 
   private resolveInstance(instanceId?: string): {
@@ -439,17 +468,35 @@ export class AddonGateway {
       })
       return
     }
-    if (typeof msg.requestId === 'string') {
-      this.handleResponse(msg)
-      return
+    if (
+      typeof msg.requestId === 'string' ||
+      (msg.requestId === undefined && msg.type === undefined)
+    ) {
+      if (this.broker.handleResponse(conn, msg)) return
+      if (typeof msg.requestId === 'string') return
     }
     this.sendJson(conn, { type: 'protocol_error', message: '未知消息类型：' + String(msg.type) })
   }
 
   /** Register a ready instance and retire the connection it replaced. */
   registerInstance(view: AddonInstanceView, superseded: Connection | null): void {
+    view.connected = true
+    view.lastHandshakeFailure = null
     this.instances.set(view.instanceId, view)
     this.lastHandshakeError = null
+    try {
+      this.logger?.info('addon_connected', {
+        instanceId: view.instanceId,
+        kind: view.kind,
+        version: view.version,
+        protocol: view.protocol,
+        epoch: view.epoch,
+        at: this.now(),
+      })
+    } catch {
+      /* logging must not break registration */
+    }
+    this.onEvent?.({ type: 'addon_connected', instanceId: view.instanceId, epoch: view.epoch })
     // No second `handshake_ok` frame: the add-on already has the payload and
     // starts serving right after its ack. This event is the readiness signal the
     // session registry listens to.
@@ -457,24 +504,6 @@ export class AddonGateway {
     // Close the silent connection only now: closing it before registration would
     // emit connection_closed and reap the session the new connection keeps.
     if (superseded) this.destroyConnection(superseded, 4001, 'instance reconnected')
-  }
-
-  private handleResponse(msg: Record<string, unknown>): void {
-    const requestId = String(msg.requestId)
-    const pending = this.pending.get(requestId)
-    if (!pending) return
-    this.pending.delete(requestId)
-    clearTimeout(pending.timer)
-    if (msg.ok === false || msg.status === 'error') {
-      const err = new GatewayChannelError(
-        typeof msg.stage === 'string' ? msg.stage : 'addon',
-        typeof msg.code === 'string' ? msg.code : 'addon_error',
-        String(msg.message || 'addon error'),
-      )
-      pending.reject(err)
-      return
-    }
-    pending.resolve(msg.result === undefined ? {} : msg.result)
   }
 
   private sendJson(conn: Connection, msg: Record<string, unknown>): void {
@@ -518,9 +547,32 @@ export class AddonGateway {
       // superseded connection (instanceId reconnected) and a Gateway shutdown
       // must not emit connection_closed: that event reaps the live session.
       if (!this.closed && current && current.epoch === conn.epoch) {
+        const at = this.now()
+        const reason = 'addon 连接已断开：' + conn.instance.instanceId
         current.ready = false
+        current.connected = false
         current.lastSeen = Date.now()
-        this.failPending(conn.instance.instanceId, 'addon 连接已断开：' + conn.instance.instanceId)
+        current.lastDisconnect = { code: 'connection_closed', message: reason, reason, at }
+        this.failPending(conn.instance.instanceId, reason)
+        try {
+          this.logger?.error('addon_disconnected', {
+            instanceId: conn.instance.instanceId,
+            epoch: conn.epoch,
+            code: 'connection_closed',
+            reason,
+            at,
+          })
+        } catch {
+          /* logging must not break disconnect handling */
+        }
+        this.onEvent?.({
+          type: 'addon_disconnected',
+          instanceId: conn.instance.instanceId,
+          epoch: conn.epoch,
+          code: 'connection_closed',
+          reason,
+          at,
+        })
         this.onEvent?.({
           type: 'connection_closed',
           instanceId: conn.instance.instanceId,
@@ -554,20 +606,7 @@ export class AddonGateway {
 
   /** Exposed for AddonHandshakeHost: a reconnect invalidates in-flight requests. */
   failPending(instanceId: string, message: string): void {
-    for (const [id, p] of this.pending) {
-      if (p.instanceId !== instanceId) continue
-      clearTimeout(p.timer)
-      this.pending.delete(id)
-      p.reject(new GatewayChannelError('transport', 'instance_disconnected', message))
-    }
-  }
-
-  private rejectAll(message: string): void {
-    for (const [id, p] of this.pending) {
-      clearTimeout(p.timer)
-      this.pending.delete(id)
-      p.reject(new GatewayChannelError('transport', 'gateway_closed', message))
-    }
+    this.broker.failForInstance(instanceId, message, 'instance_disconnected')
   }
 }
 

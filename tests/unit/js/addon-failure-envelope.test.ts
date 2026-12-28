@@ -1,56 +1,71 @@
 import { describe, expect, it } from 'vitest'
-import { AddonGateway, GatewayChannelError } from '../../../runtime/transport/addon-ws.js'
+import { GatewayChannelError } from '../../../runtime/transport/addon-ws.js'
+import { AddonRequestBroker } from '../../../runtime/transport/addon-requests.js'
 import { createEngineMetrics, installAddonSend } from '../../../runtime/core/engine/lifecycle.js'
 import type { AddonClient } from '../../../runtime/transport/probes.js'
 
-function pendingGateway() {
-  const gateway = Object.create(AddonGateway.prototype) as AddonGateway
-  const pending = new Map<string, unknown>()
-  ;(gateway as unknown as { pending: Map<string, unknown> }).pending = pending
-  return { gateway, pending }
-}
-
-function addPending(pending: Map<string, unknown>, requestId: string) {
-  const rejected: Error[] = []
-  pending.set(requestId, {
-    resolve: () => {},
-    reject: (error: Error) => rejected.push(error),
-    timer: setTimeout(() => {}, 60_000),
-    instanceId: 'inst-1',
+function brokerWithPending(msgType: string, requestId: string) {
+  const connection = { instanceId: 'inst-1' }
+  let sentBody: any = null
+  const broker = new AddonRequestBroker<typeof connection>({
+    resolve: () => ({ instance: { instanceId: 'inst-1' }, connection }),
+    write: (_connection, body) => {
+      sentBody = JSON.parse(body)
+    },
+    clock: () => 1000,
   })
-  return rejected
+  const promise = broker.send(msgType, {}, 5000, {}, { requestId })
+  const wire = sentBody.requestId as string
+  return { broker, connection, promise, wire }
 }
 
 describe('add-on Failure envelope', () => {
-  it('rejects ok=false even when the legacy status field is absent', () => {
-    const { gateway, pending } = pendingGateway()
-    const rejected = addPending(pending, 'req-1')
-    ;(gateway as unknown as { handleResponse: (msg: unknown) => void }).handleResponse({
-      requestId: 'req-1',
-      ok: false,
+  it('rejects ok=false even when the legacy status field is absent', async () => {
+    const { broker, connection, promise, wire } = brokerWithPending('bpy', 'req-ctx-1')
+    expect(
+      broker.handleResponse(connection, {
+        requestId: wire,
+        ok: false,
+        code: 'invalid_params',
+        stage: 'bpy',
+        message: 'name must be str',
+        fix: 'pass a string',
+        retryable: false,
+        evidence: { field: 'name' },
+      }),
+    ).toBe(true)
+    const err = (await promise.catch((e) => e)) as any
+    expect(err).toBeInstanceOf(GatewayChannelError)
+    expect(err).toMatchObject({
       code: 'invalid_params',
       stage: 'bpy',
       message: 'name must be str',
+      requestId: 'req-ctx-1',
+      addonRequestId: wire,
+      instanceId: 'inst-1',
+      retryable: false,
+      fix: 'pass a string',
+      evidence: { field: 'name' },
     })
-    expect(rejected).toHaveLength(1)
-    expect(rejected[0]).toBeInstanceOf(GatewayChannelError)
-    expect((rejected[0] as GatewayChannelError).code).toBe('invalid_params')
-    expect((rejected[0] as GatewayChannelError).stage).toBe('bpy')
-    expect(pending.size).toBe(0)
+    expect(broker.pendingCount).toBe(0)
   })
 
-  it('keeps status=error as the transitional compatibility alias', () => {
-    const { gateway, pending } = pendingGateway()
-    const rejected = addPending(pending, 'req-2')
-    ;(gateway as unknown as { handleResponse: (msg: unknown) => void }).handleResponse({
-      requestId: 'req-2',
-      status: 'error',
-      code: 'internal_error',
-      stage: 'bpy',
-      message: 'boom',
-    })
-    expect(rejected).toHaveLength(1)
-    expect((rejected[0] as GatewayChannelError).code).toBe('internal_error')
+  it('keeps status=error as the transitional compatibility alias', async () => {
+    const { broker, connection, promise, wire } = brokerWithPending('bpy', 'req-ctx-2')
+    expect(
+      broker.handleResponse(connection, {
+        requestId: wire,
+        status: 'error',
+        code: 'internal_error',
+        stage: 'bpy',
+        message: 'boom',
+      }),
+    ).toBe(true)
+    const err = (await promise.catch((e) => e)) as any
+    expect(err).toBeInstanceOf(GatewayChannelError)
+    expect(err.code).toBe('internal_error')
+    expect(err.requestId).toBe('req-ctx-2')
+    expect(err.addonRequestId).toBe(wire)
   })
 })
 

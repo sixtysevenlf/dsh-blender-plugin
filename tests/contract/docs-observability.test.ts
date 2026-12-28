@@ -146,4 +146,33 @@ describe('observability documentation contract', () => {
     expect(tut).toContain('gateway-bootstrap.log')
     expect(tut).toContain('host-emergency.log')
   })
+  it('documents addon broker, handshake history and structured engine classification', () => {
+    const tut = read('docs/操作教程.md')
+    const arch = read('docs/architecture.md')
+    for (const token of [
+      'AddonRequestBroker',
+      'GatewayChannelError',
+      'classifyAddonFailure',
+      'addon_request_failed',
+      'addon_handshake_rejected',
+      'addon_connected',
+      'addon_disconnected',
+      'handshakeHistory',
+      'lastHandshakeFailure',
+      'lastDisconnect',
+      'requestId',
+      'addonRequestId',
+      'instanceId',
+      'invalid_response',
+      'ambiguous_instance',
+      'lastOutcome',
+      'lastErrorAt',
+      'lastDiagnosis',
+    ]) {
+      expect(tut + arch, token).toContain(token)
+    }
+    expect(arch).toContain('runtime/transport/addon-requests.ts')
+    expect(arch).toContain('runtime/transport/addon-errors.ts')
+    expect(arch).toContain('installAddonSend')
+  })
 })
