@@ -327,6 +327,19 @@ async function authorizeCreate(
   )
 }
 
+function createCar(h: Harness): void {
+  h.write((service) => {
+    service.createTask(mainCaller, {
+      taskId: 'car',
+      parentTaskId: null,
+      order: 0,
+      title: '建模整车',
+      required: true,
+      acceptance: acceptance(1),
+    })
+  })
+}
+
 function seedTree(h: Harness): void {
   h.write((service) => {
     service.createTask(mainCaller, {
@@ -794,5 +807,434 @@ describe('modeling read host transport', () => {
     expect(isModelingReadCursor({ version: 1, seq: -1, revision: '0'.repeat(64) })).toBe(true)
     expect(isModelingReadCursor({ version: 2, seq: 0, revision: '0'.repeat(64) })).toBe(false)
     expect(classifyModelingReadCursorUpdate(null, opened.snapshot.cursor)).toBe('initial')
+  })
+
+  it('revalidates authorization after each long-poll wait and after async visibility checks', async () => {
+    let now = 1_000_000
+    const h = createHarness({
+      now: () => now,
+      capabilityTtlMs: 1000,
+      pollIntervalMs: 10,
+      maxWaitMs: 300,
+    })
+    seedTree(h)
+    const main = h.addMain(ROOT_ID)
+    await authorizeCreate(h, main)
+    const peer = ownerPeer()
+    const open = async () =>
+      expectOk(await h.call('open', { sessionId: ROOT_ID }, peer)) as ModelingReadOpenValue
+
+    const first = await open()
+    const expiryWait = h.call(
+      'changes',
+      { token: first.token, cursor: first.snapshot.cursor, waitMs: 120 },
+      peer,
+    )
+    await new Promise((resolve) => setTimeout(resolve, 15))
+    now += 2000
+    expectFailure(await expiryWait, 'capability_expired')
+
+    now = 1_000_000
+    const second = await open()
+    const selectorWait = h.call(
+      'changes',
+      { token: second.token, cursor: second.snapshot.cursor, waitMs: 120 },
+      peer,
+    )
+    await new Promise((resolve) => setTimeout(resolve, 15))
+    h.env[KEY] = JSON.stringify({
+      web: { version: ALPHA2, enable: ['4.1', '4.2', '3.6', '3.7', '3.8'] },
+    })
+    expectFailure(await selectorWait, 'disabled')
+    h.env[KEY] = envFor('web')[KEY] as string
+
+    const third = await open()
+    const liveWait = h.call(
+      'changes',
+      { token: third.token, cursor: third.snapshot.cursor, waitMs: 120 },
+      peer,
+    )
+    await new Promise((resolve) => setTimeout(resolve, 15))
+    h.agents.delete(ROOT_ID)
+    expectFailure(await liveWait, 'capability_expired')
+
+    const restored = h.addMain(ROOT_ID)
+    await authorizeCreate(h, restored)
+    const abortController = new AbortController()
+    const abortPeer = ownerPeer('peer-abort', abortController.signal)
+    const fourth = expectOk(
+      await h.call('open', { sessionId: ROOT_ID }, abortPeer),
+    ) as ModelingReadOpenValue
+    const abortWait = h.call(
+      'changes',
+      { token: fourth.token, cursor: fourth.snapshot.cursor, waitMs: 120 },
+      abortPeer,
+    )
+    await new Promise((resolve) => setTimeout(resolve, 15))
+    abortController.abort()
+    expectFailure(await abortWait, 'unavailable')
+
+    const persisted = createHarness({
+      rootId: 'persisted-root',
+      pollIntervalMs: 10,
+      maxWaitMs: 300,
+    })
+    createCar(persisted)
+    const persistedHeader = { id: 'persisted-root', version: 1, createdAt: 1 }
+    persisted.sessionQuery.current = {
+      filterSessions: async () => [{ header: persistedHeader, live: false, persisted: true }],
+    }
+    const persistedOpen = expectOk(
+      await persisted.call('open', { sessionId: 'persisted-root' }, peer),
+    ) as ModelingReadOpenValue
+    const persistedWait = persisted.call(
+      'changes',
+      { token: persistedOpen.token, cursor: persistedOpen.snapshot.cursor, waitMs: 120 },
+      peer,
+    )
+    await new Promise((resolve) => setTimeout(resolve, 15))
+    persisted.sessionQuery.current = { filterSessions: async () => [] }
+    expectFailure(await persistedWait, 'capability_expired')
+
+    let raceNow = 2_000_000
+    const race = createHarness({
+      rootId: 'race-root',
+      now: () => raceNow,
+      capabilityTtlMs: 100,
+      pollIntervalMs: 10,
+      maxWaitMs: 200,
+    })
+    createCar(race)
+    const raceHeader = { id: 'race-root', version: 1, createdAt: 1 }
+    race.sessionQuery.current = {
+      filterSessions: async () => [{ header: raceHeader, live: false, persisted: true }],
+    }
+    const raceOpen = expectOk(
+      await race.call('open', { sessionId: 'race-root' }, peer),
+    ) as ModelingReadOpenValue
+    let resolvePersisted: (value: unknown) => void = () => {}
+    race.sessionQuery.current = {
+      filterSessions: () =>
+        new Promise((resolve) => {
+          resolvePersisted = resolve
+        }),
+    }
+    const pendingSnapshot = race.call('snapshot', { token: raceOpen.token }, peer)
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    raceNow += 500
+    resolvePersisted([{ header: raceHeader, live: false, persisted: true }])
+    expectFailure(await pendingSnapshot, 'capability_expired')
+
+    const liveRace = createHarness({ rootId: ROOT_ID })
+    createCar(liveRace)
+    liveRace.addMain(ROOT_ID)
+    liveRace.sessionQuery.current = {
+      filterSessions: async () => [
+        { header: { id: ROOT_ID, version: 1, createdAt: 1 }, live: true, persisted: false },
+      ],
+    }
+    const liveRaceOpen = expectOk(
+      await liveRace.call('open', { sessionId: ROOT_ID }, peer),
+    ) as ModelingReadOpenValue
+    let resolveLive: (value: unknown) => void = () => {}
+    liveRace.sessionQuery.current = {
+      filterSessions: () =>
+        new Promise((resolve) => {
+          resolveLive = resolve
+        }),
+    }
+    const livePending = liveRace.call('snapshot', { token: liveRaceOpen.token }, peer)
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    liveRace.agents.delete(ROOT_ID)
+    resolveLive([
+      { header: { id: ROOT_ID, version: 1, createdAt: 1 }, live: true, persisted: false },
+    ])
+    expectFailure(await livePending, 'capability_expired')
+  })
+
+  it('requires an official peer id for owner calls and rejects anonymous owner sharing', async () => {
+    const h = createHarness()
+    seedTree(h)
+    const main = h.addMain(ROOT_ID)
+    await authorizeCreate(h, main)
+    const anonymousOwner = { principal: { kind: 'owner' }, signal: new AbortController().signal }
+    expectFailure(await h.call('status', {}, anonymousOwner), 'forbidden')
+    expectFailure(await h.call('open', { sessionId: ROOT_ID }, anonymousOwner), 'forbidden')
+    const peer = ownerPeer('browser-peer', new AbortController().signal)
+    const opened = expectOk(
+      await h.call('open', { sessionId: ROOT_ID }, peer),
+    ) as ModelingReadOpenValue
+    expectFailure(await h.call('snapshot', { token: opened.token }, anonymousOwner), 'forbidden')
+    expectFailure(
+      await h.call(
+        'changes',
+        { token: opened.token, cursor: opened.snapshot.cursor, waitMs: 0 },
+        anonymousOwner,
+      ),
+      'forbidden',
+    )
+    expectFailure(
+      await h.call('snapshot', { token: opened.token }, ownerPeer('browser-peer-2')),
+      'capability_invalid',
+    )
+    expect(expectOk(await h.call('snapshot', { token: opened.token }, peer))).toBeTruthy()
+  })
+
+  it('requires SessionQuery live visibility for live sessions and persisted visibility for cold recovery', async () => {
+    const h = createHarness()
+    createCar(h)
+    h.addMain(ROOT_ID)
+    const header = { id: ROOT_ID, version: 1, createdAt: 1 }
+    const openWith = async (query: unknown) => {
+      h.sessionQuery.current = query
+      return await h.call('open', { sessionId: ROOT_ID }, ownerPeer())
+    }
+    expectFailure(await openWith({ filterSessions: async () => [] }), 'session_unavailable')
+    expectFailure(
+      await openWith({
+        filterSessions: async () => [{ header, live: false, persisted: true }],
+      }),
+      'session_unavailable',
+    )
+    expectFailure(
+      await openWith({
+        filterSessions: async () => [
+          { header: { ...header, origin: 'side' }, live: true, persisted: false },
+        ],
+      }),
+      'session_unavailable',
+    )
+    expectFailure(
+      await openWith({
+        filterSessions: async () => [
+          { header: { ...header, parentSession: 'parent-1' }, live: true, persisted: false },
+        ],
+      }),
+      'session_unavailable',
+    )
+    expectFailure(
+      await openWith({
+        filterSessions: async () => [
+          { header: { ...header, id: 'other' }, live: true, persisted: false },
+        ],
+      }),
+      'session_unavailable',
+    )
+    expectFailure(
+      await openWith({
+        filterSessions: async () => {
+          throw new Error('query failed')
+        },
+      }),
+      'session_unavailable',
+    )
+    expect(
+      expectOk(
+        await openWith({
+          filterSessions: async () => [{ header, live: true, persisted: false }],
+        }),
+      ),
+    ).toBeTruthy()
+
+    h.addChild('ui-sub-1', ROOT_ID)
+    expectFailure(
+      await openWith({
+        filterSessions: async () => [
+          {
+            header: {
+              id: 'ui-sub-1',
+              version: 1,
+              createdAt: 1,
+              origin: 'subagent',
+              parentSession: ROOT_ID,
+            },
+            live: true,
+            persisted: false,
+          },
+        ],
+      }),
+      'session_unavailable',
+    )
+    expectFailure(
+      await h.call('open', { sessionId: 'ui-sub-1' }, ownerPeer()),
+      'session_unavailable',
+    )
+
+    const cold = createHarness({ rootId: 'cold-root' })
+    createCar(cold)
+    const coldHeader = { id: 'cold-root', version: 1, createdAt: 1 }
+    cold.sessionQuery.current = {
+      filterSessions: async () => [{ header: coldHeader, live: true, persisted: false }],
+    }
+    expectFailure(
+      await cold.call('open', { sessionId: 'cold-root' }, ownerPeer()),
+      'session_unavailable',
+    )
+    cold.sessionQuery.current = {
+      filterSessions: async () => [{ header: coldHeader, live: false, persisted: true }],
+    }
+    expect(expectOk(await cold.call('open', { sessionId: 'cold-root' }, ownerPeer()))).toBeTruthy()
+  })
+
+  it('keeps default full roots while task-scoped snapshots drop parent, sibling and other-tree data', async () => {
+    const h = createHarness()
+    const SHELL_RES = '11111111-1111-4111-8111-111111111111'
+    const PANEL_RES = '22222222-2222-4222-8222-222222222222'
+    const WHEEL_RES = '33333333-3333-4333-8333-333333333333'
+    const OTHER_RES = '44444444-4444-4444-8444-444444444444'
+    h.write((service) => {
+      const mk = (
+        taskId: string,
+        parentTaskId: string | null,
+        order: number,
+        title: string,
+      ): void => {
+        service.createTask(mainCaller, {
+          taskId,
+          parentTaskId,
+          order,
+          title,
+          required: true,
+          acceptance: acceptance(1),
+        })
+      }
+      mk('car', null, 0, '建模整车')
+      mk('shell', 'car', 0, '车壳')
+      mk('wheel', 'car', 1, '车轮')
+      mk('seat', 'car', 2, '座椅')
+      mk('panel', 'shell', 0, '门板')
+      mk('other-tree', null, 1, '其它树')
+      service.reportProgress(mainCaller, { taskId: 'shell', note: '车壳进度', percent: 10 })
+      service.reportProgress(mainCaller, { taskId: 'wheel', note: '车轮进度', percent: 20 })
+      service.reportProgress(mainCaller, { taskId: 'other-tree', note: '其它树进度', percent: 30 })
+      service.reportBlocked(mainCaller, {
+        taskId: 'shell',
+        reason: '等待车轮',
+        dependsOn: ['wheel'],
+      })
+      service.submitEvidence(mainCaller, {
+        taskId: 'shell',
+        evidence: evidence('ev-shell', 'asset:scene:shell', [
+          { resourceId: SHELL_RES, revision: 1 },
+        ]),
+      })
+      service.submitEvidence(mainCaller, {
+        taskId: 'panel',
+        evidence: evidence('ev-panel', 'asset:scene:panel', [
+          { resourceId: PANEL_RES, revision: 1 },
+        ]),
+      })
+      service.submitEvidence(mainCaller, {
+        taskId: 'wheel',
+        evidence: evidence('ev-wheel', 'asset:scene:wheel', [
+          { resourceId: WHEEL_RES, revision: 1 },
+        ]),
+      })
+      service.submitEvidence(mainCaller, {
+        taskId: 'other-tree',
+        evidence: evidence('ev-other', 'asset:scene:other', [
+          { resourceId: OTHER_RES, revision: 1 },
+        ]),
+      })
+    })
+    const store = openLedgerStore(h.file)
+    stores.push(store)
+    try {
+      const seq0 = store.read().length
+      const actor = { id: 'main-1', role: 'main' as const }
+      const ids = [SHELL_RES, PANEL_RES, WHEEL_RES, OTHER_RES]
+      ids.forEach((resourceId, index) => {
+        store.append({
+          seq: seq0 + index,
+          id: 'res-' + index,
+          at: 1_700_000_000_000 + index,
+          actor,
+          type: 'resource/revised',
+          taskId: null,
+          resourceId,
+          revision: 1,
+        })
+      })
+    } finally {
+      store.close()
+    }
+    const main = h.addMain(ROOT_ID)
+    await authorizeCreate(h, main)
+    const peer = ownerPeer()
+    const full = expectOk(
+      await h.call('open', { sessionId: ROOT_ID }, peer),
+    ) as ModelingReadOpenValue
+    expect(full.snapshot.roots).toEqual(['car', 'other-tree'])
+    expect(full.snapshot.tree.map((node) => node.id)).toEqual(['car', 'other-tree'])
+    expect(Object.keys(full.snapshot.resourceRevisions).sort()).toEqual(
+      [SHELL_RES, PANEL_RES, WHEEL_RES, OTHER_RES].sort(),
+    )
+
+    const scoped = expectOk(
+      await h.call('open', { sessionId: ROOT_ID, taskId: 'shell' }, peer),
+    ) as ModelingReadOpenValue
+    const shell = scoped.snapshot.tree[0]!
+    expect(scoped.snapshot.roots).toEqual(['shell'])
+    expect(shell).toMatchObject({ id: 'shell', parentId: null, rootId: 'shell' })
+    expect(shell.children.map((node) => node.id)).toEqual(['panel'])
+    expect(shell.children[0]).toMatchObject({ id: 'panel', parentId: 'shell', rootId: 'shell' })
+    expect(shell.blockers.dependsOn).toEqual([])
+    expect(shell.unmetChildren).toEqual(['panel'])
+    expect(
+      scoped.snapshot.events.every((event) => event.taskId === 'shell' || event.taskId === 'panel'),
+    ).toBe(true)
+    const blockedEvent = scoped.snapshot.events.find((event) => event.type === 'task/blocked')
+    expect(blockedEvent?.dependsOn).toEqual([])
+    expect(Object.keys(scoped.snapshot.resourceRevisions).sort()).toEqual(
+      [SHELL_RES, PANEL_RES].sort(),
+    )
+    const json = JSON.stringify(scoped.snapshot)
+    for (const forbidden of [
+      'car',
+      'wheel',
+      'seat',
+      'other-tree',
+      WHEEL_RES,
+      OTHER_RES,
+      '车轮进度',
+      '其它树进度',
+      '建模整车',
+      '其它树',
+    ]) {
+      expect(json).not.toContain(forbidden)
+    }
+
+    const leaf = expectOk(
+      await h.call('open', { sessionId: ROOT_ID, taskId: 'panel' }, peer),
+    ) as ModelingReadOpenValue
+    expect(leaf.snapshot.tree[0]).toMatchObject({ id: 'panel', parentId: null, rootId: 'panel' })
+    const leafJson = JSON.stringify(leaf.snapshot)
+    for (const forbidden of [
+      'car',
+      'shell',
+      'wheel',
+      'seat',
+      'other-tree',
+      SHELL_RES,
+      WHEEL_RES,
+      OTHER_RES,
+      '车壳进度',
+    ]) {
+      expect(leafJson).not.toContain(forbidden)
+    }
+    expect(Object.keys(leaf.snapshot.resourceRevisions)).toEqual([PANEL_RES])
+    expectFailure(
+      await h.call('snapshot', { token: scoped.token, taskId: 'wheel' }, peer),
+      'invalid_params',
+    )
+    const sameScoped = expectOk(
+      await h.call('snapshot', { token: scoped.token, cursor: scoped.snapshot.cursor }, peer),
+    ) as ModelingReadUpdateValue
+    expect(sameScoped.changed).toBe(false)
+    expect(sameScoped.snapshot.tree[0]).toMatchObject({
+      id: 'shell',
+      parentId: null,
+      rootId: 'shell',
+    })
   })
 })
