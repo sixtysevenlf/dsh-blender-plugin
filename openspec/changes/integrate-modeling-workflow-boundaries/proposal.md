@@ -18,6 +18,8 @@
 - **1.10 Gateway 到 Python 的调用上下文。** 固定的 `execute(op,input)` 不能从输入推断权利。Gateway 经 1.9 核验且通过读写门后，在本次 Python 调用期间独立绑定实际 caller、会话与已获范围。写入先取得互斥，失败保持原恢复和超时语义。
 - **1.11 脚本与只读图像接线。** 在六工具装配中传入 1.2 的惰性选择器，供原 4.9、6.7 消费。关闭时保留旧构建和调用，接线本身不生成证据。
 
+- **1.12 随包交付已批准的评估规则。** 仅开发检出包含 `tests/fixtures`，当前安装包执行默认交付策略加载会报 `missing-rulepack`。为开发者确认的 `evaluation-rules:v1` 增加内容绑定的脱敏批准记录，由正式构建从既有规则与分类来源制作运行资源。缺失、损坏、换版或超范围批准都须拒绝。
+
 ## Capabilities
 
 ### New Capabilities
@@ -30,4 +32,4 @@
 
 ## Impact
 
-只触及 1.1–1.11 各自 `Scope:` 声明的文件与新建的 `src/modeling/tasks/ledger-path.ts`、`runtime/core/dispatcher/modeling.ts`、`blender/python/dsh_blender_runtime/modeling/actions/{__init__,dispatch}.py`、`src/modeling/operators/kernel-transport.ts`、`tests/integration/js/modeling/kernel-supervised.test.ts` 及各自新测试；不改原任务、生成物、`contracts/source/**`、既有 Gateway 授权、DNN／Tripo、旧静态 fixture 或 SQLite DDL。六工具集合、旧 `blender_op` 参数与输出、H 账本动作路径保持不变。不联网、不推送、不请求付费模型、不操作用户工程。
+只触及 1.1–1.12 各自 `Scope:` 声明的文件与新建的 `src/modeling/tasks/ledger-path.ts`、`runtime/core/dispatcher/modeling.ts`、`blender/python/dsh_blender_runtime/modeling/actions/{__init__,dispatch}.py`、`src/modeling/operators/kernel-transport.ts`、`tests/integration/js/modeling/kernel-supervised.test.ts` 及各自新测试；不改原任务、生成物、`contracts/source/**`、既有 Gateway 授权、DNN／Tripo、旧静态 fixture 或 SQLite DDL。六工具集合、旧 `blender_op` 参数与输出、H 账本动作路径保持不变。不联网、不推送、不请求付费模型、不操作用户工程。
