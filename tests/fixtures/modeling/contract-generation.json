@@ -29,6 +29,16 @@
     "aggregateSha256": "2374a05c1b308dbfc8db61e9efd84848dd1ca4178115c685063c16ef2faafe33",
     "method": "rows = files.map(e=>[e.file,sha256(e.content)]).sort(([a],[b])=>a<b?-1:a>b?1:0); sha256(JSON.stringify(rows))"
   },
+  "internalDomains": {
+    "field": "target.internalDomains",
+    "values": ["modeling"],
+    "baseline": {
+      "fileCount": 23,
+      "aggregateSha256": "e055763239acfe32d2f38206446e25a1422fd9f649089b66748d94e7acc71ce3",
+      "method": "rows = files.map(e=>[e.file,sha256(e.content)]).sort(([a],[b])=>a<b?-1:a>b?1:0); sha256(JSON.stringify(rows))"
+    },
+    "changedFiles": ["blender/python/dsh_blender_runtime/generated/registry.py"]
+  },
   "projections": {
     "toolSurface": "shared/protocol/tool-surface.generated.ts",
     "catalog": "runtime/catalog/data.generated.ts",
