@@ -14,6 +14,30 @@ import {
 
 ensureBuild()
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-t14-pack-'))
+const rootPkg = JSON.parse(fs.readFileSync(pkgPath('package.json'), 'utf8'))
+const EXPECTED_RUNTIME_DEPENDENCIES: Record<string, string> = {
+  '@napi-rs/keyring': '2.1.3',
+  pino: '10.4.0',
+  'pino-roll': '4.0.0',
+  'prom-client': '15.1.3',
+}
+const INSTALLED_LOGGER_PROBE = `
+import path from 'node:path'
+import { pathToFileURL } from 'node:url'
+const installed = process.env.SMOKE_INSTALLED
+const logDir = process.env.SMOKE_LOG_DIR
+const { createLocalLogger } = await import(
+  pathToFileURL(path.join(installed, 'lib', 'shared', 'observability', 'logger.js')).href
+)
+const logger = createLocalLogger({ service: 'smoke', dir: logDir, level: 'info', readyTimeoutMs: 10000 })
+if (!(await logger.whenReady(10000)))
+  throw new Error('installed logger not ready: ' + JSON.stringify(logger.status()))
+logger.info('smoke_logger_jsonl', { check: 'installed-cwd' })
+if (!(await logger.flush(5000)))
+  throw new Error('installed logger flush failed: ' + JSON.stringify(logger.status()))
+await logger.close(5000)
+console.log(JSON.stringify({ logDir, cwd: process.cwd() }))
+`
 /**
  * Environment for the child npm. Strip every inherited npm_config_* /
  * npm_lifecycle_* entry: when the whole suite runs under `npm test`, npm
@@ -30,6 +54,49 @@ function npmEnvFor(extra: Record<string, string>): NodeJS.ProcessEnv {
     env[key] = value
   }
   return { ...env, ...extra }
+}
+
+function nodeEnvFor(extra: Record<string, string>): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {}
+  for (const [key, value] of Object.entries(process.env)) {
+    if (key.toLowerCase() === 'node_path') continue
+    env[key] = value
+  }
+  return { ...env, ...extra }
+}
+
+function readInstalledDependency(
+  name: string,
+  requireFromInstalled: NodeRequire,
+  appRoot: string,
+): { entry: string; pkg: any } {
+  const entry = requireFromInstalled.resolve(name)
+  expect(fs.existsSync(entry), name + ' entry').toBe(true)
+  const resolvedApp = path.resolve(appRoot)
+  expect(path.resolve(entry).startsWith(resolvedApp + path.sep), name + ' resolves in app').toBe(
+    true,
+  )
+  let dir = path.dirname(entry)
+  let pkg: any = null
+  while (path.resolve(dir).startsWith(resolvedApp)) {
+    const candidate = path.join(dir, 'package.json')
+    if (fs.existsSync(candidate)) {
+      try {
+        const parsed = JSON.parse(fs.readFileSync(candidate, 'utf8'))
+        if (parsed && parsed.name === name) {
+          pkg = parsed
+          break
+        }
+      } catch {
+        // keep walking to the dependency package metadata
+      }
+    }
+    const parent = path.dirname(dir)
+    if (parent === dir) break
+    dir = parent
+  }
+  expect(pkg, name + ' package metadata').toBeTruthy()
+  return { entry, pkg }
 }
 
 const configuredOfflineCache = process.env[OFFLINE_CACHE_ENV]?.trim()
@@ -104,6 +171,7 @@ describe('npm package install contract', () => {
     expect(files).toContain('lib/runtime/tripo/module.js')
     expect(files).toContain('lib/runtime/tripo/os-keyring-vault.js')
     expect(files).toContain('lib/runtime/tripo/capabilities.generated.js')
+    expect(files).toContain('lib/runtime/diagnostics/cli.js')
     expect(files).toContain('runtime/vision/worker/main.py')
     expect(files).toContain('runtime/vision/requirements.lock')
     expect(files).toContain('runtime/vision/assets/GPU-DIY.md')
@@ -157,17 +225,25 @@ describe('npm package install contract', () => {
       tgz,
     ])
 
+    const unrelated = path.join(tmpRoot, 'unrelated-cwd')
+    fs.mkdirSync(unrelated, { recursive: true })
     const installed = path.join(app, 'node_modules', 'dsh-blender-plugin')
     const pkg = JSON.parse(fs.readFileSync(path.join(installed, 'package.json'), 'utf8'))
     expect(pkg.name).toBe('dsh-blender-plugin')
-    expect(pkg.dependencies).toMatchObject({ '@napi-rs/keyring': '2.1.3' })
+    expect(pkg.dependencies).toEqual(EXPECTED_RUNTIME_DEPENDENCIES)
+    expect(pkg.dependencies?.['pino-pretty']).toBeUndefined()
+    expect(pkg.devDependencies?.['pino-pretty']).toBe('13.2.0')
+    expect(rootPkg.dependencies).toEqual(EXPECTED_RUNTIME_DEPENDENCIES)
+    expect(rootPkg.dependencies?.['pino-pretty']).toBeUndefined()
+    expect(rootPkg.devDependencies?.['pino-pretty']).toBe('13.2.0')
     const requireFromInstalled = createRequire(path.join(installed, 'package.json'))
-    const keyringEntry = requireFromInstalled.resolve('@napi-rs/keyring')
-    expect(fs.existsSync(keyringEntry)).toBe(true)
-    const keyringDir = path.dirname(keyringEntry)
-    const keyringPkg = JSON.parse(fs.readFileSync(path.join(keyringDir, 'package.json'), 'utf8'))
-    expect(keyringPkg.name).toBe('@napi-rs/keyring')
-    expect(keyringPkg.version).toBe('2.1.3')
+    for (const [name, version] of Object.entries(EXPECTED_RUNTIME_DEPENDENCIES)) {
+      const dependency = readInstalledDependency(name, requireFromInstalled, app)
+      expect(dependency.pkg.name, name).toBe(name)
+      expect(dependency.pkg.version, name).toBe(version)
+    }
+    const keyring = readInstalledDependency('@napi-rs/keyring', requireFromInstalled, app)
+    const keyringDir = path.dirname(keyring.entry)
     const scopeDir = path.dirname(keyringDir)
     const nativePackages = fs.readdirSync(scopeDir).filter((name) => name.startsWith('keyring-'))
     expect(nativePackages.length).toBeGreaterThan(0)
@@ -182,8 +258,13 @@ describe('npm package install contract', () => {
       }
     }
     expect(nativeBinaryFound).toBe(true)
+    expect(fs.existsSync(path.join(app, 'node_modules', 'pino-pretty'))).toBe(false)
+    expect(() => requireFromInstalled.resolve('pino-pretty')).toThrow()
     expect(fs.existsSync(path.join(installed, 'lib', 'index.js'))).toBe(true)
     expect(fs.existsSync(path.join(installed, 'lib', 'runtime', 'gateway.js'))).toBe(true)
+    expect(fs.existsSync(path.join(installed, 'lib', 'runtime', 'diagnostics', 'cli.js'))).toBe(
+      true,
+    )
     expect(fs.existsSync(path.join(installed, 'runtime', 'server.mjs'))).toBe(false)
     expect(fs.existsSync(path.join(installed, 'blender', 'addon', 'dsh_blender_bridge.zip'))).toBe(
       true,
@@ -191,8 +272,57 @@ describe('npm package install contract', () => {
     expect(fs.existsSync(path.join(installed, 'skills', 'blender-modeling', 'SKILL.md'))).toBe(true)
 
     execFileSync(process.execPath, ['--check', path.join(installed, 'lib', 'index.js')], {
+      cwd: unrelated,
       encoding: 'utf8',
     })
+
+    const cli = path.join(installed, 'lib', 'runtime', 'diagnostics', 'cli.js')
+    const cliHelp = execFileSync(process.execPath, [cli, '--help'], {
+      cwd: unrelated,
+      encoding: 'utf8',
+      env: nodeEnvFor({}),
+    })
+    expect(cliHelp).toContain('summary')
+    expect(cliHelp).toContain('trace')
+    expect(cliHelp).toContain('collect')
+    expect(cliHelp).toContain('--help')
+
+    const logDir = path.join(tmpRoot, 'installed-logger-logs')
+    const probeOut = execFileSync(
+      process.execPath,
+      ['--input-type=module', '-e', INSTALLED_LOGGER_PROBE],
+      {
+        cwd: unrelated,
+        encoding: 'utf8',
+        env: nodeEnvFor({ SMOKE_INSTALLED: installed, SMOKE_LOG_DIR: logDir }),
+        timeout: 30000,
+      },
+    )
+    const probe = JSON.parse(probeOut.trim()) as { logDir: string; cwd: string }
+    expect(probe.logDir).toBe(logDir)
+    expect(probe.cwd).toBe(unrelated)
+    const logFiles = fs
+      .readdirSync(logDir)
+      .map((name) => path.join(logDir, name))
+      .filter((file) => fs.statSync(file).isFile())
+    expect(logFiles.length).toBeGreaterThan(0)
+    const events = logFiles.flatMap((file) =>
+      fs
+        .readFileSync(file, 'utf8')
+        .split(/\r?\n/)
+        .filter((line) => line.trim().length > 0)
+        .map((line) => JSON.parse(line) as Record<string, unknown>),
+    )
+    const smokeEvent = events.find((event) => event.event === 'smoke_logger_jsonl')
+    expect(smokeEvent).toBeTruthy()
+    expect(smokeEvent).toMatchObject({
+      level: 'info',
+      event: 'smoke_logger_jsonl',
+      service: 'smoke',
+      check: 'installed-cwd',
+    })
+    expect(typeof smokeEvent!.pid).toBe('number')
+    expect(new Date(String(smokeEvent!.ts)).toISOString()).toBe(smokeEvent!.ts)
 
     const addonDir = path.join(installed, 'blender', 'addon')
     expect(fs.readdirSync(addonDir).filter((f) => f.endsWith('.py'))).toEqual([])

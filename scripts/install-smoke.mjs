@@ -27,6 +27,8 @@ import { fileURLToPath } from 'node:url'
 import { ensureBuild } from './ensure-build.mjs'
 import {
   OFFLINE_CACHE_ENV,
+  REQUIRED_DEV_DEPENDENCIES,
+  REQUIRED_RUNTIME_DEPENDENCIES,
   checkVersion,
   diagnoseTarball,
   offlineDependencySpecs,
@@ -281,14 +283,110 @@ out('gateway-stdout-tail', stdout.slice(-700))
 out('gateway-stderr', stderr.slice(-400))
 `
 
+const LOGGER_PROBE = `
+import fs from 'node:fs'
+import path from 'node:path'
+import { pathToFileURL } from 'node:url'
+
+const installed = process.env.SMOKE_INSTALLED
+const logDir = process.env.SMOKE_LOG_DIR
+const { createLocalLogger } = await import(
+  pathToFileURL(path.join(installed, 'lib', 'shared', 'observability', 'logger.js')).href
+)
+const logger = createLocalLogger({
+  service: 'smoke',
+  dir: logDir,
+  level: 'info',
+  readyTimeoutMs: 10000,
+})
+const ready = await logger.whenReady(10000)
+if (!ready) throw new Error('installed logger not ready: ' + JSON.stringify(logger.status()))
+logger.info('smoke_logger_jsonl', { check: 'installed-cwd', cwd: process.cwd() })
+const flushed = await logger.flush(5000)
+await logger.close(5000)
+if (!flushed) throw new Error('installed logger flush failed: ' + JSON.stringify(logger.status()))
+const files = fs
+  .readdirSync(logDir)
+  .map((name) => path.join(logDir, name))
+  .filter((file) => fs.statSync(file).isFile())
+const lines = []
+for (const file of files) {
+  for (const line of fs.readFileSync(file, 'utf8').split(/\\r?\\n/)) {
+    if (line.trim()) lines.push(line)
+  }
+}
+if (lines.length === 0) throw new Error('installed logger wrote no JSONL')
+let matched = false
+for (const line of lines) {
+  const event = JSON.parse(line)
+  if (event.event !== 'smoke_logger_jsonl') continue
+  if (event.service !== 'smoke' || event.level !== 'info' || typeof event.pid !== 'number')
+    throw new Error('invalid JSONL base fields: ' + line)
+  if (!event.ts || new Date(String(event.ts)).toISOString() !== event.ts)
+    throw new Error('invalid JSONL ts: ' + line)
+  if (event.check !== 'installed-cwd') throw new Error('invalid JSONL field: ' + line)
+  if (event.cwd !== process.cwd()) throw new Error('unexpected JSONL cwd: ' + line)
+  matched = true
+}
+if (!matched) throw new Error('smoke_logger_jsonl event missing from installed logger JSONL')
+console.log(
+  'SMOKE logger-jsonl ' +
+    JSON.stringify({
+      dir: logDir,
+      cwd: process.cwd(),
+      files: files.length,
+      lines: lines.length,
+      event: 'smoke_logger_jsonl',
+    }),
+)
+`
+
 function cleanEnv(extra = {}) {
   const env = {}
   for (const [key, value] of Object.entries(process.env)) {
     const lower = key.toLowerCase()
-    if (lower.startsWith('npm_config_') || lower.startsWith('npm_lifecycle_')) continue
+    if (
+      lower.startsWith('npm_config_') ||
+      lower.startsWith('npm_lifecycle_') ||
+      lower === 'node_path'
+    )
+      continue
     env[key] = value
   }
   return { ...env, TEMP: tmp, TMP: tmp, ...extra }
+}
+
+function resolveInstalledDependency(appRoot, requireFromInstalled, name) {
+  const entry = requireFromInstalled.resolve(name)
+  if (!fs.existsSync(entry)) {
+    throw new Error('installed ' + name + ' entry is missing: ' + entry)
+  }
+  const resolvedApp = path.resolve(appRoot)
+  const resolvedEntry = path.resolve(entry)
+  if (!resolvedEntry.startsWith(resolvedApp + path.sep)) {
+    throw new Error('installed ' + name + ' resolved outside app root: ' + resolvedEntry)
+  }
+  let dir = path.dirname(resolvedEntry)
+  let pkg = null
+  while (path.resolve(dir).startsWith(resolvedApp)) {
+    const candidate = path.join(dir, 'package.json')
+    if (fs.existsSync(candidate)) {
+      try {
+        const parsed = JSON.parse(fs.readFileSync(candidate, 'utf8'))
+        if (parsed && parsed.name === name) {
+          pkg = parsed
+          break
+        }
+      } catch {
+        // keep walking to the installed package metadata
+      }
+    }
+    const parent = path.dirname(dir)
+    if (parent === dir) break
+    dir = parent
+  }
+  if (!pkg) throw new Error('installed ' + name + ' package metadata is missing')
+  return { entry: resolvedEntry, pkg }
 }
 
 function run(cmd, args, opts = {}) {
@@ -367,19 +465,73 @@ try {
   const got = JSON.parse(fs.readFileSync(path.join(installed, 'package.json'), 'utf8'))
   const installedVersion = checkVersion(meta.version, got.version, 'installed version')
   if (!installedVersion.ok) throw new Error(installedVersion.errors.join('; '))
-  if (!got.dependencies || got.dependencies['@napi-rs/keyring'] !== '2.1.3') {
-    throw new Error('installed package must require pinned @napi-rs/keyring@2.1.3')
+  const gotDependencies = got.dependencies || {}
+  for (const [name, expectedVersion] of Object.entries(REQUIRED_RUNTIME_DEPENDENCIES)) {
+    if (gotDependencies[name] !== expectedVersion) {
+      throw new Error(
+        'installed package dependency ' +
+          name +
+          ' must be pinned to ' +
+          expectedVersion +
+          ', got ' +
+          String(gotDependencies[name]),
+      )
+    }
+  }
+  for (const name of Object.keys(gotDependencies)) {
+    if (!Object.prototype.hasOwnProperty.call(REQUIRED_RUNTIME_DEPENDENCIES, name)) {
+      throw new Error('installed package adds unexpected runtime dependency: ' + name)
+    }
+  }
+  if (gotDependencies['pino-pretty'] !== undefined) {
+    throw new Error('installed package must not require pino-pretty at runtime')
+  }
+  for (const [name, expectedVersion] of Object.entries(REQUIRED_DEV_DEPENDENCIES)) {
+    if ((got.devDependencies || {})[name] !== expectedVersion) {
+      throw new Error(
+        'installed package devDependency ' +
+          name +
+          ' must be pinned to ' +
+          expectedVersion +
+          ', got ' +
+          String((got.devDependencies || {})[name]),
+      )
+    }
   }
   const requireFromInstalled = createRequire(path.join(installed, 'package.json'))
-  const keyringEntry = requireFromInstalled.resolve('@napi-rs/keyring')
-  if (!fs.existsSync(keyringEntry)) {
-    throw new Error('installed @napi-rs/keyring entry is missing: ' + keyringEntry)
+  const resolvedDependencies = {}
+  for (const [name, expectedVersion] of Object.entries(REQUIRED_RUNTIME_DEPENDENCIES)) {
+    const resolved = resolveInstalledDependency(app, requireFromInstalled, name)
+    if (resolved.pkg.name !== name || resolved.pkg.version !== expectedVersion) {
+      throw new Error(
+        'installed ' +
+          name +
+          ' must be ' +
+          expectedVersion +
+          ', got ' +
+          String(resolved.pkg.version),
+      )
+    }
+    resolvedDependencies[name] = {
+      version: resolved.pkg.version,
+      entry: path.relative(app, resolved.entry).split(path.sep).join('/'),
+    }
   }
-  const keyringDir = path.dirname(keyringEntry)
-  const keyringPkg = JSON.parse(fs.readFileSync(path.join(keyringDir, 'package.json'), 'utf8'))
-  if (keyringPkg.name !== '@napi-rs/keyring' || keyringPkg.version !== '2.1.3') {
-    throw new Error('installed @napi-rs/keyring must be 2.1.3, got ' + String(keyringPkg.version))
+  if (fs.existsSync(path.join(app, 'node_modules', 'pino-pretty'))) {
+    throw new Error('production install unexpectedly includes pino-pretty')
   }
+  let prettyResolved = null
+  try {
+    prettyResolved = requireFromInstalled.resolve('pino-pretty')
+  } catch {
+    // pino-pretty is dev-only and must not resolve in a production install
+  }
+  if (prettyResolved) {
+    throw new Error('production install resolved dev-only pino-pretty: ' + prettyResolved)
+  }
+  const keyring = resolveInstalledDependency(app, requireFromInstalled, '@napi-rs/keyring')
+  const keyringDir = path.dirname(keyring.entry)
+  const keyringPkg = keyring.pkg
   const scopeDir = path.dirname(keyringDir)
   const nativePackages = fs.readdirSync(scopeDir).filter((name) => name.startsWith('keyring-'))
   const nativePackagesValid = nativePackages.filter((name) => {
@@ -397,15 +549,23 @@ try {
       JSON.stringify({ version: got.version, entry: got.main, files: meta.entryCount }),
   )
   console.log(
+    'SMOKE runtime-dependencies ' +
+      JSON.stringify({
+        dependencies: resolvedDependencies,
+        devOnly: { 'pino-pretty': got.devDependencies['pino-pretty'], installed: false },
+      }),
+  )
+  console.log(
     'SMOKE native-dependency ' +
       JSON.stringify({
         keyringVersion: keyringPkg.version,
-        entry: path.relative(app, keyringEntry).split(path.sep).join('/'),
+        entry: path.relative(app, keyring.entry).split(path.sep).join('/'),
         nativePackages: nativePackagesValid,
       }),
   )
   for (const [rel, fix] of [
     ['blender/addon/dsh_blender_bridge.zip', 'run npm run build:extension'],
+    ['lib/runtime/diagnostics/cli.js', 'run npm run build'],
     ['runtime/vision/worker/main.py', 'restore runtime/vision/worker sources'],
     ['runtime/vision/requirements.lock', 'restore runtime/vision/requirements.lock'],
     ['runtime/vision/assets/GPU-DIY.md', 'restore runtime/vision/assets/GPU-DIY.md'],
@@ -427,6 +587,30 @@ try {
   if (fs.existsSync(path.join(installed, 'runtime', 'catalog.mjs')))
     throw new Error('tarball still ships runtime/catalog.mjs')
   console.log('SMOKE no-runtime-mjs ok')
+
+  const unrelated = path.join(tmp, 'unrelated-cwd')
+  fs.mkdirSync(unrelated, { recursive: true })
+  const cli = path.join(installed, 'lib', 'runtime', 'diagnostics', 'cli.js')
+  const cliHelp = run(process.execPath, [cli, '--help'], {
+    cwd: unrelated,
+    env: cleanEnv(),
+  })
+  for (const token of ['summary', 'trace', 'collect', '--help']) {
+    if (!cliHelp.includes(token)) {
+      throw new Error('installed diagnostics CLI --help missing ' + token)
+    }
+  }
+  console.log('SMOKE diagnostics-cli ' + JSON.stringify({ status: 0, help: true, cwd: unrelated }))
+
+  const loggerDir = path.join(tmp, 'installed-logger-logs')
+  const loggerProbe = run(process.execPath, ['--input-type=module', '-e', LOGGER_PROBE], {
+    cwd: unrelated,
+    env: cleanEnv({ SMOKE_INSTALLED: installed, SMOKE_LOG_DIR: loggerDir }),
+  })
+  console.log(loggerProbe.trim())
+  if (!loggerProbe.includes('SMOKE logger-jsonl')) {
+    throw new Error('installed logger did not write valid JSONL')
+  }
 
   const stubRoot = path.join(app, 'node_modules', '@deepseek-ai', 'dsh-tools')
   if (!fs.existsSync(path.join(stubRoot, 'package.json'))) {

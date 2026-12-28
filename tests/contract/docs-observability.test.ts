@@ -344,6 +344,26 @@ describe('observability documentation contract', () => {
     expect(text).toMatch(/0.*1.*2/)
     expect(text).toMatch(/无网络|不发起网络|no network/i)
   })
+  it('documents production dependency pins and clean-install smoke contract', () => {
+    const arch = read('docs/architecture.md')
+    for (const token of [
+      'scripts/checks/install-smoke-contract.mjs',
+      '@napi-rs/keyring@2.1.3',
+      'pino@10.4.0',
+      'pino-roll@4.0.0',
+      'prom-client@15.1.3',
+      'pino-pretty@13.2.0',
+      'lib/runtime/diagnostics/cli.js',
+      'log_setup.py',
+      '--offline',
+      'unrelated cwd',
+      'JSONL',
+    ]) {
+      expect(arch, token).toContain(token)
+    }
+    expect(arch).toMatch(/never installed or loaded in production/)
+    expect(arch).toMatch(/without substituting the repository/)
+  })
   it('documents addon JSONL logging, traceback evidence and Python lifecycle visibility', () => {
     const tut = read('docs/操作教程.md')
     const cfg = read('docs/配置参考.md')
