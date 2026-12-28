@@ -5,6 +5,7 @@ import { render } from './present.js'
 import type { HostContext } from '../../host/context.js'
 import { T } from '../../constants.js'
 import { requireReadySession } from '../shared/session.js'
+import { createViewEvidenceHook } from './presenter.js'
 import { executeSee } from './execute.js'
 import type { GatewayBinding } from '../../host/gateway-binding.js'
 
@@ -14,14 +15,14 @@ import type { GatewayBinding } from '../../host/gateway-binding.js'
  */
 export type ViewEvidenceSelector = <A, B>(legacy: () => A, candidate: () => B) => A | B
 
-/** 6.7 候选入口：后续在此接入视图证据关联；当前保持既有捕获行为，不伪造证据归属。 */
+/** 6.7 候选入口：保留既有捕获/去重/回传，只在受信来源确认时追加视图证据。 */
 async function captureWithViewEvidence(
   ctx: HostContext,
   binding: GatewayBinding,
   args: Record<string, unknown>,
   session: Record<string, unknown>,
 ): Promise<unknown> {
-  return executeSee(ctx, binding, args, session)
+  return executeSee(ctx, binding, args, session, { evidence: createViewEvidenceHook(ctx) })
 }
 
 function buildSeeTool(
