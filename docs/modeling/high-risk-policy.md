@@ -31,7 +31,7 @@
 | 原草案临时暂存路径 | `temp/test-artifacts/skills/blender-modeling/references/rules/high-risk-v1.md` |
 | 原字节保存路径 | `local-workspace/risk-approval/high-risk-v1-original.md` |
 
-五类政策正文语义保持原样；本次仅登记稳定版本 `high-risk-v1`、开发者批准记录、明确边界与来源摘要。最终技能参考稿暂存于 `local-workspace/risk-approval/high-risk-v1.md`，尚未登记到知识目录；知识目录适配由主代理独立安排。
+五类政策正文语义保持原样；已登记稳定版本 `high-risk-v1`、开发者批准记录、明确边界与来源摘要。最终技能正文已发布到 `skills/blender-modeling/references/rules/high-risk-v1.md`，按 `kind: method` 经 2.2 目录白名单登记（`stability: reviewed`，仅保留版本与已审阅标志，不包含审批人、事件引用或审批原话）；知识目录短索引位于 `references/foundation/README.md`。
 
 ## 分类原则
 
@@ -72,5 +72,5 @@
 ## 测试与实现边界
 
 - 本地测试严格固定批准记录（批准人、日期、事件引用、原话、用途、边界）、稳定版本 `high-risk-v1`、五类分类的规范化摘要与参数、原草案版本与摘要，防止版本或分类漂移，并验证批准不可作为个别豁免、真实记录不可被自报替换。
-- 本次只更新策略 fixture、测试与本文；不写高风险门代码（6.4），不签发或消费 `DecisionGrant` / `HumanDecisionRef`，不调整功能旗标或历史断言。
-- 现有知识目录守卫仍只接受 `foundation` / `method` / `recipe` 分类；最终技能参考稿暂存于 `local-workspace/risk-approval/high-risk-v1.md`，原草案原字节保存于 `local-workspace/risk-approval/high-risk-v1-original.md`。本次未登记知识叶、未削弱守卫，知识目录适配由主代理独立安排。
+- 2.2 目录在冻结的三个 kind 内，仅允许 `references/rules/high-risk-v1.md` 与后续 `budget-calibration.md` 以现有 `method` 类型登记；`high-risk-v1.md` 已发布并在 `references/foundation/README.md` 增加短索引，未新增第 4 个 kind、未改冻结哈希、未放宽未知目录；`budget-calibration.md` 当前不存在，未伪造导航。
+- 本次未写高风险门代码（6.4），不签发或消费 `DecisionGrant` / `HumanDecisionRef`，不调整功能旗标或历史断言；原草案原字节保留在 `local-workspace/risk-approval/high-risk-v1-original.md`。

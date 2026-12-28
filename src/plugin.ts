@@ -5,8 +5,9 @@
  * 具体实现按层拆在 contracts/ host/ tools/ plan/ headless/ utils/ ui/。
  */
 import { PLUGIN_VERSION } from './constants.js'
-import { modelingSelectors, operatorSelectors } from './modeling/rollout.js'
+import { modelingSelectors, operatorSelectors, workflowSelectors } from './modeling/rollout.js'
 import { createTaskInvokerBridge } from './modeling/tasks/invoker-bridge.js'
+import { registerModelingReadTransport } from './modeling/web/host-read-transport.js'
 import { installNativeDelegation } from './host/native-delegation.js'
 import { registerModelingPreset } from './modeling/guidance/preset.js'
 import { registerModelingKnowledge } from './modeling/guidance/native-catalog.js'
@@ -367,6 +368,33 @@ export function apply(ctx: HostContext, config: Config): void {
   registerLifecycle(ctx, binding, autoStart, endpointRegistration, disposeRuntimeRpc)
   // 1.4：仅有效 profileMode、profile 一致且 home 可用时才建立受控建模接入点。
   registerToolSurface(ctx, binding, resolveModelingOp(ctx, hostProfile, homeLayout))
+  registerModelingReadSurface(ctx, hostProfile, homeLayout)
+}
+
+function registerModelingReadSurface(
+  ctx: HostContext,
+  hostProfile: HostProfileResolution,
+  homeLayout: HostHomeLayoutResult,
+): void {
+  const profileName = ctx.profileContext?.name
+  if (
+    !hostProfile.profileMode ||
+    !homeLayout.ok ||
+    (profileName !== 'web' && profileName !== 'desktop') ||
+    hostProfile.profile !== profileName
+  ) {
+    return
+  }
+  const workflow = workflowSelectors(profileName)
+  workflow.taskTransport(
+    () => undefined,
+    () =>
+      registerModelingReadTransport(ctx, {
+        profile: profileName,
+        home: hostProfile.home,
+        selectors: workflow,
+      }),
+  )
 }
 
 /* ────────────────────────────────────────────────────────────────────────────

@@ -70,7 +70,23 @@ const definitions = [
 ] as const
 
 type Slice = (typeof definitions)[number][0]
-const alpha2OptIns = new Set<Slice>(['2.1', '2.2', '2.3', '2.8', '2.9', '4.1', '4.2', '3.6', '3.7'])
+const alpha2OptIns = new Set<Slice>([
+  '2.1',
+  '2.2',
+  '2.3',
+  '2.8',
+  '2.9',
+  '4.1',
+  '4.2',
+  '3.6',
+  '3.7',
+  '3.8',
+  '3.9',
+  '3.10',
+  '4.9',
+  '4.10',
+  '6.7',
+])
 
 // Preserve the v1 target as the off-state baseline. Trial compatibility is scoped per slice.
 function supportedVersions(id: Slice) {
@@ -208,3 +224,43 @@ export function operatorSelectors(
 }
 
 export type OperatorSelectors = ReturnType<typeof operatorSelectors>
+
+const workflowRequirements = Object.freeze({
+  taskProjection: Object.freeze(['4.1', '4.2', '3.6', '3.7', '3.8'] as const),
+  taskTransport: Object.freeze(['4.1', '4.2', '3.6', '3.7', '3.8', '3.9'] as const),
+  taskPanel: Object.freeze(['4.1', '4.2', '3.6', '3.7', '3.8', '3.9', '3.10'] as const),
+  externalFence: Object.freeze(['4.1', '4.2', '4.9'] as const),
+  kernelActions: Object.freeze(['4.1', '4.2', '4.9', '4.10'] as const),
+  viewEvidence: Object.freeze(['4.1', '4.2', '6.7'] as const),
+})
+
+type WorkflowSelector = <A, B>(legacy: () => A, candidate: () => B) => A | B
+const workflowVersion = '0.4.0-alpha.2'
+
+/** Cumulative read-view and SDK opt-ins at exact alpha.2. Each call decides against one environment value. */
+export function workflowSelectors(
+  profile: string | null | undefined,
+  env: NodeJS.ProcessEnv = process.env,
+) {
+  const select =
+    (ids: readonly Slice[]): WorkflowSelector =>
+    <A, B>(legacy: () => A, candidate: () => B): A | B => {
+      if (profile !== 'web' && profile !== 'desktop') return legacy()
+      const raw = env.DSH_BLENDER_MODELING_ROLLOUT
+      const enabled = ids.every((id) => {
+        const decision = decide(profile, id, raw)
+        return decision.ok && decision.enabled && decision.version === workflowVersion
+      })
+      return enabled ? candidate() : legacy()
+    }
+  return Object.freeze({
+    taskProjection: select(workflowRequirements.taskProjection),
+    taskTransport: select(workflowRequirements.taskTransport),
+    taskPanel: select(workflowRequirements.taskPanel),
+    externalFence: select(workflowRequirements.externalFence),
+    kernelActions: select(workflowRequirements.kernelActions),
+    viewEvidence: select(workflowRequirements.viewEvidence),
+  })
+}
+
+export type WorkflowSelectors = ReturnType<typeof workflowSelectors>

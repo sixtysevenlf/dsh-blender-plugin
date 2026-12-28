@@ -1,4 +1,13 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { validateJsonSchemaValue, type JsonSchemaNode } from '@deepseek-ai/dsh-tools'
@@ -9,6 +18,8 @@ import { installNativeDelegation } from '../../../../src/host/native-delegation.
 import type { GatewayBinding } from '../../../../src/host/gateway-binding.js'
 import { operatorSelectors } from '../../../../src/modeling/rollout.js'
 import { createTaskInvokerBridge } from '../../../../src/modeling/tasks/invoker-bridge.js'
+import { resolveLedgerFile } from '../../../../src/modeling/tasks/ledger-path.js'
+import { readTaskProjection } from '../../../../src/modeling/tasks/read-api.js'
 import type { RecoveryProvider } from '../../../../src/modeling/tasks/rollup.js'
 import { openLedgerStore } from '../../../../src/modeling/tasks/store.js'
 import type {
@@ -590,6 +601,67 @@ describe('blender_op task invocation bridge', () => {
     for (const file of ledgerFiles(home)) {
       expect(path.basename(file)).toMatch(/^ledger-[0-9a-f]{64}\.db$/)
     }
+  })
+
+  it('reads the closed ledger created by the 3.7 bridge through the shared path function without side effects', async () => {
+    const home = tempHome()
+    const fixture = createHostFixture('web')
+    fixture.installDelegation()
+    const root = fixture.registerRoot('root-1')
+    const { tool } = setupTool(fixture, home, envFor('web', ENABLE))
+    const { taskId } = await createRootTask(tool, root, { goal: '只读复用' })
+    const events = eventsOf(home, taskId)
+    const expectedFile = resolveLedgerFile(home, 'web', 'root-1')
+    expect(ledgerFiles(home)).toEqual([expectedFile])
+    const dir = path.dirname(expectedFile)
+    expect(readdirSync(dir)).toEqual([path.basename(expectedFile)])
+    const bytesBefore = readFileSync(expectedFile)
+    const statBefore = statSync(expectedFile)
+    const filesBefore = listFiles(home).sort()
+
+    const read = readTaskProjection({
+      home,
+      scope: { profile: 'web', sessionId: 'root-1', rootId: 'root-1' },
+    })
+    expect(read.ok).toBe(true)
+    if (!read.ok) throw new Error('unexpected projection failure: ' + read.code)
+    expect(read.snapshot.tree[0]).toMatchObject({ id: taskId, title: '只读复用' })
+    expect(read.snapshot.cursor.seq).toBe(events[events.length - 1]!.seq)
+    expect(readFileSync(expectedFile).equals(bytesBefore)).toBe(true)
+    expect(statSync(expectedFile).size).toBe(statBefore.size)
+    expect(statSync(expectedFile).mtimeMs).toBe(statBefore.mtimeMs)
+    expect(listFiles(home).sort()).toEqual(filesBefore)
+    expect(readdirSync(dir).some((name) => /-(wal|shm|journal)$/.test(name))).toBe(false)
+
+    const walLeftover = Buffer.from('leftover-wal-bytes')
+    const shmLeftover = Buffer.from('leftover-shm-bytes')
+    writeFileSync(expectedFile + '-wal', walLeftover)
+    writeFileSync(expectedFile + '-shm', shmLeftover)
+    const sidecarsBefore = readdirSync(dir).sort()
+    const afterLeftover = readTaskProjection({
+      home,
+      scope: { profile: 'web', sessionId: 'root-1', rootId: 'root-1' },
+      cursor: read.snapshot.cursor,
+    })
+    expect(afterLeftover.ok).toBe(true)
+    if (!afterLeftover.ok) throw new Error('unexpected projection failure: ' + afterLeftover.code)
+    expect(afterLeftover.unchanged).toBe(true)
+    expect(afterLeftover.snapshot).toEqual(read.snapshot)
+    expect(readFileSync(expectedFile).equals(bytesBefore)).toBe(true)
+    expect(readFileSync(expectedFile + '-wal').equals(walLeftover)).toBe(true)
+    expect(readFileSync(expectedFile + '-shm').equals(shmLeftover)).toBe(true)
+    expect(readdirSync(dir).sort()).toEqual(sidecarsBefore)
+
+    const traversalHome = home + path.sep + '..' + path.sep + 'escape'
+    expect(
+      createTaskInvokerBridge(
+        fixture.ctx,
+        traversalHome,
+        operatorSelectors('web', envFor('web', ENABLE)),
+      ),
+    ).toBeUndefined()
+    expect(existsSync(traversalHome)).toBe(false)
+    expect(ledgerFiles(home)).toEqual([expectedFile])
   })
 
   it('binds sub progress to live delegation and leaves exactly one rejection audit per scope denial', async () => {

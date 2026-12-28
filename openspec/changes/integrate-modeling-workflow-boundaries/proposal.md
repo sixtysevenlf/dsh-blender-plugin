@@ -10,17 +10,20 @@
 - **1.2 只读视图与 SDK 用户侧稳定惰性选择器。** 在 `src/modeling/rollout.ts`、`eslint.config.mjs`、对应测试与 `docs/modeling/rollout-and-rollback.md` 增加只读投影／传输／面板选择器，在 `4.1＋4.2＋3.6＋3.7` 之上逐级启用 `3.8`／`3.9`／`3.10`；并为后续 `4.9`／`4.10`／`6.7` 的 SDK 用户侧提供各自惰性开关：所有新路径默认关闭，绝无任何 P 动作默认打开，只有受控开启且具备实现与真实路由时才可启用，不读取硬编码布尔旗标。Web 与 Desktop 仅精确 `0.4.0-alpha.2` 且互相独立；原有 `0.4.0-alpha.1` 保留现有矩阵适用，新选择器仅在准确 `0.4.0-alpha.2` 执行；旧矩阵约束不放宽，禁止任意 flags 散落。
 - **1.3 账本唯一路径提取。** 仅改 `src/modeling/tasks/invoker-bridge.ts`、`src/modeling/tasks/read-api.ts`、新建 `src/modeling/tasks/ledger-path.ts` 与 `tests/integration/js/modeling/tasks-invoker.test.ts`、`tests/unit/js/modeling/tasks-projection.test.ts`，统一 `3.8` 新建 `read-api.ts` 的读取路径并仅抽取同一 profile＋root 哈希账本路径纯函数供 `3.8`／`3.9` 只读复用，依赖 `3.8` 就绪；保留路径兼容、无创建副作用并拒绝路径泄露。
 - **1.4 后续 4.10 安全 SDK 与注册依赖接线。** 仅改 `src/modeling/rollout.ts`、`src/modeling/operators/adapters.ts`、`src/contracts/modeling-op.ts`、`src/modeling/tasks/invoker-bridge.ts`、`src/tools/op/{index,execute,present}.ts`、`src/plugin.ts` 与新建的两个测试，限现有 9 个 P 冻结声明和已完成真实路由，明确 session、读写策略权限与当前版本；不绕 Gateway、不增加工具／API、不开放未实现动作。
+- **1.6 固定受信 Gateway 路由。** 仅改 `runtime/http/middleware.ts`、`runtime/http/routes/plan.ts`、`runtime/http/routes/act.ts`、`runtime/core/dispatcher/index.ts`、`runtime/core/dispatcher/plan-call.ts`、新建 `runtime/core/dispatcher/modeling.ts` 与 `tests/integration/js/modeling/kernel-gateway.test.ts`：只处理现有 9 项已登记 P 动作；读走原 `/plan` 真实 session read（严格绑定 `instanceId`、无写锁），写走原 `/act` 既有 py 互斥、完整 caller、必须 `sessionId`／`instanceId`、`py:true` 且 `write_scope:'exclusive'`；不认 `dry_run`、`force`／任务自报身份、`wait/lease`、任意 `code` 或 `alias`，legacy `modeling_*` 不得被别名误调用；用固定模块名与 JSON 序列化载荷调用 `dsh_blender_runtime.modeling.actions.dispatch.execute(op,input)`，成功统一 `{ok:true,op,result:domain}`，失败返回既有明确失败 envelope 且不回落重放。真实 app 使用既有 Host 门控依赖（完整 caller、SessionRegistry、LeaseStore），不新增路由、秘密、不安全特殊头、全局旗标或改 Gateway 授权，原有其它请求、未启用路径、vision 与 H 旧路径不变。
+- **1.7 Python 域调用。** 仅改 `blender/python/dsh_blender_runtime/modeling/actions/{__init__,dispatch}.py` 与 `tests/unit/python/test_modeling_kernel_dispatch.py`、`tests/integration/blender/modeling/kernel_dispatch.py`：依据 4.4–4.8 实际 API 实现 `dispatch.execute(op,input)`，读取不修改资源、写前拒绝越权、核对生成声明，不开放未实现操作，真实 Blender 4.2.23 验证。
+- **1.8 受信宿主装配。** 仅改 `src/modeling/operators/kernel-transport.ts`、`src/tools/op/{index,execute,plan}.ts`、`src/contracts/tool.ts`、`src/plugin.ts`、`src/modeling/tasks/invoker-bridge.ts` 与 `tests/integration/js/modeling/kernel-transport.test.ts`：按真实会话、读写权限、版本、回执校验跨 Host→Gateway，必须等 1.4／1.6／1.7，原 4.10 再做端到端；插件组合根及开关不重复实现，保持 H 旧路径。
 
 ## Capabilities
 
 ### New Capabilities
 
-- `blender/modeling-workflow-boundaries`: 主流程前置的 Python 边界治理测试锁、只读视图与 SDK 用户侧惰性选择器、账本唯一路径纯函数，以及后续 4.10 的受限安全 SDK／注册接线。
+- `blender/modeling-workflow-boundaries`: 主流程前置的 Python 边界治理测试锁、只读视图与 SDK 用户侧惰性选择器、账本唯一路径纯函数，以及后续 4.10 的受限安全 SDK／注册接线、固定受信 Gateway 路由、Python 域分派与 Host→Gateway 受信装配。
 
 ### Modified Capabilities
 
-无。既有 `blender/modeling-tasks`、`blender/modeling-operator-surface` 与 `blender/modeling-guidance` 的最终行为仍由原主变更任务验收；原 4.0、4.3 与 1.1–1.4 的依赖关系在本变更冻结，不复制或移动原任务写面。
+无。既有 `blender/modeling-tasks`、`blender/modeling-operator-surface` 与 `blender/modeling-guidance` 的最终行为仍由原主变更任务验收；原 4.0、4.3 与 1.1–1.8 的依赖关系在本变更冻结，不复制或移动原任务写面。
 
 ## Impact
 
-只触及 1.1–1.4 各自 `Scope:` 声明的文件与新建的 `src/modeling/tasks/ledger-path.ts`、`tests/contract/modeling/kernel-binding.test.ts`、`tests/integration/js/modeling/kernel-authorization.test.ts`；不改原任务、生成物、`contracts/source/**`、Python 包、Gateway、DNN／Tripo、旧静态 fixture 或 SQLite DDL。六工具集合、旧 `blender_op` 参数与输出、H 账本动作路径保持不变。不联网、不推送、不请求付费模型、不操作用户工程。
+只触及 1.1–1.8 各自 `Scope:` 声明的文件与新建的 `src/modeling/tasks/ledger-path.ts`、`runtime/core/dispatcher/modeling.ts`、`blender/python/dsh_blender_runtime/modeling/actions/{__init__,dispatch}.py`、`src/modeling/operators/kernel-transport.ts` 及各自新测试；不改原任务、生成物、`contracts/source/**`、既有 Gateway 授权、DNN／Tripo、旧静态 fixture 或 SQLite DDL。六工具集合、旧 `blender_op` 参数与输出、H 账本动作路径保持不变。不联网、不推送、不请求付费模型、不操作用户工程。
