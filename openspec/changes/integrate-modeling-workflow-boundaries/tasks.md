@@ -89,6 +89,11 @@
   - Out: 不改变生产代码、tsconfig、分层守卫、构建产物、六工具及其它公开断言，不在契约层读取源映射或手写实现
   - Verify: 1.16 的契约测试读取 lib/client.js.map 时 node scripts/checks/test-layers.mjs --check 已经失败。迁移后该命令退出 0；node node_modules/vitest/vitest.mjs run tests/integration/js/modeling/view-bundle-ownership.test.ts tests/contract/modeling/view-surfaces.test.ts tests/unit/js/modeling/web-task-view.test.ts 退出 0，实际 TypeScript Web 程序与 esbuild source map 均有纯契约和全部四个面板模块，没有服务端模块或 SQLite
 
+- [ ] 1.18 在真实 Cordis 环境逐项核对新增的只读状态发现与现有权限通道
+  - Scope: tests/integration/js/web-cordis-rpc.test.ts
+  - Out: 不改生产代码、权限、默认开关或客户端通道，不删旧虚拟 GUI 调用参数、次数、返回与卸载断言，不忽略多余请求
+  - Verify: 全量集成测试已实测在 web-cordis-rpc.test.ts 因新增只读 status 请求失败。更新为精确断言所有调用及顺序，原虚拟 GUI 请求不变，建模只允许一次无数据的状态发现、无效能力回应不挂载标签，不得查询任务；卸载后 signal 中断且旧通道解绑。node node_modules/vitest/vitest.mjs run tests/integration/js/web-cordis-rpc.test.ts tests/unit/js/modeling/web-task-view.test.ts tests/contract/modeling/view-surfaces.test.ts 退出 0
+
 ## Workflow follow-up
 
 - 原变更 `rebuild-agent-modeling-workflow` 的 4.0、4.3 任务描述保持有效；原 4.0 此次仅由集成 owner 扩展 `scripts/gen/python-registry.mjs`、`tests/contract/modeling/contract-generation.test.ts`、`tests/fixtures/modeling/contract-generation.json`，严格验证 `contracts/source/python.json` 新的 `target.internalDomains=['modeling']`，不增加旧可寻址域，单独登记生成的 `INTERNAL_DOMAINS`，保留旧基线摘要 `06ae144` 并独立复算开发后完整空集摘要，禁止删掉任何原对照，只有此次内容影响的 Python registry 变化；原 4.3 写现有范围内的 `contracts/source/python.json`、注册表和 Python 包、测试、`pyproject.toml`，仍由集成 owner 统一生成。
