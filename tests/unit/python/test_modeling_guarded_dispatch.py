@@ -522,6 +522,32 @@ def test_dispatch_routes_writes_through_guarded_write_and_reads_directly(monkeyp
     assert len(write_calls) == 1
 
 
+def test_missing_scene_never_falls_back_to_an_unguarded_handler(monkeypatch):
+    calls = []
+    target = ref()
+    args = bevel_args(target)
+
+    def missing_scene(_):
+        raise ModuleNotFoundError("unavailable runtime in /private/project")
+
+    def unexpected_handler(*values, **options):
+        calls.append((values, options))
+        return success_result(target, ref(revision=2))
+
+    monkeypatch.setattr(resources, "_scene", missing_scene)
+    monkeypatch.setattr(guarded_write.modifier_stack, "dispatch", unexpected_handler)
+    result = guarded_write.execute_write(intents.BEVEL_ADD, args, trusted_context())
+    assert calls == []
+    assert result["ok"] is False and result["committed"] is False
+    assert result["failure"] == {
+        "code": "unsupported", "scene_changed": False, "recovery": "rejected_before_write"
+    }
+    assert "/private/project" not in json.dumps(result)
+    forged = guarded_write.execute_write(intents.BEVEL_ADD, {**args, "scope": {}}, trusted_context())
+    assert forged["failure"]["code"] == "invalid_params"
+    assert calls == []
+
+
 def test_guarded_dispatch_imports_without_bpy():
     code = "\n".join(
         [
