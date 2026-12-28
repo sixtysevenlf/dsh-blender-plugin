@@ -2062,7 +2062,11 @@ describe('protected base-primitive creation receipts', () => {
     const cases: Array<[string, OperatorContext, string]> = [
       ['no session', { caller: MAIN, scope: EXCLUSIVE }, 'session_required'],
       ['inactive', ctx(MAIN, { session: { ...SESSION, active: false } }), 'session_not_ready'],
-      ['unauthorized', ctx(MAIN, { session: { ...SESSION, authorized: false } }), 'scope_forbidden'],
+      [
+        'unauthorized',
+        ctx(MAIN, { session: { ...SESSION, authorized: false } }),
+        'scope_forbidden',
+      ],
       ['no scope', { caller: MAIN, session: SESSION }, 'scope_forbidden'],
       ['resource scope', ctx(MAIN, { scope: scopeFor(ID1) }), 'scope_forbidden'],
       ['resource scope both', ctx(MAIN, { scope: scopeFor(ID1, ID2) }), 'scope_forbidden'],
@@ -2085,12 +2089,19 @@ describe('protected base-primitive creation receipts', () => {
     ['old target present', (d) => (d.targets = [CREATED_OBJECT])],
     ['affected missing mesh', (d) => (d.affected = [CREATED_OBJECT])],
     ['affected missing object', (d) => (d.affected = [CREATED_MESH])],
+    ['affected swapped order', (d) => (d.affected = [CREATED_MESH, CREATED_OBJECT])],
     [
       'affected duplicate kind',
       (d) => (d.affected = [CREATED_OBJECT, { ...CREATED_MESH, kind: 'object' }]),
     ],
-    ['affected object revision 2', (d) => (d.affected = [{ ...CREATED_OBJECT, revision: 2 }, CREATED_MESH])],
-    ['affected mesh generation 1', (d) => (d.affected = [CREATED_OBJECT, { ...CREATED_MESH, generation: 1 }])],
+    [
+      'affected object revision 2',
+      (d) => (d.affected = [{ ...CREATED_OBJECT, revision: 2 }, CREATED_MESH]),
+    ],
+    [
+      'affected mesh generation 1',
+      (d) => (d.affected = [CREATED_OBJECT, { ...CREATED_MESH, generation: 1 }]),
+    ],
     [
       'affected extra resource',
       (d) =>
@@ -2119,10 +2130,7 @@ describe('protected base-primitive creation receipts', () => {
     ['observation wrong target', (d) => (d.observations![0].target = CREATED_MESH)],
     ['observation partial coverage', (d) => (d.observations![0].coverage = 'partial')],
     ['observation missing mesh revision', (d) => (d.observations![0].revisions = { [ID1]: 1 })],
-    [
-      'observation mesh revision 2',
-      (d) => (d.observations![0].revisions = { [ID1]: 1, [ID2]: 2 }),
-    ],
+    ['observation mesh revision 2', (d) => (d.observations![0].revisions = { [ID1]: 1, [ID2]: 2 })],
     [
       'observation extra revision',
       (d) => (d.observations![0].revisions = { [ID1]: 1, [ID2]: 1, [ID3]: 1 }),
@@ -2198,7 +2206,10 @@ describe('protected base-primitive creation receipts', () => {
       affected: [ref(), { ...CREATED_MESH }],
     }
     const registry = createOperatorRegistry()
-    registry.register(BEVEL_ADD, vi.fn(async () => forged))
+    registry.register(
+      BEVEL_ADD,
+      vi.fn(async () => forged),
+    )
     const receipt = await createOperatorInvoker(registry).invoke(
       BEVEL_ADD,
       VALID[BEVEL_ADD],

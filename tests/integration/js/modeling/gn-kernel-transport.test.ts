@@ -613,10 +613,7 @@ describe('GN SDK schema and exact post-validation', () => {
   })
 
   it('never exposes primitive creation from 5.10 graph enablement alone', () => {
-    for (const enable of [
-      ['4.1', '4.2', '4.9', '4.10', '5.10'],
-      FULL_ENABLE,
-    ]) {
+    for (const enable of [['4.1', '4.2', '4.9', '4.10', '5.10'], FULL_ENABLE]) {
       const { adapter } = buildAdapter(envFor('web', enable))
       expect(CREATION_OPS).toEqual([CREATION_OP])
       expect(adapter?.ops).toEqual(ALL_OPS)

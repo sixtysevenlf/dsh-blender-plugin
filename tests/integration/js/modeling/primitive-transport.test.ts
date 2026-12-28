@@ -38,7 +38,6 @@ import {
   operatorSelectors,
   workflowSelectors,
 } from '../../../../src/modeling/rollout.js'
-import type { ModelingOpBinding } from '../../../../src/tools/op/index.js'
 import { MODELING_ACTION_DESCRIPTORS } from '../../../../shared/protocol/tool-surface.generated.js'
 
 type JsonRecord = Record<string, unknown>
@@ -309,7 +308,12 @@ function domainFor(op: string, input: JsonRecord): JsonRecord {
     }
   }
   const target = input.target && typeof input.target === 'object' ? asRecord(input.target) : null
-  if (!target) return { ok: false, committed: false, failure: { code: 'unsupported', scene_changed: false, recovery: 'rejected_before_write' } }
+  if (!target)
+    return {
+      ok: false,
+      committed: false,
+      failure: { code: 'unsupported', scene_changed: false, recovery: 'rejected_before_write' },
+    }
   return {
     ok: true,
     committed: true,
@@ -462,7 +466,7 @@ describe('primitiveActions rollout selector', () => {
     for (const enable of [
       KERNEL_ENABLE,
       [...KERNEL_ENABLE, '5.10'],
-      [...KERNEL_ENABLE, '6.9'],
+      [...KERNEL_ENABLE, '3.6', '3.7', '6.9'],
       [...KERNEL_ENABLE, '5.10', '6.9'],
     ]) {
       const s = workflowSelectors('web', envFor('web', enable))
@@ -473,7 +477,10 @@ describe('primitiveActions rollout selector', () => {
     const graph = workflowSelectors('web', envFor('web', [...KERNEL_ENABLE, '5.10']))
     expect(graph.graphActions(...routes2)).toBe('candidate')
     expect(graph.primitiveActions(...routes2)).toBe('legacy')
-    const evaluation = workflowSelectors('web', envFor('web', [...KERNEL_ENABLE, '6.9']))
+    const evaluation = workflowSelectors(
+      'web',
+      envFor('web', [...KERNEL_ENABLE, '3.6', '3.7', '6.9']),
+    )
     expect(evaluation.evaluationEvidence(...routes2)).toBe('candidate')
     expect(evaluation.primitiveActions(...routes2)).toBe('legacy')
   })
@@ -547,10 +554,10 @@ describe('primitive creation exposure and rechecks', () => {
     const cases: Array<[readonly string[], string[], boolean]> = [
       [KERNEL_ENABLE, BASE_OPS, false],
       [[...KERNEL_ENABLE, '5.10'], [...BASE_OPS, ...GRAPH_OPS], false],
-      [[...KERNEL_ENABLE, '6.9'], [...BASE_OPS, 'modeling_evaluate'], false],
+      [[...KERNEL_ENABLE, '3.6', '3.7', '6.9'], [...BASE_OPS, 'modeling_evaluate'], false],
       [FULL_ENABLE, [...BASE_OPS, OP], true],
       [
-        [...KERNEL_ENABLE, '5.10', '6.9', '8.3'],
+        [...KERNEL_ENABLE, '3.6', '3.7', '5.10', '6.9', '8.3'],
         [...BASE_OPS, ...GRAPH_OPS, 'modeling_evaluate', OP],
         true,
       ],
@@ -576,8 +583,10 @@ describe('primitive creation exposure and rechecks', () => {
   it('rechecks the switch on the next call and never calls the handler after closing', async () => {
     const env = envFor('web', FULL_ENABLE)
     const { adapter, handlers } = buildAdapter(env)
-    const tool = defineTestTool(adapter!.kernel!.parameters(), adapter!.kernel!.outputSchema(), (args, exec) =>
-      adapter!.invoke(asRecord(args), exec),
+    const tool = defineTestTool(
+      adapter!.kernel!.parameters(),
+      adapter!.kernel!.outputSchema(),
+      (args, exec) => adapter!.invoke(asRecord(args), exec),
     )
     const call = (modeling: JsonRecord = BOX_INPUT, session_id: unknown = 'sess-1') =>
       tool.execute({ op: OP, modeling, session_id }, {})
@@ -615,8 +624,6 @@ describe('primitive creation exposure and rechecks', () => {
       expect(violations(tool.parameters, { op: OP, modeling: BOX_INPUT }), role).toEqual([])
       expect(violations(tool.parameters, { op: OP, modeling: PLACED_BOX }), role).toEqual([])
       for (const bad of [
-        { length_mm: 0, width_mm: 10, height_mm: 10, persistence: 'bake' },
-        { length_mm: -1, width_mm: 10, height_mm: 10, persistence: 'bake' },
         { length_mm: 10, width_mm: 10, height_mm: 10, persistence: 'keep_live' },
         { length_mm: 10, width_mm: 10, height_mm: 10 },
         { ...BOX_INPUT, target: OBJECT },
@@ -627,13 +634,27 @@ describe('primitive creation exposure and rechecks', () => {
       ]) {
         expect(violations(tool.parameters, { op: OP, modeling: bad }), role).not.toEqual([])
       }
+      for (const bad of [
+        { length_mm: 0, width_mm: 10, height_mm: 10, persistence: 'bake' },
+        { length_mm: -1, width_mm: 10, height_mm: 10, persistence: 'bake' },
+        { length_mm: 10, width_mm: 10, height_mm: 0, persistence: 'bake' },
+      ]) {
+        const rejected = asRecord(
+          await tool.execute({ op: OP, modeling: bad, session_id: 'sess-1' }, {}),
+        )
+        expect(rejected.ok, role).toBe(false)
+        expect(asRecord(rejected.failure).code, role).toBe('invalid_params')
+      }
+      expect(handlers[OP], role).not.toHaveBeenCalled()
       expect(
         violations(tool.parameters, {
           op: 'modeling_bevel_add',
           modeling: { target: OBJECT, width_mm: 1, persistence: 'keep_live' },
         }),
       ).not.toEqual([])
-      const result = asRecord(await tool.execute({ op: OP, modeling: PLACED_BOX, session_id: 'sess-1' }, {}))
+      const result = asRecord(
+        await tool.execute({ op: OP, modeling: PLACED_BOX, session_id: 'sess-1' }, {}),
+      )
       expect(result.ok, role).toBe(true)
       expect(result.persistence, role).toBe('bake')
       expect(result.targets, role).toEqual([])
@@ -676,7 +697,9 @@ describe('primitive creation exposure and rechecks', () => {
 describe('primitive kernel transport wiring', () => {
   it('routes creation through /act with session_id, exclusive write scope and bake intent', async () => {
     const env = envFor('web', FULL_ENABLE)
-    const gateway = fakeGatewayBinding((body) => creationDomain(asRecord(asRecord(body.modeling).input)))
+    const gateway = fakeGatewayBinding((body) =>
+      creationDomain(asRecord(asRecord(body.modeling).input)),
+    )
     const binding = createKernelTransportBinding({
       binding: gateway.binding,
       selectors: operatorSelectors('web', env),
@@ -691,11 +714,7 @@ describe('primitive kernel transport wiring', () => {
         caller: { hostId: 'host-a', dshSessionId: 'root', agentId: 'root', role: 'main' },
         signal: new AbortController().signal,
       },
-      () =>
-        binding!.invoke(
-          { op: OP, modeling: PLACED_BOX, session_id: SESSION_ID },
-          exec,
-        ),
+      () => binding!.invoke({ op: OP, modeling: PLACED_BOX, session_id: SESSION_ID }, exec),
     )
     const receipt = asRecord(result)
     expect(receipt.ok).toBe(true)
@@ -720,11 +739,16 @@ describe('primitive kernel transport wiring', () => {
       binding: incomplete.binding,
       selectors: operatorSelectors('web', env),
       workflow: workflowSelectors('web', env),
-      readiness: fakeReadiness({ missing: ['actions/create_primitive.py', 'immediate/mesh_ops.py'] }),
+      readiness: fakeReadiness({
+        missing: ['actions/create_primitive.py', 'immediate/mesh_ops.py'],
+      }),
     })
     expect(missingBinding?.ops).not.toContain(OP)
     const missingCall = asRecord(
-      await missingBinding!.invoke({ op: OP, modeling: BOX_INPUT, session_id: SESSION_ID }, execMain()),
+      await missingBinding!.invoke(
+        { op: OP, modeling: BOX_INPUT, session_id: SESSION_ID },
+        execMain(),
+      ),
     )
     expect(missingCall.ok).toBe(false)
     expect(incomplete.calls.filter((entry) => entry.path === '/act')).toHaveLength(0)
@@ -752,7 +776,9 @@ describe('primitive kernel transport wiring', () => {
     const ok = asRecord(await run({ op: OP, modeling: BOX_INPUT, session_id: SESSION_ID }))
     expect(ok.ok).toBe(true)
     expect(complete.calls.filter((entry) => entry.path === '/act')).toHaveLength(1)
-    env[KEY] = JSON.stringify({ web: { version: ALPHA2, enable: [...KERNEL_ENABLE, '5.10', '6.9'] } })
+    env[KEY] = JSON.stringify({
+      web: { version: ALPHA2, enable: [...KERNEL_ENABLE, '5.10', '6.9'] },
+    })
     const closed = asRecord(await run({ op: OP, modeling: BOX_INPUT, session_id: SESSION_ID }))
     expect(closed.ok).toBe(false)
     expect(asRecord(closed.failure).code).toBe('unsupported')

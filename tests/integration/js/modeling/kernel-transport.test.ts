@@ -644,9 +644,8 @@ describe('kernel transport readiness and registration', () => {
     const creationDeclared =
       /^[ \t]*"modeling_box_create",\s*$/m.test(dispatchText) &&
       /^[ \t]*"modeling_box_create":\s*"write",\s*$/m.test(dispatchText)
-    const expectedRealOps = creationFiles && creationDeclared
-      ? P_OPS
-      : P_OPS.filter((op) => op !== CREATION_OP)
+    const expectedRealOps =
+      creationFiles && creationDeclared ? P_OPS : P_OPS.filter((op) => op !== CREATION_OP)
     expect(real.ops).toEqual(expectedRealOps)
     expect(kernelDispatchPath()).toMatch(/modeling[\\/]actions[\\/]dispatch\.py$/)
     expect(existsSync(kernelDispatchPath())).toBe(true)
