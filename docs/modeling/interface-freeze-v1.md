@@ -25,6 +25,10 @@
 
 当前 `contracts/source/modeling.json` 的 SHA-256 为 `43b1f1e60e008a9ddd985de875b30b7e9999caa96c7b5d45414464e7960bbe3f`。此前初始 17 项、`0ea8875bce2466ed7d86a26806fc0a85e778d9f72c4ee2618f1fce8e176683fe` 摘要、2026-12-26 复核记录以及 `6822cebdbaa20648effed4920871b1c6f47455ed2f4c038b861f2cad00dcaa1b` 的 28 项并集说明均保留原样；本节记录在其后末尾唯一追加的只读动作 `modeling_evaluate`，完整并集为 29 个动作（Host 8、Blender 会话 21），P 动作共 21 个。该动作归属 P、层级 `blender-session`、效果 `read`、角色 `[main, sub]`，参数按声明顺序精确为 `target:resource`、`task_id:id`、`acceptance_version:revision`，均必填；适用错误集合与原 `modeling_observe` 完全相同，不新增错误码。模型不能提交结论、规则、授权、角色或修订来源；仅签发旧 9 项或旧 20 项 P 证据都不能激活该动作，未签发证据须被拒绝。声明仍为 `declaration-only`。
 
+## 2026-12-29 · 单一基体创建动作
+
+当前 `contracts/source/modeling.json` 的 SHA-256 为 `dbf95f60598ca950cb54f0bf47ea677b65ade2db86e5549f3916ace029bae401`。此前初始 17 项、`0ea8875bce2466ed7d86a26806fc0a85e778d9f72c4ee2618f1fce8e176683fe` 摘要、2026-12-26 复核记录、`6822cebdbaa20648effed4920871b1c6f47455ed2f4c038b861f2cad00dcaa1b` 的 28 项并集说明以及 `43b1f1e60e008a9ddd985de875b30b7e9999caa96c7b5d45414464e7960bbe3f` 的 29 项并集说明均保留原样；本节记录在其后末尾唯一追加的写动作 `modeling_box_create`，完整并集为 30 个动作（Host 8、Blender 会话 22），P 动作共 22 个。该动作归属 P、层级 `blender-session`、效果 `write`、角色 `[main, sub]`，参数按声明顺序精确为 `length_mm:length_mm`、`width_mm:length_mm`、`height_mm:length_mm`、`x_mm?:gn_number`、`y_mm?:gn_number`、`z_mm?:gn_number`、`name?:text`、`persistence:persistence`；`x_mm`、`y_mm`、`z_mm` 为可选数值且默认 `0`，`name` 为可选文本，`persistence` 必填并固定为 `bake`。适用错误集合及顺序与原 `modeling_bevel_add` 完全相同，不新增错误码。尺寸与位置统一按毫米声明，进入既有几何函数时换算为米；该动作只声明新建基体，旧 29 项证据或旧开关都不能激活它。声明仍为 `declaration-only`，本节仅记录生成声明，不表示产品已启用、实际产品验收或真实 Blender 证据。
+
 ## 入口与知识
 
 H 负责 `blender-modeling` 预设和同名原生 Skill，保留现有 `blender-all`。入口为 [SKILL.md](../../skills/blender-modeling/SKILL.md)，目录按 `foundation`、`method`、`recipe` 解析。下面只登记本次冻结的资源 id，正文和标签仍归各文件所有，不预先认定内容验收。
@@ -66,6 +70,7 @@ I 维护权威声明和版本。新名以 `modeling_` 开头，统一由 `blende
 | `modeling_gn_attach` | P | write | `target:resource, tree:resource` | 将已有节点树挂接到另一对象 |
 | `modeling_gn_value` | P | write | `target:resource, tree:resource, identifier:text, value:gn_number` | 为指定对象单独设置节点组实例控制值 |
 | `modeling_evaluate` | P | read | `target:resource, task_id:id, acceptance_version:revision` | 为指定任务与验收版本记录当前对象的几何观察及独立质量判定 |
+| `modeling_box_create` | P | write | `length_mm:length_mm, width_mm:length_mm, height_mm:length_mm, x_mm?:gn_number, y_mm?:gn_number, z_mm?:gn_number, name?:text, persistence:persistence` | 按毫米尺寸与中心位置新建长方体，返回独立的对象和网格引用 |
 
 主 Agent 控制建卡、分配、改验收、重开和完成。子 Agent 只在其分配范围读取、汇报进度和提交证据。`assignee` 只描述分配目标。父项完成要求版本、依赖和所有必需子项有效。进度中的阻塞和待恢复都不能当作完成。
 
