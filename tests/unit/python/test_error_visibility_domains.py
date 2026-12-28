@@ -31,6 +31,10 @@ if str(PACKAGE_ROOT) not in sys.path:
 GENERATOR = PACKAGE_ROOT / "dsh_blender_runtime" / "geometry" / "generator.py"
 KIT = PACKAGE_ROOT / "dsh_blender_runtime" / "kernel" / "kit.py"
 
+def _read_text(path):
+    return Path(path).read_text(encoding="utf-8")
+
+
 GENERATOR_CODE = "\n".join(
     [
         "n = int(PARAMS.get('n', 0))",
@@ -45,8 +49,6 @@ def generator():
     kernel = types.ModuleType("dsh_rt_kernel")
     kernel.dsh_generator = {"runs": [], "log": []}
     sys.modules["dsh_rt_kernel"] = kernel
-    with open(KIT, encoding="utf-8") as fh:
-        exec(compile(fh.read(), KIT, "exec"), {})
     try:
         spec = importlib.util.spec_from_file_location("dsh_generator_error_visibility", GENERATOR)
         module = importlib.util.module_from_spec(spec)

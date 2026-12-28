@@ -153,6 +153,7 @@ export interface GatewayMetrics {
     _policy?: HealthPolicy,
   ): void
   snapshot(now?: number): Promise<{ collectedAt: string; metrics: unknown[] }>
+  enableDefaults(): void
   close(): Promise<void> | void
 }
 export interface CreateGatewayMetricsOptions {
@@ -440,13 +441,17 @@ function setHealthFor(
 export function createGatewayMetrics(options: CreateGatewayMetricsOptions = {}): GatewayMetrics {
   const registry = options.registry ?? new Registry()
   const clock = options.clock ?? (() => Date.now())
-  if (options.collectDefaults !== false) {
+  let defaultsEnabled = false
+  const enableDefaults = (): void => {
+    if (defaultsEnabled) return
+    defaultsEnabled = true
     try {
       collectDefaultMetrics({ register: registry })
     } catch {
       /* best effort */
     }
   }
+  if (options.collectDefaults !== false) enableDefaults()
   const http = createHttpMetrics(registry)
   const job = createJobMetrics(registry)
   const worker = createWorkerMetrics(registry)
@@ -527,6 +532,7 @@ export function createGatewayMetrics(options: CreateGatewayMetricsOptions = {}):
     setHealth(snapshot, _policy) {
       setHealthFor(health, snapshot)
     },
+    enableDefaults,
     async snapshot(now) {
       const t = now ?? clock()
       return {

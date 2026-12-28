@@ -269,7 +269,7 @@ class GatewayConnection:
                 settings_payload = self._await_handshake(connection)
                 self._mark_connected(connection, attempt)
                 backoff = self.retry_min
-                self._start_settings_apply(settings_payload, connection)
+                self._start_handshake_settings(settings_payload, connection)
                 self._serve(connection)
                 if self.connected:
                     self._log_disconnected("gateway_closed")
@@ -321,7 +321,7 @@ class GatewayConnection:
               % self.instance_id)
         self._send_log_state(connection)
 
-    def _start_settings_apply(self, settings_payload, connection):
+    def _start_handshake_settings(self, settings_payload, connection):
         # Applying the settings (hashing the tree) must not block the read loop:
         # the Gateway pings every 15 s and drops an add-on silent for 45 s, and
         # a cold \\wsl$ tree can take far longer than that. The worker answers
