@@ -29,11 +29,7 @@ import {
 } from '../../../../src/modeling/operators/adapters.js'
 import { createOperatorInvoker } from '../../../../src/modeling/operators/invoker.js'
 import { createOperatorRegistry } from '../../../../src/modeling/operators/registry.js'
-import type {
-  OperatorContext,
-  OperatorHandler,
-  OperatorReceipt,
-} from '../../../../src/modeling/operators/types.js'
+import type { OperatorContext, OperatorHandler } from '../../../../src/modeling/operators/types.js'
 import {
   operatorSelectors,
   workflowSelectors,
@@ -98,11 +94,10 @@ const CUT = { id: ID3, kind: 'object', revision: 1, generation: 0 }
 const SHA = 'a'.repeat(64)
 const SECRET = 'sk-live-secret-1234567890'
 const RAW_PATH = 'C:\\Users\\secret\\car.blend'
-const BASE_ENUM = (
-  TOOL_PARAM_SCHEMAS.blender_op as unknown as { op: { enum: readonly string[] } }
-).op.enum
-const descriptors = new Map(
-  MODELING_ACTION_DESCRIPTORS.map((entry) => [entry.op, entry] as const),
+const BASE_ENUM = (TOOL_PARAM_SCHEMAS.blender_op as unknown as { op: { enum: readonly string[] } })
+  .op.enum
+const descriptors = new Map<string, (typeof MODELING_ACTION_DESCRIPTORS)[number]>(
+  MODELING_ACTION_DESCRIPTORS.map((entry) => [entry.op, entry]),
 )
 const VALID_CHECKPOINT = {
   id: 'cp-1',
@@ -122,11 +117,7 @@ function violations(schema: unknown, value: unknown): string[] {
   return validateJsonSchemaValue(schema as JsonSchemaNode, value)
 }
 
-function envFor(
-  profile: Profile,
-  enable: readonly string[],
-  version = ALPHA2,
-): NodeJS.ProcessEnv {
+function envFor(profile: Profile, enable: readonly string[], version = ALPHA2): NodeJS.ProcessEnv {
   return { [KEY]: JSON.stringify({ [profile]: { version, enable: [...enable] } }) }
 }
 
@@ -220,7 +211,10 @@ function domainFor(op: string, input: JsonRecord): JsonRecord {
     const cutter = input.cutter as JsonRecord
     affected.push({ ...cutter, revision: Number(cutter.revision) + 1 })
   }
-  return { ok: true, committed: true, targets: [target], affected }
+  const persistence = input.persistence
+  const result: JsonRecord = { ok: true, committed: true, targets: [target], affected }
+  if (persistence === 'keep_live' || persistence === 'bake') result.persistence = persistence
+  return result
 }
 
 function registryWithHandlers(): {
@@ -251,7 +245,7 @@ function defineTestTool(
   } as never) as unknown as ToolView
 }
 
-function sampleArgs(op: string, sessionId: string | undefined = 'sess-1'): JsonRecord {
+function sampleArgs(op: string, sessionId: string | null = 'sess-1'): JsonRecord {
   const modeling: JsonRecord =
     op === 'modeling_observe'
       ? { targets: [RES], view: 'base' }
@@ -276,7 +270,7 @@ function sampleArgs(op: string, sessionId: string | undefined = 'sess-1'): JsonR
                         persistence: 'keep_live',
                       }
   const args: JsonRecord = { op, modeling }
-  if (sessionId !== undefined) args.session_id = sessionId
+  if (sessionId !== null) args.session_id = sessionId
   return args
 }
 
@@ -285,10 +279,6 @@ function buildKernelTool(
   env: NodeJS.ProcessEnv,
   evidence: readonly unknown[],
   fixture: TrustedFixture,
-  options: {
-    registry?: ReturnType<typeof createOperatorRegistry>
-    invokeH?: (op: string, input: unknown, exec: unknown) => Promise<OperatorReceipt>
-  } = {},
 ): {
   registry: ReturnType<typeof createOperatorRegistry>
   handlers: Record<string, HandlerSpy>
@@ -299,19 +289,14 @@ function buildKernelTool(
   invokeH: ReturnType<typeof vi.fn>
   kernelInvoke: ReturnType<typeof vi.fn>
 } {
-  const built = registryWithHandlers()
-  const registry = options.registry ?? built.registry
-  const handlers = built.handlers
+  const { registry, handlers } = registryWithHandlers()
   const invoker = createOperatorInvoker(registry)
-  const kernelInvoke = vi.fn(
-    async (op: string, input: unknown, context: OperatorContext) =>
-      invoker.invoke(op, input, context),
+  const kernelInvoke = vi.fn(async (op: string, input: unknown, context: OperatorContext) =>
+    invoker.invoke(op, input, context),
   )
-  const invokeH =
-    options.invokeH ??
-    vi.fn(async (op: string, _input: unknown, _exec: unknown) =>
-      invoker.invoke(op, {}, { caller: { id: 'agent-main', role: 'main' } }),
-    )
+  const invokeH = vi.fn(async (op: string, _input: unknown, _exec: unknown) =>
+    invoker.invoke(op, {}, { caller: { id: 'agent-main', role: 'main' } }),
+  )
   const provider = providerFor(fixture)
   const adapter = createOperatorAdapter(
     operatorSelectors(profile, env),
@@ -342,9 +327,8 @@ describe('kernel P action authorization fixture', () => {
       const fixture = fixtureFor(profile)
       const { registry, handlers } = registryWithHandlers()
       const invoker = createOperatorInvoker(registry)
-      const kernelInvoke = vi.fn(
-        async (op: string, input: unknown, context: OperatorContext) =>
-          invoker.invoke(op, input, context),
+      const kernelInvoke = vi.fn(async (op: string, input: unknown, context: OperatorContext) =>
+        invoker.invoke(op, input, context),
       )
       const plans: NodeJS.ProcessEnv[] = [
         {},
@@ -358,21 +342,18 @@ describe('kernel P action authorization fixture', () => {
         envFor(other, ['4.1', '4.2', '4.9', '4.10']),
       ]
       for (const env of plans) {
-        const adapter = createOperatorAdapter(
-          operatorSelectors(profile, env),
-          registry,
-          vi.fn(),
-          {
-            workflow: workflowSelectors(profile, env),
-            evidence,
-            context: providerFor(fixture),
-            invoke: kernelInvoke as never,
-          },
-        )
+        const adapter = createOperatorAdapter(operatorSelectors(profile, env), registry, vi.fn(), {
+          workflow: workflowSelectors(profile, env),
+          evidence,
+          context: providerFor(fixture),
+          invoke: kernelInvoke as never,
+        })
         expect(adapter, JSON.stringify(env)).toBeUndefined()
       }
       const enabled = envFor(profile, ['4.1', '4.2', '4.9', '4.10'])
-      expect(createOperatorAdapter(operatorSelectors(profile, enabled), registry, vi.fn())).toBeUndefined()
+      expect(
+        createOperatorAdapter(operatorSelectors(profile, enabled), registry, vi.fn()),
+      ).toBeUndefined()
 
       const partialRegistry = createOperatorRegistry()
       for (const op of P_OPS) {
@@ -471,7 +452,7 @@ describe('kernel P action authorization fixture', () => {
 
       fixture.scope = { id: 'scope-1', kind: 'exclusive' }
       const noSession = asRecord(
-        await setup.tool.execute(sampleArgs('modeling_modifier_list', undefined), exec),
+        await setup.tool.execute(sampleArgs('modeling_modifier_list', null), exec),
       )
       expect(noSession.ok).toBe(false)
       expect(asRecord(noSession.failure).code).toBe('session_required')
@@ -480,7 +461,11 @@ describe('kernel P action authorization fixture', () => {
 
       const missingOneOf = asRecord(
         await setup.tool.execute(
-          { op: 'modeling_bevel_set', modeling: { target: RES, modifier: MOD }, session_id: 'sess-1' },
+          {
+            op: 'modeling_bevel_set',
+            modeling: { target: RES, modifier: MOD },
+            session_id: 'sess-1',
+          },
           exec,
         ),
       )
@@ -528,7 +513,7 @@ describe('kernel P action authorization fixture', () => {
         { decision_grant: {} },
         { user_accepted: true },
         { caller: { id: 'forged', role: 'main' } },
-        { session: { id: 'sess-1', active: true, authorized: true } },
+        { session: 'forged-session' },
         { dry_run: true },
       ]
       for (const extra of forgedTop) {
@@ -556,18 +541,23 @@ describe('kernel P action authorization fixture', () => {
         expect(asRecord(result.failure).code, JSON.stringify(extra)).toBe('invalid_params')
         expect(violations(setup.tool.output.schema, result)).toEqual([])
       }
-      const badSessions = ['', 'bad id', 'C:\\secret\\sess', 'sk-live-secret-1234567890', 'sess/../x']
+      const badSessions = ['', 'bad id', 'C:\\secret\\sess', 'sess/../x']
       for (const sessionId of badSessions) {
         const result = asRecord(
-          await setup.tool.execute({ ...sampleArgs('modeling_observe'), session_id: sessionId }, exec),
+          await setup.tool.execute(
+            { ...sampleArgs('modeling_observe'), session_id: sessionId },
+            exec,
+          ),
         )
         expect(result.ok, sessionId).toBe(false)
         expect(asRecord(result.failure).code, sessionId).toBe('invalid_params')
+        if (sessionId) expect(JSON.stringify(result)).not.toContain(sessionId)
       }
       const sessionCodes: Array<[string, string]> = [
         ['sess-unknown', 'caller_identity_required'],
         ['sess-inactive', 'session_not_ready'],
         ['sess-unauthorized', 'scope_forbidden'],
+        [SECRET, 'caller_identity_required'],
       ]
       for (const [sessionId, code] of sessionCodes) {
         const result = asRecord(
@@ -579,6 +569,7 @@ describe('kernel P action authorization fixture', () => {
         expect(result.ok, sessionId).toBe(false)
         expect(asRecord(result.failure).code, sessionId).toBe(code)
         expect(violations(setup.tool.output.schema, result)).toEqual([])
+        expect(JSON.stringify(result)).not.toContain(sessionId)
       }
       const crossProfile = asRecord(
         await setup.tool.execute(sampleArgs('modeling_observe'), {
@@ -596,7 +587,9 @@ describe('kernel P action authorization fixture', () => {
       expect(missingModifier.ok).toBe(false)
       expect(asRecord(missingModifier.failure).code).toBe('scope_forbidden')
       fixture.scope = null
-      const missingScope = asRecord(await setup.tool.execute(sampleArgs('modeling_bevel_set'), exec))
+      const missingScope = asRecord(
+        await setup.tool.execute(sampleArgs('modeling_bevel_set'), exec),
+      )
       expect(missingScope.ok).toBe(false)
       expect(asRecord(missingScope.failure).code).toBe('scope_forbidden')
 
@@ -695,7 +688,7 @@ describe('kernel P action authorization fixture', () => {
           exec,
         ),
       )
-      expect(consumeOk.ok).toBe(true)
+      expect(consumeOk.ok, JSON.stringify(consumeOk.failure)).toBe(true)
       expect(violations(setup.tool.output.schema, consumeOk)).toEqual([])
       expect(setup.handlers.modeling_boolean_add).toHaveBeenCalledTimes(1)
       fixture.scope = { id: 'scope-5', kind: 'resources', resources: [ID1] }
@@ -759,7 +752,7 @@ describe('kernel P action authorization fixture', () => {
       for (const op of P_OPS) {
         hRegistry.register(op, setup.handlers[op] as unknown as OperatorHandler)
       }
-      const invokeH = vi.fn(async (op: string, input: unknown, execArg: unknown) =>
+      const invokeH = vi.fn(async (op: string, input: unknown, _execArg: unknown) =>
         createOperatorInvoker(hRegistry).invoke(op, input, {
           caller: { id: 'agent-main', role: 'main' },
         }),
@@ -779,10 +772,7 @@ describe('kernel P action authorization fixture', () => {
       expect(hAdapter?.kernel?.legalOps()).toEqual([])
       expect(JSON.stringify(hAdapter?.kernel?.parameters())).not.toContain('"modeling_observe"')
       const hResult = asRecord(
-        await hAdapter?.invoke(
-          { op: 'modeling_task_read', modeling: { task_id: 'task-1' } },
-          exec,
-        ),
+        await hAdapter?.invoke({ op: 'modeling_task_read', modeling: { task_id: 'task-1' } }, exec),
       )
       expect(hResult.ok).toBe(true)
       expect(invokeH).toHaveBeenCalledTimes(1)
@@ -795,9 +785,7 @@ describe('kernel P action authorization fixture', () => {
       expect(hWithSession.ok).toBe(false)
       expect(asRecord(hWithSession.failure).code).toBe('invalid_params')
       expect(invokeH).toHaveBeenCalledTimes(1)
-      const pWithoutKernel = asRecord(
-        await hAdapter?.invoke(sampleArgs('modeling_observe'), exec),
-      )
+      const pWithoutKernel = asRecord(await hAdapter?.invoke(sampleArgs('modeling_observe'), exec))
       expect(pWithoutKernel.ok).toBe(false)
       expect(asRecord(pWithoutKernel.failure).code).toBe('invalid_params')
       expect(setup.handlers.modeling_observe).toHaveBeenCalledTimes(1)

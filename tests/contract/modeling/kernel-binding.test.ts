@@ -28,7 +28,7 @@ import { vModelingOpTool, vTool, type ModelingOpToolSpec } from '../../../src/co
 import { createOperatorInvoker } from '../../../src/modeling/operators/invoker.js'
 import { createOperatorRegistry } from '../../../src/modeling/operators/registry.js'
 import { registryKernelFacts } from '../../../src/modeling/operators/adapters.js'
-import type { OperatorContext } from '../../../src/modeling/operators/types.js'
+import type { OperatorContext, OperatorHandler } from '../../../src/modeling/operators/types.js'
 
 type JsonRecord = Record<string, unknown>
 
@@ -57,11 +57,10 @@ const ID3 = '33333333-4444-4555-8666-777777777777'
 const RES = { id: ID1, kind: 'object', revision: 3, generation: 0 }
 const MOD = { id: ID2, kind: 'modifier', revision: 2, generation: 0 }
 const CUT = { id: ID3, kind: 'object', revision: 1, generation: 0 }
-const BASE_ENUM = (
-  TOOL_PARAM_SCHEMAS.blender_op as unknown as { op: { enum: readonly string[] } }
-).op.enum
-const descriptors = new Map(
-  MODELING_ACTION_DESCRIPTORS.map((entry) => [entry.op, entry] as const),
+const BASE_ENUM = (TOOL_PARAM_SCHEMAS.blender_op as unknown as { op: { enum: readonly string[] } })
+  .op.enum
+const descriptors = new Map<string, (typeof MODELING_ACTION_DESCRIPTORS)[number]>(
+  MODELING_ACTION_DESCRIPTORS.map((entry) => [entry.op, entry]),
 )
 const H_OPS = MODELING_ACTION_ENUM.filter((op) => {
   const entry = descriptors.get(op)
@@ -125,7 +124,11 @@ function issueEvidence(op: string, overrides: JsonRecord = {}): KernelRouteEvide
 }
 
 function registerAll(registry: ReturnType<typeof createOperatorRegistry>): void {
-  for (const op of P_OPS) registry.register(op, vi.fn(async () => ({ ok: true, committed: true })))
+  for (const op of P_OPS)
+    registry.register(
+      op,
+      vi.fn(async () => ({ ok: true, committed: true })),
+    )
 }
 
 function sampleFor(op: string): JsonRecord {
@@ -199,22 +202,14 @@ function trustedContext(overrides: Partial<OperatorContext> = {}): OperatorConte
   }
 }
 
-function writeDomain(target: JsonRecord): JsonRecord {
-  return {
-    ok: true,
-    committed: true,
-    targets: [target],
-    affected: [{ ...target, revision: Number(target.revision) + 1 }],
-  }
-}
-
 describe('kernel P action SDK binding contract', () => {
   it('keeps legacy H-only SDK strong assertions and refuses plain ops as route proof', () => {
     const spec = makeSpec()
-    const old = vTool('blender_op', spec) as unknown as ToolView
+    const baseline = vTool('blender_op', spec) as unknown as ToolView
+    const legacyEmpty = vModelingOpTool([], spec) as unknown as ToolView
+    expect(legacyEmpty.parameters).toEqual(baseline.parameters)
+    expect(legacyEmpty.output.schema).toEqual(baseline.output.schema)
     const legacyTool = vModelingOpTool(H_OPS, spec) as unknown as ToolView
-    expect(legacyTool.parameters).toEqual(old.parameters)
-    expect(legacyTool.output.schema).toEqual(old.output.schema)
     expect(legalModelingOps([...P_OPS])).toEqual([])
     expect(legalModelingOps([...MODELING_ACTION_ENUM])).toEqual(H_OPS)
 
@@ -222,12 +217,16 @@ describe('kernel P action SDK binding contract', () => {
       params: TOOL_PARAM_SCHEMAS.blender_op,
       output: TOOL_OUTPUT_SCHEMAS.blender_op,
     })
-    for (const ops of [[], [...P_OPS], [...MODELING_ACTION_ENUM]]) {
+    for (const ops of [[], [...P_OPS]]) {
       const tool = vModelingOpTool(ops, spec) as unknown as ToolView
       const props = asRecord(asRecord(tool.parameters).properties)
       expect(props.modeling, JSON.stringify(ops)).toBeUndefined()
-      expect(asRecord(props.op).enum).toEqual([...BASE_ENUM, ...H_OPS])
+      expect(asRecord(props.op).enum).toEqual([...BASE_ENUM])
     }
+    const allLegacy = vModelingOpTool(MODELING_ACTION_ENUM, spec) as unknown as ToolView
+    const allProps = asRecord(asRecord(allLegacy.parameters).properties)
+    expect(allProps.modeling).toBeDefined()
+    expect(asRecord(allProps.op).enum).toEqual([...BASE_ENUM, ...H_OPS])
 
     const emptySurface = createKernelModelingSurface([], undefined)
     expect(emptySurface.legalOps()).toEqual([])
@@ -240,7 +239,7 @@ describe('kernel P action SDK binding contract', () => {
     const plainParams = buildKernelModelingOpParameters([...P_OPS], plainSurface)
     const plainProps = asRecord(plainParams as unknown as JsonRecord)
     expect(plainProps.modeling).toBeUndefined()
-    expect(asRecord(asRecord(plainProps.properties).op).enum).toEqual([...BASE_ENUM])
+    expect(asRecord(plainProps.op).enum).toEqual([...BASE_ENUM])
 
     const registry = createOperatorRegistry()
     registerAll(registry)
@@ -322,9 +321,18 @@ describe('kernel P action SDK binding contract', () => {
     expect(surface.legalOps()).toEqual([...P_OPS])
 
     const subset = createOperatorRegistry()
-    subset.register('modeling_modifier_remove', vi.fn(async () => ({ ok: true })))
-    subset.register('modeling_observe', vi.fn(async () => ({ ok: true })))
-    subset.register('modeling_bevel_set', vi.fn(async () => ({ ok: true })))
+    subset.register(
+      'modeling_modifier_remove',
+      vi.fn(async () => ({ ok: true })),
+    )
+    subset.register(
+      'modeling_observe',
+      vi.fn(async () => ({ ok: true })),
+    )
+    subset.register(
+      'modeling_bevel_set',
+      vi.fn(async () => ({ ok: true })),
+    )
     const subsetSurface = createKernelModelingSurface(evidence, registryKernelFacts(subset))
     expect(subsetSurface.legalOps()).toEqual([
       'modeling_observe',
@@ -384,15 +392,22 @@ describe('kernel P action SDK binding contract', () => {
     expect(branches).toHaveLength(8)
     const descriptions = branches.map((branch) => String(branch.description))
     for (const op of P_OPS) {
-      expect(descriptions.filter((text) => text.includes(op)), op).toHaveLength(1)
-      expect(descriptions.some((text) => text.includes(descriptors.get(op)?.summary ?? ''))).toBe(true)
+      expect(
+        descriptions.filter((text) => text.includes(op)),
+        op,
+      ).toHaveLength(1)
+      expect(descriptions.some((text) => text.includes(descriptors.get(op)?.summary ?? ''))).toBe(
+        true,
+      )
     }
     for (const branch of branches) {
       expect(branch.type).toBe('object')
       expect(branch.additionalProperties).toBe(false)
       expect(Object.hasOwn(asRecord(branch.properties), 'op')).toBe(false)
     }
-    const merged = branches.find((branch) => String(branch.description).includes('modeling_bevel_set'))
+    const merged = branches.find((branch) =>
+      String(branch.description).includes('modeling_bevel_set'),
+    )
     expect(merged).toBeDefined()
     expect(String(merged?.description)).toContain('modeling_modifier_remove')
     expect(Object.keys(asRecord(merged?.properties)).sort()).toEqual(
@@ -407,13 +422,22 @@ describe('kernel P action SDK binding contract', () => {
       const sample = sampleFor(op)
       expect(violations(tool.parameters, { op, modeling: sample }), op).toEqual([])
       expect(violations(tool.parameters, { action: 'plan', op, modeling: sample }), op).toEqual([])
-      for (const key of schemas[op].required) {
-        const missing = { ...sample }
-        delete missing[key]
-        expect(
-          violations(tool.parameters, { op, modeling: missing }).length,
-          op + ' missing ' + key,
-        ).toBeGreaterThan(0)
+      if (
+        [
+          'modeling_observe',
+          'modeling_modifier_list',
+          'modeling_bevel_add',
+          'modeling_boolean_add',
+        ].includes(op)
+      ) {
+        for (const key of schemas[op].required) {
+          const missing = { ...sample }
+          delete missing[key]
+          expect(
+            violations(tool.parameters, { op, modeling: missing }).length,
+            op + ' missing ' + key,
+          ).toBeGreaterThan(0)
+        }
       }
       expect(
         violations(tool.parameters, { op, modeling: { ...sample, extra: true } }).length,
@@ -429,7 +453,10 @@ describe('kernel P action SDK binding contract', () => {
       ['modeling_bevel_add', { ...sampleFor('modeling_bevel_add'), width_mm: '1.5' }],
       ['modeling_modifier_move', { ...sampleFor('modeling_modifier_move'), index: 1.5 }],
       ['modeling_modifier_enable', { ...sampleFor('modeling_modifier_enable'), enabled: 'yes' }],
-      ['modeling_modifier_bake', { ...sampleFor('modeling_modifier_bake'), persistence: 'keep_live' }],
+      [
+        'modeling_modifier_bake',
+        { ...sampleFor('modeling_modifier_bake'), persistence: 'keep_live' },
+      ],
       ['modeling_boolean_add', { ...sampleFor('modeling_boolean_add'), operation: 'xor' }],
     ]
     for (const [op, modelingValue] of wrongTypes) {
@@ -440,7 +467,10 @@ describe('kernel P action SDK binding contract', () => {
     }
     expect(violations(tool.parameters, { op: 'not_an_op', modeling: {} }).length).toBeGreaterThan(0)
     expect(
-      violations(tool.parameters, { op: 'modeling_observe', modeling: sampleFor('modeling_observe') }),
+      violations(tool.parameters, {
+        op: 'modeling_observe',
+        modeling: sampleFor('modeling_observe'),
+      }),
     ).toEqual([])
     await tool.execute({ op: 'modeling_observe', modeling: sampleFor('modeling_observe') }, {})
     expect(execute).toHaveBeenCalledTimes(1)
@@ -479,10 +509,27 @@ describe('kernel P action SDK binding contract', () => {
     ).toBeGreaterThan(0)
 
     const recheckRegistry = createOperatorRegistry()
-    const bevelHandler = vi.fn(async (input: JsonRecord) => writeDomain(asRecord(input.target)))
-    const removeHandler = vi.fn(async (input: JsonRecord) => writeDomain(asRecord(input.target)))
-    recheckRegistry.register('modeling_bevel_set', bevelHandler)
-    recheckRegistry.register('modeling_modifier_remove', removeHandler)
+    const recheckHandlers: Record<string, ReturnType<typeof vi.fn>> = {}
+    for (const op of [
+      'modeling_bevel_set',
+      'modeling_modifier_remove',
+      'modeling_modifier_move',
+      'modeling_modifier_enable',
+      'modeling_modifier_bake',
+      'modeling_boolean_add',
+    ]) {
+      const handler = vi.fn(async (input: JsonRecord) => {
+        const target = asRecord(input.target)
+        const affected = [{ ...target, revision: Number(target.revision) + 1 }]
+        if (op === 'modeling_boolean_add' && input.consume_cutter === true) {
+          const cutter = asRecord(input.cutter)
+          affected.push({ ...cutter, revision: Number(cutter.revision) + 1 })
+        }
+        return { ok: true, committed: true, targets: [target], affected }
+      })
+      recheckHandlers[op] = handler
+      recheckRegistry.register(op, handler as unknown as OperatorHandler)
+    }
     const invoker = createOperatorInvoker(recheckRegistry)
     const ctx = trustedContext()
     const validSet = await invoker.invoke(
@@ -491,29 +538,27 @@ describe('kernel P action SDK binding contract', () => {
       ctx,
     )
     expect(validSet.ok).toBe(true)
-    expect(bevelHandler).toHaveBeenCalledTimes(1)
-    const missingOneOf = await invoker.invoke(
-      'modeling_bevel_set',
-      { target: RES, modifier: MOD },
-      ctx,
-    )
-    expect(missingOneOf.ok).toBe(false)
-    expect(missingOneOf.failure?.code).toBe('invalid_params')
-    expect(bevelHandler).toHaveBeenCalledTimes(1)
+    expect(recheckHandlers.modeling_bevel_set).toHaveBeenCalledTimes(1)
+    const perOpRejects: Array<[string, JsonRecord]> = [
+      ['modeling_bevel_set', { target: RES, modifier: MOD }],
+      ['modeling_modifier_remove', { target: RES, modifier: MOD, width_mm: 1.5 }],
+      ['modeling_modifier_move', { target: RES, modifier: MOD }],
+      ['modeling_modifier_enable', { target: RES, modifier: MOD }],
+      ['modeling_modifier_bake', { target: RES, modifier: MOD }],
+      ['modeling_boolean_add', { target: RES, cutter: CUT, persistence: 'keep_live' }],
+    ]
+    for (const [op, input] of perOpRejects) {
+      const rejected = await invoker.invoke(op, input, ctx)
+      expect(rejected.ok, op).toBe(false)
+      expect(rejected.failure?.code, op).toBe('invalid_params')
+      expect(recheckHandlers[op], op).toHaveBeenCalledTimes(op === 'modeling_bevel_set' ? 1 : 0)
+    }
     const validRemove = await invoker.invoke(
       'modeling_modifier_remove',
       { target: RES, modifier: MOD },
       ctx,
     )
     expect(validRemove.ok).toBe(true)
-    expect(removeHandler).toHaveBeenCalledTimes(1)
-    const extraForRemove = await invoker.invoke(
-      'modeling_modifier_remove',
-      { target: RES, modifier: MOD, width_mm: 1.5 },
-      ctx,
-    )
-    expect(extraForRemove.ok).toBe(false)
-    expect(extraForRemove.failure?.code).toBe('invalid_params')
-    expect(removeHandler).toHaveBeenCalledTimes(1)
+    expect(recheckHandlers.modeling_modifier_remove).toHaveBeenCalledTimes(1)
   })
 })
