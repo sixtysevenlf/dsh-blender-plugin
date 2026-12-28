@@ -276,6 +276,7 @@ def gn_tree_adoptable():
     tree.interface.new_socket("Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry")
     tree.nodes.new("NodeGroupOutput")
     tree["author"] = "gn"
+    tree.use_fake_user = True
     ref = resources.adopt(tree, "node_tree")
     assert ref["kind"] == "node_tree"
     tree.name = "GNTreeRenamed"
