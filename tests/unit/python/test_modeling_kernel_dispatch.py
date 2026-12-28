@@ -107,7 +107,7 @@ def big_observation(target, revision=None, digest=DIGEST_A, coverage=None):
     }
 
 
-def test_declared_p_actions_are_exactly_the_nine_kernel_and_eleven_graph_actions():
+def test_declared_p_actions_are_exactly_the_ten_kernel_eleven_graph_and_evaluation_actions():
     declared = registry.MODELING_ACTIONS
     expected = {
         "modeling_observe": "read",
@@ -131,6 +131,7 @@ def test_declared_p_actions_are_exactly_the_nine_kernel_and_eleven_graph_actions
         "modeling_gn_attach": "write",
         "modeling_gn_value": "write",
         "modeling_evaluate": "read",
+        "modeling_box_create": "write",
     }
     assert sorted(declared) == sorted(expected)
     assert set(kernel_dispatch.IMPLEMENTED_ACTIONS) == set(expected)
@@ -592,6 +593,7 @@ def test_actions_dispatch_imports_without_bpy_or_gpu_modules():
     assert result.returncode == 0, result.stderr
     payload = json.loads([line for line in result.stdout.splitlines() if line.strip()][-1])
     assert payload["actions"] == payload["supported"]
-    assert len(payload["actions"]) == 21
+    assert len(payload["actions"]) == 22
     original = [op for op in payload["actions"] if not op.startswith("modeling_gn_") and op != "modeling_evaluate"]
-    assert len(original) == 9
+    assert len(original) == 10
+    assert "modeling_box_create" in original
