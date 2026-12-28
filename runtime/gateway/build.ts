@@ -2,6 +2,8 @@
 // HTTP server, routes, owner file or signals; createApp/App.start own those.
 import { createEngine } from '../engine.js'
 import { createApp } from '../app.js'
+import { createGatewayLogger } from '../core/observability/gateway-logger.js'
+import type { EventLogger } from '#shared/observability/types.js'
 import type { App } from '../app.js'
 import { engineDefault } from '../settings-values.js'
 import { createSelectionStore } from '../selectionstore.js'
@@ -37,6 +39,8 @@ export interface BuildGatewayOptions extends AddonGatewayOptions {
   tripoOptions?: Partial<TripoModuleOptions>
   /** Alias kept for callers/tests that name the options bag explicitly. */
   tripoModuleOptions?: Partial<TripoModuleOptions>
+  /** Structured Gateway logger; when omitted buildGatewayApp owns one and closes it on stop. */
+  events?: EventLogger
 }
 
 function createAppJobQueue(
@@ -170,6 +174,9 @@ function createGatewaySessions(
 
 export function buildGatewayApp(opts: BuildGatewayOptions): App {
   const { runtime, port, host, homeLayout } = opts
+  const home = homeLayout.ok ? homeLayout.home : getHome()
+  const ownedLogger = opts.events ? null : createGatewayLogger({ home })
+  const events = opts.events ?? ownedLogger ?? undefined
   const registryRef: { current: SessionRegistry | null } = { current: null }
   const addonGateway = new AddonGateway({
     ...opts,
@@ -221,5 +228,13 @@ export function buildGatewayApp(opts: BuildGatewayOptions): App {
     host,
     homeLayout,
     tripo,
+    ...(events ? { events } : {}),
+    ...(ownedLogger
+      ? {
+          closeObservability: async () => {
+            await ownedLogger.close(1000)
+          },
+        }
+      : {}),
   })
 }

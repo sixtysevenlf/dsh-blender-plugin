@@ -1,75 +1,200 @@
 import type { ServerResponse, IncomingMessage } from 'node:http'
 import { errorMessage, errorField } from '../core/json.js'
-// HTTP 响应原语：JSON / ndjson 流式 / 请求体读取 / 宿主 CORS。
-// 状态码、content-type、cache-control、心跳间隔（15 s）、body 上限（4 MiB）全部不变。
-function json(res: ServerResponse, code: number, obj: unknown): void {
+import { failureFromUnknownWithContext } from '#shared/protocol/failure.js'
+import type { HttpObservation } from './observation.js'
+import { safeErrorMessage, safeTraceback } from './observation.js'
+import { redactText } from '#shared/observability/redact.js'
+
+function responseHeaders(
+  extra: Record<string, string>,
+  obs?: HttpObservation,
+): Record<string, string> {
+  return {
+    ...extra,
+    ...(obs ? { 'x-request-id': obs.requestId } : {}),
+  }
+}
+
+function canWrite(res: ServerResponse): boolean {
+  const r = res as ServerResponse & { destroyed?: boolean }
+  return !res.headersSent && !res.writableEnded && r.destroyed !== true
+}
+
+function json(res: ServerResponse, code: number, obj: unknown, obs?: HttpObservation): void {
+  if (obs && obs.hasResponded()) return
+  if (obs) obs.recordResponse(code, obj)
+  if (!canWrite(res)) return
+  obs?.recordResponse(code, obj)
   const body = JSON.stringify(obj)
-  res.writeHead(code, {
-    'content-type': 'application/json; charset=utf-8',
-    'cache-control': 'no-store',
-  })
+  res.writeHead(
+    code,
+    responseHeaders(
+      {
+        'content-type': 'application/json; charset=utf-8',
+        'cache-control': 'no-store',
+      },
+      obs,
+    ),
+  )
   res.end(body)
 }
-/**
- * 流式响应（ndjson）—— 长任务必需：客户端 fetch 的响应头超时默认 300 s（实测 UND_ERR_HEADERS_TIMEOUT），
- * 而服务端要等子进程跑完才回包 → 长任务必然踩超时。这里立刻发响应头 + 周期心跳，最后一行才是结果。
- */
+
+function rawResponse(
+  res: ServerResponse,
+  code: number,
+  headers: Record<string, string>,
+  body?: string | Buffer,
+  obs?: HttpObservation,
+): void {
+  if (obs && obs.hasResponded()) return
+  let parsed: unknown
+  if (typeof body === 'string' && body.trim().startsWith('{')) {
+    try {
+      parsed = JSON.parse(body)
+    } catch {
+      parsed = undefined
+    }
+  }
+  if (obs) obs.recordResponse(code, parsed)
+  if (!canWrite(res)) return
+  res.writeHead(code, responseHeaders(headers, obs))
+  res.end(body)
+}
+
+function streamFailureBody(error: unknown, obs?: HttpObservation): Record<string, unknown> {
+  const body = failureFromUnknownWithContext(error, {
+    requestId: obs?.requestId,
+    route: obs?.route,
+    method: obs?.method,
+    http: 200,
+  })
+  const evidence =
+    body.evidence && typeof body.evidence === 'object' && !Array.isArray(body.evidence)
+      ? { ...(body.evidence as Record<string, unknown>), reason: 'stream_failed' }
+      : { reason: 'stream_failed' }
+  return { ...body, evidence }
+}
+
+function logStreamFailed(obs: HttpObservation | undefined, error: unknown, code: string): void {
+  if (!obs) return
+  obs.logEvent('error', 'http_stream_failed', {
+    outcome: 'stream_failed',
+    errorCode: code,
+    message: redactText(safeErrorMessage(error)).slice(0, 512),
+    stack: safeTraceback(error),
+  })
+}
+
 async function streamJson(
   res: ServerResponse,
   producer: () => Promise<unknown>,
   hbMs = 15000,
+  obs?: HttpObservation,
 ): Promise<unknown> {
   const t0 = Date.now()
-  res.writeHead(200, {
-    'content-type': 'application/x-ndjson; charset=utf-8',
-    'cache-control': 'no-store',
-    'x-dsh-stream': '1',
-  })
+  obs?.startStream(hbMs)
+  if (canWrite(res)) {
+    res.writeHead(
+      200,
+      responseHeaders(
+        {
+          'content-type': 'application/x-ndjson; charset=utf-8',
+          'cache-control': 'no-store',
+          'x-dsh-stream': '1',
+        },
+        obs,
+      ),
+    )
+  }
   let done = false
   const hb = setInterval(() => {
     if (done) return
     try {
       res.write(JSON.stringify({ heartbeat: true, elapsedMs: Date.now() - t0 }) + '\n')
-    } catch (e) {
-      /* 客户端断了就算了 */
+      obs?.markStreamProgress()
+    } catch (error) {
+      done = true
+      clearInterval(hb)
+      obs?.markStreamFailure(error, 'internal_error')
+      logStreamFailed(obs, error, 'internal_error')
     }
   }, hbMs)
-  let obj: unknown
-  try {
-    obj = await producer()
-  } catch (e) {
-    obj = {
-      ok: false,
-      error: errorMessage(e),
-      diagnosis: errorField(e, 'diagnosis') || null,
+  const finishStream = (): void => {
+    done = true
+    clearInterval(hb)
+  }
+  const writeTerminal = (obj: unknown): void => {
+    if (res.writableEnded || (res as ServerResponse & { destroyed?: boolean }).destroyed) return
+    try {
+      res.write(JSON.stringify(obj) + '\n')
+    } catch (error) {
+      obs?.markStreamFailure(error, 'internal_error')
+      logStreamFailed(obs, error, 'internal_error')
     }
   }
-  done = true
-  clearInterval(hb)
+  let obj: unknown
+  let failed: unknown = null
   try {
-    res.write(JSON.stringify(obj) + '\n')
-  } catch (e) {
-    /* ignore */
+    obj = await producer()
+  } catch (error) {
+    failed = error
+    obj = streamFailureBody(error, obs)
   }
-  res.end()
+  finishStream()
+  if (failed !== null) {
+    const code =
+      obj && typeof obj === 'object' && typeof (obj as { code?: unknown }).code === 'string'
+        ? (obj as { code: string }).code
+        : 'internal_error'
+    obs?.markStreamFailure(failed, code)
+    logStreamFailed(obs, failed, code)
+  } else {
+    obs?.recordStreamResult(obj)
+  }
+  if (canWrite(res) || res.headersSent) {
+    writeTerminal(obj)
+  }
+  try {
+    if (!res.writableEnded) res.end()
+  } catch (error) {
+    obs?.markStreamFailure(error, 'internal_error')
+    logStreamFailed(obs, error, 'internal_error')
+  }
   return obj
 }
 
 function readBody(req: IncomingMessage, limit = 1 << 22): Promise<string> {
   return new Promise((resolve, reject) => {
     let n = 0
+    let settled = false
     const chunks: Buffer[] = []
-    req.on('data', (c: Buffer) => {
+    const onData = (c: Buffer) => {
       n += c.length
       if (n > limit) {
+        if (settled) return
+        settled = true
+        req.off('data', onData)
         reject(new Error('body too large'))
-        req.destroy()
+        try {
+          req.resume()
+        } catch {
+          /* drain is best effort */
+        }
         return
       }
       chunks.push(c)
+    }
+    req.on('data', onData)
+    req.on('end', () => {
+      if (settled) return
+      settled = true
+      resolve(Buffer.concat(chunks).toString('utf8'))
     })
-    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')))
-    req.on('error', reject)
+    req.on('error', (error) => {
+      if (settled) return
+      settled = true
+      reject(error)
+    })
   })
 }
 // CORS 控制浏览器对响应的读取，不是身份验证，也不阻止非浏览器客户端伪造 Origin。
@@ -98,4 +223,15 @@ function hostNormEmpty(v: unknown): unknown {
   return v === '' || v == null ? null : v
 }
 
-export { json, streamJson, readBody, hostCorsHeaders, hostErrText, clampItemsLimit, hostNormEmpty }
+export {
+  json,
+  rawResponse,
+  streamJson,
+  readBody,
+  hostCorsHeaders,
+  hostErrText,
+  clampItemsLimit,
+  hostNormEmpty,
+  streamFailureBody,
+  errorField,
+}

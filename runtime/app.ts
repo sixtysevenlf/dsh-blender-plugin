@@ -4,6 +4,10 @@
 import http from 'node:http'
 import type { Server } from 'node:http'
 import { createRouter } from './http/router.js'
+import { createObservationRegistry } from './http/observation.js'
+import type { FinalHttpObservation, ObservationRegistry } from './http/observation.js'
+import { createLegacyLoggerAdapter } from './core/observability/gateway-logger.js'
+import type { EventLogger } from '#shared/observability/types.js'
 import { createRouteTable } from './http/route-handlers.js'
 import { createRouteGate } from './http/middleware.js'
 import { CONTRACT_PATHS } from './http/routes.generated.js'
@@ -56,7 +60,15 @@ export interface CreateAppDeps {
   host: string
   homeLayout: AppContext['homeLayout']
   clock?: () => number
+  /** Legacy text-line logger callback; kept for existing callers. */
   logger?: (line: string) => void
+  /** Structured Gateway event logger; when provided the legacy callback is not dual-written. */
+  events?: EventLogger
+  observations?: ObservationRegistry
+  onHttpFinalize?: (obs: FinalHttpObservation) => void
+  now?: () => number
+  /** Close/finalize optional observability after stop has finished flushing requests. */
+  closeObservability?: () => Promise<void> | void
   /** Optional Gateway-owned Tripo runtime; started after listen/owner and disposed before other services. */
   tripo?: TripoRuntime
 }
@@ -82,6 +94,7 @@ export interface App {
   tripo?: TripoRuntime
   addonGateway: AddonGateway
   addonClient: GatewayAddonClient
+  observations: ObservationRegistry
 }
 
 function routeDeps(
@@ -379,6 +392,12 @@ function resolveCreateAppSessions(
   )
 }
 
+function resolveAppEvents(deps: CreateAppDeps): EventLogger | undefined {
+  if (deps.events) return deps.events
+  if (typeof deps.logger === 'function') return createLegacyLoggerAdapter(deps.logger)
+  return undefined
+}
+
 function createAppHttpServer(
   deps: CreateAppDeps,
   httpState: HttpState,
@@ -387,12 +406,25 @@ function createAppHttpServer(
   selectionStore: SelectionStoreView,
   portRef: { value: number },
   ownerRef: { current: GatewayOwner | null },
+  observations: ObservationRegistry,
+  events: EventLogger | undefined,
 ): Server {
   const E = routeDeps(deps, httpState, leases, sessions, selectionStore, portRef, ownerRef)
   const table = createRouteTable(E)
   const gate = createRouteGate({ leases, sessions })
+  const now = deps.now ?? deps.clock ?? (() => Date.now())
   return http.createServer(
-    createRouter({ HOST: deps.host, PORT: deps.port, table, state: httpState, gate }),
+    createRouter({
+      HOST: deps.host,
+      PORT: deps.port,
+      table,
+      state: httpState,
+      gate,
+      ...(events ? { events } : {}),
+      observations,
+      ...(deps.onHttpFinalize ? { onFinalize: deps.onHttpFinalize } : {}),
+      now,
+    }),
   )
 }
 
@@ -430,6 +462,8 @@ function createAppFacade(
   sessions: SessionRegistry,
   portRef: { value: number },
   ownerRef: { current: GatewayOwner | null },
+  observations: ObservationRegistry,
+  events: EventLogger | undefined,
 ): App {
   const stoppedRef = { value: false }
   let stopPromise: Promise<void> | null = null
@@ -450,11 +484,21 @@ function createAppFacade(
     ...(deps.tripo ? { tripo: deps.tripo } : {}),
     addonGateway: deps.addonGateway,
     addonClient: deps.addonClient,
+    observations,
     start: () =>
       startApp(app, context, deps.addonGateway, server, portRef, ownerRef, deps.tripo, () => {}),
     stop: () => {
       resetAppPresence(context)
       if (!stopPromise) {
+        try {
+          events?.info('gateway_stopping', {
+            port: context.port,
+            host: context.host,
+            pid: process.pid,
+          })
+        } catch {
+          /* logging must not block shutdown */
+        }
         stopPromise = stopApp(
           stoppedRef,
           context.port,
@@ -466,6 +510,14 @@ function createAppFacade(
           deps.tripo,
           deps.vision,
           deps.supervisor,
+        ).then(
+          async () => {
+            await deps.closeObservability?.()
+          },
+          async (error: unknown) => {
+            await deps.closeObservability?.()
+            throw error
+          },
         )
       }
       return stopPromise
@@ -482,6 +534,8 @@ export function createApp(deps: CreateAppDeps): App {
   const sessions = resolveCreateAppSessions(deps, deps.runtimeEnv, deps.addonClient)
   const portRef = { value: deps.port }
   const ownerRef: { current: GatewayOwner | null } = { current: null }
+  const observations = deps.observations ?? createObservationRegistry()
+  const events = resolveAppEvents(deps)
   const server = createAppHttpServer(
     deps,
     httpState,
@@ -490,7 +544,9 @@ export function createApp(deps: CreateAppDeps): App {
     selectionStore,
     portRef,
     ownerRef,
+    observations,
+    events,
   )
   const context = createAppContext(deps, sessions, leases, httpState, selectionStore)
-  return createAppFacade(deps, server, context, sessions, portRef, ownerRef)
+  return createAppFacade(deps, server, context, sessions, portRef, ownerRef, observations, events)
 }
