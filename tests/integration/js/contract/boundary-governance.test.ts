@@ -33,9 +33,9 @@ describe('python import boundary governance', () => {
     expect(runtime).toBeTruthy()
     expect(runtime).toContain('type = "layers"')
     expect(runtime).toContain('containers = ["dsh_blender_runtime"]')
-    // 2.4：core 删除后，层方向收为应用域 → workflow → kernel。
+    // 2.4：core 删除后，层方向收为应用域 → workflow → kernel；4.3 在应用域与 workflow 之间加入唯一内部 modeling 域。
     expect(runtime).toContain(
-      'layers = ["animation | assembly | export | geometry | render", "workflow", "kernel"]',
+      'layers = ["animation | assembly | export | geometry | render", "modeling", "workflow", "kernel"]',
     )
     expect(runtime).toContain('exhaustive = true')
     expect(runtime).toContain('exhaustive_ignores = ["_migration"]')
