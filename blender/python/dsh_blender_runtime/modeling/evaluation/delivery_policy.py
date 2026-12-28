@@ -15,7 +15,12 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, Iterable, Mapping
 
-from .approved_policy import load_packaged_policy
+from .approved_policy import (
+    _APPROVAL_CONFIG_RELATIVE_PATH,
+    _load_approval_config,
+    _require_approved_rulepack,
+    load_packaged_policy,
+)
 from .coverage import CoverageGap, fail, opaque_id, require_sequence
 from .decision_grants import (
     DECISION_GRANT_INVALID,
@@ -230,11 +235,15 @@ def _require_approved_high_risk_record(root: Path, pack: RulePack) -> None:
 
 
 def load_policy_pack(repo_root: Path | str | None = None) -> RulePack:
-    """加载已批准规则包：开发仓库校验 fixture 批准记录，独立安装只读包内策略。"""
+    """加载已批准规则包：开发树与显式根都钉住已批准内容，安装态只读包内策略。"""
     root = Path(repo_root).resolve() if repo_root is not None else Path(__file__).resolve().parents[5]
-    if repo_root is not None or (root / "pyproject.toml").is_file():
+    dev_tree = (root / "pyproject.toml").is_file()
+    if repo_root is not None or dev_tree:
         pack = load_rulepack(root / _RULEPACK_RELATIVE_PATH, repo_root=root)
         _require_approved_high_risk_record(root, pack)
+        if dev_tree or (root / _APPROVAL_CONFIG_RELATIVE_PATH).is_file():
+            _load_approval_config(root)
+        _require_approved_rulepack(pack)
         return pack
     return load_packaged_policy()
 
