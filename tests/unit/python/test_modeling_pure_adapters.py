@@ -40,7 +40,7 @@ RECEIPT_KEYS = {
     "failure",
 }
 FAILURE_KEYS = {"code", "scene_changed", "recovery"}
-LOFT_SPEC_HASH = "9e7e22f006f220fa78ddb68f11d5d9240b02089c7cceb19fe3d9080118cbe630"
+LOFT_SPEC_HASH = "9c8bbf91fbc0c390b066f194b9e01565e6454b7fb58649664d70b3170edad799"
 SWEEP_SPEC_HASH = "235969e8e3b64d6803f3b2a1b7721cfd282c60cda4698d64908134a90b86fdfb"
 PATCH_SPEC_HASH = "1e588cec7bf60956769b69de3f097a2bda220c8128d90e1319e8d133cb409b72"
 SURFACE_GOLDEN = {
@@ -396,6 +396,10 @@ def test_surface_rejects_invalid_specs_and_untrusted_input(booted_runtime):
     unknown = surface.dispatch("modeling_surface_nope", {}, trusted=trusted)
     _assert_pure_receipt(unknown, "modeling_surface_nope", success=False)
     assert unknown["failure"]["code"] == "unsupported"
+    for bad_op in ([], {}, 5, None):
+        rejected_op = surface.dispatch(bad_op, {}, trusted=trusted)
+        _assert_pure_receipt(rejected_op, "", success=False)
+        assert rejected_op["failure"]["code"] == "unsupported"
     no_trusted = surface.dispatch(surface.OP_SPEC_NORMALIZE, {"spec": _loft_spec()})
     _assert_pure_receipt(no_trusted, surface.OP_SPEC_NORMALIZE, success=False)
     assert no_trusted["failure"]["code"] == "unsupported"
@@ -499,7 +503,7 @@ def test_shape_plan_and_draft_match_legacy_outputs(booted_runtime):
     _assert_pure_receipt(unknown, shape.OP_PLAN, success=False)
     assert unknown["failure"]["code"] == "invalid_params"
     assert unknown["classes"] == SHAPE_FAMILIES and "未知类别" in unknown["detail"]
-    for args in ({"object_class": 5}, {"family": 5}, {"extra": 1}, []):
+    for args in ({"object_class": 5}, {"family": 5}, {"extra": 1}, {1: "x"}, []):
         rejected = shape.dispatch(shape.OP_PLAN, args, trusted=trusted)
         _assert_pure_receipt(rejected, shape.OP_PLAN, success=False)
         assert rejected["failure"]["code"] == "invalid_params"
@@ -633,3 +637,20 @@ def test_shape_trusted_injection_registration_and_fail_closed(booted_runtime):
     unknown = shape.dispatch("modeling_shape_nope", {}, trusted=trusted)
     _assert_pure_receipt(unknown, "modeling_shape_nope", success=False)
     assert unknown["failure"]["code"] == "unsupported"
+    for bad_op in ([], {}, 5, None):
+        rejected_op = shape.dispatch(bad_op, {}, trusted=trusted)
+        _assert_pure_receipt(rejected_op, "", success=False)
+        assert rejected_op["failure"]["code"] == "unsupported"
+
+
+def test_surface_validation_errors_preserve_legacy_list(booted_runtime):
+    legacy = _legacy_surface()
+    trusted = _trusted_surface(legacy)
+    bad = {"kind": "loft", "sections": [123 for _ in range(15)]}
+    old_norm, old_errors = legacy.surface_spec_normalize(bad)
+    assert old_norm is None and len(old_errors) == 15
+    for op in (surface.OP_SPEC_NORMALIZE, surface.OP_MESH_DATA):
+        result = surface.dispatch(op, {"spec": bad}, trusted=trusted)
+        _assert_pure_receipt(result, op, success=False)
+        assert result["failure"]["code"] == "invalid_params"
+        assert result["errors"] == old_errors
