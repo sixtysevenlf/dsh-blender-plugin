@@ -24,6 +24,43 @@
       }
     ]
   },
+  "assetBaseline": {
+    "sourceCommit": "58e9719355db3465d81fd572d8c8b84bea2771d5",
+    "fileCount": 23,
+    "aggregateSha256": "6e180cab51e21b218ad6de6846d34a890f073f57c8b97e7737a1dcb07009fc26",
+    "internalSha256": "591a3e62542127e06a934beccd525644b181c31698c29323214a0086a572c3c9",
+    "method": "rows = files.map(e=>[e.file,sha256(e.content)]).sort(([a],[b])=>a<b?-1:a>b?1:0); sha256(JSON.stringify(rows))",
+    "catalogAdditions": [
+      {
+        "family": "vision",
+        "op": "vision_infer"
+      },
+      {
+        "family": "asset",
+        "op": "asset_save"
+      },
+      {
+        "family": "asset",
+        "op": "asset_list"
+      },
+      {
+        "family": "asset",
+        "op": "asset_get"
+      },
+      {
+        "family": "asset",
+        "op": "asset_import"
+      },
+      {
+        "family": "asset",
+        "op": "asset_selftest"
+      },
+      {
+        "family": "asset",
+        "op": "asset_help"
+      }
+    ]
+  },
   "previousBaseline": {
     "fileCount": 22,
     "aggregateSha256": "2374a05c1b308dbfc8db61e9efd84848dd1ca4178115c685063c16ef2faafe33",
@@ -42,11 +79,11 @@
   "python": {
     "counts": {
       "publicDomains": 7,
-      "modules": 43,
+      "modules": 44,
       "compatDomains": 6,
       "compatDomainMap": 7,
       "compatModuleMap": 43,
-      "addresses": 38,
+      "addresses": 39,
       "modelingActions": 9,
       "importlinterContracts": 3,
       "internalDomainsFieldLines": 1
