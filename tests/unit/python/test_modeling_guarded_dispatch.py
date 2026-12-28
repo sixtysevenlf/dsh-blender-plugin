@@ -28,7 +28,6 @@ def trusted_context(role="main", caller_id="actor-main", session_id="session-1",
         "caller": {"id": caller_id, "role": role},
         "session": {"id": session_id, "active": True, "authorized": authorized},
         "scope": {"id": session_id, "kind": "exclusive"} if scope is None else scope,
-        "checkpoint": None,
     }
 
 

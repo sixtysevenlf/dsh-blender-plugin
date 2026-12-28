@@ -13,7 +13,6 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / "blender/python"))
 
 from dsh_blender_runtime.modeling import (  # noqa: E402
-    checkpoint,
     intents,
     modifier_stack,
     observe,
@@ -306,6 +305,7 @@ def seven_writes_leave_no_checkpoints_and_preserve_other_data():
             },
         )
         expect_success(boolean, "modeling_boolean_add", "keep_live")
+        obj_ref = boolean["affected"][0]
         assert_clean(scene)
         assert resources.resolve(cutter_ref, scene=scene).ref == cutter_ref
     with dispatch.bound_call(read_context()):
@@ -448,7 +448,7 @@ def compensation_failure_taints_and_survives_reopen():
     reopened = recovery.list_recovery_states(scene=scene)
     assert reopened["status"] == "needs_recovery"
     assert obj_ref["id"] in reopened["tainted"]
-    ob = bpy.data.objects.get("TaintTarget")
+    ob = bpy.data.objects.get("TaintTargetObject")
     assert ob is not None
     current_ref = resources.current_ref(ob, "object", scene=scene)
     with dispatch.bound_call(write_context()):

@@ -287,9 +287,51 @@ def _object_digest_state(snapshot):
     state = {key: value for key, value in snapshot.items() if key != "managed"}
     state["modifiers"] = [_modifier_digest_state(item) for item in snapshot["modifiers"]]
     return state
+_INTERNAL_PROPS = (resources.NAMESPACE, resources.MODIFIER_NAMESPACE, resources.CHECKPOINT_NAMESPACE, resources.NAMESPACE_QUARANTINE)
+def _custom_value(value):
+    if isinstance(value, bool) or isinstance(value, (int, str)):
+        return value
+    if isinstance(value, float):
+        return _finite(value)
+    to_dict = getattr(value, "to_dict", None)
+    if callable(to_dict):
+        try:
+            return {str(key): _custom_value(item) for key, item in to_dict().items()}
+        except (AttributeError, TypeError, ValueError):
+            return None
+    try:
+        return [_custom_value(item) for item in value]
+    except TypeError:
+        return None
+def _custom_props(block):
+    try:
+        items = block.items()
+    except (AttributeError, TypeError):
+        return {}
+    out = {}
+    for key, value in items:
+        if key in _INTERNAL_PROPS:
+            continue
+        try:
+            out[str(key)] = _custom_value(value)
+        except (TypeError, ValueError, resources.ModelingError):
+            continue
+    return out
+def _restore_custom_props(block, props):
+    if not isinstance(props, dict):
+        return
+    for key, value in props.items():
+        if key in _INTERNAL_PROPS:
+            continue
+        try:
+            block[key] = value
+        except (AttributeError, TypeError, ValueError):
+            continue
 def _mesh_snapshot(mesh, scene):
     return {
+        "name": getattr(mesh, "name", ""),
         "materials": [_material_ref(material, scene) for material in getattr(mesh, "materials", [])],
+        "custom": _custom_props(mesh),
     }
 def _node_tree_snapshot(tree, scene):
     skip = ("name", "label", "location", "width", "height", "select", "dimensions", "type", "show_options", "show_preview", "hide", "mute", "parent", "color", "use_custom_color")
@@ -647,25 +689,36 @@ def _restore_block_materials(block, materials, scene):
         if material is not None:
             block.materials.append(material)
 def _restore_mesh(entry, scene):
-    resolved = _resolve_restore_block(entry, scene)
     backup_id = entry.get("backup_checkpoint_id")
     backup = resources._checkpoint_block(scene, backup_id) if backup_id else None
     if backup is None:
         raise resources.ModelingError("modeling_resource_missing", "mesh checkpoint backup is missing", {"checkpoint_id": backup_id})
+    try:
+        resolved = _resolve_restore_block(entry, scene)
+        block = resolved.block
+    except resources.ModelingError as error:
+        if error.code != "modeling_resource_missing":
+            raise
+        state_name = entry.get("state", {}).get("name") or entry["ref"]["id"]
+        block = _bpy().data.meshes.new(state_name)
     bmesh = _bmesh()
     bm = bmesh.new()
     try:
         bm.from_mesh(backup)
-        bm.to_mesh(resolved.block)
+        bm.to_mesh(block)
     finally:
         bm.free()
-    _restore_block_materials(resolved.block, entry["state"].get("materials", []), scene)
-    resolved.block.update()
-    resources._write_namespace(resolved.block, entry["ref"])
+    state = entry.get("state", {})
+    if isinstance(state.get("name"), str) and state["name"]:
+        block.name = state["name"]
+    _restore_block_materials(block, state.get("materials", []), scene)
+    _restore_custom_props(block, state.get("custom"))
+    block.update()
+    resources._write_namespace(block, entry["ref"])
     index = resources._load_index(scene)
-    index.register(entry["ref"]["id"], "mesh", entry["ref"]["generation"], name=resolved.block.name)
+    index.register(entry["ref"]["id"], "mesh", entry["ref"]["generation"], name=block.name)
     resources._save_index(scene, index)
-    resources._session_remember(scene, entry["ref"]["id"], resolved.block)
+    resources._session_remember(scene, entry["ref"]["id"], block)
 def _resolve_pointer(pointer, scene, kind_hint=None):
     if pointer is None:
         return None
@@ -702,6 +755,10 @@ def _restore_object(entry, scene):
     data_state = state.get("data") or {}
     if data_state.get("managed_id"):
         data_block = resources._find_block_by_id(scene, data_state["kind"], data_state["managed_id"])
+        if data_block is not None:
+            block.data = data_block
+    elif data_state.get("name"):
+        data_block = _bpy().data.meshes.get(data_state["name"])
         if data_block is not None:
             block.data = data_block
     while block.modifiers:
