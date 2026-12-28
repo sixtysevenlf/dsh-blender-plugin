@@ -2,14 +2,14 @@
   "version": 1,
   "source": {
     "path": "contracts/source/modeling.json",
-    "sha256": "43b1f1e60e008a9ddd985de875b30b7e9999caa96c7b5d45414464e7960bbe3f",
+    "sha256": "dbf95f60598ca950cb54f0bf47ea677b65ade2db86e5549f3916ace029bae401",
     "status": "declaration-only",
     "tool": "blender_op",
     "prefix": "modeling_",
     "counts": {
-      "total": 29,
+      "total": 30,
       "hostLocal": 8,
-      "blenderSession": 21
+      "blenderSession": 22
     }
   },
   "baseline": {
@@ -84,7 +84,7 @@
       "compatDomainMap": 7,
       "compatModuleMap": 43,
       "addresses": 39,
-      "modelingActions": 21,
+      "modelingActions": 22,
       "importlinterContracts": 3,
       "internalDomainsFieldLines": 1
     }

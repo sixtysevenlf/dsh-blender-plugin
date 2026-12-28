@@ -316,7 +316,7 @@ export function actSkipsPyLock(waitMs: number): boolean {
 }
 
 // Modeling-Source: contracts/source/modeling.json
-// modeling-source-sha256: 43b1f1e60e008a9ddd985de875b30b7e9999caa96c7b5d45414464e7960bbe3f
+// modeling-source-sha256: dbf95f60598ca950cb54f0bf47ea677b65ade2db86e5549f3916ace029bae401
 
 export const MODELING_OP_POLICY = {
   modeling_task_read: {
@@ -525,6 +525,13 @@ export const MODELING_OP_POLICY = {
     owner: 'P',
     tier: 'blender-session',
     effect: 'read',
+    roles: ['main', 'sub'],
+    status: 'declaration-only',
+  },
+  modeling_box_create: {
+    owner: 'P',
+    tier: 'blender-session',
+    effect: 'write',
     roles: ['main', 'sub'],
     status: 'declaration-only',
   },

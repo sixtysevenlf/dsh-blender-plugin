@@ -2746,7 +2746,7 @@ export const TOOL_OUTPUT_SCHEMAS = {
 } as const satisfies Record<ToolName, ValueSchemaSpec>
 
 // Modeling-Source: contracts/source/modeling.json
-// modeling-source-sha256: 43b1f1e60e008a9ddd985de875b30b7e9999caa96c7b5d45414464e7960bbe3f
+// modeling-source-sha256: dbf95f60598ca950cb54f0bf47ea677b65ade2db86e5549f3916ace029bae401
 
 export const MODELING_ACTION_ENUM = [
   'modeling_task_read',
@@ -2778,6 +2778,7 @@ export const MODELING_ACTION_ENUM = [
   'modeling_gn_attach',
   'modeling_gn_value',
   'modeling_evaluate',
+  'modeling_box_create',
 ] as const
 
 export const MODELING_ACTION_SCHEMAS = {
@@ -3926,6 +3927,41 @@ export const MODELING_ACTION_SCHEMAS = {
       },
     },
     required: ['target', 'task_id', 'acceptance_version'],
+    additionalProperties: false,
+  },
+  modeling_box_create: {
+    type: 'object',
+    properties: {
+      length_mm: {
+        type: 'number',
+      },
+      width_mm: {
+        type: 'number',
+      },
+      height_mm: {
+        type: 'number',
+      },
+      x_mm: {
+        type: 'number',
+        default: 0,
+      },
+      y_mm: {
+        type: 'number',
+        default: 0,
+      },
+      z_mm: {
+        type: 'number',
+        default: 0,
+      },
+      name: {
+        type: 'string',
+      },
+      persistence: {
+        type: 'string',
+        const: 'bake',
+      },
+    },
+    required: ['length_mm', 'width_mm', 'height_mm', 'persistence'],
     additionalProperties: false,
   },
 } as const
@@ -5345,6 +5381,46 @@ export const MODELING_ACTION_VALIDATION = {
       },
     },
   },
+  modeling_box_create: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['length_mm', 'width_mm', 'height_mm', 'persistence'],
+    properties: {
+      length_mm: {
+        type: 'number',
+        exclusiveMinimum: 0,
+      },
+      width_mm: {
+        type: 'number',
+        exclusiveMinimum: 0,
+      },
+      height_mm: {
+        type: 'number',
+        exclusiveMinimum: 0,
+      },
+      x_mm: {
+        type: 'number',
+        default: 0,
+      },
+      y_mm: {
+        type: 'number',
+        default: 0,
+      },
+      z_mm: {
+        type: 'number',
+        default: 0,
+      },
+      name: {
+        type: 'string',
+        minLength: 1,
+      },
+      persistence: {
+        type: 'string',
+        enum: ['keep_live', 'bake'],
+        const: 'bake',
+      },
+    },
+  },
 } as const
 
 export const MODELING_ERROR_CATALOG = {
@@ -5994,6 +6070,27 @@ export const MODELING_ACTION_DESCRIPTORS = [
       'modeling_resource_missing',
       'modeling_revision_conflict',
       'modeling_coverage_incomplete',
+    ],
+    status: 'declaration-only',
+  },
+  {
+    op: 'modeling_box_create',
+    owner: 'P',
+    tier: 'blender-session',
+    effect: 'write',
+    roles: ['main', 'sub'],
+    summary: '按毫米尺寸与中心位置新建长方体，返回独立的对象和网格引用',
+    errors: [
+      'invalid_params',
+      'caller_identity_required',
+      'scope_forbidden',
+      'session_required',
+      'session_not_ready',
+      'unsupported',
+      'scope_conflict',
+      'modeling_recovery_required',
+      'modeling_resource_missing',
+      'modeling_revision_conflict',
     ],
     status: 'declaration-only',
   },

@@ -290,7 +290,7 @@ MODULES = {
 }
 
 # Modeling-Source: contracts/source/modeling.json
-# modeling-source-sha256: 43b1f1e60e008a9ddd985de875b30b7e9999caa96c7b5d45414464e7960bbe3f
+# modeling-source-sha256: dbf95f60598ca950cb54f0bf47ea677b65ade2db86e5549f3916ace029bae401
 
 MODELING_ACTIONS = {
     "modeling_observe": {
@@ -792,6 +792,30 @@ MODELING_ACTIONS = {
             "modeling_resource_missing",
             "modeling_revision_conflict",
             "modeling_coverage_incomplete"
+        ],
+        "status": "declaration-only"
+    },
+    "modeling_box_create": {
+        "op": "modeling_box_create",
+        "owner": "P",
+        "tier": "blender-session",
+        "effect": "write",
+        "roles": [
+            "main",
+            "sub"
+        ],
+        "summary": "按毫米尺寸与中心位置新建长方体，返回独立的对象和网格引用",
+        "errors": [
+            "invalid_params",
+            "caller_identity_required",
+            "scope_forbidden",
+            "session_required",
+            "session_not_ready",
+            "unsupported",
+            "scope_conflict",
+            "modeling_recovery_required",
+            "modeling_resource_missing",
+            "modeling_revision_conflict"
         ],
         "status": "declaration-only"
     }
