@@ -523,6 +523,23 @@ function createSource(revision = 1): SourceFixture {
   }
 }
 
+type CallScopedResolver = EvaluationProviderResolver & {
+  resolveForCall(
+    scope: EvaluationEvidenceScope,
+    exec: unknown,
+  ): Promise<RevisionProvider | undefined>
+}
+
+function withResolveForCall(
+  base: EvaluationProviderResolver,
+  resolveForCall: (
+    scope: EvaluationEvidenceScope,
+    exec: unknown,
+  ) => Promise<RevisionProvider | undefined>,
+): CallScopedResolver {
+  return { ...base, resolveForCall }
+}
+
 function scopeKey(scope: { profile: string; sessionId: string; rootId: string }): string {
   return JSON.stringify([scope.profile, scope.sessionId, scope.rootId])
 }
@@ -881,5 +898,268 @@ describe('evaluation scope host wiring (local fixture, not formal product eviden
     expect(
       (rereadNode.evidence as Array<Record<string, unknown>>).every((item) => item.fresh === true),
     ).toBe(true)
+  })
+
+  it('resolves each task call with the real exec from the verified root and keeps views on providerFor', async () => {
+    const home = tempHome()
+    const env = envFor('web')
+    const fixture = createHostFixture('web')
+    const root = fixture.addMain('root-1')
+    const source = createSource(1)
+    const base = createEvaluationProviderResolver((scope) =>
+      scopeKey(scope) === scopeKey(SCOPE1) ? source.source : undefined,
+    )
+    const resolveCalls: Array<{ scope: EvaluationEvidenceScope; exec: unknown }> = []
+    let providerForCalls = 0
+    const resolver = withResolveForCall(
+      {
+        ...base,
+        providerFor(scope) {
+          providerForCalls += 1
+          return base.providerFor(scope)
+        },
+      },
+      async (scope, exec) => {
+        resolveCalls.push({ scope, exec })
+        return base.providerFor(scope)
+      },
+    )
+    registerRead(fixture, home, env, { evidenceResolver: resolver })
+    const tool = setupTool(fixture, home, env, resolver)
+    const taskId = await createRootTask(tool, root, '调用级核对')
+    source.setRule(taskId, 'observation', packToken(PACK))
+    source.setRule(taskId, 'receipt', packToken(PACK))
+    const obs = makeObservationBundle('ev-obs-1', 1)
+    const verdict = makeVerdictBundle('ev-verdict-1', 1)
+    resolver.recordExecution(SCOPE1, taskId, obs)
+    resolver.recordExecution(SCOPE1, taskId, verdict)
+
+    const createdResolveCalls = resolveCalls.length
+    expect(createdResolveCalls).toBeGreaterThanOrEqual(1)
+    for (const call of resolveCalls) {
+      expect(call.scope).toEqual(SCOPE1)
+      expect((call.exec as { agent?: unknown }).agent).toBe(root)
+    }
+    const providerForBeforeTool = providerForCalls
+    expectOk(
+      await callTask(
+        tool,
+        'modeling_task_evidence',
+        { task_id: taskId, acceptance_version: 1, evidence: evidenceInput(obs.record) },
+        root,
+      ),
+      'modeling_task_evidence',
+    )
+    expect(resolveCalls).toHaveLength(createdResolveCalls + 1)
+    const submitCall = resolveCalls[resolveCalls.length - 1]!
+    expect(submitCall.scope).toEqual(SCOPE1)
+    expect((submitCall.exec as { agent?: unknown }).agent).toBe(root)
+    expect(providerForCalls).toBe(providerForBeforeTool)
+    expectOk(
+      await callTask(
+        tool,
+        'modeling_task_evidence',
+        { task_id: taskId, acceptance_version: 1, evidence: evidenceInput(verdict.record) },
+        root,
+      ),
+      'modeling_task_evidence',
+    )
+    expectOk(
+      await callTask(
+        tool,
+        'modeling_task_complete',
+        { task_id: taskId, acceptance_version: 1, evidence_ids: ['ev-obs-1', 'ev-verdict-1'] },
+        root,
+      ),
+      'modeling_task_complete',
+    )
+    expect(resolveCalls).toHaveLength(createdResolveCalls + 3)
+    expect(providerForCalls).toBe(providerForBeforeTool)
+
+    const resolveCallsBeforeRead = resolveCalls.length
+    const opened = expectReadOk(
+      await fixture.call('open', { sessionId: 'root-1' }, ownerPeer()),
+    ) as ModelingReadOpenValue
+    expect(resolveCalls).toHaveLength(resolveCallsBeforeRead)
+    expect(providerForCalls).toBeGreaterThan(providerForBeforeTool)
+    const node = taskNode(opened.snapshot, taskId)
+    expect(node).toMatchObject({ status: 'done', done: true, staleDone: false })
+    expect(
+      (node.evidence as Array<Record<string, unknown>>).every((item) => item.fresh === true),
+    ).toBe(true)
+  })
+
+  it('fails closed per call when resolveForCall returns undefined, throws or is malformed without falling back', async () => {
+    const home = tempHome()
+    const env = envFor('web')
+    const fixture = createHostFixture('web')
+    const root = fixture.addMain('root-1')
+    const source = createSource(1)
+    const base = createEvaluationProviderResolver((scope) =>
+      scopeKey(scope) === scopeKey(SCOPE1) ? source.source : undefined,
+    )
+    let mode: 'valid' | 'undefined' | 'throw' | 'malformed' = 'undefined'
+    const resolver = withResolveForCall(base, async (scope) => {
+      if (mode === 'undefined') return undefined
+      if (mode === 'throw') throw new Error('BLENDER_VERIFIER_SECRET')
+      if (mode === 'malformed') {
+        return { resolveEvidence: () => undefined } as unknown as RevisionProvider
+      }
+      return base.providerFor(scope)
+    })
+    const tool = setupTool(fixture, home, env, resolver)
+    const taskId = await createRootTask(tool, root, '调用级失败关闭')
+    const ledger = resolveLedgerFile(home, 'web', 'root-1')
+    source.setRule(taskId, 'observation', packToken(PACK))
+    source.setRule(taskId, 'receipt', packToken(PACK))
+    const obs = makeObservationBundle('ev-obs-1', 1)
+    const verdict = makeVerdictBundle('ev-verdict-1', 1)
+    base.recordExecution(SCOPE1, taskId, obs)
+    base.recordExecution(SCOPE1, taskId, verdict)
+    expect(base.providerFor(SCOPE1)?.resolveEvidence(taskId, 'ev-obs-1')).toEqual(obs.record)
+    const bytes = readFileSync(ledger)
+
+    const stubbedSubmit = await callTask(
+      tool,
+      'modeling_task_evidence',
+      { task_id: taskId, acceptance_version: 1, evidence: evidenceInput(obs.record) },
+      root,
+    )
+    expectFailure(stubbedSubmit, 'modeling_task_evidence', 'modeling_evidence_missing')
+    expect(readFileSync(ledger).equals(bytes)).toBe(true)
+
+    mode = 'throw'
+    const thrownSubmit = await callTask(
+      tool,
+      'modeling_task_evidence',
+      { task_id: taskId, acceptance_version: 1, evidence: evidenceInput(obs.record) },
+      root,
+    )
+    expectFailure(thrownSubmit, 'modeling_task_evidence', 'modeling_evidence_missing')
+    expect(JSON.stringify(thrownSubmit)).not.toContain('BLENDER_VERIFIER_SECRET')
+    expect(readFileSync(ledger).equals(bytes)).toBe(true)
+
+    mode = 'malformed'
+    const malformedSubmit = await callTask(
+      tool,
+      'modeling_task_evidence',
+      { task_id: taskId, acceptance_version: 1, evidence: evidenceInput(obs.record) },
+      root,
+    )
+    expectFailure(malformedSubmit, 'modeling_task_evidence', 'modeling_evidence_missing')
+    expect(readFileSync(ledger).equals(bytes)).toBe(true)
+
+    mode = 'valid'
+    expectOk(
+      await callTask(
+        tool,
+        'modeling_task_evidence',
+        { task_id: taskId, acceptance_version: 1, evidence: evidenceInput(obs.record) },
+        root,
+      ),
+      'modeling_task_evidence',
+    )
+    expectOk(
+      await callTask(
+        tool,
+        'modeling_task_evidence',
+        { task_id: taskId, acceptance_version: 1, evidence: evidenceInput(verdict.record) },
+        root,
+      ),
+      'modeling_task_evidence',
+    )
+    const bytesAfterSubmit = readFileSync(ledger)
+    mode = 'undefined'
+    const stubbedComplete = await callTask(
+      tool,
+      'modeling_task_complete',
+      { task_id: taskId, acceptance_version: 1, evidence_ids: ['ev-obs-1', 'ev-verdict-1'] },
+      root,
+    )
+    expectFailure(stubbedComplete, 'modeling_task_complete', 'modeling_evidence_missing')
+    expect(readFileSync(ledger).equals(bytesAfterSubmit)).toBe(true)
+    mode = 'valid'
+    expectOk(
+      await callTask(
+        tool,
+        'modeling_task_complete',
+        { task_id: taskId, acceptance_version: 1, evidence_ids: ['ev-obs-1', 'ev-verdict-1'] },
+        root,
+      ),
+      'modeling_task_complete',
+    )
+  })
+
+  it('awaits resolveForCall between identity checks and rejects a call aborted during verification', async () => {
+    const home = tempHome()
+    const env = envFor('web')
+    const fixture = createHostFixture('web')
+    const root = fixture.addMain('root-1')
+    const source = createSource(1)
+    const base = createEvaluationProviderResolver((scope) =>
+      scopeKey(scope) === scopeKey(SCOPE1) ? source.source : undefined,
+    )
+    let gateMode = false
+    let enteredResolve: (() => void) | undefined
+    let release: ((value: RevisionProvider | undefined) => void) | undefined
+    const entered = new Promise<void>((resolve) => {
+      enteredResolve = resolve
+    })
+    const gate = new Promise<RevisionProvider | undefined>((resolve) => {
+      release = resolve
+    })
+    const calls: Array<{ scope: EvaluationEvidenceScope; exec: unknown }> = []
+    const resolver = withResolveForCall(base, async (scope, exec) => {
+      calls.push({ scope, exec })
+      if (!gateMode) return base.providerFor(scope)
+      enteredResolve?.()
+      return await gate
+    })
+    const tool = setupTool(fixture, home, env, resolver)
+    const taskId = await createRootTask(tool, root, '二次复核')
+    source.setRule(taskId, 'observation', packToken(PACK))
+    const obs = makeObservationBundle('ev-obs-1', 1)
+    base.recordExecution(SCOPE1, taskId, obs)
+    const ledger = resolveLedgerFile(home, 'web', 'root-1')
+    const bytes = readFileSync(ledger)
+
+    const beforeForged = calls.length
+    const forged = asRecord(
+      await tool.execute(
+        { op: 'modeling_task_read', modeling: { task_id: taskId } },
+        { agent: { ...root }, signal: new AbortController().signal, callId: 'call-forged' },
+      ),
+    )
+    expectFailure(forged, 'modeling_task_read', 'caller_identity_required')
+    expect(calls).toHaveLength(beforeForged)
+
+    gateMode = true
+    const controller = new AbortController()
+    const gatedExec = { agent: root, signal: controller.signal, callId: 'call-gated' }
+    const pending = tool.execute(
+      {
+        op: 'modeling_task_evidence',
+        modeling: {
+          task_id: taskId,
+          acceptance_version: 1,
+          evidence: evidenceInput(obs.record),
+        },
+      },
+      gatedExec,
+    )
+    const outcome = await Promise.race([
+      entered.then(() => 'entered' as const),
+      pending.then(() => 'settled' as const),
+    ])
+    expect(outcome).toBe('entered')
+    expect(calls).toHaveLength(beforeForged + 1)
+    expect(calls[calls.length - 1]!.scope).toEqual(SCOPE1)
+    expect(calls[calls.length - 1]!.exec).toBe(gatedExec)
+    controller.abort()
+    release?.(base.providerFor(SCOPE1))
+    const receipt = asRecord(await pending)
+    expectFailure(receipt, 'modeling_task_evidence', 'invalid_params')
+    expect(readFileSync(ledger).equals(bytes)).toBe(true)
+    expect(base.providerFor(SCOPE1)?.resolveEvidence(taskId, 'ev-obs-1')).toEqual(obs.record)
   })
 })
