@@ -85,6 +85,67 @@ export function verifyAssessment(result: unknown, input: Row): VerifiedAssessmen
   }
 }
 
+function compactEvidence(input: unknown) {
+  if (
+    !isPlainRecord(input) ||
+    !Array.isArray(input.revision_vector) ||
+    input.revision_vector.length > 64
+  )
+    return null
+  if (input.kind !== 'observation' && input.kind !== 'receipt') return null
+  const { id, kind, reference, content_sha256, revision_vector, rule_version, coverage } = input
+  if (typeof id !== 'string' || !/^[A-Za-z0-9._:-]{1,240}$/.test(id) || coverage !== 'complete')
+    return null
+  if (typeof content_sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(content_sha256)) return null
+  const role = kind === 'observation' ? 'observation' : 'verdict'
+  if (reference !== `evaluation:${role}:v1:${content_sha256}`) return null
+  if (typeof rule_version !== 'string' || !/^[A-Za-z0-9.:-]+:[a-f0-9]{64}$/.test(rule_version))
+    return null
+  const refs = []
+  for (const ref of revision_vector) {
+    if (
+      !isPlainRecord(ref) ||
+      typeof ref.id !== 'string' ||
+      !/^[0-9a-f-]{36}$/.test(ref.id) ||
+      typeof ref.kind !== 'string' ||
+      !['object', 'mesh', 'modifier', 'material', 'node_tree', 'scene_setting'].includes(
+        ref.kind,
+      ) ||
+      !Number.isSafeInteger(ref.revision) ||
+      !Number.isSafeInteger(ref.generation)
+    )
+      return null
+    refs.push({ id: ref.id, kind: ref.kind, revision: ref.revision, generation: ref.generation })
+  }
+  return refs.length
+    ? { id, kind, reference, content_sha256, revision_vector: refs, rule_version, coverage }
+    : null
+}
+
+export function projectVerifiedEvaluation(value: unknown) {
+  if (
+    !isPlainRecord(value) ||
+    value.op !== 'modeling_evaluate' ||
+    value.ok !== true ||
+    !isPlainRecord(value.domain)
+  )
+    return null
+  const ev = value.domain.evaluation
+  if (!isPlainRecord(ev)) return null
+  const { delivery, verdict, coverage } = ev
+  if (delivery !== 'blocked' && delivery !== 'released' && delivery !== 'deferred') return null
+  if (verdict !== 'pass' && verdict !== 'fail' && verdict !== 'degraded') return null
+  if (coverage !== 'complete' && coverage !== 'partial' && coverage !== 'unavailable') return null
+  const evidence = compactEvidence(ev.evidence)
+  const verdict_evidence = compactEvidence(ev.verdict_evidence)
+  if (
+    delivery === 'released' &&
+    (!verdict_evidence || !evidence || verdict !== 'pass' || coverage !== 'complete')
+  )
+    return null
+  return { delivery, verdict, coverage, evidence, verdict_evidence }
+}
+
 /** Compact wire representation. A geometric observation never asserts a final verdict. */
 export function toEvidenceInput(record: EvidenceRecord) {
   return {

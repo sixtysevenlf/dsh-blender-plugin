@@ -5,7 +5,12 @@ import { isPlainRecord, validateArguments } from '../operators/registry.js'
 import { rejectedReceipt } from '../operators/receipt.js'
 import type { WorkflowSelectors } from '../rollout.js'
 import { createEvaluationProviderResolver } from './evaluation-provider-resolver.js'
-import { toEvidenceInput, verifyAssessment, type VerifiedAssessment } from './evaluation-refresh.js'
+import {
+  projectVerifiedEvaluation,
+  toEvidenceInput,
+  verifyAssessment,
+  type VerifiedAssessment,
+} from './evaluation-refresh.js'
 import type { EvaluationEvidenceScope, EvaluationRevisionSource } from './evaluation-evidence.js'
 import type { RevisionProvider } from './freshness.js'
 import type { ResourceStamp } from './types.js'
@@ -125,6 +130,16 @@ async function evaluate(state: RuntimeState, args: Row, exec: unknown) {
   return publicResult(result, proof)
 }
 
+function renderAssessment(transport: ModelingOpBinding, value: unknown) {
+  const base = transport.render(value)
+  const evaluation = projectVerifiedEvaluation(value)
+  if (!evaluation) return base
+  return [
+    ...(Array.isArray(base) ? base : [base]),
+    { type: 'text', text: JSON.stringify({ evaluation }) },
+  ]
+}
+
 /** Keep only queries from real, authorized calls. Every ledger use re-runs the same supervised read. */
 export function createEvaluationRuntime(
   profile: Profile,
@@ -148,6 +163,7 @@ export function createEvaluationRuntime(
   }
   const kernel: ModelingOpBinding = {
     ...transport,
+    render: (value) => renderAssessment(transport, value),
     async invoke(args, exec) {
       if (args.op === OP) return evaluate(state, args, exec)
       state.epoch++

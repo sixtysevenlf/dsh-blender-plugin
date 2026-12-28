@@ -572,6 +572,9 @@ export function mergeModelingOpBindings(
       return host.invoke(args, exec)
     },
     render(value) {
+      if (isPlainRecord(value) && value.op === 'modeling_evaluate' && kernelOps.has(value.op)) {
+        return kernel.render(value)
+      }
       return host.render(value)
     },
   }
