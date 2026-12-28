@@ -2,11 +2,11 @@
  * 3.8 只读任务投影读 API：按与 3.7 相同的哈希路径定位账本，无写副作用地读取既有磁盘数据库，
  * 校验 profile/session/root/task 范围并返回单调游标快照。不提供任何写接口。
  */
-import { createHash } from 'node:crypto'
-import { existsSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { pathToFileURL } from 'node:url'
+import { LedgerPathError, resolveLedgerFile } from './ledger-path.js'
 import { LATEST_SCHEMA_VERSION } from './migrations.js'
 import {
   buildProjectionSnapshot,
@@ -20,7 +20,6 @@ import { deriveServiceLedger } from './rollup.js'
 import { parseTaskEvent } from './schema.js'
 import type { DerivedLedger, TaskEvent } from './types.js'
 
-const LEDGER_HASH_DOMAIN = 'dsh-modeling-tasks-v1'
 const PLACEHOLDER_IDS = new Set(['unknown-agent', 'unknown-session'])
 const PROFILES = new Set(['web', 'desktop'])
 
@@ -72,13 +71,7 @@ function validIdentifier(value: unknown): value is string {
   return true
 }
 
-/** 与 invoker-bridge 相同的账本文件哈希方案：dsh-modeling-tasks-v1 + profile + rootId。 */
-export function resolveLedgerFile(home: string, profile: string, rootId: string): string {
-  const digest = createHash('sha256')
-    .update(LEDGER_HASH_DOMAIN + '\0' + profile + '\0' + rootId)
-    .digest('hex')
-  return path.join(path.resolve(home), 'modeling', 'tasks', 'ledger-' + digest + '.db')
-}
+export { resolveLedgerFile }
 
 type ScopeResult = { ok: true; scope: TaskProjectionScope } | TaskProjectionFailure
 
@@ -121,17 +114,81 @@ function checkLedgerFile(file: string): TaskProjectionFailure | null {
   return null
 }
 
-function hasPendingWrite(file: string): boolean {
-  for (const suffix of ['-wal', '-journal']) {
-    try {
-      const stats = statSync(file + suffix)
-      if (stats.isFile() && stats.size > 0) return true
-    } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code
-      if (code !== 'ENOENT') return true
-    }
+function hasPendingJournal(file: string): boolean {
+  try {
+    const stats = statSync(file + '-journal')
+    return stats.isFile() && stats.size > 0
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code !== 'ENOENT'
+  }
+}
+
+interface WalInfo {
+  pageSize: number
+  frameSize: number
+  lastCommit: number
+}
+
+/** 只读解析 WAL 头与已提交帧；无效或已检查点的遗留 WAL 视为无待写内容。 */
+function inspectWal(wal: Buffer): WalInfo | null {
+  if (wal.length <= 32) return null
+  const magic = wal.readUInt32BE(0)
+  if (magic !== 0x377f0682 && magic !== 0x377f0683) return null
+  const rawPageSize = wal.readUInt32BE(8)
+  const pageSize = rawPageSize === 1 ? 65536 : rawPageSize
+  if (pageSize < 512 || pageSize > 65536 || (pageSize & (pageSize - 1)) !== 0) return null
+  const frameSize = 24 + pageSize
+  if ((wal.length - 32) % frameSize !== 0) return null
+  const salt1 = wal.readUInt32BE(16)
+  const salt2 = wal.readUInt32BE(20)
+  const frames = (wal.length - 32) / frameSize
+  let lastCommit = -1
+  for (let index = 0; index < frames; index += 1) {
+    const offset = 32 + index * frameSize
+    if (wal.readUInt32BE(offset + 8) !== salt1 || wal.readUInt32BE(offset + 12) !== salt2) break
+    if (wal.readUInt32BE(offset) === 0) break
+    if (wal.readUInt32BE(offset + 4) > 0) lastCommit = index
+  }
+  return lastCommit < 0 ? null : { pageSize, frameSize, lastCommit }
+}
+
+function walHasUncheckpointedPages(wal: Buffer, main: Buffer, info: WalInfo): boolean {
+  for (let index = 0; index <= info.lastCommit; index += 1) {
+    const offset = 32 + index * info.frameSize
+    const pageNo = wal.readUInt32BE(offset)
+    const pageStart = (pageNo - 1) * info.pageSize
+    const frameStart = offset + 24
+    if (pageStart < 0 || pageStart + info.pageSize > main.length) return true
+    const frame = wal.subarray(frameStart, frameStart + info.pageSize)
+    const page = main.subarray(pageStart, pageStart + info.pageSize)
+    if (!frame.equals(page)) return true
   }
   return false
+}
+
+function hasPendingWal(file: string): boolean {
+  let stats
+  try {
+    stats = statSync(file + '-wal')
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code !== 'ENOENT'
+  }
+  if (!stats.isFile() || stats.size <= 32) return false
+  let wal: Buffer
+  let main: Buffer
+  try {
+    wal = readFileSync(file + '-wal')
+    main = readFileSync(file)
+  } catch {
+    return true
+  }
+  const info = inspectWal(wal)
+  if (!info) return false
+  return walHasUncheckpointedPages(wal, main, info)
+}
+
+function hasPendingWrite(file: string): boolean {
+  return hasPendingJournal(file) || hasPendingWal(file)
 }
 
 function readOnlyUri(file: string): string {
@@ -168,8 +225,9 @@ function readStoredEvents(db: DatabaseSync): TaskEvent[] {
 }
 
 /**
- * 无写副作用读取既有磁盘账本：只用 immutable 只读 URI，不迁移、不切换 WAL、不创建 -shm/-wal。
- * 存在未检查点 WAL/回滚日志、schema 不匹配或库损坏时返回明确不可用，绝不返回空成功。
+ * 无写副作用读取既有磁盘账本：只用 file URI + immutable 只读打开，不迁移、不切换 WAL、
+ * 不创建或删除 -shm/-wal。遗留 -shm/-wal 只要没有未检查点帧即忽略；仅当存在未检查点
+ * WAL/回滚日志、schema 不匹配或库损坏时返回明确不可用，绝不返回空成功。
  */
 export function readLedgerEventsReadOnly(file: string): ReadOnlyLedgerResult {
   const invalid = checkLedgerFile(file)
@@ -216,7 +274,15 @@ export function readTaskProjection(request: TaskProjectionReadRequest): TaskProj
     return failure('invalid_cursor', 'cursor is malformed')
   }
   const scope = scopeResult.scope
-  const file = resolveLedgerFile(home, scope.profile, scope.rootId)
+  let file: string
+  try {
+    file = resolveLedgerFile(home, scope.profile, scope.rootId)
+  } catch (error) {
+    if (error instanceof LedgerPathError && error.code !== 'invalid_home') {
+      return failure('scope_forbidden', 'read scope is not permitted')
+    }
+    return failure('invalid_request', 'ledger path input is not valid')
+  }
   const read = readLedgerEventsReadOnly(file)
   if (!read.ok) return read
   let derived: DerivedLedger
