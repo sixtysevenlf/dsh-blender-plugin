@@ -24,6 +24,17 @@ IMPLEMENTED_ACTIONS = (
     "modeling_modifier_remove",
     "modeling_modifier_bake",
     "modeling_boolean_add",
+    "modeling_gn_catalog",
+    "modeling_gn_inspect",
+    "modeling_gn_sample",
+    "modeling_gn_create",
+    "modeling_gn_add",
+    "modeling_gn_property",
+    "modeling_gn_default",
+    "modeling_gn_connect",
+    "modeling_gn_expose",
+    "modeling_gn_attach",
+    "modeling_gn_value",
 )
 EXPECTED_EFFECTS = {
     "modeling_observe": "read",
@@ -35,6 +46,17 @@ EXPECTED_EFFECTS = {
     "modeling_modifier_remove": "write",
     "modeling_modifier_bake": "write",
     "modeling_boolean_add": "write",
+    "modeling_gn_catalog": "read",
+    "modeling_gn_inspect": "read",
+    "modeling_gn_sample": "read",
+    "modeling_gn_create": "write",
+    "modeling_gn_add": "write",
+    "modeling_gn_property": "write",
+    "modeling_gn_default": "write",
+    "modeling_gn_connect": "write",
+    "modeling_gn_expose": "write",
+    "modeling_gn_attach": "write",
+    "modeling_gn_value": "write",
 }
 _WRITE_ACTIONS = frozenset(op for op, effect in EXPECTED_EFFECTS.items() if effect == "write")
 _CONTEXT_KEYS = frozenset(("caller", "session", "scope"))
@@ -460,6 +482,50 @@ def _execute_modifier(op, value, trusted, declared, effect):
     return _json_safe(out)
 
 
+def _execute_graph(op, value, trusted, effect):
+    """Route only declared graph actions, keeping unconfirmed writes fail-closed."""
+    try:
+        from ..gn import actions
+        if effect == "write":
+            from ..gn import guard
+    except ImportError:
+        return _failure_result(op, "unsupported", detail="graph implementation unavailable")
+    try:
+        actions.validate(op, value)
+    except resources.ModelingError as exc:
+        return _failure_result(op, exc.code)
+    except (TypeError, ValueError, KeyError):
+        return _failure_result(op, "invalid_params")
+    try:
+        if effect == "read":
+            result = actions.execute_read(op, value)
+        else:
+            result = guard.execute_write(op, value, trusted)
+        if not isinstance(result, dict) or not isinstance(result.get("ok"), bool):
+            raise ValueError("missing graph result")
+        out = dict(result)
+        if not result["ok"]:
+            failure = result.get("failure")
+            if not isinstance(failure, dict):
+                raise ValueError("missing graph failure")
+            out["failure"] = dict(failure, code=_declared_failure_code(op, failure.get("code")))
+        out["observations"] = [
+            _normalize_operator_observation(item) for item in result.get("observations", [])
+        ]
+        return _json_safe(out)
+    except Exception as exc:
+        if effect == "read":
+            code = exc.code if isinstance(exc, resources.ModelingError) else "unsupported"
+            return _failure_result(op, code)
+        return _failure_result(op, "modeling_recovery_required", extra={
+            "failure": {
+                "code": "modeling_recovery_required",
+                "scene_changed": "unknown",
+                "recovery": "needs_recovery",
+            },
+        })
+
+
 def execute(op, value):
     """Execute one generated P modeling action under the active bound call."""
     binding = _CURRENT.get()
@@ -483,6 +549,8 @@ def execute(op, value):
         return _failure_result(op, error_code, detail=error_detail)
     if op == "modeling_observe":
         return _json_safe(_execute_observe(op, value))
+    if op.startswith("modeling_gn_"):
+        return _execute_graph(op, value, trusted, declared["effect"])
     if op in _WRITE_ACTIONS and op == "modeling_boolean_add" and value.get("consume_cutter") is True:
         try:
             intents.validate_action_args(op, value)
