@@ -60,7 +60,9 @@ const RAW_PATH = 'C:\\Users\\private\\car.blend'
 const FULL_ENABLE = ['4.1', '4.2', '3.6', '3.7', '4.9', '4.10', '5.10']
 const GRAPH_PREFIX = 'modeling_gn_'
 
-const descriptors = new Map(MODELING_ACTION_DESCRIPTORS.map((entry) => [entry.op, entry]))
+const descriptors = new Map<string, (typeof MODELING_ACTION_DESCRIPTORS)[number]>(
+  MODELING_ACTION_DESCRIPTORS.map((entry) => [entry.op, entry] as const),
+)
 const P_OPS = MODELING_ACTION_DESCRIPTORS.filter(
   (entry) =>
     entry.owner === 'P' &&
@@ -157,9 +159,7 @@ interface FakeKernelOptions {
 }
 
 function defaultEffects(): Record<string, string> {
-  return Object.fromEntries(
-    ALL_OPS.map((op) => [op, descriptors.get(op)?.effect ?? 'read']),
-  )
+  return Object.fromEntries(ALL_OPS.map((op) => [op, descriptors.get(op)?.effect ?? 'read']))
 }
 
 function effectsFor(ops: readonly string[]): Record<string, string> {
@@ -217,9 +217,7 @@ function fakeReadiness(options: FakeKernelOptions = {}): KernelReadinessOptions 
   const dispatch = sampleDispatch(options)
   const isMissing = (file: string): boolean => {
     const normalized = normalizePath(file)
-    return missing.some(
-      (entry) => normalized.endsWith('/' + entry) || normalized.endsWith(entry),
-    )
+    return missing.some((entry) => normalized.endsWith('/' + entry) || normalized.endsWith(entry))
   }
   return {
     gatewayPath: '/fake/runtime/gateway.js',
@@ -346,7 +344,12 @@ describe('graphActions rollout selector', () => {
         )
         expect(workflowSelectors(target, partial).graphActions(...routes), omitted).toBe('legacy')
       }
-      for (const version of ['0.4.0-alpha.1', '0.4.0-alpha.3', '0.4.0-alpha.2+local', '0.4.0-alpha.2 ']) {
+      for (const version of [
+        '0.4.0-alpha.1',
+        '0.4.0-alpha.3',
+        '0.4.0-alpha.2+local',
+        '0.4.0-alpha.2 ',
+      ]) {
         expect(
           workflowSelectors(target, envFor(target, required, version)).graphActions(...routes),
           version,
@@ -522,10 +525,8 @@ describe('GN SDK schema and exact post-validation', () => {
     const kernel = adapter?.kernel
     expect(kernel).toBeDefined()
     expect(kernel?.legalOps()).toEqual(ALL_OPS)
-    const tool = defineTestTool(
-      kernel!.parameters(),
-      kernel!.outputSchema(),
-      (args, exec) => adapter!.invoke(args as JsonRecord, exec),
+    const tool = defineTestTool(kernel!.parameters(), kernel!.outputSchema(), (args, exec) =>
+      adapter!.invoke(args as JsonRecord, exec),
     )
     const props = asRecord(asRecord(tool.parameters).properties)
     const enumOps = asRecord(props.op).enum as string[]
@@ -775,9 +776,7 @@ describe('GN safe receipt rendering', () => {
     const directPayload = JSON.parse(directBlocks[0]?.text ?? '{}') as JsonRecord
     const directGn = asRecord(directPayload.gn)
     expect(asRecord(directGn.handles).node).toBe('n1')
-    expect(asRecord(asRecord(directGn.catalog).hits as JsonRecord[])[0]?.id).toBe(
-      'GeometryNodeMeshGrid',
-    )
+    expect((asRecord(directGn.catalog).hits as JsonRecord[])[0]?.id).toBe('GeometryNodeMeshGrid')
 
     const observeBlocks = adapter!.render(
       gnReceipt({ ...direct, gn: { handles: { node: 'n1' } } }, 'modeling_observe'),
