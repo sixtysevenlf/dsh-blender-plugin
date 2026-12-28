@@ -52,4 +52,17 @@ describe('read-only op parity', () => {
     const visionNames = READ_ONLY_OPS.filter((name) => name.startsWith('vision_'))
     expect([...visionNames].sort()).toEqual([...VISION_OPS].sort())
   })
+
+  it('adds asset_list/asset_get/asset_help to read-only parity and keeps host-local vision-only', () => {
+    expect(PLAN_HOST_LOCAL_OPS).toHaveLength(9)
+    expect(PLAN_READ_ONLY_OPS).toHaveLength(101)
+    for (const op of ['asset_list', 'asset_get', 'asset_help']) {
+      expect(PLAN_READ_ONLY_OPS as readonly string[], op).toContain(op)
+      expect(READ_ONLY_OPS as readonly string[], op).toContain(op)
+      expect(isReadOnly('/plan', op), op).toBe(true)
+    }
+    expect(isReadOnly('/plan', 'asset_save')).toBe(false)
+    expect(isReadOnly('/plan', 'asset_import')).toBe(false)
+    expect(isReadOnly('/plan', 'asset_selftest')).toBe(false)
+  })
 })

@@ -28,9 +28,11 @@ describe('generated docs fragments', () => {
       expect(block(content)).toBe(golden.files[file])
       expect(readText(file)).toBe(content)
     }
-    expect(golden.files['README.md']).toContain('6 tools · 36 families · 240 ops')
-    expect(golden.files['docs/zh/README.md']).toContain('6 个工具 · 36 families · 240 ops')
+    expect(golden.files['README.md']).toContain('6 tools · 37 families · 246 ops')
+    expect(golden.files['README.md']).toContain('addon 2.2.0')
+    expect(golden.files['docs/zh/README.md']).toContain('6 个工具 · 37 families · 246 ops')
     expect(golden.files['llms.txt']).toContain('25 个命令 · 26 条 wire · protocol 13')
+    expect(golden.counts.addonVersion).toBe('2.2.0')
   })
 
   it('fails when a marker is deleted, duplicated, or reordered', () => {

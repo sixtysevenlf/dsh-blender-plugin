@@ -5,7 +5,7 @@ const root = new URL('../../../../', import.meta.url)
 const handshake = {
   instanceId: 'inst-1',
   kind: 'user-gui',
-  version: '2.1.1',
+  version: '2.2.0',
   protocol: 13,
   project: 'demo.blend',
   capabilities: ['see', 'op'],

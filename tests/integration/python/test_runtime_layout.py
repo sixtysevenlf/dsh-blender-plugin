@@ -240,7 +240,7 @@ def test_python_import_graph_has_no_cycles_or_cross_domain_edges():
 def test_generated_registry_is_single_source():
     """generated/registry.py is the only module map; readers use it."""
     assert registry.DOMAINS == ["kernel", "workflow", "geometry", "assembly", "render", "export", "animation"]
-    assert len(MODULES) == len(set(MODULES)) == 43
+    assert len(MODULES) == len(set(MODULES)) == 44
     for name, dom in MODULES.items():
         assert dom in registry.DOMAINS, (name, dom)
         assert _module_files(dom, name)

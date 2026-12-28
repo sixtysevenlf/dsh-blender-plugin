@@ -5,6 +5,7 @@ import {
   prepareEvidencePayload,
   montageKwargs,
   routeMainPlanOps,
+  routeModulePlanOps,
 } from '../../../runtime/core/dispatcher/plan-call.js'
 
 function makeDeps() {
@@ -110,5 +111,30 @@ describe('dispatcher regression guards', () => {
     expect(String(opts.script)).toContain('# import render.qc')
     expect(String(opts.script)).toContain('# import render.qc_render')
     expect(String(opts.script)).toContain('K.api("render.qc_render")["render_views"]')
+  })
+})
+
+describe('asset module dispatch serialization (task 3.1)', () => {
+  it('prints dict/list dispatch results as JSON while preserving string results', async () => {
+    const { deps, sends } = makeDeps()
+    const routes = [
+      ['asset_selftest', {}, 'selftest'],
+      ['asset_list', { source: 'current_file' }, 'list'],
+    ] as const
+    for (const [op, payload, subOp] of routes) {
+      const decision = await routeModulePlanOps(deps, op, payload)
+      expect(decision.matched).toBe(true)
+      const out = await (decision as { result: Promise<unknown> }).result
+      expect(out).toMatchObject({ ok: true })
+      const code = String((sends[sends.length - 1]?.payload as Record<string, unknown>).code)
+      expect(code).not.toContain('print("LOOP " + K.api(')
+      expect(code).toContain('_dsh_loop_text')
+      expect(code).toContain('isinstance(_value, str)')
+      expect(code).toContain('_json.dumps(_value, ensure_ascii=False)')
+      expect(code).toContain('K.api("workflow.asset")["dispatch"](' + JSON.stringify(subOp))
+      expect(code.split('(').length).toBe(code.split(')').length)
+      expect(code).toMatch(/print\("LOOP " \+ _dsh_loop_text\(K\.api\(/)
+    }
+    expect(sends).toHaveLength(2)
   })
 })

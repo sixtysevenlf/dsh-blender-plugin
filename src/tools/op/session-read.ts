@@ -31,10 +31,18 @@ export interface OpGateMode {
 export function opGateMode(
   op: unknown,
   dryRun: boolean,
-  _legacyReadOnlyOps?: ReadonlySet<string>,
+  argsOrLegacy?: Record<string, unknown> | ReadonlySet<string>,
 ): OpGateMode {
-  // One generated evaluator is shared with Gateway /plan; the optional third argument
-  // remains only for historical callers/tests and is intentionally ignored.
-  const mode = generatedPlanGateMode(String(op ?? ''), dryRun)
+  // One generated evaluator is shared with Gateway /plan. The historical third
+  // argument was a ReadonlySet; keep accepting (and ignoring) that shape while
+  // new callers pass the op args object for argSessionRules.
+  const args =
+    argsOrLegacy &&
+    typeof argsOrLegacy === 'object' &&
+    !Array.isArray(argsOrLegacy) &&
+    !(argsOrLegacy instanceof Set)
+      ? (argsOrLegacy as Record<string, unknown>)
+      : undefined
+  const mode = generatedPlanGateMode(String(op ?? ''), dryRun, args)
   return { readOnly: mode.readOnly, sessionRead: mode.sessionRead, needsSession: mode.needsSession }
 }

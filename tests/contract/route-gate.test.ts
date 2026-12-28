@@ -355,6 +355,126 @@ describe('generated route gates', () => {
     expect(calls[2].payload.sessionId).toBe('s1')
   })
 
+  it('gates asset current_file plan queries through sessionRead even on dry_run', () => {
+    const { store, calls } = spyStore()
+    const gate = createRouteGate({ leases: store, sessions: {} as never })
+    expect(
+      gate(
+        spec('plan'),
+        ctxFor(spec('plan'), {
+          op: 'asset_list',
+          args: { source: 'dsh', dry_run: true },
+        }),
+      ),
+    ).toBeNull()
+    expect(calls).toHaveLength(0)
+    expect(
+      gate(
+        spec('plan'),
+        ctxFor(spec('plan'), {
+          op: 'asset_list',
+          args: { source: 'current_file', dry_run: true },
+        }),
+      ),
+    ).toBeNull()
+    expect(calls).toHaveLength(1)
+    expect(calls[0].opts.readOnly).toBe(true)
+    expect(
+      gate(
+        spec('plan'),
+        ctxFor(spec('plan'), {
+          op: 'asset_get',
+          args: { ref: { source: 'current_file' }, dry_run: true },
+        }),
+      ),
+    ).toBeNull()
+    expect(calls).toHaveLength(2)
+    expect(calls[1].opts.readOnly).toBe(true)
+    expect(
+      gate(
+        spec('plan'),
+        ctxFor(spec('plan'), {
+          op: 'asset_list',
+          args: { source: 'current_file', dry_run: false },
+        }),
+      ),
+    ).toBeNull()
+    expect(calls).toHaveLength(3)
+    expect(calls[2].opts.readOnly).toBe(true)
+    expect(
+      gate(
+        spec('plan'),
+        ctxFor(spec('plan'), {
+          op: 'asset_save',
+          args: {},
+          write_scope: 'exclusive',
+        }),
+      ),
+    ).toBeNull()
+    expect(calls).toHaveLength(4)
+    expect(calls[3].opts.readOnly).toBe(false)
+  })
+
+  it('returns session_required when the Gateway has caller identity but no asset read session', async () => {
+    const state = createHttpState()
+    const seen: Array<{ payload: Record<string, unknown>; opts: { readOnly?: boolean } }> = []
+    const leaseStore = {
+      gate: (
+        _caller: unknown,
+        _sessions: unknown,
+        payload: Record<string, unknown>,
+        opts: { readOnly?: boolean },
+      ) => {
+        seen.push({ payload, opts })
+        return {
+          ok: false,
+          error: 'session_required',
+          code: 'session_required',
+          hint: 'attach a GUI session',
+        }
+      },
+    } as unknown as LeaseStore
+    const table: RouteTableEntry[] = ROUTE_SPECS.map((specRow) => ({
+      spec: specRow,
+      fn: vi.fn((ctx: RequestContext) =>
+        ctx.raw(200, { 'content-type': 'application/json' }, '{"ok":true}'),
+      ) as never,
+    }))
+    const server = http.createServer(
+      createRouter({
+        HOST: '127.0.0.1',
+        PORT: 0,
+        table,
+        state,
+        gate: createRouteGate({ leases: leaseStore, sessions: {} as never }),
+      }),
+    )
+    servers.push(server)
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const port = (server.address() as AddressInfo).port
+    const res = await fetch('http://127.0.0.1:' + String(port) + '/plan', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-dsh-host-id': 'host-a',
+        'x-dsh-session-id': 'dsh-1',
+        'x-dsh-agent-id': 'agent-main',
+        'x-dsh-agent-role': 'main',
+      },
+      body: JSON.stringify({
+        op: 'asset_list',
+        args: { source: 'current_file', dry_run: true },
+      }),
+    })
+    expect(res.status).toBe(409)
+    const json = (await res.json()) as { ok?: boolean; code?: string; error?: string }
+    expect(json.ok).toBe(false)
+    expect(json.code || json.error).toMatch(/^session_required$/)
+    expect(seen).toHaveLength(1)
+    expect(seen[0].opts.readOnly).toBe(true)
+    expect(seen[0].payload.op).toBe('asset_list')
+  })
+
   it('keeps the legacy no-caller path and isolates concurrent callers', async () => {
     const seen: Array<string | null> = []
     const state = createHttpState()

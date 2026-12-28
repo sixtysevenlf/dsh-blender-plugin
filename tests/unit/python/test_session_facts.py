@@ -102,3 +102,58 @@ def test_path_conversion_windows_and_wsl():
             sys.modules["bpy"] = previous_bpy
         else:
             sys.modules.pop("bpy", None)
+
+
+def test_assets_root_defaults_empty_and_does_not_derive_from_home_vars():
+    got = facts.from_environment({})
+    assert got.assets_root == ""
+    got2 = facts.from_environment(
+        {
+            "DSH_BLENDER_HOME": "/blender-home",
+            "DSH_BLENDER_PROFILE_HOME": "/profile-home",
+            "DSH_BLENDER_SHARED_HOME": "/shared-home",
+            "DSH_HOME": "/dsh-home",
+        }
+    )
+    assert got2.assets_root == ""
+
+
+def test_assets_root_comes_from_asset_env_and_apply_session_hot_update():
+    got = facts.from_environment({"DSH_ASSET_ROOT": "/tmp/dsh-assets-a"})
+    assert got.assets_root == "/tmp/dsh-assets-a"
+    facts.apply_session(assets={"root": "/tmp/dsh-assets-b"})
+    assert facts.current().assets_root == "/tmp/dsh-assets-b"
+    assert facts.from_environment({}).assets_root == "/tmp/dsh-assets-b"
+    facts.apply_session(assets={"root": "/tmp/dsh-assets-c"})
+    assert facts.current().assets_root == "/tmp/dsh-assets-c"
+
+
+def test_install_reads_process_asset_root_when_payload_omits_or_blanks_it(monkeypatch, tmp_path):
+    real_root = str(tmp_path / "real-process-assets")
+    session_root = str(tmp_path / "session-hot-assets")
+    monkeypatch.setenv("DSH_ASSET_ROOT", real_root)
+    payloads = (
+        {"DSH_RUN_ID": "r1", "DSH_ARGS": '["a"]'},
+        {"DSH_RUN_ID": "r2", "DSH_ARG": "ignored", "DSH_ASSET_ROOT": "", "DSH_ARGS": '["b"]'},
+    )
+    for payload, expected_args in zip(payloads, (["a"], ["b"])):
+        K = _kernel()
+        got = facts.install(K, payload)
+        assert got.assets_root == real_root
+        assert K.facts.assets_root == real_root
+        assert facts.current().assets_root == real_root
+        assert K.args == expected_args
+        if "DSH_ARG" in payload:
+            assert got.env["DSH_ARG"] == "ignored"
+
+    facts.apply_session(assets={"root": session_root})
+    assert facts.current().assets_root == session_root
+    assert facts.from_environment({}).assets_root == session_root
+    K2 = _kernel()
+    hot = facts.install(K2, {"DSH_RUN_ID": "r3"})
+    assert hot.assets_root == session_root
+    assert K2.facts.assets_root == session_root
+
+    facts.reset()
+    monkeypatch.delenv("DSH_ASSET_ROOT", raising=False)
+    assert facts.from_environment({}).assets_root == ""

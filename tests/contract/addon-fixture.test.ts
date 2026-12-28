@@ -2,7 +2,7 @@
  * Legacy add-on fixture.
  *
  * tests/fixtures/addon/dsh_blender_bridge-2.1.0.zip is the negative fixture for
- * the 2.1.0 -> 2.1.1 migration. This test checks presence, non-empty payload and
+ * the 2.1.0 -> 2.2.0 migration. This test checks presence, non-empty payload and
  * the manifest version; the single-root layout is verified by build-extension,
  * not repeated here. It also compares the public-contract fixture with
  * capability.lock on their overlapping fields.
@@ -88,7 +88,7 @@ describe('legacy addon fixture', () => {
   })
 
   it('pins the legacy fixture and the current add-on identity', () => {
-    expect(contract.addon, contractPath + '.addon').toBe('2.1.1')
+    expect(contract.addon, contractPath + '.addon').toBe('2.2.0')
     expect(contract.legacyAddon, contractPath + '.legacyAddon').toBe('2.1.0')
     const sha256 = createHash('sha256').update(readFileSync(zipPath)).digest('hex')
     expect(contract.legacyAddonSha256, contractPath + '.legacyAddonSha256').toBe(sha256)

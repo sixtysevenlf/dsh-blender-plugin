@@ -32,7 +32,7 @@ describe('final-state addon pack invariants', () => {
     expect(pkg.version).toBe('3.1.0-alpha.2')
     expect(pkg.engines?.node).toBe('^24.22.3 || >=26.13.1')
     const manifest = read('blender/addon/dsh_blender_bridge/blender_manifest.toml')
-    expect(manifest).toContain('version = "2.1.1"')
+    expect(manifest).toContain('version = "2.2.0"')
     expect(read('blender/addon/dsh_blender_bridge/gateway_schema.py')).toContain(
       'ADDON_PROTOCOL_VERSION = 13',
     )

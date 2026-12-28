@@ -309,7 +309,7 @@ def test_connection_reads_only_snapshot_and_reports_bound_port_change(monkeypatc
         port=31001,
         instance_id="i",
         session_kind="user-gui",
-        version="2.1.1",
+        version="2.2.0",
         protocol=13,
         capabilities=(),
         settings=SimpleNamespace(),

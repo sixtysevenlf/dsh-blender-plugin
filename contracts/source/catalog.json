@@ -867,6 +867,29 @@
       "pythonExtras": [
         "selftest"
       ]
+    },
+{
+      "f": "asset",
+      "requires_session": true,
+      "write_scope": "exclusive",
+      "prefix": "asset_",
+      "when": "本地/用户/内置/当前文件资产：保存、查询、导入",
+      "not": "不是 Asset Browser 完整替代；不做远端库、覆盖、删除、重命名",
+      "sk": "blender_op(op=\"asset_list\", args={source:\"dsh\"}) → \"asset_save\"(object:\"Chair\") / \"asset_import\"(ref:{source:\"dsh\",...})",
+      "key": "asset_list/get 文件库与 asset_help 可免会话；current_file 查询按会话只读；保存只新建不覆盖，导入全有或全无，不返回像素",
+      "addr": "workflow.asset",
+      "opOrder": [
+        "save",
+        "list",
+        "get",
+        "import",
+        "selftest",
+        "help"
+      ],
+      "hostOps": {
+        "help": "Gateway 本地 asset 处理器返回静态帮助；不进入 workflow.asset 的 Python dispatch 表。"
+      },
+      "pythonExtras": []
     }
   ]
 }
