@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from .coverage import EvaluationValidationError, fail, require_object
-from .rulepacks import RulePack, parse_rulepack
+from .rulepacks import RulePack, _parse_rulepack
 from .types import RulePackVersion, parse_json_strict, require_int, require_sha256, require_str, sha256_json
 
 __all__ = [
@@ -22,6 +22,7 @@ __all__ = [
 ]
 
 PACKAGED_POLICY_RELATIVE_PATH = "lib/modeling/evaluation-policy-v1.json"
+_APPROVAL_CONFIG_RELATIVE_PATH = "config/modeling-policy-approval-v1.json"
 _POLICY_KIND = "dsh-modeling-evaluation-policy"
 _APPROVAL_DATE = "2026-12-28"
 _SOURCE_TYPE = "developer-explicit-content-acceptance"
@@ -99,6 +100,27 @@ def _validate_approval(approval: Any) -> None:
         fail("approval-missing", "packaged_policy.approval", "packaged approval anchor digest mismatch")
 
 
+def _load_approval_config(root: Path) -> Any:
+    path = root / _APPROVAL_CONFIG_RELATIVE_PATH
+    if not path.is_file():
+        fail("approval-missing", "approval_config", "developer approval config is required")
+    raw = parse_json_strict(path.read_text(encoding="utf-8"))
+    _validate_approval(raw)
+    return raw
+
+
+def _require_approved_rulepack(pack: RulePack) -> None:
+    if pack.version != RulePackVersion(_PACK_ID, _PACK_VERSION, _PACK_DIGEST):
+        fail("digest-mismatch", "rulepack.pack", "approved rule pack content changed")
+    high_risk = pack.high_risk
+    if high_risk.rule_version != _HIGH_RISK_RULE_VERSION:
+        fail("approval-missing", "high_risk.rule_version", "high-risk rule version differs from approved version")
+    if high_risk.content_sha256 != _HIGH_RISK_DIGEST:
+        fail("digest-mismatch", "high_risk.fixture", "approved fixture content changed")
+    if high_risk.classification_sha256 != _CLASSIFICATION_DIGEST:
+        fail("digest-mismatch", "high_risk.fixture", "approved classification changed")
+
+
 def load_packaged_policy() -> RulePack:
     """从包内固定位置加载已批准评估策略；缺失或改写一律失败关闭。"""
     path = _packaged_policy_path()
@@ -119,18 +141,10 @@ def load_packaged_policy() -> RulePack:
     categories = obj["high_risk_categories"]
     if sha256_json(categories) != _CLASSIFICATION_DIGEST:
         fail("digest-mismatch", "packaged_policy.high_risk_categories", "approved classification digest mismatch")
-    pack = parse_rulepack(
+    pack = _parse_rulepack(
         rulepack_data,
         expected_pack_version=_PACK_VERSION,
         embedded_high_risk_categories=categories,
     )
-    if pack.version != RulePackVersion(_PACK_ID, _PACK_VERSION, _PACK_DIGEST):
-        fail("version-mismatch", "packaged_policy.rulepack", "packaged rule pack version differs from approved version")
-    high_risk = pack.high_risk
-    if (
-        high_risk.rule_version != _HIGH_RISK_RULE_VERSION
-        or high_risk.content_sha256 != _HIGH_RISK_DIGEST
-        or high_risk.classification_sha256 != _CLASSIFICATION_DIGEST
-    ):
-        fail("approval-missing", "packaged_policy.high_risk", "packaged high-risk policy differs from approved anchor")
+    _require_approved_rulepack(pack)
     return pack
