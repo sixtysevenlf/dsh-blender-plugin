@@ -77,7 +77,7 @@ def link_object(name, mesh):
 
 
 def scope_for(*ids):
-    return {"kind": "resources", "resources": sorted(ids)}
+    return {"id": "scope-main", "kind": "resources", "resources": sorted(ids)}
 
 
 def context_for(actor, scope, *, checkpoint=None, session=None):
@@ -135,8 +135,8 @@ def disjoint_resources_sequential_success():
     obs_a = observe.observe(ref_a, "evaluated")
     obs_b = observe.observe(ref_b, "evaluated")
     assert obs_a["data"]["counts"]["faces"] == 54 and obs_b["data"]["counts"]["faces"] > 6
-    assert len(authority.calls) == 2
-    return {"a_revision": ref_a["revision"], "b_revision": ref_b["revision"], "authorized_calls": 2}
+    assert len(authority.calls) == 4
+    return {"a_revision": ref_a["revision"], "b_revision": ref_b["revision"], "authorized_calls": 4}
 
 
 def read_cutter_allowed_write_delete_requires_grant():
@@ -157,27 +157,31 @@ def read_cutter_allowed_write_delete_requires_grant():
     plan = writesets.derive_write_plan(intents.BOOLEAN_ADD, keep_args, scene=bpy.context.scene)
     assert c["obj_ref"]["id"] in plan["reads"] and c["obj_ref"]["id"] not in plan["scope"]["resources"]
 
-    consume_args = {"target": live_target, "cutter": c["obj_ref"], "operation": "difference",
+    a2 = make_cube_scene("TargetA2")
+    c2 = make_cube_scene("CutterC2")
+    a2_ref = a2["obj_ref"]
+    authority.grant(MAIN["id"], scope_for(a2_ref["id"]))
+    consume_args = {"target": a2_ref, "cutter": c2["obj_ref"], "operation": "difference",
                     "persistence": "bake", "consume_cutter": True}
-    ctx_both = context_for(MAIN, scope_for(live_target["id"], c["obj_ref"]["id"]), checkpoint=CHECKPOINT)
+    ctx_both = context_for(MAIN, scope_for(a2_ref["id"], c2["obj_ref"]["id"]), checkpoint=CHECKPOINT)
     denied = submit_action(coordinator, intents.BOOLEAN_ADD, consume_args, ctx_both)
     assert denied["ok"] is False and denied["failure"]["code"] == "scope_forbidden"
     assert denied["failure"]["recovery"] == "rejected_before_write"
-    assert "CutterC" in bpy.data.objects
-    assert len(modifier_stack.dispatch(intents.MODIFIER_LIST, {"target": live_target}, ctx_a)["stack"]) == 1
-    assert resources.current_ref(a["ob"]) == live_target
+    assert "CutterC2" in bpy.data.objects and "CutterC" in bpy.data.objects
+    assert modifier_stack.dispatch(intents.MODIFIER_LIST, {"target": a2_ref}, ctx_both)["stack"] == []
+    assert resources.current_ref(a2["ob"]) == a2_ref
 
     called = []
     mesh_plan = writesets.derive_write_plan(
-        intents.build_internal_intent("mesh_data_write", [c["mesh_ref"]]), scene=bpy.context.scene)
+        intents.build_internal_intent("mesh_data_write", [c2["mesh_ref"]]), scene=bpy.context.scene)
     denied_mesh = submit_plan(coordinator, MAIN, mesh_plan, lambda: called.append("mesh"))
     assert denied_mesh["ok"] is False and denied_mesh["failure"]["code"] == "scope_forbidden"
-    assert called == [] and resources.current_ref(c["mesh"], "mesh") == c["mesh_ref"]
+    assert called == [] and resources.current_ref(c2["mesh"], "mesh") == c2["mesh_ref"]
 
-    authority.grant(MAIN["id"], scope_for(live_target["id"], c["obj_ref"]["id"]))
+    authority.grant(MAIN["id"], scope_for(a2_ref["id"], c2["obj_ref"]["id"]))
     consumed = submit_action(coordinator, intents.BOOLEAN_ADD, consume_args, ctx_both)
     assert consumed["ok"] is True, consumed
-    assert "CutterC" not in bpy.data.objects
+    assert "CutterC2" not in bpy.data.objects and "CutterC" in bpy.data.objects
     assert modifier_stack.dispatch(intents.MODIFIER_LIST, {"target": consumed["affected"][0]}, ctx_both)["stack"] == []
     return {"read_cutter_allowed": True, "delete_cutter_denied_then_allowed": True}
 
@@ -196,8 +200,8 @@ def shared_graph_and_instance_permissions():
     item = graph.add_interface_item(
         handle, name="Count", in_out="INPUT", socket_type="NodeSocketInt", default_value=2, min_value=1)
     control_id = item["identifier"]
-    tree_ref = handle.tree_ref
-    tree = resources.resolve(tree_ref).block
+    tree = resources.resolve(handle.tree_ref, check_revision=False).block
+    tree_ref = resources.current_ref(tree, "node_tree")
     users = graph.users_of_tree(tree, bpy.context.scene)
     assert len(users) == 2
     g1_ref = resources.current_ref(g1, "object")

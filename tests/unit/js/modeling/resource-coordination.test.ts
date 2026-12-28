@@ -3,13 +3,16 @@
  * Uses the real OperatorRegistry/Invoker with fake P handlers; no Blender/Gateway process.
  */
 import { describe, expect, it } from 'vitest'
+import { createOperatorInvoker } from '../../../../src/modeling/operators/invoker.js'
+import { createOperatorRegistry } from '../../../../src/modeling/operators/registry.js'
 import {
-  createOperatorInvoker,
   createResourceCoordinator,
   deriveResourcePlan,
   validateResourcePlan,
+} from '../../../../runtime/core/sessions/resource-coordination.js'
+import type {
+  OperatorCoordinationOptions,
 } from '../../../../src/modeling/operators/invoker.js'
-import { createOperatorRegistry } from '../../../../src/modeling/operators/registry.js'
 import type {
   OperatorContext,
   OperatorDomainResult,
@@ -101,6 +104,14 @@ function validArgs(op: string, target = ref()): JsonObject {
   }
 }
 
+function coordination(extra: OperatorCoordinationOptions = {}): OperatorCoordinationOptions {
+  return {
+    coordinator: createResourceCoordinator(),
+    plan: ({ op, request }) => deriveResourcePlan(op, request),
+    ...extra,
+  }
+}
+
 function setup(
   op: string,
   handler: (args: JsonObject, context: OperatorContext) => Promise<OperatorDomainResult> | OperatorDomainResult,
@@ -108,7 +119,10 @@ function setup(
 ) {
   const registry = createOperatorRegistry()
   registry.register(op, handler as never)
-  return createOperatorInvoker(registry, options)
+  const merged = options.coordination
+    ? { ...options, coordination: coordination(options.coordination) }
+    : options
+  return createOperatorInvoker(registry, merged)
 }
 
 describe('deriveResourcePlan and validateResourcePlan', () => {
@@ -200,7 +214,7 @@ describe('deriveResourcePlan and validateResourcePlan', () => {
 describe('invoker resource coordination', () => {
   it('allows disjoint resources to proceed and serialize conflicting resources', async () => {
     const events: string[] = []
-    const gates = new Map<string, ReturnType<typeof deferred>>()
+    const gates = new Map<string, { promise: Promise<void>; resolve: (value: void) => void }>()
     const invoker = setup(BEVEL_ADD, async (args) => {
       const target = args.target as OperatorResourceRef
       events.push('start:' + target.id)
@@ -208,7 +222,7 @@ describe('invoker resource coordination', () => {
       if (gate) await gate.promise
       events.push('end:' + target.id)
       return successDomain(BEVEL_ADD, args)
-    })
+    }, { coordination: {} })
     const ctxA = context(MAIN, scopeFor(ID1))
     const ctxB = context(SUB, scopeFor(ID3))
     const a = invoker.invoke(BEVEL_ADD, validArgs(BEVEL_ADD, ref(ID1)), ctxA)
@@ -222,7 +236,7 @@ describe('invoker resource coordination', () => {
     const gate = deferred()
     gates.set(ID1, gate)
     const first = invoker.invoke(BEVEL_ADD, validArgs(BEVEL_ADD, ref(ID1)), ctxA)
-    const second = invoker.invoke(BEVEL_ADD, validArgs(BEVEL_ADD, ref(ID1)), ctxB)
+    const second = invoker.invoke(BEVEL_ADD, validArgs(BEVEL_ADD, ref(ID1)), context(SUB, scopeFor(ID1)))
     const rejected = await second
     expect(rejected.ok).toBe(false)
     expect(rejected.failure?.code).toBe('scope_conflict')
