@@ -91,7 +91,10 @@ async function attachAgents(
   return String(first.json.session.id)
 }
 
-async function who(backend: Awaited<ReturnType<typeof setup>>['backend'], agent: Record<string, string>) {
+async function who(
+  backend: Awaited<ReturnType<typeof setup>>['backend'],
+  agent: Record<string, string>,
+) {
   const res = await backend.get('/who', agent)
   expect(res.status).toBe(200)
   return res.json
@@ -134,7 +137,11 @@ describe('Gateway fake transport permission control plane', () => {
     expect(grantedB.status).toBe(200)
     expect((await write(sub2, 'object:Beta', 'print(4)')).status).toBe(200)
 
-    const revoked = await backend.post('/lease', { action: 'revoke', sessionId, grantId: grantA }, main)
+    const revoked = await backend.post(
+      '/lease',
+      { action: 'revoke', sessionId, grantId: grantA },
+      main,
+    )
     expect(revoked.status).toBe(200)
     expect(revoked.json.revoked).toEqual([grantA])
     expect((await write(sub, 'object:Alpha', 'print(5)')).json.code).toBe('scope_required')
@@ -151,7 +158,13 @@ describe('Gateway fake transport permission control plane', () => {
     const sessionId = await attachAgents(backend, [main, sub])
     const granted = await backend.post(
       '/lease',
-      { action: 'grant', sessionId, targetAgentId: 'agent-sub', scopes: ['object:Alpha'], ttlMs: 120 },
+      {
+        action: 'grant',
+        sessionId,
+        targetAgentId: 'agent-sub',
+        scopes: ['object:Alpha'],
+        ttlMs: 120,
+      },
       main,
     )
     expect(granted.status).toBe(200)
@@ -165,7 +178,9 @@ describe('Gateway fake transport permission control plane', () => {
     expect(replay.status).toBe(409)
     expect(replay.json.code).toBe('scope_required')
     const view = await who(backend, main)
-    expect((view.sessions[0].grants as Array<{ id: string }>).map((g) => g.id)).not.toContain(grantId)
+    expect((view.sessions[0].grants as Array<{ id: string }>).map((g) => g.id)).not.toContain(
+      grantId,
+    )
 
     const regranted = await backend.post(
       '/lease',
@@ -270,7 +285,8 @@ describe('Gateway fake transport permission control plane', () => {
     const first = backend.post('/act', { code: 'print(1)', py: true, sessionId }, main)
     await waitFor(async () =>
       addons[0]!.requests.some(
-        (request) => request.type === 'execute_code' && String(request.params.code || '').includes('print(1)'),
+        (request) =>
+          request.type === 'execute_code' && String(request.params.code || '').includes('print(1)'),
       ),
     )
     const busy = await backend.post('/act', { code: 'print(2)', py: true, sessionId }, sub)
@@ -315,7 +331,8 @@ describe('Gateway fake transport permission control plane', () => {
     const first = backend.post('/act', { code: 'print(1)', py: true, sessionId }, main)
     await waitFor(async () =>
       addons[0]!.requests.some(
-        (request) => request.type === 'execute_code' && String(request.params.code || '').includes('print(1)'),
+        (request) =>
+          request.type === 'execute_code' && String(request.params.code || '').includes('print(1)'),
       ),
     )
     const granted = await backend.post(
@@ -346,7 +363,8 @@ describe('Gateway fake transport permission control plane', () => {
     expect(rejected.json.code).toBe('scope_required')
     expect(
       addons[0]!.requests.some(
-        (request) => request.type === 'execute_code' && String(request.params.code || '').includes('print(2)'),
+        (request) =>
+          request.type === 'execute_code' && String(request.params.code || '').includes('print(2)'),
       ),
     ).toBe(false)
   })
@@ -367,7 +385,8 @@ describe('Gateway fake transport permission control plane', () => {
     const first = backend.post('/act', { code: 'print(1)', py: true, sessionId }, main)
     await waitFor(async () =>
       addons[0]!.requests.some(
-        (request) => request.type === 'execute_code' && String(request.params.code || '').includes('print(1)'),
+        (request) =>
+          request.type === 'execute_code' && String(request.params.code || '').includes('print(1)'),
       ),
     )
     const granted = await backend.post(
@@ -376,7 +395,11 @@ describe('Gateway fake transport permission control plane', () => {
       main,
     )
     expect(granted.status).toBe(200)
-    const queued = backend.post('/act', { code: 'print(3)', py: true, sessionId, waitMs: 3000 }, sub)
+    const queued = backend.post(
+      '/act',
+      { code: 'print(3)', py: true, sessionId, waitMs: 3000 },
+      sub,
+    )
     await new Promise((resolve) => setTimeout(resolve, 80))
     expect((await backend.post('/lease', { action: 'revoke', sessionId }, main)).status).toBe(200)
     release()
@@ -386,7 +409,8 @@ describe('Gateway fake transport permission control plane', () => {
     expect(rejected.json.code).toBe('scope_required')
     expect(
       addons[0]!.requests.some(
-        (request) => request.type === 'execute_code' && String(request.params.code || '').includes('print(3)'),
+        (request) =>
+          request.type === 'execute_code' && String(request.params.code || '').includes('print(3)'),
       ),
     ).toBe(false)
   })
@@ -420,9 +444,10 @@ function deferred() {
   return { promise, resolve }
 }
 
-
 function kernelSessions(): SessionRegistry {
-  const sessions = new SessionRegistry(() => [{ instanceId: 'inst-1', kind: 'user-gui', ready: true }])
+  const sessions = new SessionRegistry(() => [
+    { instanceId: 'inst-1', kind: 'user-gui', ready: true },
+  ])
   if (!sessions.attach(K_MAIN, { instanceId: 'inst-1' }).ok) throw new Error('main attach failed')
   if (!sessions.attach(K_SUB, { instanceId: 'inst-1' }).ok) throw new Error('sub attach failed')
   return sessions
@@ -461,7 +486,10 @@ function okDomain(args: Record<string, unknown>): OperatorDomainResult {
 
 function kernelInvoker(
   sessions: SessionRegistry,
-  handler: (args: Record<string, unknown>, context: OperatorContext) => Promise<OperatorDomainResult>,
+  handler: (
+    args: Record<string, unknown>,
+    context: OperatorContext,
+  ) => Promise<OperatorDomainResult>,
   waitMs = 0,
 ) {
   const registry = createOperatorRegistry()
