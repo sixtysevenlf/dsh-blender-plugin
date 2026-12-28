@@ -394,9 +394,13 @@ describe('GN kernel readiness', () => {
     expect(readiness.ops.filter((op) => op.startsWith(GRAPH_PREFIX))).toEqual(
       present ? GRAPH_OPS : [],
     )
-    expect(readiness.ops.filter((op) => op !== 'modeling_evaluate')).toEqual(
-      present ? ALL_OPS : BASE_OPS,
+    const creationPresent = ['actions/create_primitive.py', 'immediate/primitives.py'].every(
+      (relative) => existsSync(path.resolve(domain, relative)),
     )
+    expect(readiness.ops.filter((op) => op !== 'modeling_evaluate')).toEqual([
+      ...(present ? ALL_OPS : BASE_OPS),
+      ...(creationPresent ? CREATION_OPS : []),
+    ])
   })
 
   it('requires double-quoted literal tuple/dict entries, routing and GN files', () => {
