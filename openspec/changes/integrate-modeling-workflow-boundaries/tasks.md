@@ -94,6 +94,21 @@
   - Out: 不改生产代码、权限、默认开关或客户端通道，不删旧虚拟 GUI 调用参数、次数、返回与卸载断言，不忽略多余请求
   - Verify: 全量集成测试已实测在 web-cordis-rpc.test.ts 因新增只读 status 请求失败。更新为精确断言所有调用及顺序，原虚拟 GUI 请求不变，建模只允许一次无数据的状态发现、无效能力回应不挂载标签，不得查询任务；卸载后 signal 中断且旧通道解绑。node node_modules/vitest/vitest.mjs run tests/integration/js/web-cordis-rpc.test.ts tests/unit/js/modeling/web-task-view.test.ts tests/contract/modeling/view-surfaces.test.ts 退出 0
 
+- [ ] 1.19 将 5.10 已声明的几何节点动作接到受信调用、写前保护与失败恢复
+  - Scope: blender/python/dsh_blender_runtime/modeling/gn/{actions,guard,__init__}.py、blender/python/dsh_blender_runtime/modeling/actions/{dispatch,guarded_write}.py、blender/python/dsh_blender_runtime/modeling/{intents,writesets,checkpoint,recovery}.py、src/modeling/rollout.ts、src/modeling/operators/{kernel-transport,adapters,registry,receipt}.ts、src/contracts/modeling-op.ts、tests/unit/python/test_modeling_gn_actions.py、tests/integration/blender/modeling/gn_actions.py、tests/integration/js/modeling/gn-kernel-transport.test.ts
+  - Out: 不新增工具、路由、第二份权威声明或无保护写入口，不复用模型自报身份，不放宽旧九项验证，不让缺模块的动作可见，不用全场景回滚，不改主任务验收或生成物
+  - Verify: npm run test:python -- tests/unit/python/test_modeling_gn_actions.py、node scripts/modeling-bpy-fixture.mjs tests/integration/blender/modeling/gn_actions.py、node node_modules/vitest/vitest.mjs run tests/integration/js/modeling/gn-kernel-transport.test.ts 退出 0。关闭与缺失实现维持原面，开启后读写按声明分流，拒绝过期引用、越权和隐式共享，局部异常得到安全补偿或明确待恢复。正式 PTC 仍由 5.10 独立验收。
+
+- [ ] 1.20 向建模参数位置错误的调用提供可执行提示并保持闭合回执
+  - Scope: src/tools/op/{execute,present}.ts、tests/integration/js/modeling/modeling-args-guidance.test.ts
+  - Out: 不改变旧工具、原有错误码、输出 schema 或合法参数，不回显用户载荷，不将 args 自动提升，不修改既有契约断言
+  - Verify: node node_modules/vitest/vitest.mjs run tests/integration/js/modeling/modeling-args-guidance.test.ts tests/contract/modeling/operators-contract.test.ts 退出 0。已启用动作省略或错放 modeling 时模型看到顶层修正方法，结构回执合法，无业务写入、无 Gateway 调用。
+
+- [ ] 1.21 对照已合入资产库的 dev 生成基线并验证历史调用完整性
+  - Scope: tests/contract/modeling/contract-generation.test.ts、tests/fixtures/modeling/contract-generation.json
+  - Out: 不修改资产库、旧算子清单、旧基线摘要、生产代码或生成器，不以派生实现表替代完整目录
+  - Verify: node node_modules/vitest/vitest.mjs run tests/contract/modeling/contract-generation.test.ts tests/contract/modeling/python-boundary.test.ts 退出 0。核对 58e9719 的 23 件产物，去掉私有域后逐文件摘要与上游一致，私有域只影响 Python registry，历史目录无删除，增量正好是 Vision 一项和资产六项。
+
 ## Workflow follow-up
 
 - 原变更 `rebuild-agent-modeling-workflow` 的 4.0、4.3 任务描述保持有效；原 4.0 此次仅由集成 owner 扩展 `scripts/gen/python-registry.mjs`、`tests/contract/modeling/contract-generation.test.ts`、`tests/fixtures/modeling/contract-generation.json`，严格验证 `contracts/source/python.json` 新的 `target.internalDomains=['modeling']`，不增加旧可寻址域，单独登记生成的 `INTERNAL_DOMAINS`，保留旧基线摘要 `06ae144` 并独立复算开发后完整空集摘要，禁止删掉任何原对照，只有此次内容影响的 Python registry 变化；原 4.3 写现有范围内的 `contracts/source/python.json`、注册表和 Python 包、测试、`pyproject.toml`，仍由集成 owner 统一生成。
