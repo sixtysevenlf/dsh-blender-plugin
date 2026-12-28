@@ -1,6 +1,5 @@
 # -*- coding: utf-8 -*-
 """Private modeling domain boundary: lazy package, generated capabilities, no bpy side effects."""
-import ast
 import importlib.util
 import json
 import subprocess
@@ -38,20 +37,7 @@ def _run_python(code):
 
 def test_modeling_package_init_is_lazy_and_has_no_bpy_side_effects():
     assert MODELING_INIT.is_file(), "missing private modeling package"
-    source = MODELING_INIT.read_text(encoding="utf-8")
-    tree = ast.parse(source)
-    for node in tree.body:
-        if isinstance(node, (ast.Import, ast.ImportFrom)):
-            raise AssertionError("modeling package must not import at module scope: %s" % ast.unparse(node))
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-            continue
-        if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
-            continue
-        used = {n.id for n in ast.walk(node) if isinstance(n, ast.Name)}
-        assert not (used & {"bpy", "bmesh", "numpy", "np"}), (node.lineno, used)
-        for call in (n for n in ast.walk(node) if isinstance(n, ast.Call)):
-            assert not isinstance(call.func, ast.Name) or call.func.id not in {"__import__", "import_module"}
-
+    # Source and AST checks live in tests/integration/python/test_python_layers.py.
     code = "\n".join(
         [
             "import json, sys",
