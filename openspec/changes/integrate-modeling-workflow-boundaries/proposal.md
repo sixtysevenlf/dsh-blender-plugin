@@ -24,6 +24,8 @@
 - **1.14 交付判定边界整理。** 将判定数据、校验、授权验证与聚合拆入内部模块，移除逐段格式豁免，保留兼容导出和授权规则。
 - **1.15 已批准评估的可追踪产物。** 在 Python 侧按指定的规则包对真实 evaluated 产物生成观察和交付判定，输出已存在的账本交换格式，供后续独立宿主接线使用。
 
+- **1.16 面板与协议的 TypeScript 项目归属。** 全量布局检查在生产打包后发现五个重复根文件。浏览器组件仅归 Web 工程，服务端与浏览器共用的纯协议仅归 Host 根工程，同时通过实际浏览器依赖图确认被消费。
+
 ## Capabilities
 
 ### New Capabilities
@@ -36,4 +38,4 @@
 
 ## Impact
 
-只触及 1.1–1.15 各自 `Scope:` 声明的文件与新建的 `src/modeling/tasks/ledger-path.ts`、`runtime/core/dispatcher/modeling.ts`、`blender/python/dsh_blender_runtime/modeling/actions/{__init__,dispatch}.py`、`src/modeling/operators/kernel-transport.ts`、`tests/integration/js/modeling/kernel-supervised.test.ts` 及各自新测试；不改原任务、生成物、`contracts/source/**`、既有 Gateway 授权、DNN／Tripo、旧静态 fixture 或 SQLite DDL。六工具集合、旧 `blender_op` 参数与输出、H 账本动作路径保持不变。不联网、不推送、不请求付费模型、不操作用户工程。
+只触及 1.1–1.16 各自 `Scope:` 声明的文件与新建的 `src/modeling/tasks/ledger-path.ts`、`runtime/core/dispatcher/modeling.ts`、`blender/python/dsh_blender_runtime/modeling/actions/{__init__,dispatch}.py`、`src/modeling/operators/kernel-transport.ts`、`tests/integration/js/modeling/kernel-supervised.test.ts` 及各自新测试；不改原任务、生成物、`contracts/source/**`、既有 Gateway 授权、DNN／Tripo、旧静态 fixture 或 SQLite DDL。六工具集合、旧 `blender_op` 参数与输出、H 账本动作路径保持不变。不联网、不推送、不请求付费模型、不操作用户工程。

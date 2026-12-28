@@ -79,6 +79,11 @@
   - Out: 不更改已批准规则、分类或其它知识正文，不推断用途、调整阈值、臆造授权或自动清除 finding，不改分派、Host、Gateway、生成物或任何模型可见动作
   - Verify: 先提交失败测试再实现。npm run test:python -- tests/unit/python/test_modeling_assessment.py tests/unit/python/test_modeling_rulepacks.py tests/unit/python/test_modeling_exceptions.py 与 node scripts/modeling-bpy-fixture.mjs tests/integration/blender/modeling/eval_assessment.py 均退出 0。核对真实封闭立方体、开放展示布片、明示打印要求的开放体、面朝向错误、空输出、全退化、非有限坐标、求值失败与未覆盖域，保持原始观察、规则／提取器版本、修订、覆盖缺口与 6.9 证据一致。实际修改后旧摘要失效。未覆盖、未知或不可信结果不得显示干净通过
 
+- [ ] 1.16 修正 Web 面板和跨端协议的根文件重复归属
+  - Scope: tsconfig.json、tsconfig.web.json、tests/contract/modeling/view-surfaces.test.ts
+  - Out: 不修改布局检查器、脚本、依赖、TypeScript 严格选项、客户端构建内容或授权行为，不放宽任何服务端误包、六工具和装配测试，不用白名单排除源码
+  - Verify: 先复现 node scripts/check-tsconfig-layout.mjs 的五处重复并提交失败回归，再调整工程归属。node scripts/check-tsconfig-layout.mjs、npm run typecheck、npm run build、node scripts/build-client.mjs --check、node node_modules/vitest/vitest.mjs run tests/contract/modeling/view-surfaces.test.ts tests/unit/js/modeling/web-task-view.test.ts 均退出 0。核对协议在 Host 根工程，面板仅在 Web 根工程，Web 真实编译依赖与生产 source map 包含纯协议和面板四个模块，禁止服务端实现和数据库进入客户端
+
 ## Workflow follow-up
 
 - 原变更 `rebuild-agent-modeling-workflow` 的 4.0、4.3 任务描述保持有效；原 4.0 此次仅由集成 owner 扩展 `scripts/gen/python-registry.mjs`、`tests/contract/modeling/contract-generation.test.ts`、`tests/fixtures/modeling/contract-generation.json`，严格验证 `contracts/source/python.json` 新的 `target.internalDomains=['modeling']`，不增加旧可寻址域，单独登记生成的 `INTERNAL_DOMAINS`，保留旧基线摘要 `06ae144` 并独立复算开发后完整空集摘要，禁止删掉任何原对照，只有此次内容影响的 Python registry 变化；原 4.3 写现有范围内的 `contracts/source/python.json`、注册表和 Python 包、测试、`pyproject.toml`，仍由集成 owner 统一生成。
