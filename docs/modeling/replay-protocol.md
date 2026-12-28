@@ -33,7 +33,7 @@
 
 ### 2.2 不可退化守卫（上限均为 0，已冻结）
 
-| 守卫 | 拒绝条件（超过拟定上限） |
+| 守卫 | 拒绝条件（超过已冻结上限） |
 | --- | --- |
 | `no_new_objective_failure_on_paired_task` | 基线客观 `pass` 的同一任务在候选变成非 `pass` |
 | `no_objective_success_rate_regression` | 候选客观成功率相对基线下降超过 0 个百分点 |
