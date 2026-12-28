@@ -456,18 +456,13 @@ def _parse_slot(value: Any, path: str, profiles: Mapping[str, PurposeProfile], u
     return slot
 
 
-def _parse_high_risk_policy(value: Any, repo_root: Path) -> HighRiskPolicy:
-    obj = require_object(
-        value,
-        "rulepack.high_risk_policy",
-        ("rule_version", "fixture", "content_sha256", "classification_sha256"),
-    )
-    rule_version = opaque_id(obj["rule_version"], "rulepack.high_risk_policy.rule_version")
-    fixture = _relative_fixture_path(obj["fixture"], "rulepack.high_risk_policy.fixture")
-    content_sha256 = require_sha256(obj["content_sha256"], "rulepack.high_risk_policy.content_sha256")
-    classification_sha256 = require_sha256(
-        obj["classification_sha256"], "rulepack.high_risk_policy.classification_sha256"
-    )
+def _load_high_risk_fixture(
+    fixture: str,
+    rule_version: str,
+    content_sha256: str,
+    classification_sha256: str,
+    repo_root: Path,
+) -> list[Any]:
     fixture_path = (repo_root / fixture).resolve()
     try:
         inside = fixture_path.is_relative_to(repo_root)
@@ -497,51 +492,71 @@ def _parse_high_risk_policy(value: Any, repo_root: Path) -> HighRiskPolicy:
             "rulepack.high_risk_policy.classification_sha256",
             "approved classification digest mismatch",
         )
-    categories: list[HighRiskCategory] = []
-    for index, raw in enumerate(raw_categories):
-        path = "high_risk.categories[%d]" % index
-        if not isinstance(raw, Mapping):
-            fail("invalid-type", path, "expected object")
-        for key in ("id", "version", "title", "disposition", "applicability", "observable_evidence"):
-            if key not in raw:
-                fail("missing-field", path, "missing field " + key)
-        applicability = raw["applicability"]
-        if not isinstance(applicability, Mapping) or "requires_explicit_commitment" not in applicability:
-            fail("invalid-value", path + ".applicability", "missing requires_explicit_commitment")
-        evidence = raw["observable_evidence"]
-        if not isinstance(evidence, list) or not evidence:
-            fail("invalid-value", path + ".observable_evidence", "expected non-empty list")
-        facts: list[str] = []
-        for evidence_index, row in enumerate(evidence):
-            row_path = "%s.observable_evidence[%d]" % (path, evidence_index)
-            if not isinstance(row, Mapping):
-                fail("invalid-type", row_path, "expected object")
-            if "fact" not in row or "threshold" not in row:
-                fail("missing-field", row_path, "missing fact or threshold")
-            if row["threshold"] is not None:
-                fail("invalid-value", row_path + ".threshold", "approved v1 facts cannot invent thresholds")
-            fact = _non_empty_str(row["fact"], row_path + ".fact")
-            if not _FACT_RE.fullmatch(fact):
-                fail("invalid-value", row_path + ".fact", "invalid fact identifier " + fact)
-            facts.append(fact)
-        categories.append(
-            HighRiskCategory(
-                id=raw["id"],
-                version=raw["version"],
-                title=raw["title"],
-                disposition=raw["disposition"],
-                requires_explicit_commitment=_bool(
-                    applicability["requires_explicit_commitment"], path + ".applicability.requires_explicit_commitment"
-                ),
-                facts=tuple(facts),
-            )
-        )
+    return raw_categories
+
+
+def _parse_high_risk_category(raw: Any, path: str) -> HighRiskCategory:
+    if not isinstance(raw, Mapping):
+        fail("invalid-type", path, "expected object")
+    for key in ("id", "version", "title", "disposition", "applicability", "observable_evidence"):
+        if key not in raw:
+            fail("missing-field", path, "missing field " + key)
+    applicability = raw["applicability"]
+    if not isinstance(applicability, Mapping) or "requires_explicit_commitment" not in applicability:
+        fail("invalid-value", path + ".applicability", "missing requires_explicit_commitment")
+    evidence = raw["observable_evidence"]
+    if not isinstance(evidence, list) or not evidence:
+        fail("invalid-value", path + ".observable_evidence", "expected non-empty list")
+    facts: list[str] = []
+    for evidence_index, row in enumerate(evidence):
+        row_path = "%s.observable_evidence[%d]" % (path, evidence_index)
+        if not isinstance(row, Mapping):
+            fail("invalid-type", row_path, "expected object")
+        if "fact" not in row or "threshold" not in row:
+            fail("missing-field", row_path, "missing fact or threshold")
+        if row["threshold"] is not None:
+            fail("invalid-value", row_path + ".threshold", "approved v1 facts cannot invent thresholds")
+        fact = _non_empty_str(row["fact"], row_path + ".fact")
+        if not _FACT_RE.fullmatch(fact):
+            fail("invalid-value", row_path + ".fact", "invalid fact identifier " + fact)
+        facts.append(fact)
+    return HighRiskCategory(
+        id=raw["id"],
+        version=raw["version"],
+        title=raw["title"],
+        disposition=raw["disposition"],
+        requires_explicit_commitment=_bool(
+            applicability["requires_explicit_commitment"], path + ".applicability.requires_explicit_commitment"
+        ),
+        facts=tuple(facts),
+    )
+
+
+def _parse_high_risk_policy(value: Any, repo_root: Path) -> HighRiskPolicy:
+    obj = require_object(
+        value,
+        "rulepack.high_risk_policy",
+        ("rule_version", "fixture", "content_sha256", "classification_sha256"),
+    )
+    rule_version = opaque_id(obj["rule_version"], "rulepack.high_risk_policy.rule_version")
+    fixture = _relative_fixture_path(obj["fixture"], "rulepack.high_risk_policy.fixture")
+    content_sha256 = require_sha256(obj["content_sha256"], "rulepack.high_risk_policy.content_sha256")
+    classification_sha256 = require_sha256(
+        obj["classification_sha256"], "rulepack.high_risk_policy.classification_sha256"
+    )
+    raw_categories = _load_high_risk_fixture(
+        fixture, rule_version, content_sha256, classification_sha256, repo_root
+    )
+    categories = tuple(
+        _parse_high_risk_category(raw, "high_risk.categories[%d]" % index)
+        for index, raw in enumerate(raw_categories)
+    )
     return HighRiskPolicy(
         rule_version=rule_version,
         fixture=fixture,
         content_sha256=content_sha256,
         classification_sha256=classification_sha256,
-        categories=tuple(categories),
+        categories=categories,
     )
 
 
@@ -557,6 +572,100 @@ def _parse_unknown_disposition(value: Any) -> UnknownDisposition:
         unknown_rule=obj["unknown_rule"],
         uncalibrated_shading_signal=obj["uncalibrated_shading_signal"],
     )
+
+
+def _parse_rulepack_identity(
+    obj: Mapping[str, Any],
+    expected_pack_version: str | None,
+) -> tuple[int, str, str, str]:
+    schema_version = obj["version"]
+    if isinstance(schema_version, bool) or not isinstance(schema_version, int):
+        fail("invalid-type", "rulepack.version", "expected integer schema version")
+    if schema_version != RULEPACK_SCHEMA_VERSION:
+        fail("unsupported-version", "rulepack.version", "unsupported schema version %r" % schema_version)
+    status = _non_empty_str(obj["status"], "rulepack.status")
+    if status in _EXPIRED_STATUSES:
+        fail("expired-version", "rulepack.status", "rule pack is " + status)
+    if status != "active":
+        fail("invalid-value", "rulepack.status", "expected active status")
+    pack_obj = require_object(obj["pack"], "rulepack.pack", ("id", "version"))
+    pack_id = opaque_id(pack_obj["id"], "rulepack.pack.id")
+    pack_version = opaque_id(pack_obj["version"], "rulepack.pack.version")
+    if pack_version not in SUPPORTED_PACK_VERSIONS:
+        fail("unsupported-version", "rulepack.pack.version", "unsupported pack version " + pack_version)
+    if expected_pack_version is not None:
+        expected = opaque_id(expected_pack_version, "expected_pack_version")
+        if pack_version != expected:
+            fail(
+                "expired-version",
+                "rulepack.pack.version",
+                "pack version %s does not match expected %s" % (pack_version, expected),
+            )
+    return schema_version, status, pack_id, pack_version
+
+
+def _parse_rulepack_units(obj: Mapping[str, Any]) -> tuple[tuple[UnitDef, ...], dict[str, UnitDef]]:
+    raw_units = require_sequence(obj["units"], "rulepack.units")
+    if not raw_units:
+        fail("invalid-value", "rulepack.units", "at least one unit is required")
+    units = tuple(_parse_unit(item, "rulepack.units[%d]" % index) for index, item in enumerate(raw_units))
+    _unique(units, "rulepack.units", key=lambda unit: unit.id)
+    return units, {unit.id: unit for unit in units}
+
+
+def _parse_rulepack_profiles(
+    obj: Mapping[str, Any],
+) -> tuple[tuple[PurposeProfile, ...], dict[str, PurposeProfile]]:
+    raw_profiles = require_sequence(obj["purpose_profiles"], "rulepack.purpose_profiles")
+    if not raw_profiles:
+        fail("invalid-value", "rulepack.purpose_profiles", "at least one purpose profile is required")
+    profiles = tuple(
+        _parse_profile(item, "rulepack.purpose_profiles[%d]" % index) for index, item in enumerate(raw_profiles)
+    )
+    _unique(profiles, "rulepack.purpose_profiles", key=lambda profile: profile.id)
+    return profiles, {profile.id: profile for profile in profiles}
+
+
+def _parse_rulepack_rules(obj: Mapping[str, Any]) -> tuple[DeterministicRule, ...]:
+    raw_rules = require_sequence(obj["rules"], "rulepack.rules")
+    if not raw_rules:
+        fail("invalid-value", "rulepack.rules", "at least one deterministic rule is required")
+    rules = tuple(_parse_rule(item, "rulepack.rules[%d]" % index) for index, item in enumerate(raw_rules))
+    _unique(rules, "rulepack.rules", key=lambda rule: rule.id)
+    return rules
+
+
+def _parse_rulepack_slots(
+    obj: Mapping[str, Any],
+    profile_map: Mapping[str, PurposeProfile],
+    unit_map: Mapping[str, UnitDef],
+) -> tuple[CalibrationSlot, ...]:
+    raw_slots = require_sequence(obj["calibration_slots"], "rulepack.calibration_slots")
+    if not raw_slots:
+        fail("invalid-value", "rulepack.calibration_slots", "at least one calibration slot is required")
+    slots = tuple(
+        _parse_slot(item, "rulepack.calibration_slots[%d]" % index, profile_map, unit_map)
+        for index, item in enumerate(raw_slots)
+    )
+    _unique(slots, "rulepack.calibration_slots", key=lambda slot: slot.id)
+    return slots
+
+
+def _check_profile_calibration(
+    profiles: tuple[PurposeProfile, ...],
+    slots: tuple[CalibrationSlot, ...],
+) -> None:
+    for profile in profiles:
+        profile_slots = [slot for slot in slots if slot.purpose_profile == profile.id]
+        if not profile_slots:
+            fail("invalid-value", "rulepack.purpose_profiles", "profile %s has no calibration slot" % profile.id)
+        expected_status = "calibrated" if all(slot.status == "calibrated" for slot in profile_slots) else "uncalibrated"
+        if profile.calibration_status != expected_status:
+            fail(
+                "invalid-value",
+                "rulepack.purpose_profiles",
+                "profile %s calibration_status must be %s" % (profile.id, expected_status),
+            )
 
 
 def parse_rulepack(
@@ -583,67 +692,12 @@ def parse_rulepack(
             "unknown_disposition",
         ),
     )
-    schema_version = obj["version"]
-    if isinstance(schema_version, bool) or not isinstance(schema_version, int):
-        fail("invalid-type", "rulepack.version", "expected integer schema version")
-    if schema_version != RULEPACK_SCHEMA_VERSION:
-        fail("unsupported-version", "rulepack.version", "unsupported schema version %r" % schema_version)
-    status = _non_empty_str(obj["status"], "rulepack.status")
-    if status in _EXPIRED_STATUSES:
-        fail("expired-version", "rulepack.status", "rule pack is " + status)
-    if status != "active":
-        fail("invalid-value", "rulepack.status", "expected active status")
-    pack_obj = require_object(obj["pack"], "rulepack.pack", ("id", "version"))
-    pack_id = opaque_id(pack_obj["id"], "rulepack.pack.id")
-    pack_version = opaque_id(pack_obj["version"], "rulepack.pack.version")
-    if pack_version not in SUPPORTED_PACK_VERSIONS:
-        fail("unsupported-version", "rulepack.pack.version", "unsupported pack version " + pack_version)
-    if expected_pack_version is not None:
-        expected = opaque_id(expected_pack_version, "expected_pack_version")
-        if pack_version != expected:
-            fail(
-                "expired-version",
-                "rulepack.pack.version",
-                "pack version %s does not match expected %s" % (pack_version, expected),
-            )
-    raw_units = require_sequence(obj["units"], "rulepack.units")
-    if not raw_units:
-        fail("invalid-value", "rulepack.units", "at least one unit is required")
-    units = tuple(_parse_unit(item, "rulepack.units[%d]" % index) for index, item in enumerate(raw_units))
-    _unique(units, "rulepack.units", key=lambda unit: unit.id)
-    unit_map = {unit.id: unit for unit in units}
-    raw_profiles = require_sequence(obj["purpose_profiles"], "rulepack.purpose_profiles")
-    if not raw_profiles:
-        fail("invalid-value", "rulepack.purpose_profiles", "at least one purpose profile is required")
-    profiles = tuple(
-        _parse_profile(item, "rulepack.purpose_profiles[%d]" % index) for index, item in enumerate(raw_profiles)
-    )
-    _unique(profiles, "rulepack.purpose_profiles", key=lambda profile: profile.id)
-    profile_map = {profile.id: profile for profile in profiles}
-    raw_rules = require_sequence(obj["rules"], "rulepack.rules")
-    if not raw_rules:
-        fail("invalid-value", "rulepack.rules", "at least one deterministic rule is required")
-    rules = tuple(_parse_rule(item, "rulepack.rules[%d]" % index) for index, item in enumerate(raw_rules))
-    _unique(rules, "rulepack.rules", key=lambda rule: rule.id)
-    raw_slots = require_sequence(obj["calibration_slots"], "rulepack.calibration_slots")
-    if not raw_slots:
-        fail("invalid-value", "rulepack.calibration_slots", "at least one calibration slot is required")
-    slots = tuple(
-        _parse_slot(item, "rulepack.calibration_slots[%d]" % index, profile_map, unit_map)
-        for index, item in enumerate(raw_slots)
-    )
-    _unique(slots, "rulepack.calibration_slots", key=lambda slot: slot.id)
-    for profile in profiles:
-        profile_slots = [slot for slot in slots if slot.purpose_profile == profile.id]
-        if not profile_slots:
-            fail("invalid-value", "rulepack.purpose_profiles", "profile %s has no calibration slot" % profile.id)
-        expected_status = "calibrated" if all(slot.status == "calibrated" for slot in profile_slots) else "uncalibrated"
-        if profile.calibration_status != expected_status:
-            fail(
-                "invalid-value",
-                "rulepack.purpose_profiles",
-                "profile %s calibration_status must be %s" % (profile.id, expected_status),
-            )
+    schema_version, status, pack_id, pack_version = _parse_rulepack_identity(obj, expected_pack_version)
+    units, unit_map = _parse_rulepack_units(obj)
+    profiles, profile_map = _parse_rulepack_profiles(obj)
+    rules = _parse_rulepack_rules(obj)
+    slots = _parse_rulepack_slots(obj, profile_map, unit_map)
+    _check_profile_calibration(profiles, slots)
     root = Path(repo_root).resolve() if repo_root is not None else Path(__file__).resolve().parents[5]
     high_risk = _parse_high_risk_policy(obj["high_risk_policy"], root)
     unknown_disposition = _parse_unknown_disposition(obj["unknown_disposition"])
