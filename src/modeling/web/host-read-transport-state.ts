@@ -4,7 +4,6 @@
  */
 import { randomBytes } from 'node:crypto'
 import type { HostContext } from '../../host/context.js'
-import { activeDelegation } from '../../host/native-delegation.js'
 import type { WorkflowSelectors } from '../rollout.js'
 import type { RevisionProvider } from '../tasks/freshness.js'
 import { isValidLedgerHome } from '../tasks/ledger-path.js'
@@ -15,8 +14,21 @@ import {
   type ModelingReadFailureCode,
   type ModelingReadResult,
 } from './host-read-transport-contract.js'
+import {
+  isRecord,
+  validId,
+  type AgentServices,
+  type MainAgent,
+} from './host-read-transport-guard.js'
+import {
+  isSessionVisible,
+  isValidMainAgent,
+  resolveSessionAccess,
+} from './host-read-transport-visibility.js'
 
-const PLACEHOLDER_IDS = new Set(['unknown-agent', 'unknown-session'])
+export { isRecord, validId, isValidMainAgent, resolveSessionAccess }
+export type { AgentServices, MainAgent } from './host-read-transport-guard.js'
+
 const HOST_OPS = new Set([
   'modeling_task_read',
   'modeling_task_create',
@@ -48,15 +60,6 @@ export type RpcHandler = (
   signal?: unknown,
   peer?: unknown,
 ) => Promise<unknown>
-export interface MainAgent {
-  id: string
-  session: { id: string; header: Record<string, unknown> }
-  options?: unknown
-}
-export interface AgentServices {
-  agents: { get(id: string): unknown }
-  subagents: { rootOf(agent: unknown): unknown }
-}
 export interface InjectedServices extends AgentServices {
   connection?: { rpc?: { handle?: (channel: string, handler: RpcHandler) => unknown } }
   webServer?: unknown
@@ -91,23 +94,6 @@ export interface TransportState {
   getService(name: string): unknown
 }
 
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-function hasControl(value: string): boolean {
-  for (let index = 0; index < value.length; index += 1) {
-    const code = value.charCodeAt(index)
-    if (code <= 0x1f || code === 0x7f) return true
-  }
-  return false
-}
-export function validId(value: unknown): value is string {
-  if (typeof value !== 'string') return false
-  if (value.length === 0 || value.length > 256 || value.trim() !== value) return false
-  if (PLACEHOLDER_IDS.has(value) || hasControl(value)) return false
-  if (value === '.' || value === '..' || value.includes('/') || value.includes('\\')) return false
-  return true
-}
 export function isAbortSignal(value: unknown): value is AbortSignal {
   return typeof AbortSignal !== 'undefined' && value instanceof AbortSignal
 }
@@ -124,11 +110,11 @@ export function isOwnerPeer(peer: unknown): boolean {
     isRecord(peer.auth) && isRecord(peer.auth.principal) && peer.auth.principal.kind === 'owner'
   )
 }
-export function peerKey(peer: unknown): string {
+export function peerKey(peer: unknown): string | null {
   if (isRecord(peer) && typeof peer.id === 'string' && peer.id.trim() !== '') {
     return 'id:' + peer.id
   }
-  return 'owner'
+  return null
 }
 export function success<T>(value: T): ModelingReadResult<T> {
   return { ok: true, value }
@@ -222,95 +208,6 @@ export function createState(
   }
 }
 
-function isMainHeader(header: unknown, sessionId: string): boolean {
-  if (!isRecord(header) || header.id !== sessionId || !validId(sessionId)) return false
-  const origin = header.origin
-  if (origin !== undefined && origin !== 'main') return false
-  if (header.parentSession !== undefined) return false
-  const depth = header.delegationDepth
-  if (depth !== undefined && depth !== 0) return false
-  return true
-}
-function isZeroDepth(options: unknown): boolean {
-  if (options === undefined) return true
-  if (!isRecord(options)) return false
-  const depth = options.subagentDepth
-  return depth === undefined || depth === 0
-}
-export function isValidMainAgent(
-  services: AgentServices,
-  candidate: unknown,
-  sessionId: string,
-): candidate is MainAgent {
-  if (!isRecord(candidate)) return false
-  const id = candidate.id
-  const session = candidate.session
-  if (typeof id !== 'string' || id !== sessionId || !validId(id)) return false
-  if (!isRecord(session) || !isRecord(session.header) || session.id !== id) return false
-  if (!isMainHeader(session.header, id)) return false
-  if (!isZeroDepth(candidate.options)) return false
-  if (activeDelegation(candidate) !== undefined) return false
-  try {
-    if (services.agents.get(id) !== candidate) return false
-    if (services.subagents.rootOf(candidate) !== candidate) return false
-  } catch {
-    return false
-  }
-  return true
-}
-function safeAgentGet(services: AgentServices, sessionId: string): unknown {
-  try {
-    return services.agents.get(sessionId)
-  } catch {
-    return undefined
-  }
-}
-async function isPersistedMainSession(state: TransportState, sessionId: string): Promise<boolean> {
-  const query = state.getService('sessionQuery')
-  if (!isRecord(query)) return false
-  try {
-    if (typeof query.filterSessions === 'function') {
-      const records = await (query.filterSessions as (filters: unknown[]) => unknown).call(query, [
-        { kind: 'id', values: [sessionId] },
-      ])
-      if (!Array.isArray(records)) return false
-      return records.some((record) => isRecord(record) && isMainHeader(record.header, sessionId))
-    }
-    if (typeof query.readSession === 'function') {
-      const snapshot = await (query.readSession as (id: string) => unknown).call(query, sessionId)
-      return isRecord(snapshot) && isMainHeader(snapshot.session, sessionId)
-    }
-    if (typeof query.readSurface === 'function') {
-      const snapshot = await (query.readSurface as (id: string) => unknown).call(query, sessionId)
-      return isRecord(snapshot) && isMainHeader(snapshot.session, sessionId)
-    }
-    if (typeof query.listSessions === 'function') {
-      const records = await (query.listSessions as () => unknown).call(query)
-      if (!Array.isArray(records)) return false
-      return records.some((record) => isRecord(record) && isMainHeader(record.header, sessionId))
-    }
-  } catch {}
-  return false
-}
-export async function resolveSessionAccess(
-  state: TransportState,
-  sessionId: string,
-): Promise<{ agent: MainAgent | null } | null> {
-  const authorized = state.authorized.get(sessionId)
-  if (authorized) {
-    if (isValidMainAgent(state.services, authorized.agent, sessionId)) {
-      return { agent: authorized.agent }
-    }
-    state.authorized.delete(sessionId)
-    return null
-  }
-  const live = safeAgentGet(state.services, sessionId)
-  if (live !== undefined) {
-    return isValidMainAgent(state.services, live, sessionId) ? { agent: live } : null
-  }
-  return (await isPersistedMainSession(state, sessionId)) ? { agent: null } : null
-}
-
 export function addWaiter(state: TransportState, sessionId: string, wake: () => void): void {
   const set = state.waiters.get(sessionId) ?? new Set()
   set.add(wake)
@@ -360,7 +257,9 @@ export function issueCapability(
   taskId: string | null,
   agent: MainAgent | null,
   peer: unknown,
-): Capability {
+): Capability | null {
+  const key = peerKey(peer)
+  if (key === null) return null
   pruneCapabilities(state)
   if (state.capabilities.size >= MAX_CAPABILITIES) evictOldestCapability(state)
   const token = randomBytes(32).toString('base64url')
@@ -371,7 +270,7 @@ export function issueCapability(
     sessionId,
     taskId,
     agent,
-    peerKey: peerKey(peer),
+    peerKey: key,
     expiresAt: createdAt + state.ttlMs,
     createdAt,
     invalidated: false,
@@ -386,6 +285,64 @@ export function issueCapability(
   state.capabilities.set(token, capability)
   return capability
 }
+function syncCapabilityFailure(
+  state: TransportState,
+  capability: Capability,
+  peer: unknown,
+): ModelingReadFailure | null {
+  if (state.disposed || isAbortedPeer(peer)) {
+    return failure('unavailable', 'modeling read transport is unavailable')
+  }
+  if (capability.invalidated || state.now() >= capability.expiresAt) {
+    invalidateCapability(state, capability)
+    return failure('capability_expired', 'read capability is no longer valid')
+  }
+  if (state.capabilities.get(capability.token) !== capability) {
+    return failure('capability_expired', 'read capability is no longer valid')
+  }
+  if (capability.profile !== state.options.profile || capability.peerKey !== peerKey(peer)) {
+    return failure('capability_invalid', 'read capability is not valid')
+  }
+  const caps = selectorCapabilities(state)
+  if (!caps.transport || !caps.projection) {
+    return failure('disabled', 'modeling read transport is disabled')
+  }
+  return null
+}
+export function revalidateCapabilitySync(
+  state: TransportState,
+  capability: Capability,
+  peer: unknown,
+): ModelingReadFailure | null {
+  return syncCapabilityFailure(state, capability, peer)
+}
+async function capabilityVisible(state: TransportState, capability: Capability): Promise<boolean> {
+  if (capability.agent !== null) {
+    if (!isValidMainAgent(state.services, capability.agent, capability.sessionId)) return false
+    return await isSessionVisible(state, capability.sessionId, 'live')
+  }
+  return await isSessionVisible(state, capability.sessionId, 'persisted')
+}
+export async function revalidateCapability(
+  state: TransportState,
+  capability: Capability,
+  peer: unknown,
+): Promise<ModelingReadFailure | null> {
+  const before = syncCapabilityFailure(state, capability, peer)
+  if (before) return before
+  const visible = await capabilityVisible(state, capability)
+  const after = syncCapabilityFailure(state, capability, peer)
+  if (after) return after
+  if (
+    !visible ||
+    (capability.agent !== null &&
+      !isValidMainAgent(state.services, capability.agent, capability.sessionId))
+  ) {
+    invalidateCapability(state, capability)
+    return failure('capability_expired', 'read capability is no longer valid')
+  }
+  return null
+}
 export async function resolveCapability(
   state: TransportState,
   token: string,
@@ -396,21 +353,8 @@ export async function resolveCapability(
   }
   const capability = state.capabilities.get(token)
   if (!capability) return failure('capability_invalid', 'read capability is not valid')
-  if (capability.invalidated || state.now() >= capability.expiresAt) {
-    invalidateCapability(state, capability)
-    return failure('capability_expired', 'read capability is no longer valid')
-  }
-  if (capability.profile !== state.options.profile || capability.peerKey !== peerKey(peer)) {
-    return failure('capability_invalid', 'read capability is not valid')
-  }
-  const visible =
-    capability.agent !== null
-      ? isValidMainAgent(state.services, capability.agent, capability.sessionId)
-      : await isPersistedMainSession(state, capability.sessionId)
-  if (!visible) {
-    invalidateCapability(state, capability)
-    return failure('capability_expired', 'read capability is no longer valid')
-  }
+  const rejected = await revalidateCapability(state, capability, peer)
+  if (rejected) return rejected
   return { ok: true, capability }
 }
 
