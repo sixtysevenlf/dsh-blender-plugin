@@ -27,7 +27,10 @@ import { resolveGatewayPath } from '../../../../src/constants.js'
 import { createGatewayClient } from '../../../../src/gateway-client/index.js'
 import type { GatewayClient, GatewayResult } from '../../../../src/gateway-client/index.js'
 import type { GatewayBinding } from '../../../../src/host/gateway-binding.js'
-import { installNativeDelegation, activeDelegation } from '../../../../src/host/native-delegation.js'
+import {
+  installNativeDelegation,
+  activeDelegation,
+} from '../../../../src/host/native-delegation.js'
 import type { HostContext } from '../../../../src/host/context.js'
 import * as delegationChannel from '../../../../src/host/backend/delegation-channel.js'
 import { resetDnnHomeCache } from '../../../../src/features/dnn/home.js'
@@ -38,10 +41,7 @@ import {
   resolveKernelReadiness,
 } from '../../../../src/modeling/operators/kernel-transport.js'
 import { operatorSelectors, workflowSelectors } from '../../../../src/modeling/rollout.js'
-import {
-  MODELING_ACTION_DESCRIPTORS,
-  TOOL_PARAM_SCHEMAS,
-} from '../../../../shared/protocol/tool-surface.generated.js'
+import { MODELING_ACTION_DESCRIPTORS } from '../../../../shared/protocol/tool-surface.generated.js'
 import { createFakeContext } from '../../../helpers/fake-context.js'
 import { pkgPath } from '../../../helpers/pkg.js'
 
@@ -103,7 +103,10 @@ const disposers: Array<() => void> = []
 const harnesses: GatewayHarness[] = []
 
 type Profile = 'web' | 'desktop'
-type ActImpl = (call: { code: string; instanceId: string }) => Promise<Record<string, unknown>> | Record<string, unknown>
+type ActImpl = (call: {
+  code: string
+  instanceId: string
+}) => Promise<Record<string, unknown>> | Record<string, unknown>
 
 interface Resp {
   status: number
@@ -147,11 +150,7 @@ function isolatedHome(): string {
   return home
 }
 
-function rolloutEnv(
-  profile: Profile,
-  enable: readonly string[],
-  version = ALPHA2,
-): string {
+function rolloutEnv(profile: Profile, enable: readonly string[], version = ALPHA2): string {
   return JSON.stringify({ [profile]: { version, enable: [...enable] } })
 }
 
@@ -691,7 +690,9 @@ describe('kernel transport readiness and registration', () => {
     ]
     for (const [name, plan] of offPlans) {
       const surface = createSurface(gateway, 'web', plan)
-      expect(surface.fake.tools.map((tool) => tool.name).sort(), name).toEqual([...SIX_TOOLS].sort())
+      expect(surface.fake.tools.map((tool) => tool.name).sort(), name).toEqual(
+        [...SIX_TOOLS].sort(),
+      )
       const opTool = surface.tool('blender_op')
       const props = asRecord(asRecord(opTool.parameters).properties)
       expect(props.modeling, name).toBeUndefined()
@@ -824,14 +825,20 @@ describe('kernel transport readiness and registration', () => {
     expect(asRecord(revoked.failure).code).toBe('scope_forbidden')
     expect(gateway.actCalls).toHaveLength(1)
 
-    const release = await gateway.rawCall('/release', { holder: 'plugin-pid-' + String(process.pid) })
-    expect(release.status, release.text).toBe(200)
-    const otherLease = await gateway.rawCall('/lease', { holder: 'other' }, {
-      'x-dsh-host-id': HOST_ID,
-      'x-dsh-session-id': 'root',
-      'x-dsh-agent-id': 'root',
-      'x-dsh-agent-role': 'main',
+    const release = await gateway.rawCall('/release', {
+      holder: 'plugin-pid-' + String(process.pid),
     })
+    expect(release.status, release.text).toBe(200)
+    const otherLease = await gateway.rawCall(
+      '/lease',
+      { holder: 'other' },
+      {
+        'x-dsh-host-id': HOST_ID,
+        'x-dsh-session-id': 'root',
+        'x-dsh-agent-id': 'root',
+        'x-dsh-agent-role': 'main',
+      },
+    )
     expect(otherLease.status, otherLease.text).toBe(200)
     const leased = await surface.run('blender_op', writeArgs(), execMain())
     expect(violations(tool.output.schema, leased)).toEqual([])

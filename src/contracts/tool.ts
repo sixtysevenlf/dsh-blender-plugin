@@ -16,9 +16,12 @@ import { issueDelegation } from '../host/backend/delegation-channel.js'
 import { losslessSanitize } from './lossless.js'
 import { cardPresenters } from '../ui/cards.js'
 import {
+  buildKernelModelingOpOutputSchema,
+  buildKernelModelingOpParameters,
   buildModelingOpOutputSchema,
   buildModelingOpParameters,
   legalModelingOps,
+  type KernelModelingSurface,
   type ModelingOpToolSpec,
 } from './modeling-op.js'
 import {
@@ -145,6 +148,29 @@ export function vModelingOpTool(ops: readonly string[], spec: ModelingOpToolSpec
     spec.description,
     buildModelingOpParameters(legal),
     buildModelingOpOutputSchema(legal),
+    spec.render,
+    spec.execute,
+    spec,
+  )
+}
+
+/**
+ * 1.8 controlled kernel surface: H host-local ops still pass through
+ * legalModelingOps, while P ops can only come from the trusted kernel surface.
+ * With no legal op the original legacy tool is returned unchanged.
+ */
+export function vKernelModelingOpTool(
+  hostOps: readonly string[],
+  kernel: KernelModelingSurface,
+  spec: ModelingOpToolSpec,
+): ToolDefinition {
+  const legalHost = legalModelingOps(hostOps)
+  if (legalHost.length === 0 && kernel.legalOps().length === 0) return vTool('blender_op', spec)
+  return defineWrappedTool(
+    'blender_op',
+    spec.description,
+    buildKernelModelingOpParameters(legalHost, kernel),
+    buildKernelModelingOpOutputSchema(legalHost, kernel),
     spec.render,
     spec.execute,
     spec,
