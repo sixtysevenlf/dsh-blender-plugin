@@ -1161,6 +1161,42 @@
         "modeling_revision_conflict",
         "out_of_range"
       ]
+    },
+    {
+      "op": "modeling_evaluate",
+      "owner": "P",
+      "tier": "blender-session",
+      "effect": "read",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "为指定任务与验收版本记录当前对象的几何观察及独立质量判定",
+      "parameters": {
+        "target": {
+          "type": "resource",
+          "required": true
+        },
+        "task_id": {
+          "type": "id",
+          "required": true
+        },
+        "acceptance_version": {
+          "type": "revision",
+          "required": true
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "session_required",
+        "session_not_ready",
+        "unsupported",
+        "modeling_resource_missing",
+        "modeling_revision_conflict",
+        "modeling_coverage_incomplete"
+      ]
     }
   ],
   "errors": {
