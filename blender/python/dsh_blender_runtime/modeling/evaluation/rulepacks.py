@@ -750,6 +750,6 @@ def load_rulepack(
 ) -> RulePack:
     file_path = Path(path)
     if not file_path.is_file():
-        fail("missing-rulepack", "path", "missing rule pack fixture: " + str(file_path))
+        fail("missing-rulepack", "path", "missing rule pack fixture")
     data = parse_json_strict(file_path.read_text(encoding="utf-8"))
     return parse_rulepack(data, repo_root=repo_root, expected_pack_version=expected_pack_version)

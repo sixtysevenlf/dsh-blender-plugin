@@ -37,7 +37,15 @@ _APPROVAL_ANCHOR_DIGEST = "b74c6d5111587a760c5af279eab40fc570d7b6d4d82ad6390fed4
 
 
 def _packaged_policy_path() -> Path:
-    return Path(__file__).resolve().parents[5] / PACKAGED_POLICY_RELATIVE_PATH
+    package_root = Path(__file__).resolve().parents[5]
+    candidate = package_root / PACKAGED_POLICY_RELATIVE_PATH
+    try:
+        resolved = candidate.resolve()
+    except OSError:
+        fail("invalid-value", "packaged_policy.path", "packaged policy path cannot be resolved")
+    if not resolved.is_relative_to(package_root):
+        fail("invalid-value", "packaged_policy.path", "packaged policy escapes package root")
+    return candidate
 
 
 def _exact_str(value: Any, path: str, expected: str) -> str:
@@ -125,8 +133,12 @@ def load_packaged_policy() -> RulePack:
     """从包内固定位置加载已批准评估策略；缺失或改写一律失败关闭。"""
     path = _packaged_policy_path()
     if not path.is_file():
-        fail("missing-packaged-policy", "packaged_policy", "missing packaged approved policy: " + str(path))
-    raw = parse_json_strict(path.read_text(encoding="utf-8"))
+        fail("missing-packaged-policy", "packaged_policy", "missing packaged approved policy")
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        fail("missing-packaged-policy", "packaged_policy", "missing packaged approved policy")
+    raw = parse_json_strict(text)
     obj = require_object(
         raw,
         "packaged_policy",
