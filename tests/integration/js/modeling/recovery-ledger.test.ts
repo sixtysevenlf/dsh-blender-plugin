@@ -98,7 +98,7 @@ function makeProvider(state: ProviderState) {
     recoveryState: (resourceId: string): RecoveryFact | undefined => {
       if (state.throwRecovery) throw new Error('persistent recovery state unavailable')
       if (state.invalidRecovery) return { status: 'unknown' } as RecoveryFact
-      let table: Record<string, RecoveryFact> = {}
+      let table: Record<string, RecoveryFact>
       try {
         table = JSON.parse(readFileSync(state.taintFile, 'utf8')) as Record<string, RecoveryFact>
       } catch {

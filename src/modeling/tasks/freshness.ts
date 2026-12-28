@@ -210,7 +210,7 @@ function matchesArchive(stored: unknown, archived: unknown): boolean {
 function recoveryBlocked(snapshot: Snapshot, resourceId: string): boolean {
   if (typeof snapshot.provider.recoveryState !== 'function') return false
   if (snapshot.recovery.has(resourceId)) return snapshot.recovery.get(resourceId) ?? true
-  let blocked = true
+  let blocked: boolean
   try {
     const value: unknown = snapshot.provider.recoveryState(resourceId)
     blocked = value !== undefined && value !== null
