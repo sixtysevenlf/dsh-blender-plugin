@@ -106,6 +106,31 @@ merge-base with `origin/main`, `scripts/coverage-diff.mjs` compares against that
 `scripts/check-coverage.mjs` reads only `config/coverage-thresholds.json`. The `coverage-check` gate
 row owns the final verdict.
 
+## Modeling workflow
+
+The modeling workflow spans pure rules, contract/integration tests and real-Blender fixtures; see
+[docs/modeling/architecture.md](../docs/modeling/architecture.md) for the boundaries and
+[docs/modeling/rollout-and-rollback.md](../docs/modeling/rollout-and-rollback.md) for the opt-in
+matrix.
+
+- **Pure rules and contracts:** pytest suites under `tests/unit/python` (inventory, GN action and
+  guard contracts, modifier effects, mesh fix/sculpt contracts, pure adapters) and Vitest suites
+  under `tests/unit/js/modeling`, `tests/contract/modeling` and `tests/integration/js/modeling`.
+  They never start Blender; fake bpy is only for pure logic and is not final semantic evidence.
+  Contract tests freeze the declared 30 modeling actions (29 wired at runtime; `modeling_box_create`
+  is declaration-only), version 1 receipts, evaluation/delivery separation and dual-target adapters.
+- **Real Blender 4.2 semantics:** fixtures under `tests/integration/blender/modeling/` run in an
+  isolated Blender 4.2 background process through
+  `node scripts/modeling-bpy-fixture.mjs tests/integration/blender/modeling/gn_guard.py`. The runner
+  needs `DSH_BLENDER_EXE` (or `.cache/blender-4.2.23`), uses factory startup, offline mode and
+  isolated user directories, and requires a completion receipt. A missing supported Blender is not a
+  pass: report the fixture as not verified/degraded.
+- **Host and dual-target evidence:** `tests/integration/js/modeling/evidence-reopen-e2e.test.ts`,
+  `tests/integration/js/modeling/gn-ptc.test.ts` and
+  `tests/integration/js/modeling/vision-call-boundary.test.ts` exercise host-side wiring with fake
+  or ephemeral backends; real DSH Web/Desktop runs are separate evidence and are not implied by a
+  green Vitest run. The formal replay is not finished and the desktop read-only UI is not verified.
+
 ## Gate rows
 
 Gate rows own the checks that used to have mirror tests; the mirrors are deleted and the rows run
