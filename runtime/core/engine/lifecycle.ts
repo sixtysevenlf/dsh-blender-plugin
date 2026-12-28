@@ -6,6 +6,8 @@ import type { EventLogger } from '#shared/observability/types.js'
 import { errorMessage } from '../json.js'
 import type { EngineMetrics } from './index.js'
 import type { AddonClient as AddonClientType } from '../../transport/probes.js'
+import type { GatewayMetrics } from '../observability/metrics.js'
+import type { BpyEvidenceCache } from '../observability/bpy-evidence.js'
 
 export interface RenderFlagView {
   present: boolean
@@ -48,6 +50,7 @@ export function createEngineMetrics(): EngineMetrics {
     lastRequestId: null,
     lastAddonRequestId: null,
     lastInstanceId: null,
+    inflightRecords: [],
   }
   return metrics
 }
@@ -158,6 +161,19 @@ function addonSendIds(
   return { requestId, addonRequestId, instanceId }
 }
 
+function addonInstanceId(
+  addon: AddonClientType,
+  opts: { instanceId?: string } | undefined,
+  observation: ReturnType<typeof snapshotObservationContext>,
+): string {
+  if (typeof opts?.instanceId === 'string' && opts.instanceId) return opts.instanceId
+  if (typeof observation?.instanceId === 'string' && observation.instanceId)
+    return observation.instanceId
+  const instances = gatewayInstances(addon)
+  const ready = instances?.find((x) => x.ready)
+  return ready?.instanceId || 'unknown'
+}
+
 function logAddonRequestCompleted(
   logger: EventLogger | undefined,
   type: string,
@@ -188,6 +204,9 @@ function recordAddonSendFailure(
   now: () => number,
   startedAt: number,
   logger: EventLogger | undefined,
+  gatewayMetrics?: GatewayMetrics,
+  bpyEvidence?: BpyEvidenceCache,
+  instanceId?: string,
 ): Error {
   const message = errorMessage(error)
   const at = now()
@@ -211,6 +230,42 @@ function recordAddonSendFailure(
   metrics.lastInstanceId = ids.instanceId
   if (failureCode === 'human_paused') metrics.aiPausedAt = at
   const classification = classifyAddonFailure(error)
+  if (gatewayMetrics) {
+    const code = typeof failureCode === 'string' ? failureCode : ''
+    const outcome =
+      classification.kind === 'timeout'
+        ? 'timeout'
+        : classification.transport
+          ? code.includes('invalid') || code.includes('response')
+            ? 'invalid_response'
+            : code.includes('disconnect') ||
+                code.includes('connection') ||
+                code.includes('no_addon') ||
+                code.includes('handshake')
+              ? 'disconnected'
+              : 'transport_error'
+          : 'business_error'
+    try {
+      gatewayMetrics.recordAddon({ outcome, durationMs: Math.max(0, at - startedAt) })
+    } catch {
+      /* metrics must not mask the request failure */
+    }
+  }
+  if (bpyEvidence) {
+    try {
+      if (classification.transport)
+        bpyEvidence.clear(instanceId && instanceId !== 'unknown' ? instanceId : undefined)
+      else
+        bpyEvidence.finish(instanceId || 'unknown', {
+          ok: false,
+          source: 'engine',
+          ...(typeof failureCode === 'string' ? { errorCode: failureCode } : {}),
+          error: message.slice(0, 300),
+        })
+    } catch {
+      /* evidence must not mask errors */
+    }
+  }
   if (classification.transport) metrics.timeouts++
   metrics.lastOutcome =
     classification.kind === 'timeout'
@@ -255,12 +310,38 @@ function recordAddonSendFailure(
   return err
 }
 
+function makeInflightRecord(
+  type: string,
+  observation: { requestId?: unknown } | null | undefined,
+  instanceId: string,
+  startedAt: number,
+  timeout: number,
+): Record<string, unknown> {
+  return {
+    type,
+    requestId: observation?.requestId ?? null,
+    addonRequestId: null,
+    instanceId,
+    startedAt,
+    timeoutMs: timeout,
+    deadline: startedAt + timeout,
+  }
+}
+
+function removeInflightRecord(metrics: EngineMetrics, record: Record<string, unknown>): void {
+  if (!Array.isArray(metrics.inflightRecords)) return
+  const idx = metrics.inflightRecords.indexOf(record)
+  if (idx >= 0) metrics.inflightRecords.splice(idx, 1)
+}
+
 export function installAddonSend(
   addon: AddonClientType,
   metrics: EngineMetrics,
   readRenderFlag: () => RenderFlagView,
   logger?: EventLogger,
   clock?: () => number,
+  gatewayMetrics?: GatewayMetrics,
+  bpyEvidence?: BpyEvidenceCache,
 ): void {
   const rawSend = addon.send.bind(addon)
   const now = (): number => {
@@ -286,8 +367,46 @@ export function installAddonSend(
     metrics.inflight++
     metrics.lastCmd = type
     metrics.lastCmdAt = startedAt
+    const instanceId = addonInstanceId(addon, opts, observation)
+    const timeout = Math.max(1, Number(timeoutMs) || 120000)
+    const inflightRecord = makeInflightRecord(type, observation, instanceId, startedAt, timeout)
+    if (Array.isArray(metrics.inflightRecords)) metrics.inflightRecords.push(inflightRecord)
+    try {
+      gatewayMetrics?.addonBegin()
+    } catch {
+      /* ignore */
+    }
+    try {
+      bpyEvidence?.begin(instanceId, { source: 'engine' })
+    } catch {
+      /* ignore */
+    }
     try {
       const result = await rawSend(type, params, timeoutMs, opts)
+      try {
+        gatewayMetrics?.recordAddon({
+          outcome: 'success',
+          durationMs: Math.max(0, now() - startedAt),
+        })
+      } catch {
+        /* ignore */
+      }
+      try {
+        const failed =
+          result !== null &&
+          typeof result === 'object' &&
+          !Array.isArray(result) &&
+          (result as { ok?: unknown }).ok === false
+        if (failed)
+          bpyEvidence?.finish(instanceId, {
+            ok: false,
+            source: 'engine',
+            error: 'addon returned ok=false',
+          })
+        else bpyEvidence?.finish(instanceId, { ok: true, source: 'engine' })
+      } catch {
+        /* ignore */
+      }
       metrics.lastOkAt = now()
       metrics.lastOutcome = 'success'
       metrics.lastRequestId = observation?.requestId ?? null
@@ -313,9 +432,18 @@ export function installAddonSend(
         now,
         startedAt,
         logger,
+        gatewayMetrics,
+        bpyEvidence,
+        instanceId,
       )
     } finally {
       metrics.inflight--
+      removeInflightRecord(metrics, inflightRecord)
+      try {
+        gatewayMetrics?.addonEnd()
+      } catch {
+        /* ignore */
+      }
     }
   }
 }

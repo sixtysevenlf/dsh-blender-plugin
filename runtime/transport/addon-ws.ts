@@ -82,12 +82,38 @@ export interface AddonGatewayOptions {
   events?: EventLogger
   logger?: EventLogger
   clock?: () => number
+  bpyEvidence?: BpyEvidenceClearer
 }
 
 /**
  * Gateway-side addon endpoint. Attach to the single HTTP server with attach();
  * the /addon upgrade path shares that server's port (no second listener).
  */
+function normalizeAddonLogState(
+  raw: Record<string, unknown>,
+  fallbackInstanceId: string | null,
+): NonNullable<AddonInstanceView['logState']> {
+  const str = (v: unknown, fallback = ''): string =>
+    typeof v === 'string' ? v.slice(0, 512) : fallback
+  const num = (v: unknown, fallback = 0): number =>
+    typeof v === 'number' && Number.isFinite(v) ? v : fallback
+  return {
+    logDir: str(raw.logDir),
+    logPath: str(raw.logPath),
+    pid: num(raw.pid),
+    level: str(raw.level, 'info'),
+    maxBytes: num(raw.maxBytes),
+    keep: num(raw.keep),
+    degraded: raw.degraded === true,
+    lastError: typeof raw.lastError === 'string' ? raw.lastError.slice(0, 500) : null,
+    instanceId: str(raw.instanceId, fallbackInstanceId || ''),
+  }
+}
+
+interface BpyEvidenceClearer {
+  clear(instanceId?: string): void
+}
+
 export class AddonGateway {
   readonly gatewayId: string
   readonly instances = new Map<string, AddonInstanceView>()
@@ -95,6 +121,7 @@ export class AddonGateway {
   lastHandshakeError: AddonHandshakeError | null = null
   /** Bounded handshake rejection history (most recent last). */
   readonly handshakeHistory: AddonHandshakeError[] = []
+  private readonly bpyEvidence?: BpyEvidenceClearer
   private readonly sockets = new Set<Connection>()
   private readonly broker: AddonRequestBroker<Connection>
   private readonly heartbeatMs: number
@@ -109,6 +136,7 @@ export class AddonGateway {
   private closed = false
 
   constructor(opts: AddonGatewayOptions = {}) {
+    this.bpyEvidence = opts.bpyEvidence
     this.gatewayId = opts.gatewayId || 'gw-' + randomUUID()
     this.heartbeatMs = opts.heartbeatMs || HEARTBEAT_MS
     this.deadAfterMs = opts.deadAfterMs || HEARTBEAT_DEAD_MS
@@ -461,6 +489,38 @@ export class AddonGateway {
       return
     }
     if (msg.type === 'event') {
+      const eventName =
+        typeof msg.name === 'string' ? msg.name : typeof msg.event === 'string' ? msg.event : ''
+      const instanceId = conn.instance?.instanceId || null
+      if (eventName === 'log_state') {
+        const payload =
+          msg.payload && typeof msg.payload === 'object' && !Array.isArray(msg.payload)
+            ? (msg.payload as Record<string, unknown>)
+            : msg
+        const logState = normalizeAddonLogState(payload, instanceId)
+        if (instanceId) {
+          const view = this.instances.get(instanceId)
+          if (view) view.logState = logState
+        }
+        if (logState.degraded) {
+          try {
+            this.logger?.error('addon_log_degraded', {
+              instanceId: logState.instanceId,
+              logDir: logState.logDir,
+              logPath: logState.logPath,
+              pid: logState.pid,
+              degraded: true,
+              lastError: logState.lastError,
+            })
+          } catch {
+            /* ignore */
+          }
+          this.onEvent?.({
+            ...logState,
+            type: 'addon_log_degraded',
+          })
+        }
+      }
       this.onEvent?.({
         ...msg,
         type: 'event',
@@ -480,6 +540,7 @@ export class AddonGateway {
 
   /** Register a ready instance and retire the connection it replaced. */
   registerInstance(view: AddonInstanceView, superseded: Connection | null): void {
+    this.bpyEvidence?.clear(view.instanceId)
     view.connected = true
     view.lastHandshakeFailure = null
     this.instances.set(view.instanceId, view)
@@ -553,6 +614,7 @@ export class AddonGateway {
         current.connected = false
         current.lastSeen = Date.now()
         current.lastDisconnect = { code: 'connection_closed', message: reason, reason, at }
+        this.bpyEvidence?.clear(conn.instance.instanceId)
         this.failPending(conn.instance.instanceId, reason)
         try {
           this.logger?.error('addon_disconnected', {

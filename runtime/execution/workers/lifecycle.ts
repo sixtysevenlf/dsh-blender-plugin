@@ -1,6 +1,6 @@
 // worker 生命周期：stop/restart/空闲回收
 import type { WorkersCtx } from './api.js'
-import { workerAlive, workerCall, workerState } from './api.js'
+import { isWorkerRpcError, workerAlive, workerCall, workerState } from './api.js'
 import { workerStart } from './worker-start.js'
 
 export async function workerStop(
@@ -16,9 +16,37 @@ export async function workerStop(
   w.state = 'stopping'
   w.ready = false
   let bye = null
+  const rpcStarted = Date.now()
   try {
     bye = await workerCall(w, { op: 'shutdown' }, 8000)
+    try {
+      ctx.gatewayMetrics?.recordWorkerRpc({
+        op: 'shutdown',
+        outcome: 'success',
+        durationMs: Date.now() - rpcStarted,
+      })
+    } catch {
+      /* ignore */
+    }
   } catch (e) {
+    try {
+      const outcome = isWorkerRpcError(e)
+        ? e.rpcReason === 'worker_timeout'
+          ? 'timeout'
+          : e.rpcReason === 'worker_closed'
+            ? 'worker_closed'
+            : 'worker_eof'
+        : 'error'
+      ctx.gatewayMetrics?.recordWorkerRpc({
+        op: 'shutdown',
+        outcome,
+        durationMs: Date.now() - rpcStarted,
+      })
+      if (isWorkerRpcError(e) && e.malformedLines > 0)
+        ctx.gatewayMetrics?.recordMalformedLines(e.malformedLines)
+    } catch {
+      /* ignore */
+    }
     /* 直接杀 */
   }
   await new Promise<void>((r) => setTimeout(r, 300))

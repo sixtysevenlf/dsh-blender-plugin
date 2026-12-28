@@ -297,6 +297,13 @@ function watchWorkerExit(ctx: WorkersCtx, w: WorkerRecord, handle: ProcessHandle
         'worker exited unexpectedly (code=' + String(code) + ', signal=' + String(signal) + ')'
       ctx.metrics.workerExits = Number(ctx.metrics.workerExits || 0) + 1
     }
+    try {
+      const reason = expected ? 'stop' : code === 0 && signal === null ? 'exit' : 'error'
+      ctx.gatewayMetrics?.recordWorkerExit(reason)
+      ctx.gatewayMetrics?.recordWorkerStates(ctx.WORKERS)
+    } catch {
+      /* ignore */
+    }
     emitWorkerEvent(ctx, expected ? 'info' : 'error', 'worker_exited', {
       name: w.name,
       workerName: w.name,
@@ -319,6 +326,26 @@ export async function workerStart(
 ): Promise<Record<string, unknown>> {
   const w = workerState(ctx, nameArg !== undefined ? nameArg : opts.name)
   if (workerAlive(w) && w.ready) return workerSnapshot(w)
+  try {
+    return await workerStartInner(ctx, w, opts)
+  } catch (e) {
+    try {
+      ctx.gatewayMetrics?.recordWorkerStart('failed')
+      ctx.gatewayMetrics?.recordWorkerExit('spawn_failed')
+      ctx.gatewayMetrics?.recordWorkerStates(ctx.WORKERS)
+    } catch {
+      /* ignore */
+    }
+    throw e
+  }
+}
+
+async function workerStartInner(
+  ctx: WorkersCtx,
+  w: WorkerRecord,
+  opts: Record<string, unknown>,
+  _nameArg?: unknown,
+): Promise<Record<string, unknown>> {
   // 预检必须在 prepareBootFile 写盘与 spawn 之前：exe 为空时不再触发 Node 原始 TypeError。
   assertBlenderExe(ctx.blenderExe, blenderExeSource(ctx.config))
   if (w.child) {
@@ -366,5 +393,11 @@ export async function workerStart(
   // 在 start 时做一次极小 warmup（64×36），把这一秒付掉；之后每次 see 才是 10–40ms。
   let warm: Record<string, unknown> | null = null
   if (opts.warmup !== false) warm = await warmupWorker(w)
+  try {
+    ctx.gatewayMetrics?.recordWorkerStart('success')
+    ctx.gatewayMetrics?.recordWorkerStates(ctx.WORKERS)
+  } catch {
+    /* ignore */
+  }
   return Object.assign(workerSnapshot(w), { hello: info.ok, warmup: warm })
 }

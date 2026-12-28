@@ -949,15 +949,6 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "runtime/http/routes/health.ts",
-      "name": "createHealthRoutes",
-      "lines": 94,
-      "classification": "dispatch-table",
-      "reason": "HTTP route table: one handler per health/status endpoint.",
-      "owner": "runtime",
-      "reviewBy": "2027-06-30"
-    },
-    {
       "file": "runtime/http/routes/session/api.ts",
       "name": "runSessionAction",
       "lines": 87,
@@ -1477,6 +1468,78 @@
       "classification": "dispatch-table",
       "reason": "Worker API factory: one handler per worker start/exec/status/stop/restart op.",
       "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/app.ts",
+      "name": "createAppFacade",
+      "lines": 114,
+      "classification": "orchestration",
+      "reason": "App facade lifecycle: start/stop rollback, health monitor and closeObservability are one stateful orchestration.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/core/engine/lifecycle.ts",
+      "name": "recordAddonSendFailure",
+      "lines": 114,
+      "classification": "orchestration",
+      "reason": "Engine addon failure classification and structured event assembly for one request boundary.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/core/engine/lifecycle.ts",
+      "name": "installAddonSend",
+      "lines": 118,
+      "classification": "orchestration",
+      "reason": "Engine addon send wrapper: render guard, inflight, metrics, evidence and failure classification for one call.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/core/engine/lifecycle.ts",
+      "name": "<anonymous>",
+      "lines": 100,
+      "classification": "orchestration",
+      "reason": "Wrapped addon send: request lifecycle, evidence and failure metrics in one closure.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/core/observability/collectors.ts",
+      "name": "createBpyCollector",
+      "lines": 120,
+      "classification": "orchestration",
+      "reason": "Bpy evidence collector: expected instance, in-flight, stale and failure classification for one health source.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/core/observability/collectors.ts",
+      "name": "collect",
+      "lines": 115,
+      "classification": "orchestration",
+      "reason": "Bpy collector body: cache snapshot and evidence state validation rules.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/core/observability/metrics.ts",
+      "name": "createGatewayMetrics",
+      "lines": 102,
+      "classification": "dispatch-table",
+      "reason": "Gateway metrics factory: one declaration/method per fixed metric family and snapshot API.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/http/host/scene-items.ts",
+      "name": "buildHostStateOutput",
+      "lines": 84,
+      "classification": "formatting",
+      "reason": "Host state response formatter: stable legacy field order plus diagnostics block.",
+      "owner": "host",
       "reviewBy": "2027-06-30"
     }
   ]

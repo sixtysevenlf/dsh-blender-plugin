@@ -4,6 +4,7 @@ import { StringDecoder } from 'node:string_decoder'
 import type { ChildProcess } from 'node:child_process'
 import type { ProcessSupervisor } from '../../capabilities/process-supervisor.js'
 import type { EventLogger } from '#shared/observability/types.js'
+import type { GatewayMetrics } from '../../core/observability/metrics.js'
 import { appendTextCapture, captureMeta, createTextCapture } from '../capture.js'
 import type { TextCapture } from '../capture.js'
 import { redactText } from '#shared/observability/redact.js'
@@ -18,6 +19,7 @@ export interface WorkersDeps {
   pyImportExpr: (addr: string) => string
   supervisor?: ProcessSupervisor
   logger?: EventLogger
+  gatewayMetrics?: GatewayMetrics
 }
 
 export interface WorkerRecord {
@@ -63,6 +65,7 @@ export interface WorkersCtx {
   WORKER_PORT: number
   supervisor?: ProcessSupervisor
   logger?: EventLogger
+  gatewayMetrics?: GatewayMetrics
 }
 
 export function workerKey(n: unknown): string {

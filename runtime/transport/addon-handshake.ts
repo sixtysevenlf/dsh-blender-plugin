@@ -228,6 +228,18 @@ export interface AddonInstanceView {
     reason?: string
     at: number
   } | null
+  /** Canonical addon log_state reported over the existing event frame. */
+  logState?: {
+    logDir: string
+    logPath: string
+    pid: number
+    level: string
+    maxBytes: number
+    keep: number
+    degraded: boolean
+    lastError: string | null
+    instanceId: string
+  } | null
 }
 
 /** Return the instance registry when `addon` is a Gateway client (3.1), null for the legacy TCP client. */
