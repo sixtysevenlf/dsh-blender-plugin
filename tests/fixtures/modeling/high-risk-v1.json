@@ -1,0 +1,254 @@
+{
+  "version": 1,
+  "rule_version": "high-risk-v1",
+  "status": "approved",
+  "approval": {
+    "state": "approved",
+    "origin": "developer_explicit_content_acceptance",
+    "approved_by": "sixtysevenlf",
+    "approved_at": "2026-12-28",
+    "decision_ref": "ask_91a659912f7cbe496e80adef",
+    "decision_quote": "批准这五类规则和对应正文",
+    "purpose": "作为 6.4 的开发依据",
+    "includes_exemptions": false,
+    "is_individual_waiver": false,
+    "task_checked": false,
+    "self_report_replaces_record": false,
+    "authority": "本记录仅由开发者明确内容验收构成；Agent 自报、普通文本、工具参数或模型自述不得替换本记录，也不构成任何个别风险豁免",
+    "boundaries": [
+      "仅限这五类规则及对应正文（high-risk-v1）",
+      "不含任何豁免或其它政策",
+      "不得将本批准用作任何个别风险豁免；每个高风险 finding 仍须修复，或取得宿主从真实用户事件签发的有效 HumanDecisionRef 后按该绑定范围放行并持续披露",
+      "本批准仅作为 6.4 的开发依据，不实现或开启 6.4 高风险门，不改变功能旗标",
+      "技术任务勾选仍由主代理与开发者处理，本记录不代勾"
+    ],
+    "note": "2026-12-28 开发者 sixtysevenlf 在事件 ask_91a659912f7cbe496e80adef 中明确接受草案 high-risk-v1.draft.1 的五类规则与对应正文，作为 6.4 的开发依据。范围仅此五类及对应正文。"
+  },
+  "scope_note": "本规则只按明确用途与可观察求值证据判定高风险；不写通用审美分数，不给未测量的预算、着色或比例阈值填数。稳定版本 high-risk-v1 已记录开发者内容验收；后续改类或范围外发布仍须开发者验收。",
+  "ownership": {
+    "rule_owner": "建模评估领域负责人（P 线 evaluation）",
+    "delivery_policy": "版本化交付策略；稳定版本 high-risk-v1",
+    "extraction_owner": "P 线求值观察提取（6.2/6.3）",
+    "gate_consumer": "高风险门（6.4 只消费已批准的规则版本，不私改分类）",
+    "change_process": "改类必须评审、递增 rule_version，并同步 tests/unit/python/test_modeling_high_risk_policy.py、tests/fixtures/modeling/high-risk-v1.json 与 docs/modeling/high-risk-policy.md",
+    "content_acceptance": "技能参考正文与策略已记录开发者明确内容验收（见 approval）；后续改类、范围外内容或再次发布仍须开发者明确内容验收并记录授权"
+  },
+  "principles": [
+    "只按明确用途与可观察求值证据分类，不按审美或风格打分",
+    "不写未测量的预算、着色或比例阈值；观察事实使用精确布尔或拓扑事实",
+    "开放边界、普通极点、四边面比例与风格化法线不得普遍判为高风险",
+    "高风险必须修复，或取得宿主从真实用户事件签发的有效 HumanDecisionRef；Agent 自标、普通文本、预算与自述不得豁免",
+    "未知或覆盖不足单列 degraded，不得当作低风险或可豁免"
+  ],
+  "categories": [
+    {
+      "id": "non-finite-coordinates",
+      "title": "求值几何含非有限坐标",
+      "version": "high-risk-v1",
+      "disposition": "high_risk_block",
+      "applicability": {
+        "purpose": [
+          "任何需要读取、测量、导出或交付求值几何的任务"
+        ],
+        "requires_explicit_commitment": false,
+        "not_applicable_when": [
+          "尚未取得完整求值结果时按覆盖不足 degraded 处理，不据此判高风险"
+        ]
+      },
+      "observable_evidence": [
+        {
+          "fact": "evaluated_vertex_coordinate_non_finite",
+          "observation": "完整修改器与节点栈求值后的任一顶点坐标分量为 NaN 或 ±Inf",
+          "locator": "资源稳定引用、顶点索引、坐标分量",
+          "threshold": null
+        }
+      ],
+      "counterexamples": [
+        "有限坐标的低模轮廓折线或风格化着色是外观事实，不是高风险",
+        "仅观察基础网格且 live 栈尚未求值时属于覆盖不足 degraded，不是高风险"
+      ],
+      "basis": [
+        "modeling-evaluation: 高风险缺陷不能被自标例外、模型自述接受或预算掩盖",
+        "非有限坐标使测量、导出与后续求值不可用"
+      ],
+      "owner": "P 线评估提取（6.2/6.3）；规则由建模评估领域负责人维护",
+      "required_action": "先修复；否则仅在取得绑定当前几何指纹与规则版本的有效 HumanDecisionRef 后按该范围放行并持续披露"
+    },
+    {
+      "id": "evaluation-unavailable",
+      "title": "完整求值栈无法求值",
+      "version": "high-risk-v1",
+      "disposition": "high_risk_block",
+      "applicability": {
+        "purpose": [
+          "需要完整求值产物进行测量、验收或交付的任务"
+        ],
+        "requires_explicit_commitment": false,
+        "not_applicable_when": [
+          "仅因规则或检查尚未实现、未覆盖而缺少结果时属于 degraded，不是本类别"
+        ]
+      },
+      "observable_evidence": [
+        {
+          "fact": "evaluated_stack_failed",
+          "observation": "对完整修改器与节点栈求值时依赖或求值器报错，或未产生所求的求值几何（区别于覆盖缺口）",
+          "locator": "资源稳定引用、资源修订、错误码或求值失败位置",
+          "threshold": null
+        }
+      ],
+      "counterexamples": [
+        "规则未实现或仅取得基础网格属于覆盖不足 degraded，不得记为高风险",
+        "无 live 修改器的普通网格读取成功但面数较高是风格或预算事实，不是高风险"
+      ],
+      "basis": [
+        "modeling-evaluation: 验收读取完整求值栈并与资源版本绑定",
+        "无法求值则无法核对或交付该资源，必须阻断而非假报通过"
+      ],
+      "owner": "P 线评估提取（6.2/6.3）；规则由建模评估领域负责人维护",
+      "required_action": "先修复求值依赖或栈；否则仅在取得绑定当前几何指纹与规则版本的有效 HumanDecisionRef 后按该范围放行并持续披露"
+    },
+    {
+      "id": "watertight-printability-promise-violated",
+      "title": "违背明示水密或打印性承诺",
+      "version": "high-risk-v1",
+      "disposition": "high_risk_block",
+      "applicability": {
+        "purpose": [
+          "任务要求明确承诺水密实体、可 3D 打印或可制造封闭交付件"
+        ],
+        "requires_explicit_commitment": true,
+        "not_applicable_when": [
+          "仅外观展示、渲染或未承诺水密的开放布片、开放壳体与中间阶段",
+          "未在任务要求或用户硬约束中明示水密、打印性或封闭实体承诺"
+        ]
+      },
+      "observable_evidence": [
+        {
+          "fact": "evaluated_boundary_edges_present",
+          "observation": "完整求值交付件存在边界边（任何非零数量均记录为精确观察事实）",
+          "locator": "边索引与端点坐标",
+          "threshold": null
+        },
+        {
+          "fact": "evaluated_non_manifold_edges_present",
+          "observation": "完整求值交付件存在非流形边（任何非零数量均记录为精确观察事实）",
+          "locator": "边索引与端点坐标",
+          "threshold": null
+        }
+      ],
+      "counterexamples": [
+        "展示用开放布片、未封闭中间态或明确保留开口的壳体，即使边界边非零也不是高风险",
+        "普通极点、四边面比例或面数高低不是高风险",
+        "仅看基础网格而 live 栈未求值时应报告覆盖不足 degraded"
+      ],
+      "basis": [
+        "modeling-evaluation: 合理例外可被声明待确认但不能自动免检；高风险须修复或真实用户接受",
+        "违背任务明示的水密或打印性承诺会使封闭实体或制造交付不可用"
+      ],
+      "owner": "P 线评估提取（6.2/6.3）；规则由建模评估领域负责人维护",
+      "required_action": "先修复；否则仅在取得绑定当前几何指纹与规则版本的有效 HumanDecisionRef 后按该范围放行并持续披露"
+    },
+    {
+      "id": "inconsistent-solid-orientation",
+      "title": "明示封闭实体的面朝向不一致",
+      "version": "high-risk-v1",
+      "disposition": "high_risk_block",
+      "applicability": {
+        "purpose": [
+          "任务要求明确承诺水密实体、可 3D 打印或可制造封闭实体"
+        ],
+        "requires_explicit_commitment": true,
+        "not_applicable_when": [
+          "仅外观展示、开放布片、双面材质或风格化法线调整",
+          "未明示封闭实体、水密或打印性承诺"
+        ]
+      },
+      "observable_evidence": [
+        {
+          "fact": "evaluated_closed_solid_winding_inconsistent",
+          "observation": "明示为封闭实体或打印件的完整求值网格中，相邻面共享边朝向不一致，内外关系不成立",
+          "locator": "资源稳定引用、共享边索引、相邻面索引",
+          "threshold": null
+        }
+      ],
+      "counterexamples": [
+        "开放布片的法线朝向或双面显示材质属于外观选择，不是高风险",
+        "风格化自定义法线或着色偏好不是高风险",
+        "仅看基础网格且 live 栈未求值属于覆盖不足 degraded"
+      ],
+      "basis": [
+        "modeling-evaluation: 严重损坏交付可用性或安全的问题必须由程序标为高风险",
+        "封闭实体或打印件需要一致的内外朝向才能可靠切片与制造"
+      ],
+      "owner": "P 线评估提取（6.2/6.3）；规则由建模评估领域负责人维护",
+      "required_action": "先修复；否则仅在取得绑定当前几何指纹与规则版本的有效 HumanDecisionRef 后按该范围放行并持续披露"
+    },
+    {
+      "id": "unusable-evaluated-geometry",
+      "title": "所求交付几何为空或全部退化",
+      "version": "high-risk-v1",
+      "disposition": "high_risk_block",
+      "applicability": {
+        "purpose": [
+          "任务要求交付非空可用网格或实体几何"
+        ],
+        "requires_explicit_commitment": false,
+        "not_applicable_when": [
+          "任务明确只需要空对象、占位或非几何产物",
+          "仅缺少规则覆盖时属于 degraded，不是本类别"
+        ]
+      },
+      "observable_evidence": [
+        {
+          "fact": "evaluated_deliverable_empty",
+          "observation": "完整求值后的所求交付件面数为零或顶点数为零",
+          "locator": "资源稳定引用、求值统计与对象范围",
+          "threshold": null
+        },
+        {
+          "fact": "evaluated_faces_all_zero_area",
+          "observation": "完整求值后的交付件所有面面积均为零，无法形成可用表面",
+          "locator": "面索引与顶点坐标",
+          "threshold": null
+        }
+      ],
+      "counterexamples": [
+        "低面数但面面积非零的简化模型属于预算或风格选择，不是高风险",
+        "单个退化面或局部松散元素应先作为可定位客观事实报告并按语境处理，不自动升级为高风险"
+      ],
+      "basis": [
+        "modeling-evaluation: 严重损坏交付可用性的问题必须标为高风险",
+        "空或全退化几何无法用于后续测量、渲染或制造交付"
+      ],
+      "owner": "P 线评估提取（6.2/6.3）；规则由建模评估领域负责人维护",
+      "required_action": "先修复；否则仅在取得绑定当前几何指纹与规则版本的有效 HumanDecisionRef 后按该范围放行并持续披露"
+    }
+  ],
+  "general_style_facts": {
+    "disposition": "not_high_risk",
+    "examples": [
+      "普通极点分布",
+      "四边面与三角面比例",
+      "合理开放边界（未承诺水密或打印时）",
+      "低模轮廓折线",
+      "风格化着色或法线偏好",
+      "面数高低与预算取舍"
+    ],
+    "rule": "一般风格事实与合理开放边界不得普遍判为高风险；保留为客观事实供语境判断，不用自造阈值定罪。"
+  },
+  "unknown_or_insufficient_coverage": {
+    "disposition": "degraded",
+    "is_low_risk": false,
+    "waivable": false,
+    "rule": "规则缺失、覆盖不足或未知项必须单列 degraded 并说明原因，不能当作低风险，也不能由 Agent 自标例外或预算豁免。"
+  },
+  "stability": "reviewed",
+  "source_draft": {
+    "version": "high-risk-v1.draft.1",
+    "document_sha256": "740492E9601027CC47C5278868DC2FB647EE24A794CF6964EBF5EAF49775DF8A",
+    "policy_sha256": "70D65FFA77287D407BFCAE06901242067015FC4272E99046091E105313451557",
+    "original_staging_path": "temp/test-artifacts/skills/blender-modeling/references/rules/high-risk-v1.md",
+    "preserved_copy": "local-workspace/risk-approval/high-risk-v1-original.md",
+    "source_note": "原草案版本与摘要保留用于追溯；五类政策正文语义未改动，仅将版本登记为稳定版 high-risk-v1 并补充本批准记录。"
+  }
+}

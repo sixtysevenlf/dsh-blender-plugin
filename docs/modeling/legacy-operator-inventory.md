@@ -1,6 +1,6 @@
 # 旧建模算子清单
 
-[实施基线](baseline.md) · [写入职责](parallel-ownership.md) · [逐项清单](../../tests/fixtures/modeling/legacy-operator-inventory.json) · [离线校验](../../tests/unit/python/test_modeling_inventory.py)
+[实施基线](baseline.md) · [写入职责](parallel-ownership.md) · [逐项清单](../../tests/fixtures/modeling/legacy-operator-inventory.json) · [离线校验](../../tests/unit/python/test_modeling_inventory.py) · [迁移与退役台账（8.1）](operator-retirement-ledger.md) · [算子迁移记录（9.8）](operator-migration.md)
 
 本页对应[任务 1.7](../../openspec/changes/rebuild-agent-modeling-workflow/tasks.md)，记录 `2f08157` 的旧入口。**239 个目录槽全部有归属，160 个纳入，79 个排除。** 加上目录外入口和对照用的模块函数，清单共有 218 条记录。多个入口可能调用同一实现，记录数不能当作独立能力数。没有任何一项通过替代验收或获准下线。
 
