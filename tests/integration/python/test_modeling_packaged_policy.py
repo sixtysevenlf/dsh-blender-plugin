@@ -1,0 +1,502 @@
+# -*- coding: utf-8 -*-
+"""Packaged approved evaluation policy: build, isolated install, privacy and fail-closed checks."""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[3]
+PACKAGE_ROOT = ROOT / "blender" / "python"
+if str(PACKAGE_ROOT) not in sys.path:
+    sys.path.insert(0, str(PACKAGE_ROOT))
+
+from dsh_blender_runtime.modeling.evaluation import approved_policy  # noqa: E402
+from dsh_blender_runtime.modeling.evaluation import delivery_policy as dp  # noqa: E402
+from dsh_blender_runtime.modeling.evaluation import rulepacks as rp  # noqa: E402
+from dsh_blender_runtime.modeling.evaluation import types as ev  # noqa: E402
+
+APPROVAL_DATE = "2026-12-28"
+SOURCE_TYPE = "developer-explicit-content-acceptance"
+USER_MESSAGE_SHA256 = "4770548093d62b812473ae71e2ed6174f7e844d80bb4d472508ac6a926a2c330"
+PACK_DIGEST = "fac34faadedf923ec3d4cba327cce904ae5ed1cda804cb6ac50a4be22471510a"
+HIGH_RISK_DIGEST = "3c99e22f55777c8f3f2586f157f8ac9ac3f532635eeffd374cdf74caa1223cce"
+CLASSIFICATION_DIGEST = "76790be809adbff35b438dbb488c6a0bbba1586f8c7ec0350117f18c790215d4"
+APPROVED_CATEGORY_IDS = [
+    "non-finite-coordinates",
+    "evaluation-unavailable",
+    "watertight-printability-promise-violated",
+    "inconsistent-solid-orientation",
+    "unusable-evaluated-geometry",
+]
+CONFIG_FILE = ROOT / "config" / "modeling-policy-approval-v1.json"
+RULES_SOURCE = ROOT / "tests" / "fixtures" / "modeling" / "evaluation-rules-v1.json"
+HIGH_RISK_SOURCE = ROOT / "tests" / "fixtures" / "modeling" / "high-risk-v1.json"
+PACKAGED_FILE = ROOT / "lib" / "modeling" / "evaluation-policy-v1.json"
+PRIVATE_MARKERS = [
+    "sixtysevenlf",
+    "ask_91a659912f7cbe496e80adef",
+    "批准这五类规则和对应正文",
+    "local-workspace",
+    "temp/test-artifacts",
+    "decision_quote",
+    "approved_by",
+    "decision_ref",
+    "source_draft",
+    "authority",
+]
+
+
+def _load_json(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _write_json(path, data):
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def _npm_pack(destination):
+    destination.mkdir(parents=True, exist_ok=True)
+    node = shutil.which("node") or "node"
+    npm_exec = os.environ.get("npm_execpath")
+    candidates = []
+    if npm_exec and Path(npm_exec).is_file():
+        candidates.append([node, npm_exec])
+    node_path = shutil.which("node")
+    if node_path:
+        cli = Path(node_path).resolve().parent / "node_modules" / "npm" / "bin" / "npm-cli.js"
+        if cli.is_file():
+            candidates.append([node, str(cli)])
+    candidates.append([shutil.which("npm.cmd") or shutil.which("npm") or "npm"])
+    last_error = None
+    for prefix in candidates:
+        command = prefix + ["pack", "--offline", "--ignore-scripts", "--pack-destination", str(destination)]
+        result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=180)
+        if result.returncode == 0:
+            archives = sorted(destination.glob("*.tgz"))
+            if archives:
+                return archives[-1]
+            last_error = "npm pack produced no tarball: " + result.stdout + result.stderr
+        else:
+            last_error = result.stdout + result.stderr
+    raise AssertionError("npm pack failed: " + str(last_error))
+
+
+def _unpack_package(tarball, destination):
+    package_dir = destination / "node_modules" / "dsh-blender-plugin"
+    package_dir.mkdir(parents=True, exist_ok=True)
+    names = []
+    with tarfile.open(tarball, "r:gz") as archive:
+        for member in archive.getmembers():
+            names.append(member.name)
+            assert member.name == "package" or member.name.startswith("package/"), member.name
+            relative = member.name.split("/", 1)[1] if "/" in member.name else ""
+            if not relative:
+                continue
+            relative_path = Path(relative)
+            assert not relative_path.is_absolute() and ".." not in relative_path.parts, member.name
+            target = package_dir / relative_path
+            if member.isdir():
+                target.mkdir(parents=True, exist_ok=True)
+            elif member.isfile():
+                target.parent.mkdir(parents=True, exist_ok=True)
+                source = archive.extractfile(member)
+                assert source is not None
+                with source, open(target, "wb") as handle:
+                    shutil.copyfileobj(source, handle)
+    return package_dir, names
+
+
+def _isolated_python(package_dir, code, *, cwd):
+    environment = {
+        "SYSTEMROOT": os.environ.get("SYSTEMROOT", ""),
+        "PATH": os.environ.get("PATH", ""),
+        "PYTHONIOENCODING": "utf-8",
+        "PYTHONUTF8": "1",
+        "TEMP": str(cwd),
+        "TMP": str(cwd),
+    }
+    return subprocess.run(
+        [sys.executable, "-I", "-B", "-c", code, str(package_dir)],
+        cwd=str(cwd),
+        env=environment,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=120,
+    )
+
+
+def _blender_executable():
+    configured = os.environ.get("DSH_BLENDER_EXE") or os.environ.get("BLENDER_BIN")
+    if configured and Path(configured).is_file():
+        return Path(configured).resolve()
+    cache = ROOT / ".cache" / "blender-4.2.23"
+    binary = "blender-4.2.23-windows-x64/blender.exe" if sys.platform == "win32" else "blender"
+    candidate = cache / binary
+    if candidate.is_file():
+        return candidate.resolve()
+    local = ROOT.parent / "p0" / "blender-4.2.23-windows-x64" / "blender.exe"
+    assert local.is_file(), "Blender 4.2 executable is required for packaged policy verification"
+    return local.resolve()
+
+
+def _run_blender_probe(package_dir, project_dir):
+    work = project_dir / "blender-work"
+    work.mkdir(parents=True, exist_ok=True)
+    script_path = project_dir / "policy_probe.py"
+    script = "\n".join(
+        [
+            "import json, sys",
+            "from pathlib import Path",
+            "sys.dont_write_bytecode = True",
+            "sys.path.insert(0, " + repr(str(package_dir / "blender" / "python")) + ")",
+            "import bpy",
+            "assert bpy.app.background and bpy.app.version[:2] == (4, 2)",
+            "from dsh_blender_runtime.modeling.evaluation import approved_policy, delivery_policy",
+            "pack = approved_policy.load_packaged_policy()",
+            "policy = delivery_policy.load_delivery_policy()",
+            "assert pack.version.digest == " + repr(PACK_DIGEST),
+            "assert pack.high_risk.rule_version == 'high-risk-v1'",
+            "assert pack.high_risk.content_sha256 == " + repr(HIGH_RISK_DIGEST),
+            "assert pack.high_risk.classification_sha256 == " + repr(CLASSIFICATION_DIGEST),
+            "assert [item.id for item in pack.high_risk.categories] == " + repr(APPROVED_CATEGORY_IDS),
+            "for slot in pack.calibration_slots:",
+            "    resolution = pack.resolve_calibration(slot.id)",
+            "    assert resolution.value is None and resolution.status.value in ('degraded', 'general_guidance')",
+            "assert policy.rule_version == 'high-risk-v1'",
+            "print('PACKAGED_BLENDER_OK ' + json.dumps({'blender': list(bpy.app.version[:3]), 'rulepack': pack.version.digest, 'high_risk': pack.high_risk.content_sha256, 'classification': pack.high_risk.classification_sha256, 'categories': len(pack.high_risk.categories)}))",
+        ]
+    )
+    script_path.write_text(script, encoding="utf-8")
+    environment = dict(os.environ)
+    for key in list(environment):
+        if key.startswith(("BLENDER_", "DSH_BLENDER_", "PYTHON")):
+            environment.pop(key, None)
+    environment["TEMP"] = str(work)
+    environment["TMP"] = str(work)
+    environment["TMPDIR"] = str(work)
+    for key in ("BLENDER_USER_CONFIG", "BLENDER_USER_SCRIPTS", "BLENDER_USER_EXTENSIONS"):
+        target = work / key
+        target.mkdir(exist_ok=True)
+        environment[key] = str(target)
+    return subprocess.run(
+        [
+            str(_blender_executable()),
+            "--background",
+            "--factory-startup",
+            "--disable-autoexec",
+            "--offline-mode",
+            "--python-exit-code",
+            "1",
+            "--python",
+            str(script_path),
+        ],
+        cwd=str(project_dir),
+        env=environment,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=300,
+    )
+
+
+def _copy_build_root(tmp_path, name):
+    root = tmp_path / name
+    (root / "config").mkdir(parents=True)
+    (root / "tests" / "fixtures" / "modeling").mkdir(parents=True)
+    shutil.copy2(CONFIG_FILE, root / "config" / "modeling-policy-approval-v1.json")
+    shutil.copy2(RULES_SOURCE, root / "tests" / "fixtures" / "modeling" / "evaluation-rules-v1.json")
+    shutil.copy2(HIGH_RISK_SOURCE, root / "tests" / "fixtures" / "modeling" / "high-risk-v1.json")
+    return root
+
+
+def _run_policy_build(root):
+    script_uri = (ROOT / "scripts" / "build-modeling-policy.mjs").resolve().as_uri()
+    code = (
+        "import { buildModelingPolicy } from "
+        + json.dumps(script_uri)
+        + "; try { const result = buildModelingPolicy({ root: process.env.BUILD_ROOT });"
+        + " console.log('BUILD_OK ' + JSON.stringify(result)); }"
+        + " catch (error) { console.error('BUILD_FAIL ' + error.message); process.exit(1); }"
+    )
+    environment = dict(os.environ)
+    environment["BUILD_ROOT"] = str(root)
+    return subprocess.run(
+        [shutil.which("node") or "node", "--input-type=module", "-e", code],
+        cwd=ROOT,
+        env=environment,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=120,
+    )
+
+
+def _load_script():
+    return "\n".join(
+        [
+            "import json, sys",
+            "from pathlib import Path",
+            "package = Path(sys.argv[1])",
+            "sys.path.insert(0, str(package / 'blender/python'))",
+            "from dsh_blender_runtime.modeling.evaluation import approved_policy, delivery_policy",
+            "pack = approved_policy.load_packaged_policy()",
+            "policy = delivery_policy.load_delivery_policy()",
+            "assert delivery_policy.load_policy_pack() == pack",
+            "assert pack.version.digest == " + repr(PACK_DIGEST),
+            "assert pack.high_risk.rule_version == 'high-risk-v1'",
+            "assert pack.high_risk.content_sha256 == " + repr(HIGH_RISK_DIGEST),
+            "assert pack.high_risk.classification_sha256 == " + repr(CLASSIFICATION_DIGEST),
+            "assert [item.id for item in pack.high_risk.categories] == " + repr(APPROVED_CATEGORY_IDS),
+            "for slot in pack.calibration_slots:",
+            "    resolution = pack.resolve_calibration(slot.id)",
+            "    assert resolution.value is None and resolution.status.value in ('degraded', 'general_guidance')",
+            "assert pack.resolve_calibration('unknown-slot').status.value == 'degraded'",
+            "assert policy.rule_version == 'high-risk-v1'",
+            "assert policy.content_sha256 == " + repr(HIGH_RISK_DIGEST),
+            "assert policy.classification_sha256 == " + repr(CLASSIFICATION_DIGEST),
+            "print('PACKAGED_LOAD_OK ' + json.dumps({'rulepack': pack.version.digest, 'high_risk': pack.high_risk.content_sha256, 'classification': pack.high_risk.classification_sha256, 'categories': len(pack.high_risk.categories), 'slots': len(pack.calibration_slots)}))",
+        ]
+    )
+
+
+def _tamper_fail_script():
+    return "\n".join(
+        [
+            "import sys",
+            "from pathlib import Path",
+            "package = Path(sys.argv[1])",
+            "sys.path.insert(0, str(package / 'blender/python'))",
+            "from dsh_blender_runtime.modeling.evaluation import approved_policy, delivery_policy",
+            "approved_policy.load_packaged_policy()",
+            "delivery_policy.load_delivery_policy()",
+            "print('UNEXPECTED_OK')",
+        ]
+    )
+
+
+@pytest.fixture(scope="module")
+def installed_package(tmp_path_factory):
+    assert PACKAGED_FILE.is_file(), "run npm run build before packaged policy tests"
+    base = tmp_path_factory.mktemp("packaged-policy")
+    tarball = _npm_pack(base / "pack")
+    project_dir = base / "project"
+    project_dir.mkdir()
+    package_dir, names = _unpack_package(tarball, project_dir)
+    return {"base": base, "project": project_dir, "package": package_dir, "names": names, "tarball": tarball}
+
+
+def test_packaged_policy_source_digests_privacy_and_calibration():
+    source_rules = _load_json(RULES_SOURCE)
+    source_high = _load_json(HIGH_RISK_SOURCE)
+    assert ev.sha256_json(source_rules) == PACK_DIGEST
+    assert ev.sha256_json(source_high) == HIGH_RISK_DIGEST
+    assert ev.sha256_json(source_high["categories"]) == CLASSIFICATION_DIGEST
+    config = _load_json(CONFIG_FILE)
+    assert config["approval_date"] == APPROVAL_DATE
+    assert config["source_type"] == SOURCE_TYPE
+    assert config["user_message_sha256"] == USER_MESSAGE_SHA256
+    assert config["scope"]["rulepack"] == {"id": "evaluation-rules", "version": "v1", "sha256": PACK_DIGEST}
+    assert config["scope"]["high_risk"] == {
+        "rule_version": "high-risk-v1",
+        "content_sha256": HIGH_RISK_DIGEST,
+        "classification_sha256": CLASSIFICATION_DIGEST,
+    }
+    config_text = CONFIG_FILE.read_text(encoding="utf-8")
+    for marker in PRIVATE_MARKERS:
+        assert marker not in config_text, marker
+    packaged_text = PACKAGED_FILE.read_text(encoding="utf-8")
+    for marker in PRIVATE_MARKERS:
+        assert marker not in packaged_text, marker
+    packaged = json.loads(packaged_text)
+    assert set(packaged) == {"version", "kind", "approval", "rulepack", "high_risk_categories"}
+    assert packaged["version"] == 1 and packaged["kind"] == "dsh-modeling-evaluation-policy"
+    assert packaged["approval"] == config
+    assert ev.sha256_json(packaged["rulepack"]) == PACK_DIGEST
+    assert ev.sha256_json(packaged["high_risk_categories"]) == CLASSIFICATION_DIGEST
+    pack = approved_policy.load_packaged_policy()
+    source_pack = rp.load_rulepack(RULES_SOURCE, repo_root=ROOT)
+    assert pack.version == ev.RulePackVersion("evaluation-rules", "v1", PACK_DIGEST)
+    assert pack.version == source_pack.version
+    assert pack.high_risk == source_pack.high_risk
+    assert pack.high_risk.rule_version == "high-risk-v1"
+    assert pack.high_risk.content_sha256 == HIGH_RISK_DIGEST
+    assert pack.high_risk.classification_sha256 == CLASSIFICATION_DIGEST
+    assert [item.id for item in pack.high_risk.categories] == APPROVED_CATEGORY_IDS
+    assert pack.rules == source_pack.rules
+    assert pack.units == source_pack.units
+    assert pack.purpose_profiles == source_pack.purpose_profiles
+    assert pack.calibration_slots == source_pack.calibration_slots
+    assert pack.unknown_disposition == source_pack.unknown_disposition
+    for slot in pack.calibration_slots:
+        assert slot.status == "uncalibrated" and slot.value is None and slot.evidence_ref is None
+        resolution = pack.resolve_calibration(slot.id)
+        assert resolution.status is not rp.CalibrationResolutionStatus.CALIBRATED
+        assert resolution.value is None
+        assert resolution.status in (
+            rp.CalibrationResolutionStatus.DEGRADED,
+            rp.CalibrationResolutionStatus.GENERAL_GUIDANCE,
+        )
+    unknown = pack.resolve_calibration("unknown-slot")
+    assert unknown.status is rp.CalibrationResolutionStatus.DEGRADED and unknown.value is None
+    assert dp.load_delivery_policy() == dp.DeliveryPolicy.from_rulepack(pack)
+    with pytest.raises(TypeError):
+        approved_policy.load_packaged_policy(ROOT)
+
+
+def test_npm_pack_isolated_python_and_blender_load_from_package(installed_package):
+    names = installed_package["names"]
+    assert "package/lib/modeling/evaluation-policy-v1.json" in names
+    assert "package/blender/python/dsh_blender_runtime/modeling/evaluation/approved_policy.py" in names
+    assert not any(name == "package/tests" or name.startswith("package/tests/") for name in names)
+    assert not any("/tests/" in name for name in names)
+    package_dir = installed_package["package"]
+    project_dir = installed_package["project"]
+    python_result = _isolated_python(package_dir, _load_script(), cwd=project_dir)
+    assert python_result.returncode == 0, python_result.stdout + python_result.stderr
+    assert "PACKAGED_LOAD_OK" in python_result.stdout
+    blender_result = _run_blender_probe(package_dir, project_dir)
+    assert blender_result.returncode == 0, blender_result.stdout + blender_result.stderr
+    assert "PACKAGED_BLENDER_OK" in blender_result.stdout
+
+
+def test_runtime_tamper_delete_and_no_source_fallback_fail_closed(installed_package):
+    source_package = installed_package["package"]
+    short_root = Path(tempfile.mkdtemp(prefix="dsh-policy-"))
+
+    def clone(name):
+        project = short_root / name
+        project.mkdir()
+        package = project / "node_modules" / "dsh-blender-plugin"
+        shutil.copytree(source_package, package)
+        return project, package
+
+    def packaged_path(package):
+        return package / "lib" / "modeling" / "evaluation-policy-v1.json"
+
+    cases = []
+    project, package = clone("delete-policy")
+    packaged_path(package).unlink()
+    cases.append(("missing-file", project, package, "missing-packaged-policy"))
+
+    project, package = clone("remove-approval")
+    data = _load_json(packaged_path(package))
+    data.pop("approval")
+    _write_json(packaged_path(package), data)
+    cases.append(("missing-approval", project, package, "EvaluationValidationError"))
+
+    project, package = clone("bad-approval-date")
+    data = _load_json(packaged_path(package))
+    data["approval"]["approval_date"] = "2026-12-29"
+    _write_json(packaged_path(package), data)
+    cases.append(("approval-date", project, package, "EvaluationValidationError"))
+
+    project, package = clone("bad-user-message")
+    data = _load_json(packaged_path(package))
+    data["approval"]["user_message_sha256"] = "0" * 64
+    _write_json(packaged_path(package), data)
+    cases.append(("user-message", project, package, "EvaluationValidationError"))
+
+    project, package = clone("bad-rule")
+    data = _load_json(packaged_path(package))
+    data["rulepack"]["rules"][0]["description"] = data["rulepack"]["rules"][0]["description"] + " tampered"
+    _write_json(packaged_path(package), data)
+    cases.append(("rule-rewrite", project, package, "EvaluationValidationError"))
+
+    project, package = clone("bad-category-self-reported")
+    data = _load_json(packaged_path(package))
+    data["high_risk_categories"][0]["title"] = "tampered risk category"
+    local_digest = ev.sha256_json(data["high_risk_categories"])
+    data["rulepack"]["high_risk_policy"]["classification_sha256"] = local_digest
+    data["approval"]["scope"]["high_risk"]["classification_sha256"] = local_digest
+    _write_json(packaged_path(package), data)
+    cases.append(("category-self-reported", project, package, "EvaluationValidationError"))
+
+    project, package = clone("expired-pack")
+    data = _load_json(packaged_path(package))
+    data["rulepack"]["pack"]["version"] = "v2"
+    data["rulepack"]["status"] = "expired"
+    _write_json(packaged_path(package), data)
+    cases.append(("expired-version", project, package, "EvaluationValidationError"))
+
+    for name, project, package, expected in cases:
+        result = _isolated_python(package, _tamper_fail_script(), cwd=project)
+        assert result.returncode != 0, (name, result.stdout, result.stderr)
+        assert "UNEXPECTED_OK" not in result.stdout, name
+        assert expected in (result.stdout + result.stderr), (name, result.stdout, result.stderr)
+
+    project, package = clone("no-source-fallback")
+    packaged_path(package).unlink()
+    result = _isolated_python(package, _tamper_fail_script(), cwd=ROOT)
+    assert result.returncode != 0
+    assert "missing-packaged-policy" in (result.stdout + result.stderr)
+    assert "UNEXPECTED_OK" not in result.stdout
+
+    project, package = clone("wrong-path-argument")
+    wrong_path_script = "\n".join(
+        [
+            "import sys",
+            "from pathlib import Path",
+            "package = Path(sys.argv[1])",
+            "sys.path.insert(0, str(package / 'blender/python'))",
+            "from dsh_blender_runtime.modeling.evaluation import approved_policy",
+            "approved_policy.load_packaged_policy(str(package))",
+        ]
+    )
+    result = _isolated_python(package, wrong_path_script, cwd=project)
+    assert result.returncode != 0
+    assert "TypeError" in (result.stdout + result.stderr)
+    shutil.rmtree(short_root, ignore_errors=True)
+
+
+def test_build_policy_fails_closed_on_missing_or_tampered_sources(tmp_path):
+    root = _copy_build_root(tmp_path, "good-build")
+    result = _run_policy_build(root)
+    assert result.returncode == 0, result.stdout + result.stderr
+    output = root / "lib" / "modeling" / "evaluation-policy-v1.json"
+    assert output.is_file()
+    assert "BUILD_OK" in result.stdout
+
+    cases = []
+    missing_approval = _copy_build_root(tmp_path, "missing-approval-build")
+    high = _load_json(missing_approval / "tests" / "fixtures" / "modeling" / "high-risk-v1.json")
+    high.pop("approval")
+    _write_json(missing_approval / "tests" / "fixtures" / "modeling" / "high-risk-v1.json", high)
+    cases.append(("missing-approval", missing_approval))
+
+    bad_rule = _copy_build_root(tmp_path, "bad-rule-build")
+    rules = _load_json(bad_rule / "tests" / "fixtures" / "modeling" / "evaluation-rules-v1.json")
+    rules["rules"][0]["description"] = "tampered"
+    _write_json(bad_rule / "tests" / "fixtures" / "modeling" / "evaluation-rules-v1.json", rules)
+    cases.append(("bad-rule", bad_rule))
+
+    bad_config = _copy_build_root(tmp_path, "bad-config-build")
+    config = _load_json(bad_config / "config" / "modeling-policy-approval-v1.json")
+    config["approval_date"] = "2026-12-29"
+    _write_json(bad_config / "config" / "modeling-policy-approval-v1.json", config)
+    cases.append(("bad-config", bad_config))
+
+    missing_fixture = _copy_build_root(tmp_path, "missing-fixture-build")
+    (missing_fixture / "tests" / "fixtures" / "modeling" / "high-risk-v1.json").unlink()
+    cases.append(("missing-fixture", missing_fixture))
+
+    for name, case_root in cases:
+        case_output = case_root / "lib" / "modeling" / "evaluation-policy-v1.json"
+        case_output.parent.mkdir(parents=True, exist_ok=True)
+        case_output.write_text("stale", encoding="utf-8")
+        result = _run_policy_build(case_root)
+        assert result.returncode != 0, (name, result.stdout, result.stderr)
+        assert "BUILD_FAIL" in (result.stdout + result.stderr), name
+        assert not case_output.exists(), name

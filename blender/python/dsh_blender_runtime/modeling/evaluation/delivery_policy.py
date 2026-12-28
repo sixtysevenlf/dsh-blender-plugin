@@ -15,6 +15,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, Iterable, Mapping
 
+from .approved_policy import load_packaged_policy
 from .coverage import CoverageGap, fail, opaque_id, require_sequence
 from .decision_grants import (
     DECISION_GRANT_INVALID,
@@ -45,6 +46,7 @@ __all__ = [
     "FindingRisk",
     "evaluate_delivery",
     "load_delivery_policy",
+    "load_policy_pack",
 ]
 
 _RULEPACK_RELATIVE_PATH = "tests/fixtures/modeling/evaluation-rules-v1.json"
@@ -227,11 +229,18 @@ def _require_approved_high_risk_record(root: Path, pack: RulePack) -> None:
         )
 
 
-def load_delivery_policy(repo_root: Path | str | None = None) -> DeliveryPolicy:
+def load_policy_pack(repo_root: Path | str | None = None) -> RulePack:
+    """加载已批准规则包：开发仓库校验 fixture 批准记录，独立安装只读包内策略。"""
     root = Path(repo_root).resolve() if repo_root is not None else Path(__file__).resolve().parents[5]
-    pack = load_rulepack(root / _RULEPACK_RELATIVE_PATH, repo_root=root)
-    _require_approved_high_risk_record(root, pack)
-    return DeliveryPolicy.from_rulepack(pack)
+    if repo_root is not None or (root / "pyproject.toml").is_file():
+        pack = load_rulepack(root / _RULEPACK_RELATIVE_PATH, repo_root=root)
+        _require_approved_high_risk_record(root, pack)
+        return pack
+    return load_packaged_policy()
+
+
+def load_delivery_policy(repo_root: Path | str | None = None) -> DeliveryPolicy:
+    return DeliveryPolicy.from_rulepack(load_policy_pack(repo_root))
 
 
 @dataclass(frozen=True, slots=True)
