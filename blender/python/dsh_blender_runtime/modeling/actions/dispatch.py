@@ -35,6 +35,7 @@ IMPLEMENTED_ACTIONS = (
     "modeling_gn_expose",
     "modeling_gn_attach",
     "modeling_gn_value",
+    "modeling_evaluate",
 )
 EXPECTED_EFFECTS = {
     "modeling_observe": "read",
@@ -57,6 +58,7 @@ EXPECTED_EFFECTS = {
     "modeling_gn_expose": "write",
     "modeling_gn_attach": "write",
     "modeling_gn_value": "write",
+    "modeling_evaluate": "read",
 }
 _WRITE_ACTIONS = frozenset(op for op, effect in EXPECTED_EFFECTS.items() if effect == "write")
 _CONTEXT_KEYS = frozenset(("caller", "session", "scope"))
@@ -526,6 +528,28 @@ def _execute_graph(op, value, trusted, effect):
         })
 
 
+def _execute_evaluation(op, value):
+    if set(value) != {"target", "task_id", "acceptance_version"}:
+        return _failure_result(op, "invalid_params")
+    try:
+        from ..evaluation import action
+        result = action.execute_read(value)
+        if not isinstance(result, dict) or not isinstance(result.get("ok"), bool):
+            return _failure_result(op, "unsupported")
+        if not result["ok"]:
+            failure = result.get("failure")
+            return _failure_result(op, failure.get("code") if isinstance(failure, dict) else "unsupported")
+        out = dict(result)
+        out["observations"] = [_normalize_operator_observation(item) for item in result["observations"]]
+        return _json_safe(out)
+    except resources.ModelingError as exc:
+        return _failure_result(op, exc.code)
+    except (TypeError, ValueError, KeyError):
+        return _failure_result(op, "invalid_params")
+    except Exception:
+        return _failure_result(op, "unsupported")
+
+
 def execute(op, value):
     """Execute one generated P modeling action under the active bound call."""
     binding = _CURRENT.get()
@@ -549,6 +573,8 @@ def execute(op, value):
         return _failure_result(op, error_code, detail=error_detail)
     if op == "modeling_observe":
         return _json_safe(_execute_observe(op, value))
+    if op == "modeling_evaluate":
+        return _execute_evaluation(op, value)
     if op.startswith("modeling_gn_"):
         return _execute_graph(op, value, trusted, declared["effect"])
     if op in _WRITE_ACTIONS and op == "modeling_boolean_add" and value.get("consume_cutter") is True:
