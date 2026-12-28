@@ -9,6 +9,12 @@ import { COMMAND_CATALOG } from '../catalog/commands.generated.js'
 import { PLAN_SESSION_READ_OPS, isSessionFreePlanOp } from '#shared/protocol/op-policy.generated.js'
 import type { RequestContext } from './context.js'
 import type { RouteSpec } from './routes.generated.js'
+import {
+  hasModelingField,
+  isLegacyModelingOp,
+  modelingFailure,
+  validateModelingRequest,
+} from '../core/dispatcher/modeling.js'
 
 export class BodyTooLarge extends Error {}
 
@@ -39,6 +45,70 @@ function opOf(payload: Record<string, unknown>): string {
 }
 
 /** Route-level gate: read, write, or the op-policy decision for this route. */
+type ModelingGateDeps = {
+  leases: LeaseStore
+  sessions: SessionRegistry
+}
+
+function gateModelingRead(
+  payload: Record<string, unknown>,
+  caller: RequestContext['caller'],
+  deps: ModelingGateDeps,
+): Record<string, unknown> | null {
+  if (!caller) {
+    return modelingFailure(
+      'caller_identity_required',
+      'modeling requires complete Host caller identity',
+    )
+  }
+  const validated = validateModelingRequest(payload, 'plan')
+  if (!validated.ok) {
+    return modelingFailure(
+      validated.code,
+      validated.message,
+      validated.op ? { op: validated.op } : {},
+    )
+  }
+  return deps.leases.gate(
+    caller,
+    deps.sessions,
+    { sessionId: validated.request.sessionId, instanceId: validated.request.instanceId },
+    { readOnly: true },
+  )
+}
+
+function gateModelingWrite(
+  payload: Record<string, unknown>,
+  caller: RequestContext['caller'],
+  deps: ModelingGateDeps,
+): Record<string, unknown> | null {
+  if (!caller) {
+    return modelingFailure(
+      'caller_identity_required',
+      'modeling requires complete Host caller identity',
+    )
+  }
+  const validated = validateModelingRequest(payload, 'act')
+  if (!validated.ok) {
+    return modelingFailure(
+      validated.code,
+      validated.message,
+      validated.op ? { op: validated.op } : {},
+    )
+  }
+  return deps.leases.gate(
+    caller,
+    deps.sessions,
+    {
+      sessionId: validated.request.sessionId,
+      instanceId: validated.request.instanceId,
+      py: true,
+      write_scope: 'exclusive',
+    },
+    { readOnly: false, pyLock: true },
+  )
+}
+
 export function createRouteGate(deps: {
   leases: LeaseStore
   sessions: SessionRegistry
@@ -47,6 +117,20 @@ export function createRouteGate(deps: {
   return (spec, ctx) => {
     if (spec.gate === 'none') return null
     let payload = ctx.payload
+    if (spec.id === 'plan') {
+      if (hasModelingField(payload)) return gateModelingRead(payload, ctx.caller, deps)
+      const legacyOp = opOf(payload)
+      if (isLegacyModelingOp(legacyOp)) {
+        return modelingFailure(
+          'unsupported',
+          'legacy /plan cannot call modeling_*; use the closed modeling envelope',
+          { op: legacyOp },
+        )
+      }
+    }
+    if (spec.id === 'act' && hasModelingField(payload)) {
+      return gateModelingWrite(payload, ctx.caller, deps)
+    }
     if (spec.id === 'frame') {
       const sessionId = ctx.query.get('sessionId') || ''
       const instanceId = ctx.query.get('instanceId') || ''
