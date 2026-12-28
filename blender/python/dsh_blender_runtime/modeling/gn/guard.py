@@ -150,96 +150,89 @@ def _add_ref(bucket, seen, candidate):
     bucket.append(validated)
 
 
-def _build_refs(op, params, plan, scene):
-    checkpoint_refs = []
-    seen = {}
-    extra_health = []
-    info = {"pre_modifier_ids": [], "primary": [], "created_refs": []}
+def _add_object_owned(object_ref, scene, add):
+    resolved = resources.resolve(object_ref, scene=scene, check_revision=True)
+    add(resolved.ref)
+    for record in resources._read_modifier_map(resolved.block).values():
+        try:
+            add(resources.validate_ref(record))
+        except resources.ModelingError:
+            continue
 
-    def add(candidate):
-        _add_ref(checkpoint_refs, seen, candidate)
 
-    def add_object_owned(object_ref):
-        resolved = resources.resolve(object_ref, scene=scene, check_revision=True)
-        add(resolved.ref)
-        mapping = resources._read_modifier_map(resolved.block)
-        for record in mapping.values():
-            try:
-                add(resources.validate_ref(record))
-            except resources.ModelingError:
-                continue
+def _graph_write_refs(op, params, plan, scene, add, info):
+    tree_resolved = resources.resolve(params["target"], scene=scene, check_revision=True)
+    add(tree_resolved.ref)
+    from . import graph as gn_graph
 
-    if op in GN_GRAPH_ACTIONS:
-        tree_resolved = resources.resolve(params["target"], scene=scene, check_revision=True)
-        add(tree_resolved.ref)
-        from . import graph as gn_graph
-
-        users = gn_graph.users_of_tree(tree_resolved.block, scene)
-        if len(users) > 1 and params.get("shared") is not True:
-            raise resources.ModelingError(
-                "scope_forbidden",
-                "shared node tree write requires an explicit shared scope",
-                {
-                    "reason": "shared_scope_required",
-                    "tree_id": tree_resolved.ref["id"],
-                    "operation": op,
-                    "users": [user.get("object_name") for user in users],
-                },
-            )
-        user_ids = set()
-        for user in users:
-            object_ref = user.get("object_ref")
-            if not isinstance(object_ref, dict):
-                continue
-            add_object_owned(object_ref)
-            user_ids.add(object_ref["id"])
-            modifier_ref = user.get("modifier_ref")
-            if isinstance(modifier_ref, dict):
-                add(modifier_ref)
-                user_ids.add(modifier_ref["id"])
-        if user_ids != set(plan.get("affected") or []):
-            raise resources.ModelingError(
-                "modeling_revision_conflict", "node tree users changed while planning"
-            )
-        info["primary"] = [tree_resolved.ref["id"]]
-        info["tree_id"] = tree_resolved.ref["id"]
-    elif op == GN_VALUE:
-        target_resolved = resources.resolve(params["target"], scene=scene, check_revision=True)
-        tree_resolved = resources.resolve(params["tree"], scene=scene, check_revision=True)
-        add_object_owned(target_resolved.ref)
-        modifier = writesets.gn_instance_modifier(target_resolved.block, tree_resolved.block)
-        if modifier is None:
-            raise resources.ModelingError(
-                "modeling_resource_missing",
-                "object has no modifier instance of this graph",
-                {"reason": "missing_instance", "object_name": getattr(target_resolved.block, "name", ""), "tree_id": tree_resolved.ref["id"]},
-            )
-        modifier_ref = resources.current_ref(modifier, "modifier", scene=scene, owner=target_resolved.block)
-        add(modifier_ref)
-        extra_health.append(tree_resolved.ref)
-        expected_ids = {target_resolved.ref["id"], modifier_ref["id"]}
-        if not expected_ids.issubset(set(plan.get("writes") or [])):
-            raise resources.ModelingError("invalid_params", "instance write plan does not match the live instance")
-        info["primary"] = [modifier_ref["id"]]
-        info["modifier_id"] = modifier_ref["id"]
-        info["object_id"] = target_resolved.ref["id"]
-        info["tree_id"] = tree_resolved.ref["id"]
-    elif op in (GN_CREATE, GN_ATTACH):
-        target_resolved = resources.resolve(params["target"], scene=scene, check_revision=True)
-        add_object_owned(target_resolved.ref)
-        mapping = resources._read_modifier_map(target_resolved.block)
-        info["pre_modifier_ids"] = sorted(
-            record["id"] for record in mapping.values() if isinstance(record, dict) and isinstance(record.get("id"), str)
+    users = gn_graph.users_of_tree(tree_resolved.block, scene)
+    if len(users) > 1 and params.get("shared") is not True:
+        raise resources.ModelingError(
+            "scope_forbidden",
+            "shared node tree write requires an explicit shared scope",
+            {
+                "reason": "shared_scope_required",
+                "tree_id": tree_resolved.ref["id"],
+                "operation": op,
+                "users": [user.get("object_name") for user in users],
+            },
         )
-        info["object_id"] = target_resolved.ref["id"]
-        info["primary"] = [target_resolved.ref["id"]]
-        if op == GN_ATTACH:
-            tree_resolved = resources.resolve(params["tree"], scene=scene, check_revision=True)
-            add(tree_resolved.ref)
-            info["tree_id"] = tree_resolved.ref["id"]
-    else:
-        raise resources.ModelingError("invalid_params", "unsupported geometry nodes write action", {"op": op})
+    user_ids = set()
+    for user in users:
+        object_ref = user.get("object_ref")
+        if not isinstance(object_ref, dict):
+            continue
+        _add_object_owned(object_ref, scene, add)
+        user_ids.add(object_ref["id"])
+        modifier_ref = user.get("modifier_ref")
+        if isinstance(modifier_ref, dict):
+            add(modifier_ref)
+            user_ids.add(modifier_ref["id"])
+    if user_ids != set(plan.get("affected") or []):
+        raise resources.ModelingError("modeling_revision_conflict", "node tree users changed while planning")
+    info["primary"] = [tree_resolved.ref["id"]]
+    info["tree_id"] = tree_resolved.ref["id"]
 
+
+def _value_write_refs(params, plan, scene, add, extra_health, info):
+    target_resolved = resources.resolve(params["target"], scene=scene, check_revision=True)
+    tree_resolved = resources.resolve(params["tree"], scene=scene, check_revision=True)
+    _add_object_owned(target_resolved.ref, scene, add)
+    modifier = writesets.gn_instance_modifier(target_resolved.block, tree_resolved.block)
+    if modifier is None:
+        raise resources.ModelingError(
+            "modeling_resource_missing",
+            "object has no modifier instance of this graph",
+            {"reason": "missing_instance", "object_name": getattr(target_resolved.block, "name", ""), "tree_id": tree_resolved.ref["id"]},
+        )
+    modifier_ref = resources.current_ref(modifier, "modifier", scene=scene, owner=target_resolved.block)
+    add(modifier_ref)
+    extra_health.append(tree_resolved.ref)
+    expected_ids = {target_resolved.ref["id"], modifier_ref["id"]}
+    if not expected_ids.issubset(set(plan.get("writes") or [])):
+        raise resources.ModelingError("invalid_params", "instance write plan does not match the live instance")
+    info["primary"] = [modifier_ref["id"]]
+    info["modifier_id"] = modifier_ref["id"]
+    info["object_id"] = target_resolved.ref["id"]
+    info["tree_id"] = tree_resolved.ref["id"]
+
+
+def _create_or_attach_refs(op, params, scene, add, info):
+    target_resolved = resources.resolve(params["target"], scene=scene, check_revision=True)
+    _add_object_owned(target_resolved.ref, scene, add)
+    mapping = resources._read_modifier_map(target_resolved.block)
+    info["pre_modifier_ids"] = sorted(
+        record["id"] for record in mapping.values() if isinstance(record, dict) and isinstance(record.get("id"), str)
+    )
+    info["object_id"] = target_resolved.ref["id"]
+    info["primary"] = [target_resolved.ref["id"]]
+    if op == GN_ATTACH:
+        tree_resolved = resources.resolve(params["tree"], scene=scene, check_revision=True)
+        add(tree_resolved.ref)
+        info["tree_id"] = tree_resolved.ref["id"]
+
+
+def _require_planned_refs(plan, seen):
     required_ids = (
         set(plan.get("writes") or [])
         | set(plan.get("consumes") or [])
@@ -251,6 +244,26 @@ def _build_refs(op, params, plan, scene):
         raise resources.ModelingError(
             "invalid_params", "write plan resources are missing from the checkpoint set", {"missing": missing}
         )
+
+
+def _build_refs(op, params, plan, scene):
+    checkpoint_refs = []
+    seen = {}
+    extra_health = []
+    info = {"pre_modifier_ids": [], "primary": [], "created_refs": []}
+
+    def add(candidate):
+        _add_ref(checkpoint_refs, seen, candidate)
+
+    if op in GN_GRAPH_ACTIONS:
+        _graph_write_refs(op, params, plan, scene, add, info)
+    elif op == GN_VALUE:
+        _value_write_refs(params, plan, scene, add, extra_health, info)
+    elif op in (GN_CREATE, GN_ATTACH):
+        _create_or_attach_refs(op, params, scene, add, info)
+    else:
+        raise resources.ModelingError("invalid_params", "unsupported geometry nodes write action", {"op": op})
+    _require_planned_refs(plan, seen)
     health_refs = []
     health_seen = {}
     for ref in checkpoint_refs + extra_health:
@@ -543,77 +556,112 @@ def _run_guarded(op, value, params, scene, plan, refs, scope, tx_id, info, actio
     )
 
 
-def execute_write(op, value, trusted, *, scene=None):
-    """Guard one trusted geometry nodes write with plan, coordination, checkpoint and recovery."""
+def _load_action_runtime(op, value, trusted):
     if not isinstance(op, str) or op not in GN_WRITE_ACTIONS:
-        return _rejected("invalid_params", "write plan requires a geometry nodes write action")
+        return None, _rejected("invalid_params", "write plan requires a geometry nodes write action")
     try:
         guarded_write = _load_guarded_write()
     except Exception:
-        return _rejected("unsupported", "guarded write runtime is unavailable")
+        return None, _rejected("unsupported", "guarded write runtime is unavailable")
     normalized, error = guarded_write.validate_trusted_context(trusted)
     if error is not None:
-        return _rejected(error[0], error[1])
+        return None, _rejected(error[0], error[1])
     if not isinstance(value, dict):
-        return _rejected("invalid_params", "modeling input must be an object")
+        return None, _rejected("invalid_params", "modeling input must be an object")
     try:
         actions_module = _load_actions()
     except Exception:
-        return _rejected("unsupported", "geometry nodes actions are unavailable")
+        return None, _rejected("unsupported", "geometry nodes actions are unavailable")
     validator = getattr(actions_module, "validate", None)
     applier = getattr(actions_module, "apply_write", None)
     if not callable(validator) or not callable(applier):
-        return _rejected("unsupported", "geometry nodes actions are unavailable")
+        return None, _rejected("unsupported", "geometry nodes actions are unavailable")
     try:
         validator(op, value)
     except resources.ModelingError as failure:
-        return _rejected(failure.code, failure.message)
+        return None, _rejected(failure.code, failure.message)
     except Exception:
-        return _rejected("unsupported", "geometry nodes action validation failed")
+        return None, _rejected("unsupported", "geometry nodes action validation failed")
     try:
         params = intents.validate_gn_action_args(op, value)
     except resources.ModelingError as failure:
-        return _rejected(failure.code, failure.message)
+        return None, _rejected(failure.code, failure.message)
+    return {
+        "guarded_write": guarded_write,
+        "actions_module": actions_module,
+        "normalized": normalized,
+        "params": params,
+    }, None
+
+
+def _prepare_write(op, value, runtime, scene):
     try:
         scene_obj = resources._scene(scene)
     except Exception:
-        return _rejected("unsupported", "Blender scene is unavailable")
+        return None, _rejected("unsupported", "Blender scene is unavailable")
     try:
         plan = writesets.derive_write_plan(op, value, scene=scene_obj)
         plan = writesets.validate_write_plan(plan)
     except resources.ModelingError as failure:
-        return _rejected(failure.code, failure.message)
+        return None, _rejected(failure.code, failure.message)
     except Exception as failure:
-        return _rejected("unsupported", failure)
-    if not _plan_matches(op, params, plan):
-        return _rejected("invalid_params", "write plan does not match the geometry nodes action")
+        return None, _rejected("unsupported", failure)
+    if not _plan_matches(op, runtime["params"], plan):
+        return None, _rejected("invalid_params", "write plan does not match the geometry nodes action")
     try:
-        checkpoint_refs, health_refs, info = _build_refs(op, params, plan, scene_obj)
+        checkpoint_refs, health_refs, info = _build_refs(op, runtime["params"], plan, scene_obj)
     except resources.ModelingError as failure:
-        return _rejected(failure.code, failure.message)
+        return None, _rejected(failure.code, failure.message)
     resolved, health_error = _check_health(health_refs, scene_obj)
     if health_error is not None:
-        return _rejected(health_error[0], health_error[1])
+        return None, _rejected(health_error[0], health_error[1])
     if not checkpoint_refs or not isinstance(resolved, dict):
-        return _rejected("invalid_params", "write plan has no checkpointable resources")
+        return None, _rejected("invalid_params", "write plan has no checkpointable resources")
     tx_id = resources.new_resource_id()
     scope = {
-        "actor_id": normalized["caller"]["id"],
+        "actor_id": runtime["normalized"]["caller"]["id"],
         "task_id": tx_id,
         "resources": [ref["id"] for ref in checkpoint_refs],
     }
+    return {
+        "scene": scene_obj,
+        "plan": plan,
+        "refs": checkpoint_refs,
+        "info": info,
+        "scope": scope,
+        "tx_id": tx_id,
+    }, None
+
+
+def execute_write(op, value, trusted, *, scene=None):
+    """Guard one trusted geometry nodes write with plan, coordination, checkpoint and recovery."""
+    runtime, failure = _load_action_runtime(op, value, trusted)
+    if failure is not None:
+        return failure
+    prepared, failure = _prepare_write(op, value, runtime, scene)
+    if failure is not None:
+        return failure
+    normalized = runtime["normalized"]
     actor = {"id": normalized["caller"]["id"], "role": normalized["caller"]["role"]}
     try:
-        outcome = guarded_write.submit_coordinated(
+        outcome = runtime["guarded_write"].submit_coordinated(
             actor,
-            plan,
+            prepared["plan"],
             normalized,
             lambda: _run_guarded(
-                op, value, params, scene_obj, plan, checkpoint_refs, scope, tx_id, info, actions_module
+                op,
+                value,
+                runtime["params"],
+                prepared["scene"],
+                prepared["plan"],
+                prepared["refs"],
+                prepared["scope"],
+                prepared["tx_id"],
+                prepared["info"],
+                runtime["actions_module"],
             ),
         )
     except Exception as failure:
-        outcome = None
         return _rejected("modeling_recovery_required", failure)
     if isinstance(outcome, dict) and outcome.get("ok") is True:
         return outcome
