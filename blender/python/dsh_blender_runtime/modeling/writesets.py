@@ -123,6 +123,9 @@ def _validate_plan_intent(plan):
             raise resources.ModelingError("invalid_params", "resource write plan omits its target")
         if not exclusive and targets[0]["id"] not in scope_res:
             raise resources.ModelingError("invalid_params", "resource write plan scope omits its target")
+        declared_affected = params.get("affected_ids")
+        if not isinstance(declared_affected, list) or set(declared_affected) != set(plan["affected"]):
+            raise resources.ModelingError("invalid_params", "shared write plan affected set does not match intent")
     if verb == "gn_instance_write":
         if len(targets) != 2 or any(ref["id"] not in plan["writes"] for ref in targets):
             raise resources.ModelingError("invalid_params", "instance plan omits its instance resources")
@@ -254,6 +257,23 @@ def _declared_plan(op, params, intent, scene):
     return validate_write_plan(plan)
 
 
+def _with_affected_ids(intent, affected):
+    updated = dict(intent)
+    parameters = dict(intent.get("parameters") or {})
+    parameters["affected_ids"] = list(affected)
+    updated["parameters"] = parameters
+    return updated
+
+
+def implicit_global_reads(active_id, selected_ids):
+    """Implicit resource reads for global active/selection/render state changes."""
+    ids = []
+    for value in [active_id] + list(selected_ids or []):
+        if isinstance(value, str) and value and value not in ids:
+            ids.append(value)
+    return sorted(ids)
+
+
 def _mesh_plan(intent, scene):
     mesh_ref = intent["targets"][0]
     vector = _dependency_part(mesh_ref, scene)
@@ -263,6 +283,7 @@ def _mesh_plan(intent, scene):
         affected = sorted({entry["id"] for entry in dependents if entry.get("kind") == "object"})
     writes = [mesh_ref["id"]]
     reads = sorted(set([mesh_ref["id"]] + list(vector) + affected))
+    intent = _with_affected_ids(intent, affected)
     plan = _make_plan(
         "mesh_data_write",
         reads=reads,
@@ -314,6 +335,7 @@ def _material_plan(intent, scene):
     affected_list = sorted(affected)
     writes = [material_ref["id"]]
     reads = sorted(set([material_ref["id"]] + list(vector) + affected_list))
+    intent = _with_affected_ids(intent, affected_list)
     plan = _make_plan(
         "material_write",
         reads=reads,
@@ -345,6 +367,7 @@ def _gn_graph_plan(intent, scene):
     affected_list = sorted(affected)
     writes = [tree_ref["id"]]
     reads = sorted(set([tree_ref["id"]] + list(vector) + affected_list))
+    intent = _with_affected_ids(intent, affected_list)
     plan = _make_plan(
         "gn_graph_write",
         reads=reads,
@@ -393,33 +416,31 @@ def _global_plan(intent, scene):
     effect = intent["parameters"].get("key")
     if effect not in intents.GLOBAL_STATE_EFFECTS:
         raise resources.ModelingError("invalid_params", "unknown global state effect", {"effect": effect})
-    reads = set()
     writes = []
+    active_id = None
+    selected_ids = []
     if scene is not None:
         view_layer = getattr(scene, "view_layer", None)
         active = getattr(getattr(view_layer, "objects", None), "active", None)
         active_id = _scene_object_id(active, scene)
-        if active_id is not None:
-            reads.add(active_id)
         for ob in scene.objects:
             try:
                 selected = bool(ob.select_get())
             except (AttributeError, RuntimeError, TypeError):
                 selected = False
             if selected:
-                selected_id = _scene_object_id(ob, scene)
-                if selected_id is not None:
-                    reads.add(selected_id)
+                selected_ids.append(_scene_object_id(ob, scene))
         if effect == "scene.render_settings":
             try:
-                setting_id = resources.current_ref(scene, "scene_setting", scene=scene)["id"]
-                writes.append(setting_id)
-                reads.add(setting_id)
+                writes.append(resources.current_ref(scene, "scene_setting", scene=scene)["id"])
             except resources.ModelingError:
                 pass
+    reads = implicit_global_reads(active_id, selected_ids)
+    if writes and writes[0] not in reads:
+        reads = sorted(set(reads + writes))
     plan = _make_plan(
         "global_state_write",
-        reads=sorted(reads),
+        reads=reads,
         writes=writes,
         consumes=[],
         deletes=[],

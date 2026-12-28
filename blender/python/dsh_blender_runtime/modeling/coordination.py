@@ -49,6 +49,8 @@ def scope_decision(scope, plan):
     """Check a trusted host scope against a plan; returns {ok, code, missing}."""
     if not isinstance(scope, dict) or scope.get("kind") not in ("exclusive", "resources"):
         return {"ok": False, "code": "scope_forbidden", "missing": []}
+    if "resources" in scope and not isinstance(scope["resources"], list):
+        return {"ok": False, "code": "scope_forbidden", "missing": []}
     if _is_exclusive(plan):
         if scope["kind"] == "exclusive":
             return {"ok": True, "code": None, "missing": []}
