@@ -126,6 +126,66 @@ def _validate_target_modifier(args, op, optional=()):
     }
 
 
+def _validate_bevel_add_args(args):
+    _check_keys(args, ("target", "width_mm", "segments", "angle_deg", "persistence"))
+    return {
+        "target": _validate_resource(args["target"], "target", "object"),
+        "width_mm": _validate_width_mm(args["width_mm"]),
+        "segments": _validate_segments(args["segments"]),
+        "angle_deg": _validate_angle_deg(args["angle_deg"]),
+        "persistence": _validate_persistence(args["persistence"]),
+    }
+
+
+def _validate_bevel_set_args(args):
+    _check_keys(args, ("target", "modifier"), ("width_mm", "segments", "angle_deg"))
+    params = {
+        "target": _validate_resource(args["target"], "target", "object"),
+        "modifier": _validate_resource(args["modifier"], "modifier", "modifier"),
+    }
+    provided = [key for key in ("width_mm", "segments", "angle_deg") if key in args]
+    if not provided:
+        raise resources.ModelingError(
+            "invalid_params",
+            "at least one of width_mm, segments, angle_deg is required",
+            {"requireOneOf": ["width_mm", "segments", "angle_deg"]},
+        )
+    if "width_mm" in args:
+        params["width_mm"] = _validate_width_mm(args["width_mm"])
+    if "segments" in args:
+        params["segments"] = _validate_segments(args["segments"])
+    if "angle_deg" in args:
+        params["angle_deg"] = _validate_angle_deg(args["angle_deg"])
+    return params
+
+
+def _validate_boolean_add_args(args):
+    _check_keys(args, ("target", "cutter", "operation", "persistence"), ("consume_cutter",))
+    target = _validate_resource(args["target"], "target", "object")
+    cutter = _validate_resource(args["cutter"], "cutter", "object")
+    if target["id"] == cutter["id"]:
+        raise resources.ModelingError("invalid_params", "cutter must differ from target")
+    operation = args["operation"]
+    if operation not in BOOLEAN_OPERATIONS:
+        raise resources.ModelingError(
+            "invalid_params",
+            "operation must be difference, union or intersect",
+            {"operation": operation},
+        )
+    consume_cutter = (
+        _validate_bool(args["consume_cutter"], "consume_cutter")
+        if "consume_cutter" in args
+        else False
+    )
+    return {
+        "target": target,
+        "cutter": cutter,
+        "operation": operation,
+        "persistence": _validate_persistence(args["persistence"]),
+        "consume_cutter": consume_cutter,
+    }
+
+
 def validate_action_args(op, args):
     """Validate model arguments against the frozen declaration; return normalized params."""
     if op not in ACTION_NAMES:
@@ -135,34 +195,9 @@ def validate_action_args(op, args):
         _check_keys(args, ("target",))
         return {"target": _validate_resource(args["target"], "target", "object")}
     if op == BEVEL_ADD:
-        _check_keys(args, ("target", "width_mm", "segments", "angle_deg", "persistence"))
-        return {
-            "target": _validate_resource(args["target"], "target", "object"),
-            "width_mm": _validate_width_mm(args["width_mm"]),
-            "segments": _validate_segments(args["segments"]),
-            "angle_deg": _validate_angle_deg(args["angle_deg"]),
-            "persistence": _validate_persistence(args["persistence"]),
-        }
+        return _validate_bevel_add_args(args)
     if op == BEVEL_SET:
-        _check_keys(args, ("target", "modifier"), ("width_mm", "segments", "angle_deg"))
-        params = {
-            "target": _validate_resource(args["target"], "target", "object"),
-            "modifier": _validate_resource(args["modifier"], "modifier", "modifier"),
-        }
-        provided = [key for key in ("width_mm", "segments", "angle_deg") if key in args]
-        if not provided:
-            raise resources.ModelingError(
-                "invalid_params",
-                "at least one of width_mm, segments, angle_deg is required",
-                {"requireOneOf": ["width_mm", "segments", "angle_deg"]},
-            )
-        if "width_mm" in args:
-            params["width_mm"] = _validate_width_mm(args["width_mm"])
-        if "segments" in args:
-            params["segments"] = _validate_segments(args["segments"])
-        if "angle_deg" in args:
-            params["angle_deg"] = _validate_angle_deg(args["angle_deg"])
-        return params
+        return _validate_bevel_set_args(args)
     if op == MODIFIER_MOVE:
         _check_keys(args, ("target", "modifier", "index"))
         params = _validate_target_modifier(args, op)
@@ -182,30 +217,7 @@ def validate_action_args(op, args):
         params["persistence"] = _validate_persistence(args["persistence"], const="bake")
         return params
     if op == BOOLEAN_ADD:
-        _check_keys(args, ("target", "cutter", "operation", "persistence"), ("consume_cutter",))
-        target = _validate_resource(args["target"], "target", "object")
-        cutter = _validate_resource(args["cutter"], "cutter", "object")
-        if target["id"] == cutter["id"]:
-            raise resources.ModelingError("invalid_params", "cutter must differ from target")
-        operation = args["operation"]
-        if operation not in BOOLEAN_OPERATIONS:
-            raise resources.ModelingError(
-                "invalid_params",
-                "operation must be difference, union or intersect",
-                {"operation": operation},
-            )
-        consume_cutter = (
-            _validate_bool(args["consume_cutter"], "consume_cutter")
-            if "consume_cutter" in args
-            else False
-        )
-        return {
-            "target": target,
-            "cutter": cutter,
-            "operation": operation,
-            "persistence": _validate_persistence(args["persistence"]),
-            "consume_cutter": consume_cutter,
-        }
+        return _validate_boolean_add_args(args)
     raise resources.ModelingError("unsupported", "unsupported modeling action", {"op": op})
 
 
@@ -410,4 +422,66 @@ def build_write_plan(op, args, context):
         "requires_checkpoint": consuming,
         "consuming": consuming,
         "exclusive_scope": trusted["scope"]["kind"] == "exclusive",
+    }
+
+
+GLOBAL_STATE_EFFECTS = ("scene.active_object", "scene.selection", "scene.render_settings")
+INTERNAL_VERBS = (
+    "mesh_data_write",
+    "material_write",
+    "gn_graph_write",
+    "gn_instance_write",
+    "global_state_write",
+)
+
+
+def build_internal_intent(verb, targets=None, *, effect=None, parameters=None, persistence=None):
+    """Build a structured internal EditIntent for non-1.5 kernel effects."""
+    if verb not in INTERNAL_VERBS:
+        raise resources.ModelingError("invalid_params", "unknown internal intent verb", {"verb": verb})
+    refs = [resources.validate_ref(ref) for ref in (targets or [])]
+    if verb in ("mesh_data_write", "material_write", "gn_graph_write"):
+        expected = {"mesh_data_write": "mesh", "material_write": "material", "gn_graph_write": "node_tree"}[verb]
+        if len(refs) != 1 or refs[0]["kind"] != expected:
+            raise resources.ModelingError("invalid_params", verb + " requires one " + expected + " target")
+        return {
+            "verb": verb,
+            "targets": refs,
+            "parameters": dict(parameters or {}),
+            "effects": [verb],
+            "persistence": persistence,
+        }
+    if verb == "gn_instance_write":
+        if len(refs) != 2 or refs[0]["kind"] != "object" or refs[1]["kind"] != "modifier":
+            raise resources.ModelingError("invalid_params", "gn_instance_write requires object and modifier targets")
+        return {
+            "verb": verb,
+            "targets": refs,
+            "parameters": dict(parameters or {}),
+            "effects": [verb],
+            "persistence": persistence,
+        }
+    if effect not in GLOBAL_STATE_EFFECTS:
+        raise resources.ModelingError("invalid_params", "unknown global state effect", {"effect": effect})
+    return {
+        "verb": verb,
+        "targets": [],
+        "parameters": {"key": effect},
+        "effects": ["global:" + effect],
+        "persistence": None,
+    }
+
+
+def build_custom_intent(verb, *, targets=None, parameters=None):
+    """Build an unbounded custom intent; planning marks it exclusive."""
+    if not isinstance(verb, str) or not verb.strip():
+        raise resources.ModelingError("invalid_params", "custom intent verb must be non-empty")
+    refs = [resources.validate_ref(ref) for ref in (targets or [])]
+    return {
+        "verb": verb.strip(),
+        "targets": refs,
+        "parameters": dict(parameters or {}),
+        "effects": ["custom"],
+        "persistence": None,
+        "unbounded": True,
     }
