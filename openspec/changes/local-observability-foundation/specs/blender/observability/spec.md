@@ -48,7 +48,7 @@
 
 ### Requirement: 日志轮转与保留
 
-每个 Node 日志 writer MUST 使用独立目录，Python addon 的每个实例 MUST 使用独立日志文件；各 writer 都必须自动轮转清理：达到配置阈值后写新文件，最多保留配置的轮转份数加当前活跃文件；重启后仍清理旧文件。大小阈值是软阈值，单次突发可以超出一个写批次，但不得无限累积或损坏 JSON 行。
+每个 Node 日志 writer MUST 使用独立目录，Python addon 的每个实例 MUST 在自己的实例目录（或等价实例前缀）内使用固定的基准日志文件；各 writer 都必须自动轮转清理：达到配置阈值后写新文件，最多保留配置的轮转份数加当前活跃文件；Node 重启后只识别该 writer 的编号文件，Python addon 重启后复用基准文件并在配置/启动时清理超出保留份数的旧轮转文件（绝不删除当前活跃文件或其它实例目录）。大小阈值是软阈值，单次突发可以超出一个写批次，但不得无限累积或损坏 JSON 行。
 
 #### Scenario: 稳态轮转与保留
 - **WHEN** 持续写入超过阈值并产生多于保留份数的轮转文件
@@ -57,6 +57,10 @@
 #### Scenario: 重启后保持保留
 - **WHEN** 同一 writer 的进程重启后继续写日志
 - **THEN** 只识别该 writer 自己的编号文件，旧轮转文件仍按保留策略清理
+
+#### Scenario: addon 重启清理旧轮转
+- **WHEN** 同一 addon 实例重启，实例目录中已有超过 keep 份旧轮转文件且重启后继续写日志
+- **THEN** 重启复用固定基准文件，旧轮转文件按 mtime 清理到最多 keep 份加当前活跃文件，当前文件与其它实例的目录不被删除，清理失败只记录降级不影响命令
 
 #### Scenario: 突发超限不损坏数据
 - **WHEN** 短时间突发大量日志使活跃文件超过阈值
@@ -80,11 +84,15 @@
 
 ### Requirement: 关联标识贯通
 
-一次工具调用 MUST 具备可关联的 requestId，并传播到 Host、Gateway、addon 请求、job、worker 与 trajectory（字段可用时）。Gateway MUST 接受合法 `x-request-id` 或生成新的 ID 并在响应头回显；caller 的 sessionId、agentId、callId、turnId 进入请求观察上下文，跨 await 与队列交接 MUST 保留。
+每个 Host→Gateway 的 HTTP 请求（每次 attempt，包括重试）MUST 具备一个可关联的 requestId，并传播到 Host、Gateway、addon 请求、job、worker 与 trajectory（字段可用时）。Gateway MUST 接受合法 `x-request-id` 或生成新的 ID 并在响应头回显；caller 的 sessionId、agentId、callId、turnId 进入请求观察上下文，跨 await 与队列交接 MUST 保留。一次工具调用若发出多个 HTTP 请求或重试，各 attempt 各自保留独立 requestId；单请求工具的失败回执使用该请求 ID，多请求工具的工具级失败回执 MUST 带最后一个失败 attempt 的 requestId，并在 evidence 中给出有界的相关 attempt ID 列表。
 
 #### Scenario: 从工具调用追到 addon
 - **WHEN** Host 调用工具触发 addon 命令
 - **THEN** Host 事件、Gateway 请求事件、Gateway→addon 事件与 addon 命令事件可通过同一 requestId 链关联，并带 addonRequestId 与 instanceId
+
+#### Scenario: 多请求工具与重试各 attempt 独立关联
+- **WHEN** 一次工具调用触发多个 Gateway HTTP 请求或重试，其中后续 attempt 失败
+- **THEN** 每个 attempt 的事件带各自 requestId，工具级失败回执带最后一个失败 attempt 的 requestId 与有界的先前 attempt ID 证据，不把不同 attempt 混成同一请求
 
 #### Scenario: 提交 job 后可反查
 - **WHEN** 携带 requestId 的请求提交 job 并运行完成
@@ -108,7 +116,7 @@
 
 ### Requirement: 本地指标覆盖黄金信号
 
-Gateway MUST 为每个 App 独立维护低基数进程内指标，覆盖请求流量、按 outcome 分类的错误、包含失败样本的延迟分布，以及在途数量、队列深度、最旧等待时间、容量与 worker 状态等饱和度信号，并包含事件循环、堆与 GC 等运行时指标。requestId、jobId、原始路径等 MUST NOT 作为指标标签；指标通过现有状态接口或 CLI 读取，不上报远端。
+Gateway MUST 为每个 App 独立维护低基数进程内指标，覆盖请求流量、按 outcome 分类的错误、包含失败样本的延迟分布，以及在途数量、队列深度、最旧等待时间、容量与 worker 状态等饱和度信号，并包含事件循环、堆与 GC 等运行时指标。requestId、jobId、原始路径等 MUST NOT 作为指标标签；指标通过现有 `/status` 诊断快照读取（CLI 提供离线历史摘要，不承诺读取运行中进程的实时指标），不上报远端。
 
 #### Scenario: 失败样本进入指标
 - **WHEN** 同一路由先成功一次，再以业务失败或 HTTP 错误失败一次
@@ -124,7 +132,7 @@ Gateway MUST 为每个 App 独立维护低基数进程内指标，覆盖请求�
 
 ### Requirement: 可信健康与静默失效检测
 
-健康 MUST 由显式采集器结果组成；采集器抛错或失败 MUST 形成固定的采集失败 issue 并使健康降级，不能用 0 或空值冒充健康。健康 MUST 覆盖 addon 就绪与握手、bpy 就绪证据、engine 在途超时、队列不推进、worker 异常退出或启动卡住、事件循环滞后、请求/流停滞与日志 writer/addon 日志降级；证据不足 MUST 为未就绪。
+健康 MUST 由显式采集器结果组成；所有登记的采集器都是必需的，采集器抛错、超时或返回非法结果 MUST 形成固定的 `health_collector_failed` issue 并使健康降级，不能用 0 或空值冒充健康。健康 MUST 覆盖 addon 就绪与握手、bpy 就绪证据、engine 在途超时、队列不推进、worker 异常退出或启动卡住、事件循环滞后、请求/流停滞与日志 writer/addon 日志降级；证据不足（包括 bpy 证据缺失、实例不匹配或超过策略时效）MUST 为未就绪。
 
 #### Scenario: 采集器抛错仍暴露问题
 - **WHEN** 任一健康采集器抛出异常
@@ -136,7 +144,7 @@ Gateway MUST 为每个 App 独立维护低基数进程内指标，覆盖请求�
 
 ### Requirement: 健康监测与生命周期变化
 
-Gateway MUST 周期采样健康并在停止时清理定时器；issue 或 ready 集合变化时 MUST 记录一条 health_changed 事件并更新 gauge，避免重复刷屏。首次请求与按需读取 MUST 不向 Blender 发起同步往返；`/health`、`/status`、`/doctor` 的就绪 MUST 同源，新增字段附加性保留旧字段；Blender 缺失 MUST NOT 触发 Gateway 进程重启。
+Gateway MUST 周期采样健康并在停止时清理定时器；issue 或 ready 集合变化时 MUST 记录一条 `health_changed` 事件并更新 gauge，避免重复刷屏。HealthService 计算就绪与 `/health` MUST 不向 Blender 发起同步往返（bpy 证据只读缓存）；`/health`、`/status`、`/doctor` 的就绪 MUST 同源，`/status`、`/doctor` 既有 legacy live 探测字段可保持自身语义但不得把探活成功当作 bpy 就绪证据，新增字段附加性保留旧字段；Blender 缺失 MUST NOT 触发 Gateway 进程重启。
 
 #### Scenario: 状态变化产生事件
 - **WHEN** 健康 issue 集合出现新增或消失

@@ -16,7 +16,7 @@
 
 ### Requirement: Worker 生命周期与 RPC 失败可诊断
 
-Worker 状态 MUST 暴露明确的生命周期、进程 pid、最近退出码/信号/时间、最近错误时间与有界 stdout/stderr 尾部。RPC 通信 MUST 跨 chunk 正确解码 UTF-8，对端关闭或 EOF 时立即以稳定错误码（如 worker_closed/worker_eof）失败，不必等到超时；非法响应行 MUST 计数并在失败时带出，不得静默 continue。
+Worker 状态 MUST 暴露明确的生命周期、进程 pid、最近退出码/信号/时间、最近错误时间与有界 stdout/stderr 尾部。RPC 通信 MUST 跨 chunk 正确解码 UTF-8，对端关闭或 EOF 时立即失败，不必等到超时，并在结构化证据中给出内部原因码 `rpcReason=worker_closed|worker_eof`（这些是内部 RPC 原因，不是未登记的公开 Failure code；对外错误信封必须使用已登记公开 code 并把 rpcReason 放入 evidence）。非法响应行 MUST 计数并在失败时带出，不得静默 continue。
 
 #### Scenario: 多字节 UTF-8 被分块
 - **WHEN** worker 的一条响应中的中文/emoji 被 TCP 分到多个 chunk
@@ -24,7 +24,7 @@ Worker 状态 MUST 暴露明确的生命周期、进程 pid、最近退出码/�
 
 #### Scenario: 对端提前关闭
 - **WHEN** worker 在发送完整响应前关闭连接
-- **THEN** RPC 立即失败并给出 worker_closed/worker_eof、已读字节数与 stderr 尾部，不等待满超时
+- **THEN** RPC 立即失败，对外使用已登记 Failure code，evidence 给出 rpcReason=worker_closed 或 worker_eof、已读字节数与 stderr 尾部，不等待满超时
 
 #### Scenario: 响应含非法行
 - **WHEN** worker 输出中夹杂不可解析的 JSON 行
@@ -52,7 +52,7 @@ JobStore 加载时遇到损坏的事件行 MUST 跳过/隔离并计数、记录�
 
 #### Scenario: 可执行文件存在但无权限
 - **WHEN** 启动 Blender 时 spawn 返回 EACCES
-- **THEN** 失败信封的 code/stage/evidence.spawnError 反映权限/启动失败而非 blender_exe_missing，fix 指向可执行权限或路径
+- **THEN** 失败信封使用已登记 code=job_spawn_failed（stage=spawn，evidence.spawnError 含 EACCES），不使用 blender_exe_missing，fix 指向可执行权限或路径
 
 ### Requirement: Trajectory 行可关联且写失败可见
 

@@ -12,7 +12,7 @@
 
 #### Scenario: 流式失败与业务失败
 - **WHEN** NDJSON 流 producer 抛错并在终止行给出失败，或路由以 HTTP 200 返回 `ok:false`
-- **THEN** 观测 outcome 为 stream_failed 或 business_error，带稳定 errorCode，不记为成功
+- **THEN** 观测 outcome 为 stream_failed 或 business_error，带稳定且已登记的 errorCode（`stream_failed` 只作为 outcome/reason，不作为公开 Failure code），不记为成功
 
 #### Scenario: headers 已发送后抛错
 - **WHEN** handler 在响应头已发送后抛异常
@@ -20,7 +20,7 @@
 
 ### Requirement: HTTP 错误响应安全且可关联
 
-未捕获的路由异常 MUST 先以 error 级别记录服务端事件（含截断的 stack、route、requestId），再向客户端返回稳定 Failure 信封且不含 stack。非法 JSON 请求体 MUST 返回 HTTP 400、code=invalid_params、error=invalid_json 与 requestId，不得按空对象继续执行；请求体过大保持 413。
+未捕获的路由异常 MUST 先以 error 级别记录服务端事件（含截断的 stack、route、requestId），再向客户端返回由 `shared/protocol/failure.ts` 的 `failure()`/`failureFromUnknown()` 构造的规范 Failure 信封（code 必须已登记在 `contracts/source/errors.json`，含四问字段，不含 stack；requestId 等证据放 details/evidence）。非法 JSON 请求体 MUST 返回 HTTP 400、已登记 code=invalid_params、error=invalid_json 与 requestId（通过 `failure('invalid_params', ...)` 构造，不新增 invalid_json code），不得按空对象继续执行；请求体过大保持 413。
 
 #### Scenario: 路由抛错
 - **WHEN** 路由 handler 抛出 Error('boom')

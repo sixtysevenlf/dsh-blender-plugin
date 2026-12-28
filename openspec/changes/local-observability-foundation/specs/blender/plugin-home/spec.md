@@ -4,7 +4,7 @@
 
 ### Requirement: 本地诊断日志的受管目录
 
-Host 与 Gateway 的日志 writer MUST 分别写入 profile home 下的 `logs/host/` 与 `logs/gateway/`，每个 writer 独占一个目录。Addon MUST 按实例写独立文件到共享根的 `runtime/logs/addon/`，可用 `DSH_BLENDER_ADDON_LOG_DIR` 覆盖基础目录。目录按需创建，不修改旧共享根下的 legacy `logs/`，不写入包目录或系统临时目录；解析后的路径 MUST 在状态、doctor 或诊断 CLI 中可见。
+Host 与 Gateway 的日志 writer MUST 分别写入 profile home 下的 `logs/host/` 与 `logs/gateway/`，每个 writer 独占一个目录。Addon MUST 按实例写独立文件到共享根的 `runtime/logs/addon/<safe-instance>/addon.log`（实例独立子目录，固定基准文件名，重启复用并清理超出 keep 的旧轮转），可用 `DSH_BLENDER_ADDON_LOG_DIR` 覆盖基础目录。目录按需创建，不修改旧共享根下的 legacy `logs/`，不写入包目录或系统临时目录；解析后的路径 MUST 在状态、doctor 或诊断 CLI 中可见。
 
 #### Scenario: 默认路径隔离
 - **WHEN** 写手以默认 profile home 与 shared root 启动
