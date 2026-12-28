@@ -67,10 +67,10 @@ function asRecord(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>
 }
 
-function fail(
-  code: string,
+function fail<T extends string>(
+  code: T,
   message = 'failed',
-): { ok: false; error: { code: string; message: string; details: Record<string, unknown> } } {
+): { ok: false; error: { code: T; message: string; details: Record<string, unknown> } } {
   return { ok: false, error: { code, message, details: {} } }
 }
 
