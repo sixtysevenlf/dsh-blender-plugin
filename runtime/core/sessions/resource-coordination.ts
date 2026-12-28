@@ -201,7 +201,10 @@ export function planRequiredIds(plan: ResourceWritePlan): string[] {
   ])
 }
 
-export function planScopeAllowed(scope: ResourceScopeFacts | null | undefined, plan: ResourceWritePlan): boolean {
+export function planScopeAllowed(
+  scope: ResourceScopeFacts | null | undefined,
+  plan: ResourceWritePlan,
+): boolean {
   if (plan.exclusive_scope || plan.scope.kind === 'exclusive') {
     return scope !== null && scope !== undefined && scope.kind === 'exclusive'
   }
