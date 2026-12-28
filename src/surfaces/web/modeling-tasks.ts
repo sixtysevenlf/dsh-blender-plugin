@@ -24,16 +24,18 @@ export type ModelingTasksOptions = Pick<
 function profileNameFrom(source: unknown): string {
   if (!source) return ''
   const record = asRecord(source)
-  const direct = asRecord(record.profileContext).name
-  if (typeof direct === 'string' && direct.length > 0) return direct
-  const get = record.get
-  if (typeof get === 'function') {
-    try {
-      const value = asRecord((get as (name: string) => unknown).call(source, 'profileContext')).name
-      if (typeof value === 'string' && value.length > 0) return value
-    } catch {}
+  try {
+    // Cordis guards direct service access. The client does not require a profile service.
+    const get = record.get
+    const service =
+      typeof get === 'function'
+        ? (get as (name: string) => unknown).call(source, 'profileContext')
+        : Object.getOwnPropertyDescriptor(record, 'profileContext')?.value
+    const name = asRecord(service).name
+    return typeof name === 'string' ? name : ''
+  } catch {
+    return ''
   }
-  return ''
 }
 
 /** Resolve the active client profile when the host exposes it; connection changes still re-mount the view. */
