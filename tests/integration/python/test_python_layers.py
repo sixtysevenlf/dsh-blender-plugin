@@ -1,12 +1,14 @@
 # -*- coding: utf-8 -*-
-"""Python 层契约（2.1）：kernel → workflow → 五个应用域，应用域互不 import。
+"""Python 层契约（2.1／4.3）：五个应用域 → modeling → workflow → kernel，应用域互不 import。
 
 旧构型有 8 条 ``forbidden`` 契约（motion 隔离、animation 隔离、export 不得拉 render.qc 等）。
-核心间的共享依赖先搬进 ``core``，2.4 再收为 ``workflow``；旧契约换成三条：层方向、exhaustive、
-``_paths_live`` 例外。这些测试证明覆盖没有丢：
+核心间的共享依赖先搬进 ``core``，2.4 再收为 ``workflow``；4.3 在应用域与 workflow 之间加入
+唯一内部 ``modeling`` 域，旧契约换成三条：层方向、exhaustive、``_paths_live`` 例外。
+这些测试证明覆盖没有丢：
 
 - 任何应用域（geometry/assembly/render/export/animation）都不得静态 import 另一个应用域
   （旧 8 条的公共不变量）；
+- 内部 ``modeling`` 域不得直接反向引用任一应用域（绝对与相对导入均检查）；
 - 4.2/4.3 搬进 ``workflow`` 的四条边仍然存在（``assembly/assembly/common.py`` → workflow.{audit,contract,gate,txn}、
   ``export/deliver/export.py`` → workflow.gate）；
 - ``workflow`` 允许向下被 import，且不再有 ``X.dsh_*_api`` 读写（属性通道已退役）。
@@ -18,6 +20,7 @@ ROOT = Path(__file__).resolve().parents[3]
 PY = ROOT / "blender" / "python" / "dsh_blender_runtime"
 PYPROJECT = ROOT / "pyproject.toml"
 APPS = ("geometry", "assembly", "render", "export", "animation")
+MODELING = "modeling"
 
 
 def _trees():
@@ -50,6 +53,46 @@ def test_app_domains_never_import_each_other():
     assert bad == [], "应用域之间不得静态 import：%r" % (bad,)
 
 
+def _runtime_imports(path, tree):
+    """Resolve absolute and relative imports to dsh_blender_runtime target tuples."""
+    rel = path.relative_to(PY)
+    base = list(rel.parts[:-1])
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                parts = alias.name.split(".")
+                if len(parts) > 1 and parts[0] == "dsh_blender_runtime":
+                    yield tuple(parts[1:])
+        elif isinstance(node, ast.ImportFrom):
+            if node.level:
+                up = node.level - 1
+                if up > len(base):
+                    continue
+                pkg = tuple(base[: len(base) - up]) if up else tuple(base)
+                if node.module:
+                    yield pkg + tuple(node.module.split("."))
+                else:
+                    for alias in node.names:
+                        yield pkg + tuple(alias.name.split("."))
+            elif node.module and node.module.startswith("dsh_blender_runtime."):
+                yield tuple(node.module.split(".")[2:])
+
+
+def test_modeling_never_imports_app_domains():
+    probe = ast.parse("from ..geometry import geo\nimport dsh_blender_runtime.render.qc\n")
+    targets = set(_runtime_imports(PY / "modeling" / "__init__.py", probe))
+    assert ("geometry",) in targets and ("render", "qc") in targets, targets
+
+    bad = []
+    for domain, path, tree in _trees():
+        if domain != MODELING:
+            continue
+        for target in _runtime_imports(path, tree):
+            if target and target[0] in APPS:
+                bad.append((str(path.relative_to(ROOT)), ".".join(target)))
+    assert bad == [], "modeling 不得反向静态 import 应用域：%r" % (bad,)
+
+
 def test_moved_edges_are_real_imports():
     assembly = (PY / "assembly" / "assembly" / "common.py").read_text(encoding="utf-8")
     for name in ("audit", "contract", "gate", "txn"):
@@ -62,7 +105,7 @@ def test_layers_declare_kernel_and_workflow():
     text = PYPROJECT.read_text(encoding="utf-8")
     assert 'name = "runtime app domains depend on workflow, never on each other"' in text
     assert (
-        'layers = ["animation | assembly | export | geometry | render", "workflow", "kernel"]'
+        'layers = ["animation | assembly | export | geometry | render", "modeling", "workflow", "kernel"]'
         in text
     )
     assert (
