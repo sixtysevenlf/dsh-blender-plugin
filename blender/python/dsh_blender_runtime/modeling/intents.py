@@ -126,6 +126,66 @@ def _validate_target_modifier(args, op, optional=()):
     }
 
 
+def _validate_bevel_add_args(args):
+    _check_keys(args, ("target", "width_mm", "segments", "angle_deg", "persistence"))
+    return {
+        "target": _validate_resource(args["target"], "target", "object"),
+        "width_mm": _validate_width_mm(args["width_mm"]),
+        "segments": _validate_segments(args["segments"]),
+        "angle_deg": _validate_angle_deg(args["angle_deg"]),
+        "persistence": _validate_persistence(args["persistence"]),
+    }
+
+
+def _validate_bevel_set_args(args):
+    _check_keys(args, ("target", "modifier"), ("width_mm", "segments", "angle_deg"))
+    params = {
+        "target": _validate_resource(args["target"], "target", "object"),
+        "modifier": _validate_resource(args["modifier"], "modifier", "modifier"),
+    }
+    provided = [key for key in ("width_mm", "segments", "angle_deg") if key in args]
+    if not provided:
+        raise resources.ModelingError(
+            "invalid_params",
+            "at least one of width_mm, segments, angle_deg is required",
+            {"requireOneOf": ["width_mm", "segments", "angle_deg"]},
+        )
+    if "width_mm" in args:
+        params["width_mm"] = _validate_width_mm(args["width_mm"])
+    if "segments" in args:
+        params["segments"] = _validate_segments(args["segments"])
+    if "angle_deg" in args:
+        params["angle_deg"] = _validate_angle_deg(args["angle_deg"])
+    return params
+
+
+def _validate_boolean_add_args(args):
+    _check_keys(args, ("target", "cutter", "operation", "persistence"), ("consume_cutter",))
+    target = _validate_resource(args["target"], "target", "object")
+    cutter = _validate_resource(args["cutter"], "cutter", "object")
+    if target["id"] == cutter["id"]:
+        raise resources.ModelingError("invalid_params", "cutter must differ from target")
+    operation = args["operation"]
+    if operation not in BOOLEAN_OPERATIONS:
+        raise resources.ModelingError(
+            "invalid_params",
+            "operation must be difference, union or intersect",
+            {"operation": operation},
+        )
+    consume_cutter = (
+        _validate_bool(args["consume_cutter"], "consume_cutter")
+        if "consume_cutter" in args
+        else False
+    )
+    return {
+        "target": target,
+        "cutter": cutter,
+        "operation": operation,
+        "persistence": _validate_persistence(args["persistence"]),
+        "consume_cutter": consume_cutter,
+    }
+
+
 def validate_action_args(op, args):
     """Validate model arguments against the frozen declaration; return normalized params."""
     if op not in ACTION_NAMES:
@@ -135,34 +195,9 @@ def validate_action_args(op, args):
         _check_keys(args, ("target",))
         return {"target": _validate_resource(args["target"], "target", "object")}
     if op == BEVEL_ADD:
-        _check_keys(args, ("target", "width_mm", "segments", "angle_deg", "persistence"))
-        return {
-            "target": _validate_resource(args["target"], "target", "object"),
-            "width_mm": _validate_width_mm(args["width_mm"]),
-            "segments": _validate_segments(args["segments"]),
-            "angle_deg": _validate_angle_deg(args["angle_deg"]),
-            "persistence": _validate_persistence(args["persistence"]),
-        }
+        return _validate_bevel_add_args(args)
     if op == BEVEL_SET:
-        _check_keys(args, ("target", "modifier"), ("width_mm", "segments", "angle_deg"))
-        params = {
-            "target": _validate_resource(args["target"], "target", "object"),
-            "modifier": _validate_resource(args["modifier"], "modifier", "modifier"),
-        }
-        provided = [key for key in ("width_mm", "segments", "angle_deg") if key in args]
-        if not provided:
-            raise resources.ModelingError(
-                "invalid_params",
-                "at least one of width_mm, segments, angle_deg is required",
-                {"requireOneOf": ["width_mm", "segments", "angle_deg"]},
-            )
-        if "width_mm" in args:
-            params["width_mm"] = _validate_width_mm(args["width_mm"])
-        if "segments" in args:
-            params["segments"] = _validate_segments(args["segments"])
-        if "angle_deg" in args:
-            params["angle_deg"] = _validate_angle_deg(args["angle_deg"])
-        return params
+        return _validate_bevel_set_args(args)
     if op == MODIFIER_MOVE:
         _check_keys(args, ("target", "modifier", "index"))
         params = _validate_target_modifier(args, op)
@@ -182,30 +217,7 @@ def validate_action_args(op, args):
         params["persistence"] = _validate_persistence(args["persistence"], const="bake")
         return params
     if op == BOOLEAN_ADD:
-        _check_keys(args, ("target", "cutter", "operation", "persistence"), ("consume_cutter",))
-        target = _validate_resource(args["target"], "target", "object")
-        cutter = _validate_resource(args["cutter"], "cutter", "object")
-        if target["id"] == cutter["id"]:
-            raise resources.ModelingError("invalid_params", "cutter must differ from target")
-        operation = args["operation"]
-        if operation not in BOOLEAN_OPERATIONS:
-            raise resources.ModelingError(
-                "invalid_params",
-                "operation must be difference, union or intersect",
-                {"operation": operation},
-            )
-        consume_cutter = (
-            _validate_bool(args["consume_cutter"], "consume_cutter")
-            if "consume_cutter" in args
-            else False
-        )
-        return {
-            "target": target,
-            "cutter": cutter,
-            "operation": operation,
-            "persistence": _validate_persistence(args["persistence"]),
-            "consume_cutter": consume_cutter,
-        }
+        return _validate_boolean_add_args(args)
     raise resources.ModelingError("unsupported", "unsupported modeling action", {"op": op})
 
 
