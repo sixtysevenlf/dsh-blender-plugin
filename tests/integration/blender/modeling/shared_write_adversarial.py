@@ -134,8 +134,8 @@ def legacy_delete_cutter_with_target_only_scope_rejected():
 def shared_mesh_material_affected_scope_or_exclusive():
     reset()
     mesh = cube_mesh("SharedMesh")
-    s1 = link_object("S1", mesh)
-    s2 = link_object("S2", mesh)
+    s1 = link_object("SharedFirst", mesh)
+    s2 = link_object("SharedSecond", mesh)
     mesh_ref = resources.adopt(mesh, "mesh")
     s1_ref = resources.adopt(s1, "object")
     s2_ref = resources.adopt(s2, "object")
