@@ -9,6 +9,7 @@ import {
   gateContentHash,
   sha256Hex,
   taskSetContentHash,
+  validateCandidateIntake,
   validateDecisionGate,
   validateTaskSet,
 } from '../../../../scripts/modeling-replay-summary.mjs'
@@ -1040,5 +1041,157 @@ describe('sampling, missing handling and category sufficiency', () => {
       'baseline_missing_or_aborted',
     )
     expect(result.ends['dsh-desktop'].verdict).toBe('pass')
+  })
+})
+
+describe('pending local candidate intake', () => {
+  const expectedCategories = ['hard_surface', 'soft_or_mixed', 'procedural']
+
+  it('keeps candidate intake pending, unfrozen, non-runnable and gate unapproved', () => {
+    expect(REAL_TASKS.status).toBe('pending_privacy_authorization')
+    expect(REAL_TASKS.frozen).toBe(false)
+    expect(REAL_TASKS.tasks).toEqual([])
+    expect(REAL_TASKS.candidate_intake).toMatchObject({
+      status: 'pending_candidate_review',
+      frozen: false,
+      runnable: false,
+      formal_replay_authorized: false,
+      authorized_scope: 'local_candidate_organization_only',
+    })
+    expect(REAL_TASKS.candidate_intake.authorization_ref).toBe('ask_91a659912f7cbe496e80adef')
+    expect(REAL_GATE.status).toBe('proposed_unapproved')
+    expect(REAL_GATE.frozen).toBe(false)
+    expect(REAL_GATE.approval.status).toBe('pending_user_approval')
+    const summary = validateCandidateIntake(REAL_TASKS)
+    expect(summary).toMatchObject({
+      status: 'pending_candidate_review',
+      frozen: false,
+      runnable: false,
+      candidateCount: 6,
+    })
+    expect(summary.categoryCounts).toEqual({
+      hard_surface: 2,
+      soft_or_mixed: 2,
+      procedural: 2,
+    })
+  })
+
+  it('lists at least two redacted candidates per category with required facts and missing raw answers', () => {
+    const candidates = REAL_TASKS.candidates
+    expect(Array.isArray(candidates)).toBe(true)
+    expect(candidates.length).toBeGreaterThanOrEqual(6)
+    for (const category of expectedCategories) {
+      expect(
+        candidates.filter((item: any) => item.category === category).length,
+      ).toBeGreaterThanOrEqual(2)
+    }
+    const ids = new Set<string>()
+    for (const candidate of candidates) {
+      expect(candidate.candidate_id).toMatch(/^cand-(hs|sm|pr)-0[1-9]$/)
+      expect(ids.has(candidate.candidate_id)).toBe(false)
+      ids.add(candidate.candidate_id)
+      expect(candidate.status).toBe('pending_candidate_review')
+      expect(candidate.frozen).toBe(false)
+      expect(candidate.runnable).toBe(false)
+      expect(candidate.difficulty).toMatch(/^(medium|hard)$/)
+      expect(typeof candidate.purpose).toBe('string')
+      expect(candidate.purpose.length).toBeGreaterThan(10)
+      expect(candidate.acceptance_requirements.length).toBeGreaterThan(0)
+      expect(
+        candidate.acceptance_requirements.every(
+          (value: any) => typeof value === 'string' && value.trim().length > 0,
+        ),
+      ).toBe(true)
+      expect(candidate.target_hosts).toEqual(expect.arrayContaining(['dsh-web', 'dsh-desktop']))
+      expect(candidate.host_applicability).toMatchObject({
+        'dsh-web': 'pending_verification',
+        'dsh-desktop': 'pending_verification',
+      })
+      expect(candidate.reference_asset_types.length).toBeGreaterThan(0)
+      expect(candidate.missing_reference_items.length).toBeGreaterThan(0)
+      expect(candidate.old_delivery_evidence).toMatchObject({ raw_original_answer: 'missing' })
+      expect(candidate.old_delivery_evidence.summary.length).toBeGreaterThan(10)
+      expect(candidate.old_delivery_evidence.shortcomings.length).toBeGreaterThan(0)
+      expect(candidate.missing_items.length).toBeGreaterThan(0)
+      expect(candidate.privacy).toMatchObject({
+        authorization_scope: 'local_candidate_organization_only',
+      })
+      expect(candidate.privacy.source_index_ref).toBe(`local-index:${candidate.candidate_id}`)
+      expect(candidate.privacy.redaction.length).toBeGreaterThan(5)
+      const serialized = JSON.stringify(candidate)
+      expect(serialized).not.toMatch(/[A-Za-z]:[\\/]|https?:\/\/|\\\\/)
+      expect(serialized).not.toContain('.blend')
+    }
+  })
+
+  it('rejects tampered pending candidate status, freezing, runnable flags or premature promotion', () => {
+    const code = (mutator: (copy: any) => void) => {
+      const copy = clone(REAL_TASKS)
+      mutator(copy)
+      return rejectionCode(() => validateCandidateIntake(copy))
+    }
+    expect(
+      code((copy) => {
+        copy.candidate_intake.status = 'frozen'
+      }),
+    ).toBe('CANDIDATE_INTAKE_NOT_PENDING')
+    expect(
+      code((copy) => {
+        copy.candidate_intake.frozen = true
+      }),
+    ).toBe('CANDIDATE_INTAKE_NOT_PENDING')
+    expect(
+      code((copy) => {
+        copy.candidate_intake.runnable = true
+      }),
+    ).toBe('CANDIDATE_INTAKE_RUNNABLE_FORBIDDEN')
+    expect(
+      code((copy) => {
+        copy.candidate_intake.formal_replay_authorized = true
+      }),
+    ).toBe('CANDIDATE_INTAKE_RUNNABLE_FORBIDDEN')
+    expect(
+      code((copy) => {
+        copy.candidates[0].status = 'frozen'
+      }),
+    ).toBe('CANDIDATE_NOT_PENDING')
+    expect(
+      code((copy) => {
+        copy.candidates[0].frozen = true
+      }),
+    ).toBe('CANDIDATE_NOT_PENDING')
+    expect(
+      code((copy) => {
+        copy.candidates[0].runnable = true
+      }),
+    ).toBe('CANDIDATE_RUNNABLE_FORBIDDEN')
+    expect(
+      code((copy) => {
+        copy.tasks = [clone(copy.candidates[0])]
+      }),
+    ).toBe('CANDIDATE_PROMOTED_WITHOUT_REVIEW')
+  })
+
+  it('does not treat pending candidates as formal frozen tasks', () => {
+    const pending = { ...clone(REAL_TASKS), synthetic: true }
+    expect(pending.tasks).toEqual([])
+    expect(rejectionCode(() => validateTaskSet(pending, approvedGate()))).toBe(
+      'TASK_SET_PENDING_PRIVACY_AUTHORIZATION',
+    )
+    const promoted = clone(REAL_TASKS)
+    promoted.synthetic = true
+    promoted.status = 'frozen'
+    promoted.frozen = true
+    promoted.authorization = {
+      status: 'authorized',
+      authorized_by: 'synthetic-user',
+      authorized_at: '2026-12-28T00:00:00Z',
+      scope: 'synthetic-test-only',
+      recorded_ref: 'synthetic-test-only',
+    }
+    promoted.tasks = [clone(REAL_TASKS.candidates[0])]
+    expect(rejectionCode(() => validateTaskSet(promoted, approvedGate()))).toBe(
+      'CANDIDATE_PROMOTED_WITHOUT_REVIEW',
+    )
   })
 })
