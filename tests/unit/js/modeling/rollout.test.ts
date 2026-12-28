@@ -379,7 +379,9 @@ describe('workflow selectors', () => {
   const alpha2 = '0.4.0-alpha.2'
   const alpha1 = '0.4.0-alpha.1'
   const keys = [
+    'evaluationEvidence',
     'externalFence',
+    'graphActions',
     'kernelActions',
     'taskPanel',
     'taskProjection',
@@ -405,7 +407,7 @@ describe('workflow selectors', () => {
   ]
   const allLegacy = ['legacy', 'legacy', 'legacy', 'legacy', 'legacy', 'legacy']
 
-  it('returns a frozen six-selector surface that defaults to legacy on both targets', () => {
+  it('returns a frozen workflow selector surface that defaults to legacy on both targets', () => {
     for (const target of ['web', 'desktop'] as const) {
       const selectors: WorkflowSelectors = workflowSelectors(target, {})
       expect(Object.isFrozen(selectors)).toBe(true)
