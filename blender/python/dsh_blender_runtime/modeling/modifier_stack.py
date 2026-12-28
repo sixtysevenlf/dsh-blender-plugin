@@ -243,6 +243,45 @@ def _modifier_index(ob, modifier):
     raise resources.ModelingError("modeling_resource_missing", "modifier is no longer in target stack")
 
 
+def _get_pointer(struct, identifier):
+    try:
+        return getattr(struct, identifier, None)
+    except (AttributeError, ReferenceError, TypeError):
+        return None
+
+
+def _cutter_reference_in_use(scene, cutter_block):
+    try:
+        if len(cutter_block.children) > 0:
+            return True
+    except (AttributeError, ReferenceError, TypeError):
+        pass
+    for ob in scene.objects:
+        for modifier in ob.modifiers:
+            for prop in modifier.bl_rna.properties:
+                if prop.type != "POINTER" or prop.fixed_type is None:
+                    continue
+                kind = prop.fixed_type.identifier
+                if kind not in ("Object", "Collection"):
+                    continue
+                value = _get_pointer(modifier, prop.identifier)
+                if value is None:
+                    continue
+                if kind == "Object":
+                    try:
+                        if value.as_pointer() == cutter_block.as_pointer():
+                            return True
+                    except ReferenceError:
+                        continue
+                else:
+                    try:
+                        if cutter_block.name in value.objects:
+                            return True
+                    except (AttributeError, KeyError, ReferenceError, TypeError):
+                        continue
+    return False
+
+
 def _cutter_ref(modifier, scene):
     cutter = getattr(modifier, "object", None)
     if cutter is None:
@@ -763,6 +802,100 @@ def handle_modifier_bake(args, context=None, *, scene=None):
         )
 
 
+def handle_boolean_add(args, context=None, *, scene=None):
+    op = intents.BOOLEAN_ADD
+    try:
+        params = intents.validate_action_args(op, args)
+        intents.validate_trusted_context(op, params, context)
+        plan = intents.build_write_plan(op, args, context)
+    except resources.ModelingError as error:
+        return _failure_for(op, error)
+    scene_obj = resources._scene(scene)
+    consuming = params["consume_cutter"] is True
+    requested_targets = [params["target"], params["cutter"]]
+    try:
+        target = _resolve_target(params, scene_obj)
+        cutter = resources.resolve(params["cutter"], scene=scene_obj, check_revision=True)
+        if cutter.ref["kind"] != "object":
+            raise resources.ModelingError("invalid_params", "cutter must be an object resource")
+        cutter_data = getattr(cutter.block, "data", None)
+        if cutter_data is None or getattr(cutter_data, "id_type", None) != "MESH":
+            raise resources.ModelingError("unsupported", "cutter object has no mesh geometry")
+        if cutter.ref["id"] == target.ref["id"]:
+            raise resources.ModelingError("invalid_params", "cutter must differ from target")
+        if params["persistence"] == "bake" and len(target.block.modifiers) > 0:
+            raise resources.ModelingError(
+                "modeling_invalid_order",
+                "baked boolean add requires an empty modifier stack",
+            )
+        if consuming and _cutter_reference_in_use(scene_obj, cutter.block):
+            raise resources.ModelingError(
+                "scope_conflict",
+                "cutter is still referenced by other modifiers or children",
+            )
+    except resources.ModelingError as error:
+        return _failure_for(op, error, targets=requested_targets)
+    mutated = False
+    try:
+        ob = target.block
+        modifier = ob.modifiers.new("Boolean", "BOOLEAN")
+        mutated = True
+        modifier.operation = boolean_operation_to_blender(params["operation"])
+        modifier.object = cutter.block
+        try:
+            modifier.solver = BOOLEAN_SOLVER
+        except AttributeError:
+            pass
+        modifier_ref = resources.adopt_modifier(ob, modifier, scene=scene_obj)
+        consumed_ref = None
+        if params["persistence"] == "bake":
+            _bake_modifier(scene_obj, target, modifier, modifier_ref)
+            baked_modifier = modifier_ref
+            kept_modifier = None
+            changed_fields = ["modifiers", "data"]
+            if consuming:
+                consumed_ref = resources.delete(cutter.ref, scene=scene_obj)
+        else:
+            baked_modifier = None
+            kept_modifier = modifier_ref
+            changed_fields = ["modifiers"]
+        target_commit = revisions.commit_change(target.ref, changed_fields, scene=scene_obj)
+        new_target_ref = target_commit["target"]
+        observation = observe.observe(new_target_ref, "evaluated", scene=scene_obj)
+        operator_observation = _operator_observation(observation, new_target_ref)
+        affected = [dict(new_target_ref)]
+        if consumed_ref is not None:
+            affected.append(dict(consumed_ref))
+        return {
+            "ok": True,
+            "committed": True,
+            "targets": [dict(params["target"]), dict(params["cutter"])],
+            "affected": affected,
+            "persistence": params["persistence"],
+            "observations": [operator_observation],
+            "artifacts": _artifact(operator_observation),
+            "failure": None,
+            "modifier": kept_modifier,
+            "baked_modifier": baked_modifier,
+            "cutter": dict(cutter.ref),
+            "consumed_cutter": consumed_ref,
+            "consume_cutter": consuming,
+            "operation": params["operation"],
+            "stack": _stack_entries(ob, scene_obj),
+            "intent": intents.build_edit_intent(op, args),
+            "plan": plan,
+        }
+    except resources.ModelingError as error:
+        return _failure_for(op, error, targets=requested_targets, mutated=mutated)
+    except Exception as error:
+        return _failure_for(
+            op,
+            resources.ModelingError("unsupported", str(error)),
+            targets=requested_targets,
+            mutated=mutated,
+        )
+
+
 P_ACTION_HANDLERS = {
     intents.MODIFIER_LIST: handle_modifier_list,
     intents.BEVEL_ADD: handle_bevel_add,
@@ -771,6 +904,7 @@ P_ACTION_HANDLERS = {
     intents.MODIFIER_ENABLE: handle_modifier_enable,
     intents.MODIFIER_REMOVE: handle_modifier_remove,
     intents.MODIFIER_BAKE: handle_modifier_bake,
+    intents.BOOLEAN_ADD: handle_boolean_add,
 }
 
 
