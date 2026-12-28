@@ -4,6 +4,7 @@ import bpy
 import time
 import requests
 import os
+from typing import Any
 
 from ..selection.caps import SELECTION_COLLECTION_ROWS, SELECTION_PAYLOAD_NAMES, SELECTION_PAYLOAD_OBJECTS
 from ..selection.payload import read_sub_selection
@@ -12,18 +13,217 @@ from ..recorders.activity import get_activity_tracker
 
 def _scene_meta():
     """(scene_name, blend_basename) — shared by both payload builders."""
-    scene_name = None
+    scene_name = file_name = None
     try:
         scene_name = bpy.context.scene.name if bpy.context.scene else None  # pyright: ignore[reportAttributeAccessIssue]
     except Exception:
-        scene_name = None
-    file_name = None
+        pass
     try:
         filepath = bpy.data.filepath
         file_name = os.path.basename(filepath) if filepath else None
     except Exception:
-        file_name = None
+        pass
     return {"name": scene_name, "file": file_name}
+
+
+_ASSET_SELECTION_MAX, _ASSET_TAGS_MAX, _ASSET_TAG_CHARS = 20, 20, 100
+
+
+def _current_assets_root():
+    try:
+        from dsh_blender_runtime.kernel import facts  # pyright: ignore[reportMissingImports]
+        return str(getattr(facts.current(), "assets_root", "") or "")
+    except Exception:
+        return ""
+
+
+def _essentials_root():
+    try:
+        root = bpy.utils.system_resource("DATAFILES", path="assets")  # pyright: ignore[reportAttributeAccessIssue]
+    except Exception:
+        return ""
+    return os.path.realpath(str(root)) if root else ""
+
+
+def _is_within_root(root, path):
+    if not root or not path:
+        return False
+    try:
+        root_norm = os.path.normcase(os.path.realpath(str(root))).rstrip(os.sep)
+        path_norm = os.path.normcase(os.path.realpath(str(path))).rstrip(os.sep)
+        return path_norm == root_norm or path_norm.startswith(root_norm + os.sep)
+    except Exception:
+        return False
+
+
+def _safe_flag(rep: Any, attr: str, default: Any = False) -> Any:
+    try:
+        return getattr(rep, attr, default)
+    except Exception:
+        return default
+
+
+def _rep_path(rep):
+    """Return the real local library file path for an AssetRepresentation.
+
+    Blender 4.2 file-library representations expose the actual .blend file in
+    full_library_path while full_path is an asset URI such as
+    ``<library.blend>\\Object\\Cube``. Prefer the real library file so
+    local checks and source classification never test the URI with isfile.
+    current_file representations have local_id set and an empty
+    full_library_path; fall back to full_path only for display/legacy cases.
+    """
+    value = _safe_flag(rep, "full_library_path", "")
+    if isinstance(value, str) and value.strip():
+        return os.path.normpath(os.path.abspath(value.strip()))
+    library = _safe_flag(rep, "library", None)
+    if isinstance(library, str) and library.strip():
+        return os.path.normpath(os.path.abspath(library.strip()))
+    if library is not None:
+        value = _safe_flag(library, "path", "")
+        if isinstance(value, str) and value.strip():
+            return os.path.normpath(os.path.abspath(value.strip()))
+    value = _safe_flag(rep, "full_path", "")
+    if isinstance(value, str) and value.strip():
+        return value
+    return ""
+
+
+def _is_essentials_rep(rep, path):
+    for attr in ("is_essentials", "is_essential", "is_builtin_essentials"):
+        if _safe_flag(rep, attr, False) is True:
+            return True
+    for attr in ("library_type", "asset_library_type"):
+        value = str(_safe_flag(rep, attr, "") or "").upper()
+        if value in ("ESSENTIALS", "ESSENTIAL"):
+            return True
+    library = _safe_flag(rep, "library", None)
+    if library is not None:
+        if str(_safe_flag(library, "type", "") or "").upper() == "ESSENTIALS":
+            return True
+        if _safe_flag(library, "is_essentials", False) is True:
+            return True
+    essentials = _essentials_root()
+    return bool(path and essentials and _is_within_root(essentials, path))
+
+
+def _rep_not_local(rep, path):
+    for attr in ("is_missing", "is_online", "online", "is_remote", "is_cloud"):
+        if _safe_flag(rep, attr, False) is True:
+            return True
+    for attr in ("is_downloaded", "is_local"):
+        if hasattr(rep, attr):
+            try:
+                if getattr(rep, attr) is False:
+                    return True
+            except Exception:
+                pass
+    state = _safe_flag(rep, "download_state", None)
+    if isinstance(state, str) and state.upper() in (
+        "ONLINE",
+        "REMOTE",
+        "NOT_DOWNLOADED",
+        "DOWNLOADING",
+        "MISSING",
+    ):
+        return True
+    if _safe_flag(rep, "local_id", None) is not None:
+        return False
+    if path and os.path.isfile(path):
+        return False
+    return True
+
+
+def _rep_tags(rep):
+    meta = _safe_flag(rep, "metadata", None)
+    raw = None
+    if isinstance(meta, dict):
+        raw = meta.get("tags")
+    else:
+        if meta is not None:
+            raw = _safe_flag(meta, "tags", None)
+        if raw is None:
+            raw = _safe_flag(rep, "tags", None)
+    if raw is None:
+        return None
+    try:
+        items = list(raw)
+    except Exception:
+        return None
+    tags, seen = [], set()
+    for item in items:
+        if not isinstance(item, str) or len(item) > _ASSET_TAG_CHARS:
+            continue
+        if item in seen:
+            continue
+        seen.add(item)
+        tags.append(item)
+        if len(tags) >= _ASSET_TAGS_MAX:
+            break
+    return tags or None
+
+
+def _active_asset(selected):
+    try:
+        for attr in ("asset", "active_asset"):
+            active = getattr(bpy.context, attr, None)
+            if active is None:
+                continue
+            for rep in selected:
+                if rep is active:
+                    return rep
+                try:
+                    if (
+                        getattr(rep, "name", None) == getattr(active, "name", None)
+                        and getattr(rep, "full_path", None) == getattr(active, "full_path", None)
+                        and getattr(rep, "id_type", None) == getattr(active, "id_type", None)
+                    ):
+                        return rep
+                except Exception:
+                    pass
+    except Exception:
+        pass
+    for rep in selected:
+        if _safe_flag(rep, "is_active", False) is True or _safe_flag(rep, "active", False) is True:
+            return rep
+    return None
+
+
+def _asset_selection_failure(error, hint):
+    return {"ok": False, "error": error, "stage": "selection", "hint": hint}
+
+
+def _asset_ref_from_rep(rep, assets_root):
+    path = _rep_path(rep)
+    if _rep_not_local(rep, path):
+        return None, "asset_not_local"
+    local_id = _safe_flag(rep, "local_id", None)
+    if local_id is not None or _safe_flag(rep, "is_current_file", False) is True:
+        source = "current_file"
+        library = None
+    elif assets_root and path and _is_within_root(assets_root, path):
+        source = "dsh"
+        library = path
+    elif _is_essentials_rep(rep, path):
+        source = "essentials"
+        library = path
+    else:
+        source = "user"
+        library = path
+    name = str(_safe_flag(rep, "name", "") or "")
+    id_type = str(_safe_flag(rep, "id_type", "") or "")
+    if not name or not id_type:
+        return None, "invalid_asset_selection"
+    ref = {
+        "source": source,
+        "library": library,
+        "id_type": id_type,
+        "name": name,
+    }
+    tags = _rep_tags(rep)
+    if tags:
+        ref["tags"] = tags
+    return ref, None
 
 
 def best_collection_for_selection():
@@ -209,6 +409,92 @@ def build_collections_payload(limit=200):
         limit = 200
     return {"count": len(rows), "returned": min(len(rows), limit),
             "collections": rows[:limit], "scene": _scene_meta()}
+
+
+def build_asset_payload(selected_assets, include_current_command=True):
+    """Build a kind=asset selection payload from Blender AssetRepresentations (no POST)."""
+    try:
+        selected = list(selected_assets or [])
+    except Exception:
+        selected = []
+    if len(selected) == 0:
+        return _asset_selection_failure(
+            "invalid_asset_selection",
+            "请先在 Asset Browser 选中 1–20 个本地资产再发送到 DSH",
+        )
+    if len(selected) > _ASSET_SELECTION_MAX:
+        return _asset_selection_failure(
+            "asset_too_many",
+            "最多发送 20 个资产（当前选中 %d 个）；请分批选择，不会截断或部分发送"
+            % len(selected),
+        )
+    active = _active_asset(selected)
+    if active is not None:
+        try:
+            index = next(i for i, rep in enumerate(selected) if rep is active)
+        except StopIteration:
+            index = 0
+        if index > 0:
+            selected = [active] + selected[:index] + selected[index + 1:]
+    assets_root = _current_assets_root()
+    assets = []
+    seen = set()
+    for rep in selected:
+        ref, error = _asset_ref_from_rep(rep, assets_root)
+        if error is not None:
+            if error == "asset_not_local":
+                return _asset_selection_failure(
+                    "asset_not_local",
+                    "选中包含在线、未下载或确无本地副本的资产；请先下载到本地库，"
+                    "不会发送部分载荷",
+                )
+            return _asset_selection_failure(
+                "invalid_asset_selection",
+                "选中资产缺少有效的 name/id_type，无法发送到 DSH",
+            )
+        assert ref is not None
+        library_key = os.path.normcase(os.path.abspath(ref["library"])) if ref["library"] else ""
+        key = (ref["source"], library_key, ref["id_type"], ref["name"])
+        if key in seen:
+            continue
+        seen.add(key)
+        assets.append(ref)
+    if not assets:
+        return _asset_selection_failure(
+            "invalid_asset_selection", "没有可发送的本地资产"
+        )
+    try:
+        mode = str(bpy.context.mode)
+    except Exception:
+        mode = None
+    tracker = get_activity_tracker()
+    return {
+        "v": 1,
+        "source": "blender-addon",
+        "sent_at": int(round(time.time() * 1000)),
+        "selection": {
+            "kind": "asset",
+            "collection": None,
+            "count": len(assets),
+            "names": [asset["name"] for asset in assets],
+            "truncated": False,
+            "active": assets[0]["name"] if active is not None else None,
+            "mode": mode,
+            "objects": [],
+            "collections": [],
+            "assets": assets,
+        },
+        "scene": _scene_meta(),
+        "activity": tracker.snapshot(include_current_command=include_current_command),
+    }
+
+
+def send_asset_to_dsh(selected_assets, timeout=3.0):
+    """POST selected AssetRepresentations to /host/selection without partial sends."""
+    payload = build_asset_payload(selected_assets, include_current_command=True)
+    if payload.get("ok") is False:
+        return payload
+    return record_selection_send(_post_selection_payload(payload, timeout=timeout))
 
 
 def _post_selection_payload(payload, timeout=3.0):

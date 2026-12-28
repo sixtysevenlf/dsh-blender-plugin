@@ -86,3 +86,31 @@ def test_unknown_only_update_is_acked_with_ignored_keys():
         {"key": "unknown", "reason": "该构建没有 unknown 的消费者"}
     ]
     assert {"applied", "pending", "ignored", "failed", "blocked"} <= set(body)
+
+
+def test_assets_update_is_recognized_applied_and_acked():
+    channel = _channel()
+    channel.epoch = 1
+    channel.revision = 1
+    channel.ack = {
+        "applied": ["runtime"],
+        "pending": [],
+        "failed": [],
+        "ignored": [],
+        "blocked": [],
+        "loaded_versions": {},
+    }
+    channel.applied_values = {"runtime": {"root": "/r"}}
+    accepted, changed = channel.note_update(1, 2, {"assets": {"root": "/new/assets"}})
+    assert accepted is True
+    assert changed == ["assets"]
+    assert channel.pending == {"assets": {"root": "/new/assets"}}
+    sent = []
+    channel.flush_pending(sent.append)
+    assert len(sent) == 1
+    body = json.loads(sent[0])
+    assert body["type"] == "settings_update_ack"
+    assert body["applied"] == ["assets"]
+    assert body["failed"] == []
+    assert body["pending"] == []
+    assert channel.ack["applied"] == ["runtime", "assets"]

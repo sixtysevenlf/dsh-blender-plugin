@@ -277,8 +277,8 @@ describe('Tripo Gateway wiring', () => {
     ) as Record<string, unknown>
     expect(counts).toMatchObject({
       tools: 6,
-      families: 36,
-      ops: 240,
+      families: 37,
+      ops: 246,
       commands: 25,
       wireCommands: 26,
       protocol: 13,

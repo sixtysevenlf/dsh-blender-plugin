@@ -39,7 +39,10 @@ function opsLine(family: string): string[] {
 
 describe('plan op catalog contract', () => {
   it('keeps the declared family and op counts with one documented duplicate', () => {
+    expect(counts.families).toBe(37)
+    expect(counts.ops).toBe(246)
     expect(PLAN_CATALOG).toHaveLength(counts.families)
+    expect(PLAN_CATALOG.some((family: any) => family.f === 'asset')).toBe(true)
     const names = planOpNames()
     expect(names).toHaveLength(counts.ops)
     expect(new Set(names).size).toBe(counts.ops - 1)
@@ -119,6 +122,11 @@ describe('plan op catalog contract', () => {
     expect(writes).toHaveLength(names.length - readOnlyEntries.length)
     expect(PLAN_READ_ONLY.has('catalog')).toBe(true)
     expect(PLAN_READ_ONLY.has('execute_code')).toBe(false)
+    expect(PLAN_READ_ONLY_OPS).toHaveLength(101)
+    for (const op of ['asset_list', 'asset_get', 'asset_help']) {
+      expect(PLAN_READ_ONLY_OPS as readonly string[], op).toContain(op)
+      expect(PLAN_READ_ONLY.has(op), op).toBe(true)
+    }
   })
 
   it('suggests every valid op at distance zero', () => {

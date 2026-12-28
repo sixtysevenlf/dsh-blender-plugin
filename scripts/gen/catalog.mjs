@@ -1,7 +1,7 @@
 // @ts-check
 /**
  * scripts/gen/catalog.mjs — render runtime/catalog/data.generated.ts from
- * contracts/source/catalog.json (the 36 family / 240 op plan catalog).
+ * contracts/source/catalog.json (the 37 family / 246 op plan catalog).
  *
  * Pure render: source JSON -> file content. scripts/gen.mjs owns writing and
  * --check. The generated module keeps the public PlanFamily shape, family order
@@ -115,8 +115,22 @@ export function catalogErrors(config, ops) {
     if (new Set(order).size !== order.length) add(at + ': duplicate opOrder entry')
     if (order.length) {
       const expectedSet = new Set(expected)
+      // First sync after adding a family to catalog.json: ops.json still carries
+      // the module's API rows with catalog:false because the Python-registry
+      // step rendered against the pre-sync catalog snapshot. Those concrete API
+      // rows are valid sources for opOrder during bootstrap; the next gen round
+      // flips catalog:true once this family is declared. pythonExtras remain
+      // excluded from the required expected set.
+      const apiRows = new Set(
+        (ops?.ops || [])
+          .filter(
+            (row) =>
+              row && row.kind === 'api' && row.family === family.f && row.address === family.addr,
+          )
+          .map((row) => row.op),
+      )
       for (const op of order)
-        if (!expectedSet.has(op)) add(at + ': opOrder has no source for ' + op)
+        if (!expectedSet.has(op) && !apiRows.has(op)) add(at + ': opOrder has no source for ' + op)
       for (const op of expected) if (!order.includes(op)) add(at + ': opOrder is missing ' + op)
     }
   }

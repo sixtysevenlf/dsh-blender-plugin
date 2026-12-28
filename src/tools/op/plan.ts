@@ -50,7 +50,7 @@ export function planRequestBody(
   const body: Record<string, unknown> = { op: op, args: payload }
   // dry-run is a local validation pass: the Gateway skips its session gate for
   // it, so declaring a write scope here would look like a write request.
-  const mode = planGateMode(op, payload.dry_run === true)
+  const mode = planGateMode(op, payload.dry_run === true, payload)
   if (!mode.sessionRead && !mode.readOnly)
     body.write_scope = text(argsIn.write_scope).trim() || 'exclusive'
   if (routed.sessionId) body.sessionId = routed.sessionId

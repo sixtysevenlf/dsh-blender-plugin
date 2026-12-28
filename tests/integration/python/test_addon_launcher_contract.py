@@ -43,7 +43,7 @@ def test_launcher_requires_protocol_13_and_the_generated_minimum():
 
 
 def test_real_addon_satisfies_the_launcher_contract():
-    assert pkg.ADDON_VERSION == protocol.ADDON_VERSION == (2, 1, 1)
+    assert pkg.ADDON_VERSION == protocol.ADDON_VERSION == (2, 2, 0)
     assert pkg.ADDON_PROTOCOL_VERSION == protocol.ADDON_PROTOCOL_VERSION == 13
     assert tuple(pkg.ADDON_VERSION) >= (2, 1)
     assert pkg.ADDON_PROTOCOL_VERSION == 13

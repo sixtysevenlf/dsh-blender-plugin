@@ -108,7 +108,12 @@ function runJs(mode, filters) {
     args.push('--maxWorkers=4')
     args.push(...LAYERS.integration.vitest)
   }
-  if (mode === 'contract') args.push(...LAYERS.contract.vitest)
+  if (mode === 'contract') {
+    // Contract runs include full-repository documentation scans; cap the pool so
+    // worker startup/CPU contention does not push the fixed 20s scan timeout over.
+    args.push('--maxWorkers=4')
+    args.push(...LAYERS.contract.vitest)
+  }
   args.push(...filters)
   run(process.execPath, args, 'Vitest (' + (mode === 'all' ? 'unit + integration' : mode) + ')')
 }

@@ -111,7 +111,7 @@ function handshakeFailure(
       instanceId +
       ')',
     fix:
-      'check that DSH Blender Bridge 2.1.1 is installed and enabled in the Blender ' +
+      'check that DSH Blender Bridge 2.2.0 is installed and enabled in the Blender ' +
       'the provider launched, then retry',
     fallback: {
       kind: 'unavailable',

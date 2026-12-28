@@ -10,8 +10,10 @@ const lock = JSON.parse(
 describe('catalog contract', () => {
   const payload = catalogPayload({ full: true }) as any
 
-  it('reports the frozen 36 family / 240 op surface', () => {
+  it('reports the frozen 37 family / 246 op surface', () => {
     expect(payload.ok).toBe(true)
+    expect(payload.families).toHaveLength(37)
+    expect(payload.ops_count).toBe(246)
     expect(payload.families).toHaveLength(lock.families_count)
     expect(payload.ops_count).toBe(lock.ops_count)
     expect(planOpNames()).toHaveLength(lock.ops_count)
