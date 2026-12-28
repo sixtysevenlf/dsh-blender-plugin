@@ -95,7 +95,13 @@ def test_registry_keeps_public_domains_and_private_internal_domain():
     assert registry.DOMAINS == PUBLIC_DOMAINS
     assert registry.INTERNAL_DOMAINS == ["modeling"]
     assert "modeling" not in registry.DOMAINS
-    assert len(registry.MODULES) == 43
+    assert len(registry.MODULES) == 44
+    assert len(set(registry.MODULES) - {"workflow.asset"}) == 43
+    assert registry.MODULES["workflow.asset"] == {
+        "domain": "workflow",
+        "module": "asset",
+        "file": "workflow/asset/__init__.py",
+    }
     assert all(entry["domain"] in PUBLIC_DOMAINS for entry in registry.MODULES.values())
     assert all(entry["domain"] != "modeling" for entry in registry.MODULES.values())
     assert all(not address.startswith("modeling.") for address in registry.MODULES)
