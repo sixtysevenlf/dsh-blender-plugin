@@ -4,7 +4,7 @@
 
 ### Requirement: Addon 使用标准库能力写结构化实例日志
 
-Addon MUST 使用 Python 标准库日志设施输出单行 JSONL，不引入第三方 Python 依赖；每个 addon 进程 MUST 写 pid 唯一的独立文件到受管实例目录（可由环境变量覆盖）并持有该 pid 的独占活性锁，握手被拒绝或同实例的并发进程不得共用/破坏活跃进程文件；字段至少含时间、级别、事件、service=addon、pid 与可用 instanceId/requestId。日志故障 MUST 回退到 stderr/内存状态且不得使命令失败。
+Addon MUST 使用 Python 标准库日志设施输出单行 JSONL，不引入第三方 Python 依赖；每个 addon 进程 MUST 写 pid 唯一的独立文件到受管实例目录（可由环境变量覆盖）并持有该 pid 的独占活性锁，握手被拒绝或同实例的并发进程不得共用/破坏活跃进程文件；字段至少含时间、级别、事件、service=addon、pid 与可用 instanceId/requestId。Addon 日志 MUST 在写入源脱敏：按键名隐藏 authorization/cookie/token/secret/password/apiKey 等值，并按文本规则隐藏 Bearer/sk-/key=value 凭证；嵌套深度、数组/对象项、字符串与 traceback/stack MUST 有上限并带截断标记，traceback 仍需保留异常帧与类型。日志故障 MUST 回退到 stderr/内存状态且不得使命令失败。
 
 #### Scenario: 连接生命周期写入实例日志
 - **WHEN** addon 连接 Gateway、断开、重连失败或拒绝握手
@@ -13,6 +13,10 @@ Addon MUST 使用 Python 标准库日志设施输出单行 JSONL，不引入第�
 #### Scenario: 目录不可写时降级
 - **WHEN** addon 日志目录不可写或 handler 报错
 - **THEN** 命令执行不因此失败，错误回退到 stderr/有界内存状态，且日志状态标记 degraded
+
+#### Scenario: 日志字段与 traceback 在落盘前脱敏有界
+- **WHEN** addon 以嵌套 authorization/apiKey/password 字段或含敏感值的超长异常/大 payload 调用日志
+- **THEN** addon.log 中秘密值为 `[REDACTED]`、超长字段/traceback 有界并带 truncated 标记（traceback 保留 Traceback/File/异常类型帧），原始秘密不出现在磁盘日志
 
 ### Requirement: Addon 命令异常带 traceback 证据
 
@@ -40,7 +44,7 @@ SessionDispatcher 的主线程 tick、pause/presence/human_edit 状态同步、�
 
 ### Requirement: Addon 日志降级状态回报 Gateway
 
-Addon MUST 在连接建立/重连、日志状态变化与降级时，通过既有 event 帧的 canonical 事件名 `log_state` 向 Gateway 报告日志状态，负载固定含 `logPath`、`pid`、`level`、`maxBytes`、`keep`、`degraded`（布尔）、`lastError`（可用时）与 `instanceId`；不再另发名为 `log_degraded` 的事件。该回报 MUST NOT 增加命令数量或改变 wire 协议版本；Gateway MUST 只识别 `log_state`、记录并按实例暴露该状态，`degraded=true` 时产生 `addon_log_degraded`。
+Addon MUST 在连接建立/重连、日志状态变化与降级时，通过既有 event 帧的 canonical 事件名 `log_state` 向 Gateway 报告日志状态，负载固定含 `logDir`（实际解析后的基础目录，含 `DSH_BLENDER_ADDON_LOG_DIR` 覆盖结果）、`logPath`（该目录内当前 `addon-<pid>.log`）、`pid`、`level`、`maxBytes`、`keep`、`degraded`（布尔）、`lastError`（可用时）与 `instanceId`；schema 不接受多余别名；不再另发名为 `log_degraded` 的事件。该回报 MUST NOT 增加命令数量或改变 wire 协议版本；Gateway MUST 只识别 `log_state`、记录并按实例暴露该状态，`degraded=true` 时产生 `addon_log_degraded`。
 
 #### Scenario: 正常启动上报日志位置
 - **WHEN** addon 完成握手并建立连接
