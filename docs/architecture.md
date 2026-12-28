@@ -537,6 +537,7 @@ change the handshake or protocol version (still 2.2.0 / protocol 13).
 - The extension zip is built from blender/addon/dsh_blender_bridge/ and attached to the release.
 - npm run smoke:install installs the tarball into a clean directory and checks that the entry loads,
   the Gateway starts from lib/runtime/gateway.js, and doctor returns kind=ok.
+- Production package dependencies are exactly `@napi-rs/keyring@2.1.3` (with its platform native package), `pino@10.4.0`, `pino-roll@4.0.0` and `prom-client@15.1.3`; `pino-pretty@13.2.0` stays a devDependency only for `npm run logs:pretty` and is never installed or loaded in production. `lib/runtime/diagnostics/cli.js` and the addon zip (containing `log_setup.py`) ship in the tarball. Clean-install smoke (`npm run smoke:install`, with pure contract checks in `scripts/checks/install-smoke-contract.mjs`) installs the tarball `--offline` from a prepared cache of the pinned runtime dependency closure without substituting the repository `lib/` or `node_modules`, resolves all four runtime dependencies at their exact versions plus the keyring native package, rejects `pino-pretty` from the production install, writes a valid JSONL event through the installed logger from an unrelated cwd, and runs the installed diagnostics CLI `--help` from that unrelated cwd.
 - Release is a separate, human-owned gate: the foundation can be complete before release is approved.
 
 The package must never ship backend TypeScript sources, a committed lib/, a legacy single-file addon,

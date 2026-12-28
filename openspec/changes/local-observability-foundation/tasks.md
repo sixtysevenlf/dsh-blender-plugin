@@ -105,7 +105,7 @@
 
 ## 9. 打包自足与全量集成验收
 
-- [ ] 9.1 扩展干净安装 smoke：验证保留既有 `@napi-rs/keyring@2.1.3` 与新增精确运行时依赖（pino/pino-roll/prom-client）在安装包中可解析，从无关 cwd 通过安装产物实际写出一条合法 JSONL，安装后的诊断 CLI `--help` 可执行；更新打包契约测试与相关文档。
+- [x] 9.1 扩展干净安装 smoke：验证保留既有 `@napi-rs/keyring@2.1.3` 与新增精确运行时依赖（pino/pino-roll/prom-client）在安装包中可解析，从无关 cwd 通过安装产物实际写出一条合法 JSONL，安装后的诊断 CLI `--help` 可执行；更新打包契约测试与相关文档。
   - Red: 先扩展 `tests/integration/js/install-smoke-diagnosis.test.ts`、`tests/integration/js/package-contract.test.ts` 与安装 smoke 脚本的失败断言，运行对应 `npm run test:integration` / `npm run smoke:install`；实现前必须因安装产物无法解析日志依赖、无法写出合法 JSONL、安装后 CLI --help 不可执行、既有 keyring allowlist/安装契约未保留或生产安装四库依赖/`pino-pretty` dev-only 断言不满足而失败。
   - Scope: `scripts/install-smoke.mjs`、`scripts/checks/install-smoke-contract.mjs`、`tests/integration/js/install-smoke-diagnosis.test.ts`、`tests/integration/js/package-contract.test.ts`、`docs/architecture.md`、`tests/integration/js/contract/release-consistency.test.ts`、`tests/contract/docs-observability.test.ts`。
   - Out: 不修改产品运行逻辑、依赖版本或公共计数；不读取仓库 `lib/`/根 node_modules 代替安装产物；不依赖网络下载 fixture；不新增 HTTP 路由/tool。
