@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import inspect
 import json
@@ -66,31 +67,42 @@ def _write_json(path, data):
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
+def _select_npm_command():
+    node = shutil.which("node")
+    candidates = [os.environ.get("MODELING_NPM_CLI"), os.environ.get("npm_execpath")]
+    if node:
+        candidates.append(str(Path(node).resolve().parent / "node_modules" / "npm" / "bin" / "npm-cli.js"))
+    for candidate in candidates:
+        if not candidate or not Path(candidate).is_file():
+            continue
+        path = Path(candidate)
+        if path.suffix.lower() in (".js", ".cjs", ".mjs"):
+            if not node:
+                raise AssertionError("node executable is required for npm CLI")
+            return [node, str(path)]
+        return [str(path)]
+    npm_exe = shutil.which("npm.cmd") or shutil.which("npm")
+    if npm_exe:
+        return [npm_exe]
+    raise AssertionError("npm CLI is required for packaged policy verification")
+
+
 def _npm_pack(destination):
     destination.mkdir(parents=True, exist_ok=True)
-    node = shutil.which("node") or "node"
-    npm_exec = os.environ.get("npm_execpath")
-    candidates = []
-    if npm_exec and Path(npm_exec).is_file():
-        candidates.append([node, npm_exec])
-    node_path = shutil.which("node")
-    if node_path:
-        cli = Path(node_path).resolve().parent / "node_modules" / "npm" / "bin" / "npm-cli.js"
-        if cli.is_file():
-            candidates.append([node, str(cli)])
-    candidates.append([shutil.which("npm.cmd") or shutil.which("npm") or "npm"])
-    last_error = None
-    for prefix in candidates:
-        command = prefix + ["pack", "--offline", "--ignore-scripts", "--pack-destination", str(destination)]
-        result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=180)
-        if result.returncode == 0:
-            archives = sorted(destination.glob("*.tgz"))
-            if archives:
-                return archives[-1]
-            last_error = "npm pack produced no tarball: " + result.stdout + result.stderr
-        else:
-            last_error = result.stdout + result.stderr
-    raise AssertionError("npm pack failed: " + str(last_error))
+    command = _select_npm_command() + [
+        "pack",
+        "--offline",
+        "--ignore-scripts",
+        "--pack-destination",
+        str(destination),
+    ]
+    result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=180)
+    if result.returncode != 0:
+        raise AssertionError("npm pack failed: " + result.stdout + result.stderr)
+    archives = sorted(destination.glob("*.tgz"))
+    if not archives:
+        raise AssertionError("npm pack produced no tarball: " + result.stdout + result.stderr)
+    return archives[-1]
 
 
 def _unpack_package(tarball, destination):
@@ -148,9 +160,9 @@ def _blender_executable():
     candidate = cache / binary
     if candidate.is_file():
         return candidate.resolve()
-    local = ROOT.parent / "p0" / "blender-4.2.23-windows-x64" / "blender.exe"
-    assert local.is_file(), "Blender 4.2 executable is required for packaged policy verification"
-    return local.resolve()
+    raise AssertionError(
+        "Blender 4.2 executable is required for packaged policy verification; set DSH_BLENDER_EXE or BLENDER_BIN"
+    )
 
 
 def _run_blender_probe(package_dir, project_dir):
@@ -228,6 +240,26 @@ def _copy_policy_sources(root):
     shutil.copy2(HIGH_RISK_SOURCE, root / "tests" / "fixtures" / "modeling" / "high-risk-v1.json")
 
 
+def _copy_minimal_package(source_package, destination, policy_source=None):
+    package = Path(destination)
+    source = Path(source_package)
+    runtime_root = source / "blender" / "python" / "dsh_blender_runtime"
+    target_root = package / "blender" / "python" / "dsh_blender_runtime"
+    (target_root / "modeling").mkdir(parents=True, exist_ok=True)
+    shutil.copy2(runtime_root / "__init__.py", target_root / "__init__.py")
+    shutil.copy2(runtime_root / "modeling" / "__init__.py", target_root / "modeling" / "__init__.py")
+    shutil.copytree(
+        runtime_root / "modeling" / "evaluation",
+        target_root / "modeling" / "evaluation",
+        ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+    )
+    policy_src = Path(policy_source) if policy_source is not None else source / "lib" / "modeling" / "evaluation-policy-v1.json"
+    policy_dst = package / "lib" / "modeling" / "evaluation-policy-v1.json"
+    policy_dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(policy_src, policy_dst)
+    return package
+
+
 def _copy_build_root(tmp_path, name):
     root = tmp_path / name
     _copy_policy_sources(root)
@@ -300,135 +332,140 @@ def _tamper_fail_script():
     )
 
 
-@pytest.fixture(scope="module")
-def installed_package(tmp_path_factory):
-    assert PACKAGED_FILE.is_file(), "run npm run build before packaged policy tests"
-    base = tmp_path_factory.mktemp("packaged-policy")
-    tarball = _npm_pack(base / "pack")
-    project_dir = base / "project"
-    project_dir.mkdir()
-    package_dir, names = _unpack_package(tarball, project_dir)
-    return {"base": base, "project": project_dir, "package": package_dir, "names": names, "tarball": tarball}
-
-
 def test_packaged_policy_source_digests_privacy_and_calibration():
-    source_rules = _load_json(RULES_SOURCE)
-    source_high = _load_json(HIGH_RISK_SOURCE)
-    assert ev.sha256_json(source_rules) == PACK_DIGEST
-    assert ev.sha256_json(source_high) == HIGH_RISK_DIGEST
-    assert ev.sha256_json(source_high["categories"]) == CLASSIFICATION_DIGEST
-    config = _load_json(CONFIG_FILE)
-    assert config["approval_date"] == APPROVAL_DATE
-    assert config["source_type"] == SOURCE_TYPE
-    assert config["user_message_sha256"] == USER_MESSAGE_SHA256
-    assert config["scope"]["rulepack"] == {"id": "evaluation-rules", "version": "v1", "sha256": PACK_DIGEST}
-    assert config["scope"]["high_risk"] == {
-        "rule_version": "high-risk-v1",
-        "content_sha256": HIGH_RISK_DIGEST,
-        "classification_sha256": CLASSIFICATION_DIGEST,
-    }
-    config_text = CONFIG_FILE.read_text(encoding="utf-8")
-    for marker in PRIVATE_MARKERS:
-        assert marker not in config_text, marker
-    packaged_text = PACKAGED_FILE.read_text(encoding="utf-8")
-    for marker in PRIVATE_MARKERS:
-        assert marker not in packaged_text, marker
-    packaged = json.loads(packaged_text)
-    assert set(packaged) == {"version", "kind", "approval", "rulepack", "high_risk_categories"}
-    assert packaged["version"] == 1 and packaged["kind"] == "dsh-modeling-evaluation-policy"
-    assert packaged["approval"] == config
-    assert ev.sha256_json(packaged["rulepack"]) == PACK_DIGEST
-    assert ev.sha256_json(packaged["high_risk_categories"]) == CLASSIFICATION_DIGEST
-    pack = approved_policy.load_packaged_policy()
-    source_pack = rp.load_rulepack(RULES_SOURCE, repo_root=ROOT)
-    assert pack.version == ev.RulePackVersion("evaluation-rules", "v1", PACK_DIGEST)
-    assert pack.version == source_pack.version
-    assert pack.high_risk == source_pack.high_risk
-    assert pack.high_risk.rule_version == "high-risk-v1"
-    assert pack.high_risk.content_sha256 == HIGH_RISK_DIGEST
-    assert pack.high_risk.classification_sha256 == CLASSIFICATION_DIGEST
-    assert [item.id for item in pack.high_risk.categories] == APPROVED_CATEGORY_IDS
-    assert pack.rules == source_pack.rules
-    assert pack.units == source_pack.units
-    assert pack.purpose_profiles == source_pack.purpose_profiles
-    assert pack.calibration_slots == source_pack.calibration_slots
-    assert pack.unknown_disposition == source_pack.unknown_disposition
-    for slot in pack.calibration_slots:
-        assert slot.status == "uncalibrated" and slot.value is None and slot.evidence_ref is None
-        resolution = pack.resolve_calibration(slot.id)
-        assert resolution.status is not rp.CalibrationResolutionStatus.CALIBRATED
-        assert resolution.value is None
-        assert resolution.status in (
-            rp.CalibrationResolutionStatus.DEGRADED,
-            rp.CalibrationResolutionStatus.GENERAL_GUIDANCE,
+    root = _repo_temp_dir("pkg-")
+    original_approved_file = approved_policy.__file__
+    original_delivery_file = dp.__file__
+    try:
+        build_root = root / "build"
+        _copy_policy_sources(build_root)
+        build_result = _run_policy_build(build_root)
+        assert build_result.returncode == 0, build_result.stdout + build_result.stderr
+        packaged_file = build_root / "lib" / "modeling" / "evaluation-policy-v1.json"
+        assert packaged_file.is_file()
+        source_rules = _load_json(RULES_SOURCE)
+        source_high = _load_json(HIGH_RISK_SOURCE)
+        assert ev.sha256_json(source_rules) == PACK_DIGEST
+        assert ev.sha256_json(source_high) == HIGH_RISK_DIGEST
+        assert ev.sha256_json(source_high["categories"]) == CLASSIFICATION_DIGEST
+        config = _load_json(CONFIG_FILE)
+        assert config["approval_date"] == APPROVAL_DATE
+        assert config["source_type"] == SOURCE_TYPE
+        assert config["user_message_sha256"] == USER_MESSAGE_SHA256
+        assert config["scope"]["rulepack"] == {"id": "evaluation-rules", "version": "v1", "sha256": PACK_DIGEST}
+        assert config["scope"]["high_risk"] == {
+            "rule_version": "high-risk-v1",
+            "content_sha256": HIGH_RISK_DIGEST,
+            "classification_sha256": CLASSIFICATION_DIGEST,
+        }
+        config_text = CONFIG_FILE.read_text(encoding="utf-8")
+        for marker in PRIVATE_MARKERS:
+            assert marker not in config_text, marker
+        packaged_text = packaged_file.read_text(encoding="utf-8")
+        for marker in PRIVATE_MARKERS:
+            assert marker not in packaged_text, marker
+        packaged = json.loads(packaged_text)
+        assert set(packaged) == {"version", "kind", "approval", "rulepack", "high_risk_categories"}
+        assert packaged["version"] == 1 and packaged["kind"] == "dsh-modeling-evaluation-policy"
+        assert packaged["approval"] == config
+        assert ev.sha256_json(packaged["rulepack"]) == PACK_DIGEST
+        assert ev.sha256_json(packaged["high_risk_categories"]) == CLASSIFICATION_DIGEST
+        package = _copy_minimal_package(ROOT, root / "package", packaged_file)
+        approved_policy.__file__ = str(
+            package
+            / "blender"
+            / "python"
+            / "dsh_blender_runtime"
+            / "modeling"
+            / "evaluation"
+            / "approved_policy.py"
         )
-    unknown = pack.resolve_calibration("unknown-slot")
-    assert unknown.status is rp.CalibrationResolutionStatus.DEGRADED and unknown.value is None
-    assert dp.load_delivery_policy() == dp.DeliveryPolicy.from_rulepack(pack)
-    with pytest.raises(TypeError):
-        approved_policy.load_packaged_policy(ROOT)
+        dp.__file__ = str(
+            package
+            / "blender"
+            / "python"
+            / "dsh_blender_runtime"
+            / "modeling"
+            / "evaluation"
+            / "delivery_policy.py"
+        )
+        pack = approved_policy.load_packaged_policy()
+        source_pack = rp.load_rulepack(RULES_SOURCE, repo_root=ROOT)
+        assert pack.version == ev.RulePackVersion("evaluation-rules", "v1", PACK_DIGEST)
+        assert pack.version == source_pack.version
+        assert pack.high_risk == source_pack.high_risk
+        assert pack.high_risk.rule_version == "high-risk-v1"
+        assert pack.high_risk.content_sha256 == HIGH_RISK_DIGEST
+        assert pack.high_risk.classification_sha256 == CLASSIFICATION_DIGEST
+        assert [item.id for item in pack.high_risk.categories] == APPROVED_CATEGORY_IDS
+        assert pack.rules == source_pack.rules
+        assert pack.units == source_pack.units
+        assert pack.purpose_profiles == source_pack.purpose_profiles
+        assert pack.calibration_slots == source_pack.calibration_slots
+        assert pack.unknown_disposition == source_pack.unknown_disposition
+        for slot in pack.calibration_slots:
+            assert slot.status == "uncalibrated" and slot.value is None and slot.evidence_ref is None
+            resolution = pack.resolve_calibration(slot.id)
+            assert resolution.status is not rp.CalibrationResolutionStatus.CALIBRATED
+            assert resolution.value is None
+            assert resolution.status in (
+                rp.CalibrationResolutionStatus.DEGRADED,
+                rp.CalibrationResolutionStatus.GENERAL_GUIDANCE,
+            )
+        unknown = pack.resolve_calibration("unknown-slot")
+        assert unknown.status is rp.CalibrationResolutionStatus.DEGRADED and unknown.value is None
+        assert dp.load_delivery_policy() == dp.DeliveryPolicy.from_rulepack(pack)
+        with pytest.raises(TypeError):
+            approved_policy.load_packaged_policy(ROOT)
+    finally:
+        approved_policy.__file__ = original_approved_file
+        dp.__file__ = original_delivery_file
+        shutil.rmtree(root, ignore_errors=True)
 
 
-def test_npm_pack_isolated_python_and_blender_load_from_package(installed_package):
-    names = installed_package["names"]
-    assert "package/lib/modeling/evaluation-policy-v1.json" in names
-    assert "package/blender/python/dsh_blender_runtime/modeling/evaluation/approved_policy.py" in names
-    assert not any(name == "package/tests" or name.startswith("package/tests/") for name in names)
-    assert not any("/tests/" in name for name in names)
-    package_dir = installed_package["package"]
-    project_dir = installed_package["project"]
-    python_result = _isolated_python(package_dir, _load_script(), cwd=project_dir)
-    assert python_result.returncode == 0, python_result.stdout + python_result.stderr
-    assert "PACKAGED_LOAD_OK" in python_result.stdout
-    blender_result = _run_blender_probe(package_dir, project_dir)
-    assert blender_result.returncode == 0, blender_result.stdout + blender_result.stderr
-    assert "PACKAGED_BLENDER_OK" in blender_result.stdout
-
-
-def test_runtime_tamper_delete_and_no_source_fallback_fail_closed(installed_package):
-    source_package = installed_package["package"]
-    short_root = Path(tempfile.mkdtemp(prefix="dsh-policy-"))
+def _run_fail_closed_cases(source_package, root):
+    root.mkdir(parents=True, exist_ok=True)
 
     def clone(name):
-        project = short_root / name
+        project = root / name
         project.mkdir()
         package = project / "node_modules" / "dsh-blender-plugin"
-        shutil.copytree(source_package, package)
+        _copy_minimal_package(source_package, package)
         return project, package
 
     def packaged_path(package):
         return package / "lib" / "modeling" / "evaluation-policy-v1.json"
 
     cases = []
-    project, package = clone("delete-policy")
+    project, package = clone("a")
     packaged_path(package).unlink()
     cases.append(("missing-file", project, package, "missing-packaged-policy"))
 
-    project, package = clone("remove-approval")
+    project, package = clone("b")
     data = _load_json(packaged_path(package))
     data.pop("approval")
     _write_json(packaged_path(package), data)
     cases.append(("missing-approval", project, package, "EvaluationValidationError"))
 
-    project, package = clone("bad-approval-date")
+    project, package = clone("c")
     data = _load_json(packaged_path(package))
     data["approval"]["approval_date"] = "2026-12-29"
     _write_json(packaged_path(package), data)
     cases.append(("approval-date", project, package, "EvaluationValidationError"))
 
-    project, package = clone("bad-user-message")
+    project, package = clone("d")
     data = _load_json(packaged_path(package))
     data["approval"]["user_message_sha256"] = "0" * 64
     _write_json(packaged_path(package), data)
     cases.append(("user-message", project, package, "EvaluationValidationError"))
 
-    project, package = clone("bad-rule")
+    project, package = clone("e")
     data = _load_json(packaged_path(package))
     data["rulepack"]["rules"][0]["description"] = data["rulepack"]["rules"][0]["description"] + " tampered"
     _write_json(packaged_path(package), data)
     cases.append(("rule-rewrite", project, package, "EvaluationValidationError"))
 
-    project, package = clone("bad-category-self-reported")
+    project, package = clone("f")
     data = _load_json(packaged_path(package))
     data["high_risk_categories"][0]["title"] = "tampered risk category"
     local_digest = ev.sha256_json(data["high_risk_categories"])
@@ -437,7 +474,7 @@ def test_runtime_tamper_delete_and_no_source_fallback_fail_closed(installed_pack
     _write_json(packaged_path(package), data)
     cases.append(("category-self-reported", project, package, "EvaluationValidationError"))
 
-    project, package = clone("expired-pack")
+    project, package = clone("g")
     data = _load_json(packaged_path(package))
     data["rulepack"]["pack"]["version"] = "v2"
     data["rulepack"]["status"] = "expired"
@@ -450,14 +487,14 @@ def test_runtime_tamper_delete_and_no_source_fallback_fail_closed(installed_pack
         assert "UNEXPECTED_OK" not in result.stdout, name
         assert expected in (result.stdout + result.stderr), (name, result.stdout, result.stderr)
 
-    project, package = clone("no-source-fallback")
+    project, package = clone("h")
     packaged_path(package).unlink()
     result = _isolated_python(package, _tamper_fail_script(), cwd=ROOT)
     assert result.returncode != 0
     assert "missing-packaged-policy" in (result.stdout + result.stderr)
     assert "UNEXPECTED_OK" not in result.stdout
 
-    project, package = clone("wrong-path-argument")
+    project, package = clone("i")
     wrong_path_script = "\n".join(
         [
             "import sys",
@@ -471,7 +508,67 @@ def test_runtime_tamper_delete_and_no_source_fallback_fail_closed(installed_pack
     result = _isolated_python(package, wrong_path_script, cwd=project)
     assert result.returncode != 0
     assert "TypeError" in (result.stdout + result.stderr)
-    shutil.rmtree(short_root, ignore_errors=True)
+    return len(cases) + 2
+
+
+def test_runtime_tamper_delete_and_no_source_fallback_fail_closed():
+    root = _repo_temp_dir("pp-")
+    try:
+        build_root = root / "build"
+        _copy_policy_sources(build_root)
+        build_result = _run_policy_build(build_root)
+        assert build_result.returncode == 0, build_result.stdout + build_result.stderr
+        base_package = _copy_minimal_package(
+            ROOT, root / "base", build_root / "lib" / "modeling" / "evaluation-policy-v1.json"
+        )
+        _run_fail_closed_cases(base_package, root / "cases")
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def run_installed_package_verification():
+    assert PACKAGED_FILE.is_file(), "run npm run build before installed package verification"
+    root = _repo_temp_dir("inst-")
+    try:
+        tarball = _npm_pack(root / "pack")
+        project_dir = root / "project"
+        project_dir.mkdir()
+        package_dir, names = _unpack_package(tarball, project_dir)
+        assert "package/lib/modeling/evaluation-policy-v1.json" in names
+        assert "package/blender/python/dsh_blender_runtime/modeling/evaluation/approved_policy.py" in names
+        assert not any(name == "package/tests" or name.startswith("package/tests/") for name in names)
+        assert not any("/tests/" in name for name in names)
+        assert not any("__pycache__" in name or name.endswith(".pyc") for name in names)
+        policy_text = (package_dir / "lib" / "modeling" / "evaluation-policy-v1.json").read_text(
+            encoding="utf-8"
+        )
+        for marker in PRIVATE_MARKERS:
+            assert marker not in policy_text, marker
+        python_result = _isolated_python(package_dir, _load_script(), cwd=project_dir)
+        assert python_result.returncode == 0, python_result.stdout + python_result.stderr
+        assert "PACKAGED_LOAD_OK" in python_result.stdout
+        blender_result = _run_blender_probe(package_dir, project_dir)
+        assert blender_result.returncode == 0, blender_result.stdout + blender_result.stderr
+        assert "PACKAGED_BLENDER_OK" in blender_result.stdout
+        fail_closed_cases = _run_fail_closed_cases(package_dir, root / "cases")
+        print(python_result.stdout.strip())
+        for line in blender_result.stdout.splitlines():
+            if "PACKAGED_BLENDER_OK" in line:
+                print(line.strip())
+        print(
+            "PACKAGED_INSTALL_VERIFY_OK "
+            + json.dumps(
+                {
+                    "members": len(names),
+                    "tarball": tarball.name,
+                    "load": "PACKAGED_LOAD_OK",
+                    "blender": "PACKAGED_BLENDER_OK",
+                    "fail_closed_cases": fail_closed_cases,
+                }
+            )
+        )
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
 
 
 ENSURE_BUILD_NEED = (
@@ -892,3 +989,21 @@ def test_packaged_policy_core_does_not_require_repo_build_artifact(monkeypatch):
         ROOT / "lib" / "modeling" / "absent-policy.json",
     )
     test_packaged_policy_source_digests_privacy_and_calibration()
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        description="Verify the packaged approved evaluation policy with isolated Python and Blender 4.2."
+    )
+    parser.add_argument(
+        "--installed-verify",
+        action="store_true",
+        help="run npm pack, isolated Python, real Blender 4.2 and fail-closed verification",
+    )
+    parser.parse_args(argv)
+    run_installed_package_verification()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
