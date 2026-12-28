@@ -602,10 +602,14 @@ export class SessionRegistry {
   ): Promise<SessionResult<{ sessionId: string }>> {
     const early = this.switchController.guardFailure()
     if (early) return early
-    const pin = pinNativeGrant(
-      sessionId ? this.sessions.get(sessionId) : (this.findForCaller(c) ?? undefined),
-      c,
-    )
+    const target = sessionId ? this.sessions.get(sessionId) : (this.findForCaller(c) ?? undefined)
+    const pin = pinNativeGrant(target, c)
+    // A queued call must keep the exact authority it was queued under: a grant
+    // revoked while waiting cannot be replaced by a newer grant for this call.
+    const grantPin =
+      pin || !target || c.role === 'main'
+        ? undefined
+        : (coveringGrant(target, c, [{ kind: 'exclusive' }])?.id ?? null)
     const r = await waitForPyLock(
       () => this.authorizeWrite(c, sessionId, [{ kind: 'exclusive' }], { py: true }),
       waitMs,
@@ -617,18 +621,24 @@ export class SessionRegistry {
     const session = this.sessions.get(r.sessionId)
     if (!session)
       return fail('session_not_found', 'session', 'the session disappeared', 're-attach', {})
-    if (pin) {
-      if (!pin(session))
-        return fail(
-          'scope_required',
-          'session',
-          'delegation changed while waiting',
-          'submit a new authorized call',
-          {},
-        )
-      const checked = this.authorizeWrite(c, session.id, 'exclusive', { py: true })
-      if (!checked.ok) return checked
-    }
+    if (pin && !pin(session))
+      return fail(
+        'scope_required',
+        'session',
+        'delegation changed while waiting',
+        'submit a new authorized call',
+        {},
+      )
+    const checked = this.authorizeWrite(c, session.id, 'exclusive', { py: true })
+    if (!checked.ok) return checked
+    if (grantPin !== undefined && (checked.mode !== 'grant' || checked.grantId !== grantPin))
+      return fail(
+        'scope_required',
+        'session',
+        'the grant was revoked while waiting for Python execution',
+        'ask the main agent to grant the scope again',
+        {},
+      )
     session.activePy = {
       caller: { ...c },
       startedAt: Date.now(),

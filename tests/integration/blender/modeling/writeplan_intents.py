@@ -133,8 +133,8 @@ def boolean_read_vs_consume_plans():
 def shared_mesh_material_plans():
     reset()
     shared_mesh = cube_mesh("SharedMesh")
-    s1 = link_object("S1", shared_mesh)
-    s2 = link_object("S2", shared_mesh)
+    s1 = link_object("SharedFirst", shared_mesh)
+    s2 = link_object("SharedSecond", shared_mesh)
     shared_mesh_ref = resources.adopt(shared_mesh, "mesh")
     s1_ref = resources.adopt(s1, "object")
     s2_ref = resources.adopt(s2, "object")
