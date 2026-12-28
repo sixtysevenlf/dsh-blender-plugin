@@ -386,7 +386,7 @@ describe('approved redacted replay set', () => {
     }
     const pairSet = { ...taskSet, environment_contract: env }
     const runs = pairSet.tasks.flatMap((task) =>
-      ENDS.flatMap((end) =>
+      ENDS.flatMap((end: string) =>
         ['baseline', 'candidate'].map((arm, index) =>
           makeRun(pairSet, task.id, end, arm, {
             environment: { ...baseEnvironment(pairSet, end), model: routes[index], effort: 'max' },

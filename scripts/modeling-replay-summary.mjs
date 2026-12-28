@@ -373,6 +373,21 @@ function validateEnvironmentContract(contract) {
   ) {
     fail('ENVIRONMENT_CONTRACT_INVALID', 'task set environment_contract is incomplete')
   }
+  if (Object.hasOwn(contract, 'provider_policy')) {
+    const policy = contract.provider_policy
+    const routes = ['fireworks-nexus/deepseek-v4p1-flash-1214-ultrafast', 'qoder/dfmodel']
+    if (
+      !isObject(policy) ||
+      policy.approval_ref !== 'ask_40655b7a5a081964cce0fd85' ||
+      policy.fallback !== 'quota_only' ||
+      contract.model !== routes[0] ||
+      contract.effort !== 'max' ||
+      !Array.isArray(policy.routes) ||
+      canonicalJson(policy.routes) !== canonicalJson(routes)
+    ) {
+      fail('ENVIRONMENT_CONTRACT_INVALID', 'provider policy does not match the approved routes')
+    }
+  }
 }
 
 function validateTaskDefinition(task, taskSetSynthetic) {
@@ -684,7 +699,11 @@ function environmentMismatch(environment, contract, end) {
   if (!isObject(environment)) return 'environment'
   if (environment.blender_version !== contract.blender_version) return 'blender_version'
   if (environment.host_version !== contract.host_versions[end]) return 'host_version'
-  if (environment.model !== contract.model) return 'model'
+  const policy = contract.provider_policy
+  if (policy) {
+    if (!policy.routes.includes(environment.model)) return 'model'
+    if (environment.effort !== contract.effort) return 'effort'
+  } else if (environment.model !== contract.model) return 'model'
   if (
     !Array.isArray(environment.tool_names) ||
     environment.tool_names.length !== contract.tool_names.length ||
@@ -1657,6 +1676,12 @@ function aggregateEnd(end, bundle, index) {
   return {
     verdict,
     plannedTaskCount: tasks.length,
+    providerPairs: tasks.map((task, i) => ({
+      task_id: task.id,
+      baseline: allBaseline[i].model,
+      candidate: allCandidate[i].model,
+      mixed: allBaseline[i].model !== allCandidate[i].model,
+    })),
     validPairCount,
     missingOrAborted,
     categoryCounts: validPairsByCategory,
