@@ -196,6 +196,48 @@ describe('supervisor lifecycle observability', () => {
     await supervisor.stop()
   })
 
+  it('records typed probe failures with reason/http/duration/requestId and readable lastFailure', async () => {
+    const clock = makeClock()
+    const { logger, events } = memoryLogger()
+    const child = fakeChild(8100)
+    const supervisor = createSupervisor(
+      deps({
+        spawnGateway: () => child,
+        probePort: async () => 'free',
+        healthProbe: async () => ({
+          ok: false,
+          reason: 'malformed',
+          httpStatus: 200,
+          contentType: 'text/html',
+          rawExcerpt: '<html>bad</html>',
+          parseError: 'bad json',
+          durationMs: 12,
+          requestId: 'req-probe-1',
+        }),
+        setTimeout: clock.setTimeout,
+        clearTimeout: clock.clearTimeout,
+        logger,
+      }),
+    )
+    const result = await supervisor.ensureReady()
+    expect(result.ok).toBe(false)
+    const probe = events.find((e) => e.event === 'gateway_probe_failed')
+    expect(probe).toMatchObject({
+      fields: {
+        reason: 'malformed',
+        httpStatus: 200,
+        contentType: 'text/html',
+        requestId: 'req-probe-1',
+      },
+    })
+    expect(String(probe?.fields.rawExcerpt)).toContain('bad')
+    const last = supervisor.lastFailure() as Record<string, unknown> | null
+    expect(last).toBeTruthy()
+    expect(String(last?.root_cause)).toMatch(/malformed|无法解析|响应/)
+    expect((last?.evidence as Record<string, unknown>).requestId).toBe('req-probe-1')
+    await supervisor.stop()
+  })
+
   it('writes supervisor events to the real Host logger JSONL', async () => {
     const home = tempDir()
     const logger = createHostLogger({ home })

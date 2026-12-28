@@ -1219,15 +1219,6 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "src/gateway-client/index.ts",
-      "name": "createGatewayClient",
-      "lines": 109,
-      "classification": "orchestration",
-      "reason": "API factory: four transport entry points share one fetched request context (base URL, fetch, timeout/abort), so splitting would leak mutable state across closures.",
-      "owner": "runtime",
-      "reviewBy": "2027-06-30"
-    },
-    {
       "file": "src/host/port-switch.ts",
       "name": "validatePortSwitchRequest",
       "lines": 83,
