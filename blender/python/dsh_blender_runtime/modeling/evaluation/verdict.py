@@ -197,6 +197,138 @@ class RuleResult:
         return cls(obj["rule_id"], obj["outcome"], Coverage.from_dict(obj["coverage"]), findings)
 
 
+def _opaque_id_list(
+    raw: Any,
+    path: str,
+    *,
+    empty_message: str | None,
+    duplicate_message: str,
+) -> list[str]:
+    items = require_sequence(raw, path)
+    if empty_message is not None and not items:
+        fail("invalid-value", path, empty_message)
+    values = [opaque_id(item, "%s[%d]" % (path, index)) for index, item in enumerate(items)]
+    if len(set(values)) != len(values):
+        fail("duplicate-item", path, duplicate_message)
+    return values
+
+
+def _verdict_extractors(
+    raw_extractors: Any,
+) -> tuple[dict[tuple[str, str], ExtractorVersion], tuple[ExtractorVersion, ...]]:
+    items = require_sequence(raw_extractors, "verdict.extractor_versions")
+    if not items:
+        fail("invalid-value", "verdict.extractor_versions", "at least one extractor version is required")
+    extractor_map: dict[tuple[str, str], ExtractorVersion] = {}
+    for index, item in enumerate(items):
+        if not isinstance(item, ExtractorVersion):
+            fail("invalid-type", "verdict.extractor_versions[%d]" % index, "expected ExtractorVersion")
+        key = (item.extractor_id, item.version)
+        if key in extractor_map:
+            fail("duplicate-item", "verdict.extractor_versions", "duplicate extractor version")
+        extractor_map[key] = item
+    extractor_versions = tuple(extractor_map[key] for key in sorted(extractor_map))
+    return extractor_map, extractor_versions
+
+
+def _verdict_results(raw_results: Any) -> tuple[dict[str, RuleResult], tuple[RuleResult, ...]]:
+    items = require_sequence(raw_results, "verdict.results")
+    result_map: dict[str, RuleResult] = {}
+    for index, result in enumerate(items):
+        if not isinstance(result, RuleResult):
+            fail("invalid-type", "verdict.results[%d]" % index, "expected RuleResult")
+        if result.rule_id in result_map:
+            fail("duplicate-item", "verdict.results", "duplicate rule id " + result.rule_id)
+        result_map[result.rule_id] = result
+    results = tuple(result_map[key] for key in sorted(result_map))
+    return result_map, results
+
+
+def _verdict_findings(raw_findings: Any, results: tuple[RuleResult, ...]) -> tuple[Finding, ...]:
+    items = require_sequence(raw_findings, "verdict.findings")
+    findings_list: list[Finding] = []
+    seen_findings: set[str] = set()
+    for index, finding in enumerate(items):
+        if not isinstance(finding, Finding):
+            fail("invalid-type", "verdict.findings[%d]" % index, "expected Finding")
+        if finding.finding_id in seen_findings:
+            fail("duplicate-item", "verdict.findings", "duplicate finding id " + finding.finding_id)
+        seen_findings.add(finding.finding_id)
+        findings_list.append(finding)
+    findings = tuple(sorted(findings_list, key=lambda finding: finding.finding_id))
+    union_findings = [finding for result in results for finding in result.findings]
+    union_ids = [finding.finding_id for finding in union_findings]
+    if len(set(union_ids)) != len(union_ids):
+        fail("duplicate-item", "verdict.findings", "duplicate finding id across rules")
+    expected_findings = tuple(sorted(union_findings, key=lambda finding: finding.finding_id))
+    if findings != expected_findings:
+        fail("invalid-value", "verdict.findings", "findings must equal the union of failing rule findings")
+    return findings
+
+
+def _verdict_evidence(
+    raw_evidence: Any,
+    rule_version: RulePackVersion,
+    revisions: RevisionVector,
+    extractor_map: dict[tuple[str, str], ExtractorVersion],
+) -> tuple[EvidenceRef, ...]:
+    items = require_sequence(raw_evidence, "verdict.evidence")
+    if not items:
+        fail("invalid-value", "verdict.evidence", "at least one evidence reference is required")
+    evidence_list: list[EvidenceRef] = []
+    seen_evidence: set[str] = set()
+    for index, ref in enumerate(items):
+        if not isinstance(ref, EvidenceRef):
+            fail("invalid-type", "verdict.evidence[%d]" % index, "expected EvidenceRef")
+        if ref.evidence_id in seen_evidence:
+            fail("duplicate-item", "verdict.evidence", "duplicate evidence id " + ref.evidence_id)
+        if ref.rule_version != rule_version:
+            fail("invalid-value", "verdict.evidence[%d]" % index, "evidence rule version must match verdict")
+        for entry in ref.revisions.entries:
+            if revisions.get(entry.id) != entry:
+                fail("invalid-value", "verdict.evidence[%d]" % index, "evidence revisions must match verdict")
+        for item in ref.extractor_versions:
+            if (item.extractor_id, item.version) not in extractor_map:
+                fail("invalid-value", "verdict.evidence[%d]" % index, "evidence extractor must be listed in verdict")
+        seen_evidence.add(ref.evidence_id)
+        evidence_list.append(ref)
+    return tuple(sorted(evidence_list, key=lambda ref: (ref.kind.value, ref.evidence_id)))
+
+
+def _validate_verdict_state(
+    state: VerdictState,
+    findings: tuple[Finding, ...],
+    coverage: Coverage,
+    results: tuple[RuleResult, ...],
+    result_ids: set[str],
+    required_rules: tuple[str, ...],
+    required_coverage: tuple[str, ...],
+) -> None:
+    if state is VerdictState.PASS:
+        if findings:
+            fail("invalid-value", "verdict.findings", "pass verdict cannot carry findings")
+        if coverage.status is not CoverageStatus.COMPLETE:
+            fail("invalid-value", "verdict.coverage", "pass verdict requires complete coverage")
+        if not results or any(result.outcome is not VerdictState.PASS for result in results):
+            fail("invalid-value", "verdict.results", "pass verdict requires every rule result to pass")
+        if any(rule_id not in result_ids for rule_id in required_rules):
+            fail("invalid-value", "verdict.required_rules", "pass verdict requires every required rule result")
+        if any(domain not in coverage.covered for domain in required_coverage):
+            fail("invalid-value", "verdict.required_coverage", "pass verdict requires every required coverage domain")
+    elif state is VerdictState.FAIL:
+        if not findings:
+            fail("invalid-value", "verdict.findings", "fail verdict requires at least one finding")
+        if not any(result.outcome is VerdictState.FAIL for result in results):
+            fail("invalid-value", "verdict.results", "fail verdict requires a failing rule result")
+    else:
+        if findings:
+            fail("invalid-value", "verdict.findings", "degraded verdict cannot carry fail findings")
+        if coverage.status is CoverageStatus.COMPLETE:
+            fail("invalid-value", "verdict.coverage", "degraded verdict requires at least one coverage gap")
+        if any(result.outcome is VerdictState.FAIL for result in results):
+            fail("invalid-value", "verdict.results", "degraded verdict cannot hide a failing rule result")
+
+
 @dataclass(frozen=True, slots=True)
 class Verdict:
     """三态判定及其规则／提取器版本、资源修订、覆盖与证据引用。"""
@@ -216,111 +348,43 @@ class Verdict:
         state = require_enum(self.state, VerdictState, "verdict.state")
         if not isinstance(self.rule_version, RulePackVersion):
             fail("invalid-type", "verdict.rule_version", "expected RulePackVersion")
-        raw_extractors = require_sequence(self.extractor_versions, "verdict.extractor_versions")
-        if not raw_extractors:
-            fail("invalid-value", "verdict.extractor_versions", "at least one extractor version is required")
-        extractor_map: dict[tuple[str, str], ExtractorVersion] = {}
-        for index, item in enumerate(raw_extractors):
-            if not isinstance(item, ExtractorVersion):
-                fail("invalid-type", "verdict.extractor_versions[%d]" % index, "expected ExtractorVersion")
-            key = (item.extractor_id, item.version)
-            if key in extractor_map:
-                fail("duplicate-item", "verdict.extractor_versions", "duplicate extractor version")
-            extractor_map[key] = item
-        extractor_versions = tuple(extractor_map[key] for key in sorted(extractor_map))
+        extractor_map, extractor_versions = _verdict_extractors(self.extractor_versions)
         if not isinstance(self.revisions, RevisionVector):
             fail("invalid-type", "verdict.revisions", "expected RevisionVector")
         if not isinstance(self.coverage, Coverage):
             fail("invalid-type", "verdict.coverage", "expected Coverage")
-        raw_results = require_sequence(self.results, "verdict.results")
-        result_map: dict[str, RuleResult] = {}
-        for index, result in enumerate(raw_results):
-            if not isinstance(result, RuleResult):
-                fail("invalid-type", "verdict.results[%d]" % index, "expected RuleResult")
-            if result.rule_id in result_map:
-                fail("duplicate-item", "verdict.results", "duplicate rule id " + result.rule_id)
-            result_map[result.rule_id] = result
-        results = tuple(result_map[key] for key in sorted(result_map))
-        raw_findings = require_sequence(self.findings, "verdict.findings")
-        findings_list: list[Finding] = []
-        seen_findings: set[str] = set()
-        for index, finding in enumerate(raw_findings):
-            if not isinstance(finding, Finding):
-                fail("invalid-type", "verdict.findings[%d]" % index, "expected Finding")
-            if finding.finding_id in seen_findings:
-                fail("duplicate-item", "verdict.findings", "duplicate finding id " + finding.finding_id)
-            seen_findings.add(finding.finding_id)
-            findings_list.append(finding)
-        findings = tuple(sorted(findings_list, key=lambda finding: finding.finding_id))
-        union_findings = [finding for result in results for finding in result.findings]
-        union_ids = [finding.finding_id for finding in union_findings]
-        if len(set(union_ids)) != len(union_ids):
-            fail("duplicate-item", "verdict.findings", "duplicate finding id across rules")
-        expected_findings = tuple(sorted(union_findings, key=lambda finding: finding.finding_id))
-        if findings != expected_findings:
-            fail("invalid-value", "verdict.findings", "findings must equal the union of failing rule findings")
-        raw_evidence = require_sequence(self.evidence, "verdict.evidence")
-        if not raw_evidence:
-            fail("invalid-value", "verdict.evidence", "at least one evidence reference is required")
-        evidence_list: list[EvidenceRef] = []
-        seen_evidence: set[str] = set()
-        for index, ref in enumerate(raw_evidence):
-            if not isinstance(ref, EvidenceRef):
-                fail("invalid-type", "verdict.evidence[%d]" % index, "expected EvidenceRef")
-            if ref.evidence_id in seen_evidence:
-                fail("duplicate-item", "verdict.evidence", "duplicate evidence id " + ref.evidence_id)
-            if ref.rule_version != self.rule_version:
-                fail("invalid-value", "verdict.evidence[%d]" % index, "evidence rule version must match verdict")
-            for entry in ref.revisions.entries:
-                if self.revisions.get(entry.id) != entry:
-                    fail("invalid-value", "verdict.evidence[%d]" % index, "evidence revisions must match verdict")
-            for item in ref.extractor_versions:
-                if (item.extractor_id, item.version) not in extractor_map:
-                    fail("invalid-value", "verdict.evidence[%d]" % index, "evidence extractor must be listed in verdict")
-            seen_evidence.add(ref.evidence_id)
-            evidence_list.append(ref)
-        evidence = tuple(sorted(evidence_list, key=lambda ref: (ref.kind.value, ref.evidence_id)))
-        raw_required = require_sequence(self.required_rules, "verdict.required_rules")
-        if not raw_required:
-            fail("invalid-value", "verdict.required_rules", "at least one required rule is required")
-        required_rules_list = [
-            opaque_id(item, "verdict.required_rules[%d]" % index) for index, item in enumerate(raw_required)
-        ]
-        if len(set(required_rules_list)) != len(required_rules_list):
-            fail("duplicate-item", "verdict.required_rules", "duplicate required rule")
-        required_rules = tuple(sorted(required_rules_list))
-        raw_required_coverage = require_sequence(self.required_coverage, "verdict.required_coverage")
-        required_coverage_list = [
-            opaque_id(item, "verdict.required_coverage[%d]" % index)
-            for index, item in enumerate(raw_required_coverage)
-        ]
-        if len(set(required_coverage_list)) != len(required_coverage_list):
-            fail("duplicate-item", "verdict.required_coverage", "duplicate required coverage")
-        required_coverage = tuple(sorted(required_coverage_list))
-        result_ids = set(result_map)
-        if state is VerdictState.PASS:
-            if findings:
-                fail("invalid-value", "verdict.findings", "pass verdict cannot carry findings")
-            if self.coverage.status is not CoverageStatus.COMPLETE:
-                fail("invalid-value", "verdict.coverage", "pass verdict requires complete coverage")
-            if not results or any(result.outcome is not VerdictState.PASS for result in results):
-                fail("invalid-value", "verdict.results", "pass verdict requires every rule result to pass")
-            if any(rule_id not in result_ids for rule_id in required_rules):
-                fail("invalid-value", "verdict.required_rules", "pass verdict requires every required rule result")
-            if any(domain not in self.coverage.covered for domain in required_coverage):
-                fail("invalid-value", "verdict.required_coverage", "pass verdict requires every required coverage domain")
-        elif state is VerdictState.FAIL:
-            if not findings:
-                fail("invalid-value", "verdict.findings", "fail verdict requires at least one finding")
-            if not any(result.outcome is VerdictState.FAIL for result in results):
-                fail("invalid-value", "verdict.results", "fail verdict requires a failing rule result")
-        else:
-            if findings:
-                fail("invalid-value", "verdict.findings", "degraded verdict cannot carry fail findings")
-            if self.coverage.status is CoverageStatus.COMPLETE:
-                fail("invalid-value", "verdict.coverage", "degraded verdict requires at least one coverage gap")
-            if any(result.outcome is VerdictState.FAIL for result in results):
-                fail("invalid-value", "verdict.results", "degraded verdict cannot hide a failing rule result")
+        result_map, results = _verdict_results(self.results)
+        findings = _verdict_findings(self.findings, results)
+        evidence = _verdict_evidence(self.evidence, self.rule_version, self.revisions, extractor_map)
+        required_rules = tuple(
+            sorted(
+                _opaque_id_list(
+                    self.required_rules,
+                    "verdict.required_rules",
+                    empty_message="at least one required rule is required",
+                    duplicate_message="duplicate required rule",
+                )
+            )
+        )
+        required_coverage = tuple(
+            sorted(
+                _opaque_id_list(
+                    self.required_coverage,
+                    "verdict.required_coverage",
+                    empty_message=None,
+                    duplicate_message="duplicate required coverage",
+                )
+            )
+        )
+        _validate_verdict_state(
+            state,
+            findings,
+            self.coverage,
+            results,
+            set(result_map),
+            required_rules,
+            required_coverage,
+        )
         object.__setattr__(self, "state", state)
         object.__setattr__(self, "extractor_versions", extractor_versions)
         object.__setattr__(self, "results", results)
@@ -575,17 +639,7 @@ def overlay_declarations(verdict: Verdict, declarations: Iterable[FindingDeclara
     )
 
 
-def judge(
-    *,
-    rule_pack: RulePackVersion,
-    observations: Iterable[Observation],
-    results: Iterable[RuleResult],
-    required_rules: Iterable[str],
-    required_coverage: Iterable[str] = (),
-) -> Verdict:
-    """按固定顺序聚合观察、规则结果与覆盖，生成三态判定及证据绑定。"""
-    if not isinstance(rule_pack, RulePackVersion):
-        fail("invalid-type", "rule_pack", "expected RulePackVersion")
+def _judge_observations(observations: Iterable[Observation]) -> Any:
     obs = require_sequence(observations, "observations")
     if not obs:
         fail("invalid-value", "observations", "at least one observation is required")
@@ -596,6 +650,10 @@ def judge(
         if observation.observation_id in obs_ids:
             fail("duplicate-item", "observations", "duplicate observation id " + observation.observation_id)
         obs_ids.add(observation.observation_id)
+    return obs
+
+
+def _judge_results(results: Iterable[RuleResult]) -> tuple[Any, set[str]]:
     raw_results = require_sequence(results, "results")
     rule_ids: set[str] = set()
     for index, result in enumerate(raw_results):
@@ -604,21 +662,13 @@ def judge(
         if result.rule_id in rule_ids:
             fail("duplicate-item", "results", "duplicate rule id " + result.rule_id)
         rule_ids.add(result.rule_id)
-    raw_required_rules = require_sequence(required_rules, "required_rules")
-    if not raw_required_rules:
-        fail("invalid-value", "required_rules", "at least one required rule is required")
-    required_rule_ids: list[str] = []
-    for index, item in enumerate(raw_required_rules):
-        required_rule_ids.append(opaque_id(item, "required_rules[%d]" % index))
-    if len(set(required_rule_ids)) != len(required_rule_ids):
-        fail("duplicate-item", "required_rules", "duplicate required rule")
-    raw_required_coverage = require_sequence(required_coverage, "required_coverage")
-    required_domains: list[str] = []
-    for index, item in enumerate(raw_required_coverage):
-        required_domains.append(opaque_id(item, "required_coverage[%d]" % index))
-    if len(set(required_domains)) != len(required_domains):
-        fail("duplicate-item", "required_coverage", "duplicate required coverage domain")
-    revisions = merge_revision_vectors([observation.revisions for observation in obs])
+    return raw_results, rule_ids
+
+
+def _judge_extractors_and_evidence(
+    obs: Any,
+    rule_pack: RulePackVersion,
+) -> tuple[tuple[ExtractorVersion, ...], tuple[EvidenceRef, ...]]:
     extractor_map: dict[tuple[str, str], ExtractorVersion] = {}
     for observation in obs:
         key = (observation.extractor.extractor_id, observation.extractor.version)
@@ -630,7 +680,19 @@ def judge(
             key=lambda ref: (ref.kind.value, ref.evidence_id),
         )
     )
-    coverage = merge_coverages([observation.coverage for observation in obs] + [result.coverage for result in raw_results])
+    return extractor_versions, evidence
+
+
+def _judge_coverage(
+    obs: Any,
+    raw_results: Any,
+    required_rule_ids: list[str],
+    rule_ids: set[str],
+    required_domains: list[str],
+) -> tuple[Coverage, tuple[CoverageGap, ...]]:
+    coverage = merge_coverages(
+        [observation.coverage for observation in obs] + [result.coverage for result in raw_results]
+    )
     missing_rule_gaps = tuple(
         CoverageGap(rule_id, "missing_rule", "required rule result is missing")
         for rule_id in sorted(required_rule_ids)
@@ -639,22 +701,66 @@ def judge(
     if missing_rule_gaps:
         coverage = coverage.with_gaps(missing_rule_gaps)
     coverage = coverage.with_required(required_domains)
+    return coverage, missing_rule_gaps
+
+
+def _judge_findings(raw_results: Any) -> tuple[Finding, ...]:
     all_findings = [finding for result in raw_results for finding in result.findings]
     finding_ids = [finding.finding_id for finding in all_findings]
     if len(set(finding_ids)) != len(finding_ids):
         fail("duplicate-item", "findings", "duplicate finding id across rules")
-    findings = tuple(sorted(all_findings, key=lambda finding: finding.finding_id))
-    sorted_results = tuple(sorted(raw_results, key=lambda result: result.rule_id))
+    return tuple(sorted(all_findings, key=lambda finding: finding.finding_id))
+
+
+def _judge_state(
+    sorted_results: tuple[RuleResult, ...],
+    missing_rule_gaps: tuple[CoverageGap, ...],
+    coverage: Coverage,
+) -> VerdictState:
     if any(result.outcome is VerdictState.FAIL for result in sorted_results):
-        state = VerdictState.FAIL
-    elif (
+        return VerdictState.FAIL
+    if (
         missing_rule_gaps
         or any(result.outcome is VerdictState.DEGRADED for result in sorted_results)
         or coverage.status is not CoverageStatus.COMPLETE
     ):
-        state = VerdictState.DEGRADED
-    else:
-        state = VerdictState.PASS
+        return VerdictState.DEGRADED
+    return VerdictState.PASS
+
+
+def judge(
+    *,
+    rule_pack: RulePackVersion,
+    observations: Iterable[Observation],
+    results: Iterable[RuleResult],
+    required_rules: Iterable[str],
+    required_coverage: Iterable[str] = (),
+) -> Verdict:
+    """按固定顺序聚合观察、规则结果与覆盖，生成三态判定及证据绑定。"""
+    if not isinstance(rule_pack, RulePackVersion):
+        fail("invalid-type", "rule_pack", "expected RulePackVersion")
+    obs = _judge_observations(observations)
+    raw_results, rule_ids = _judge_results(results)
+    required_rule_ids = _opaque_id_list(
+        required_rules,
+        "required_rules",
+        empty_message="at least one required rule is required",
+        duplicate_message="duplicate required rule",
+    )
+    required_domains = _opaque_id_list(
+        required_coverage,
+        "required_coverage",
+        empty_message=None,
+        duplicate_message="duplicate required coverage domain",
+    )
+    revisions = merge_revision_vectors([observation.revisions for observation in obs])
+    extractor_versions, evidence = _judge_extractors_and_evidence(obs, rule_pack)
+    coverage, missing_rule_gaps = _judge_coverage(
+        obs, raw_results, required_rule_ids, rule_ids, required_domains
+    )
+    findings = _judge_findings(raw_results)
+    sorted_results = tuple(sorted(raw_results, key=lambda result: result.rule_id))
+    state = _judge_state(sorted_results, missing_rule_gaps, coverage)
     return Verdict(
         state=state,
         rule_version=rule_pack,
