@@ -517,7 +517,9 @@ def test_shape_plan_and_draft_match_legacy_outputs(booted_runtime):
         assert ("focus" in result) is expect_focus
     furniture = shape.dispatch(shape.OP_DRAFT, {"object_class": "furniture", "hint": "h" * 250}, trusted=trusted)
     _assert_pure_receipt(furniture, shape.OP_DRAFT, success=True)
-    assert furniture["stage"] == "S0" and furniture["fidelity"] == "draft" and furniture["revisable"] is True
+    expected_stage = json.loads(legacy.shape_draft("furniture"))["stage"]
+    assert furniture["stage"] == expected_stage
+    assert furniture["fidelity"] == "draft" and furniture["revisable"] is True
     assert sorted(furniture["tables"]) == ["T1_object", "T2_parts", "T3_form", "T4_features"]
     assert len(furniture["rules"]) == 3 and len(furniture["forbidden_ops_this_stage"]) == 9
     assert [len(furniture["enums"][key]) for key in ("size_class", "form_class", "feature_kind", "role", "confidence")] == [
@@ -545,7 +547,8 @@ def test_shape_draft_check_and_help_match_legacy_outputs(booted_runtime):
     _assert_pure_receipt(good, shape.OP_DRAFT_CHECK, success=True)
     _assert_payload(good, old_good)
     assert good["stats"] == {"feature_rows": 0, "forms": ["plate"], "main": 1, "parts": 1}
-    assert good["errors"] == [] and good["warnings"] == [] and good["stage"] == "S0"
+    assert good["errors"] == [] and good["warnings"] == []
+    assert good["stage"] == old_good["stage"] == json.loads(legacy.shape_draft("furniture"))["stage"]
     from_json = shape.dispatch(
         shape.OP_DRAFT_CHECK,
         {"record": json.dumps(DRAFT_GOOD, ensure_ascii=False)},

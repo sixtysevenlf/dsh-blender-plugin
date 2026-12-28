@@ -44,7 +44,7 @@ OPERATIONS = {
         "requires_write_scope": False,
         "persistence": (),
         "trusted": ("shape_draft",),
-        "summary": "返回 S0 草稿评估表结构与可填骨架，不返回测量值",
+        "summary": "返回初始草稿评估表结构与可填骨架，不返回测量值",
     },
     OP_DRAFT_CHECK: {
         "effect": "read",
@@ -52,7 +52,7 @@ OPERATIONS = {
         "requires_write_scope": False,
         "persistence": (),
         "trusted": ("shape_draft_check",),
-        "summary": "校验 S0 草稿记录，返回 errors/warnings/stats，不修改场景",
+        "summary": "校验初始草稿记录，返回 errors/warnings/stats，不修改场景",
     },
     OP_HELP: {
         "effect": "read",
