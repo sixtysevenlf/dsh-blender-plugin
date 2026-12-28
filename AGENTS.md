@@ -76,6 +76,22 @@ Flow: DSH host → `src/` tools → backend HTTP → engine dispatch → Blender
   product's own OS-temp/home behavior in tests. `local-workspace/` is disposable agent scratch; fix
   generators rather than hiding junk in `.gitignore`.
 - **No new rule files.** A lesson learned goes into this file or the architecture guide.
+- **Modeling kernel boundary.** All Blender modeling writes go through the modeling kernel under
+  `blender/python/dsh_blender_runtime/modeling/` with stable resource refs, dependency revisions,
+  WritePlan, coordination and scoped checkpoints; operators only discover, validate, dispatch and
+  normalize versioned receipts and never reimplement geometry. `blender_py` stays an explicit
+  exclusive escape hatch with an external-change fence. Guidance is read on demand as native Skills;
+  the completion right for knowledge content belongs to the developer, never the agent.
+- **Modeling flags and generation surface.** Feature opt-ins live only in `src/modeling/rollout.ts`
+  lazy selectors (default off; DSH Web and DSH Desktop judged separately). `contracts/source/modeling.json`
+  is the single declaration source; generated projections are updated only by the integration owner
+  via `node scripts/gen.mjs` — never hand-edit generated files, never add per-file waivers, and never
+  present a declaration-only action (such as `modeling_box_create`) as registered.
+- **Evidence vs delivery.** Evaluation observations and verdicts stay separate from task delivery
+  state: `done` requires fresh evidence bound to the current acceptance version and resource
+  revisions, and delivery gates fail closed. Real bpy semantics require the supported Blender 4.2 via
+  `scripts/modeling-bpy-fixture.mjs`; fake bpy is never final proof, and a missing environment is
+  reported as degraded/unverified, not pass.
 - **Asset library (`asset_*`)**: six ops (`asset_save/list/get/import/selftest/help`) share `AssetRef` over `dsh/user/essentials/current_file` (36 assetable ID types verified on Blender 4.2.23; KEY/LIBRARY/WINDOWMANAGER excluded); managed root is `<profile home>/assets` via `settings.assets.root`/`DSH_ASSET_ROOT` (no host `assetLibraryDir`); saves only create new atomic files with filename sanitization, Essentials are locally importable, `asset_get` attaches max 1 temp PNG and cleans it, `asset_not_local` is addon-send-only, current_file session-read applies even with `dry_run`; see [docs/配置参考.md](docs/配置参考.md) §14.
 
 ## 4. Task routing
@@ -90,6 +106,7 @@ Flow: DSH host → `src/` tools → backend HTTP → engine dispatch → Blender
 | Catalog, op, or route change             | section 1 count-sync commands → [tests/README.md](tests/README.md) contract tests                                             |
 | Tests, CI, coverage                      | [tests/README.md](tests/README.md)                                                                                            |
 | Architecture and invariants              | [docs/architecture.md](docs/architecture.md): read the relevant section first                                                 |
+| Modeling workflow (`src/modeling/`, kernel) | [docs/modeling/architecture.md](docs/modeling/architecture.md) → [tests/README.md](tests/README.md)                        |
 
 ## 5. Definition of done
 
