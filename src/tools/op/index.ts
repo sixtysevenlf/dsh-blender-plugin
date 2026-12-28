@@ -8,7 +8,7 @@ import { T } from '../../constants.js'
 import { executeOp, type ModelingOpBinding } from './execute.js'
 import type { GatewayBinding } from '../../host/gateway-binding.js'
 
-export type { ModelingOpBinding } from './execute.js'
+export type { KernelModelingBinding, ModelingOpBinding } from './execute.js'
 
 function buildOpTool(ctx: HostContext, binding: GatewayBinding, modeling?: ModelingOpBinding) {
   const legal = modeling ? legalModelingOps(modeling.ops) : []

@@ -28,6 +28,8 @@ interface ActionDescriptor {
   readonly op: string
   readonly owner: string
   readonly tier: string
+  readonly effect: string
+  readonly roles: readonly string[]
   readonly summary: string
 }
 
@@ -224,21 +226,7 @@ function modelingBranches(ops: readonly string[]): ValueSchemaSpec[] {
 
 /** 构造 blender_op 的新参数表：旧参数与枚举原样保留，追加受控 op 与闭合 modeling 字段。 */
 export function buildModelingOpParameters(ops: readonly string[]): ParameterSchemaSpec {
-  const legal = legalModelingOps(ops)
-  const base = clone(TOOL_PARAM_SCHEMAS.blender_op) as Record<string, unknown>
-  const currentOp = isRecord(base.op) ? base.op : {}
-  const oldEnum = Array.isArray(currentOp.enum)
-    ? currentOp.enum.filter((name): name is string => typeof name === 'string')
-    : []
-  const merged = [...oldEnum]
-  for (const op of legal) if (!merged.includes(op)) merged.push(op)
-  base.op = { ...currentOp, enum: merged }
-  const branches = modelingBranches(legal)
-  if (branches.length === 1) base.modeling = branches[0]
-  else if (branches.length > 1) {
-    base.modeling = { description: MODELING_DESCRIPTION, oneOf: branches }
-  }
-  return base as unknown as ParameterSchemaSpec
+  return controlledParameters(legalModelingOps(ops), [])
 }
 
 function resourceRefSchema(): ValueSchemaSpec {
@@ -353,10 +341,259 @@ function receiptSchema(legal: readonly string[], ok: boolean): ValueSchemaSpec {
 
 /** 旧输出分支原样保留，并在外层追加成功/失败两个闭合 OperatorReceipt v1 根。 */
 export function buildModelingOpOutputSchema(ops: readonly string[]): ValueSchemaSpec {
-  const legal = legalModelingOps(ops)
+  return controlledOutput(legalModelingOps(ops), [])
+}
+export type KernelRouteErrorCode =
+  | 'invalid_input'
+  | 'not_frozen_kernel'
+  | 'unsupported_version'
+  | 'invalid_route'
+  | 'policy_mismatch'
+export interface KernelRouteEvidence {
+  readonly kind: 'kernel-route'
+  readonly op: string
+  readonly route: string
+  readonly version: 1
+  readonly owner: string
+  readonly tier: string
+  readonly effect: string
+  readonly roles: readonly string[]
+  readonly receiptVersion: 1
+}
+export type KernelRouteEvidenceResult =
+  | { readonly ok: true; readonly evidence: KernelRouteEvidence }
+  | { readonly ok: false; readonly code: KernelRouteErrorCode }
+export interface KernelRuntimeRegistration {
+  readonly owner: string
+  readonly tier: string
+  readonly effect: string
+  readonly roles: readonly string[]
+  readonly schemaVersion: number
+}
+export interface KernelRuntimeFacts {
+  registered(op: string): KernelRuntimeRegistration | undefined
+}
+export interface KernelModelingSurface {
+  legalOps(): string[]
+  parameters(hostOps?: readonly string[]): ParameterSchemaSpec
+  outputSchema(hostOps?: readonly string[]): ValueSchemaSpec
+}
+type KernelFactsSource = KernelRuntimeFacts | (() => KernelRuntimeFacts | undefined) | undefined
+type KernelEvidenceSource = readonly unknown[] | (() => readonly unknown[] | undefined) | undefined
+const KERNEL_ROUTE_KEYS = 'op route version owner tier effect roles receiptVersion'.split(' ')
+const KERNEL_ROUTE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,95}$/
+const ISSUED_KERNEL_EVIDENCE = new WeakSet<object>()
+function sameRoles(left: readonly string[], right: readonly string[]): boolean {
+  return left.length === right.length && left.every((value, index) => value === right[index])
+}
+function isFrozenKernelDescriptor(op: string): ActionDescriptor | undefined {
+  const descriptor = DESCRIPTORS.get(op)
+  if (!descriptor || descriptor.owner !== 'P' || descriptor.tier !== 'blender-session')
+    return undefined
+  if (!ACTION_ORDER.includes(op) || !Object.hasOwn(SCHEMAS, op)) return undefined
+  return descriptor
+}
+function kernelInputRecord(input: unknown): Record<string, unknown> | null {
+  if (!isRecord(input)) return null
+  const keys = Object.keys(input)
+  if (keys.length !== KERNEL_ROUTE_KEYS.length) return null
+  return keys.every((key) => (KERNEL_ROUTE_KEYS as readonly string[]).includes(key)) ? input : null
+}
+/** 受信宿主签发 P 路由证据；模型不可调用。签发时逐项对照冻结 v1 声明。 */
+export function issueKernelRouteEvidence(input: unknown): KernelRouteEvidenceResult {
+  const record = kernelInputRecord(input)
+  if (!record) return { ok: false, code: 'invalid_input' }
+  const op = record.op
+  const descriptor = typeof op === 'string' ? isFrozenKernelDescriptor(op) : undefined
+  if (!descriptor) return { ok: false, code: 'not_frozen_kernel' }
+  if (record.version !== 1 || record.receiptVersion !== 1) {
+    return { ok: false, code: 'unsupported_version' }
+  }
+  const route = record.route
+  if (typeof route !== 'string' || !KERNEL_ROUTE_PATTERN.test(route)) {
+    return { ok: false, code: 'invalid_route' }
+  }
+  if (!policyMatches(descriptor, record)) return { ok: false, code: 'policy_mismatch' }
+  const evidence = Object.freeze({
+    kind: 'kernel-route',
+    op,
+    route,
+    version: 1,
+    owner: descriptor.owner,
+    tier: descriptor.tier,
+    effect: descriptor.effect,
+    roles: Object.freeze([...descriptor.roles]),
+    receiptVersion: 1,
+  }) as KernelRouteEvidence
+  ISSUED_KERNEL_EVIDENCE.add(evidence)
+  return { ok: true, evidence }
+}
+export function revokeKernelRouteEvidence(evidence: unknown): boolean {
+  return (
+    typeof evidence === 'object' && evidence !== null && ISSUED_KERNEL_EVIDENCE.delete(evidence)
+  )
+}
+function trustedKernelEvidence(value: unknown): value is KernelRouteEvidence {
+  return typeof value === 'object' && value !== null && ISSUED_KERNEL_EVIDENCE.has(value)
+}
+const FROZEN_KERNEL_OPS = Object.freeze(
+  ACTION_ORDER.filter((op) => isFrozenKernelDescriptor(op) !== undefined),
+)
+function resolveFacts(source: KernelFactsSource): KernelRuntimeFacts | undefined {
+  return typeof source === 'function' ? source() : source
+}
+function resolveEvidence(source: KernelEvidenceSource): readonly unknown[] {
+  const value = typeof source === 'function' ? source() : source
+  return Array.isArray(value) ? value : []
+}
+function policyMatches(
+  descriptor: ActionDescriptor,
+  value: { owner?: unknown; tier?: unknown; effect?: unknown; roles?: unknown },
+): boolean {
+  return (
+    value.owner === descriptor.owner &&
+    value.tier === descriptor.tier &&
+    value.effect === descriptor.effect &&
+    Array.isArray(value.roles) &&
+    value.roles.every((role) => typeof role === 'string') &&
+    sameRoles(value.roles as readonly string[], descriptor.roles)
+  )
+}
+function kernelOpAuthorized(
+  op: string,
+  descriptor: ActionDescriptor,
+  evidence: readonly unknown[],
+  facts: KernelRuntimeFacts | undefined,
+): boolean {
+  const evidenced = evidence.some(
+    (entry) =>
+      trustedKernelEvidence(entry) &&
+      entry.op === op &&
+      entry.version === 1 &&
+      entry.receiptVersion === 1 &&
+      policyMatches(descriptor, entry),
+  )
+  if (!evidenced) return false
+  const registration = facts?.registered(op)
+  return (
+    registration !== undefined &&
+    registration.schemaVersion === 1 &&
+    policyMatches(descriptor, registration)
+  )
+}
+/** 惰性闭包：每次调用重算证据、运行时注册与 v1 对照，支持动态撤销。 */
+export function createKernelModelingSurface(
+  evidence: KernelEvidenceSource,
+  facts: KernelFactsSource,
+): KernelModelingSurface {
+  const legalOps = (): string[] => {
+    const list = resolveEvidence(evidence)
+    const current = resolveFacts(facts)
+    return FROZEN_KERNEL_OPS.filter((op) => {
+      const descriptor = isFrozenKernelDescriptor(op)
+      return descriptor !== undefined && kernelOpAuthorized(op, descriptor, list, current)
+    })
+  }
+  return Object.freeze({
+    legalOps,
+    parameters: (hostOps: readonly string[] = []) =>
+      controlledParameters(legalModelingOps(hostOps), legalOps()),
+    outputSchema: (hostOps: readonly string[] = []) =>
+      controlledOutput(legalModelingOps(hostOps), legalOps()),
+  })
+}
+function isStrictSubsetSchema(sub: RawSchema, sup: RawSchema): boolean {
+  if (sub.type !== 'object' || sup.type !== 'object') return false
+  if (sub.additionalProperties !== false || sup.additionalProperties !== false) return false
+  if (canonicalJson(sub) === canonicalJson(sup)) return false
+  const req = (schema: RawSchema) =>
+    Array.isArray(schema.required)
+      ? schema.required.filter((key): key is string => typeof key === 'string')
+      : []
+  const subReq = req(sub)
+  if (!req(sup).every((key) => subReq.includes(key))) return false
+  const subProps = isRecord(sub.properties) ? sub.properties : {}
+  const supProps = isRecord(sup.properties) ? sup.properties : {}
+  return Object.keys(subProps).every(
+    (key) =>
+      Object.hasOwn(supProps, key) && canonicalJson(subProps[key]) === canonicalJson(supProps[key]),
+  )
+}
+interface KernelBranchGroup {
+  readonly shape: string
+  readonly schema: RawSchema
+  readonly ops: string[]
+}
+function kernelGroups(ops: readonly string[]): KernelBranchGroup[] {
+  const groups: KernelBranchGroup[] = []
+  const index = new Map<string, number>()
+  for (const op of ops) {
+    const schema = SCHEMAS[op]
+    if (!schema) continue
+    const shape = canonicalJson(schema)
+    const at = index.get(shape)
+    if (at === undefined) {
+      index.set(shape, groups.length)
+      groups.push({ shape, schema, ops: [op] })
+    } else groups[at].ops.push(op)
+  }
+  const merged: KernelBranchGroup[] = []
+  for (const group of groups) {
+    if (groups.some((other) => other !== group && isStrictSubsetSchema(group.schema, other.schema)))
+      continue
+    const combined = groups
+      .filter((other) => other === group || isStrictSubsetSchema(other.schema, group.schema))
+      .flatMap((other) => other.ops)
+    combined.sort((left, right) => ACTION_ORDER.indexOf(left) - ACTION_ORDER.indexOf(right))
+    merged.push({ ...group, ops: combined })
+  }
+  return merged
+}
+function kernelBranches(ops: readonly string[]): ValueSchemaSpec[] {
+  return kernelGroups(ops).map((group) => {
+    const converted = convertObject(group.schema) as unknown as Record<string, unknown>
+    return { ...converted, description: branchDescription(group.ops) } as unknown as ValueSchemaSpec
+  })
+}
+function controlledParameters(
+  hostOps: readonly string[],
+  kernelOps: readonly string[],
+): ParameterSchemaSpec {
+  const base = clone(TOOL_PARAM_SCHEMAS.blender_op) as Record<string, unknown>
+  const currentOp = isRecord(base.op) ? base.op : {}
+  const oldEnum = Array.isArray(currentOp.enum)
+    ? currentOp.enum.filter((name): name is string => typeof name === 'string')
+    : []
+  const merged = [...oldEnum]
+  for (const op of [...hostOps, ...kernelOps]) if (!merged.includes(op)) merged.push(op)
+  base.op = { ...currentOp, enum: merged }
+  const branches = [...modelingBranches(hostOps), ...kernelBranches(kernelOps)]
+  if (branches.length === 1) base.modeling = branches[0]
+  else if (branches.length > 1)
+    base.modeling = { description: MODELING_DESCRIPTION, oneOf: branches }
+  return base as unknown as ParameterSchemaSpec
+}
+function controlledOutput(
+  hostOps: readonly string[],
+  kernelOps: readonly string[],
+): ValueSchemaSpec {
+  const legal = [...hostOps, ...kernelOps]
   const base = clone(TOOL_OUTPUT_SCHEMAS.blender_op) as unknown as { oneOf?: ValueSchemaSpec[] }
   const branches = Array.isArray(base.oneOf) ? [...base.oneOf] : []
   if (legal.length === 0) return union(branches)
   branches.push(receiptSchema(legal, true), receiptSchema(legal, false))
   return union(branches)
+}
+/** 独立受控组合：H 仍只来自 legalModelingOps；P 只能来自已签发证据闭包。 */
+export function buildKernelModelingOpParameters(
+  hostOps: readonly string[],
+  kernel: KernelModelingSurface,
+): ParameterSchemaSpec {
+  return controlledParameters(legalModelingOps(hostOps), kernel.legalOps())
+}
+export function buildKernelModelingOpOutputSchema(
+  hostOps: readonly string[],
+  kernel: KernelModelingSurface,
+): ValueSchemaSpec {
+  return controlledOutput(legalModelingOps(hostOps), kernel.legalOps())
 }
