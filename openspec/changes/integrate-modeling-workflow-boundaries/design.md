@@ -30,6 +30,8 @@
 
 9. **1.8 受信宿主装配。** 1.8 只改 `src/modeling/operators/kernel-transport.ts`、`src/tools/op/index.ts`、`src/tools/op/execute.ts`、`src/tools/op/plan.ts`、`src/contracts/tool.ts`、`src/plugin.ts`、`src/modeling/tasks/invoker-bridge.ts` 与 `tests/integration/js/modeling/kernel-transport.test.ts`。按真实会话、读写权限、当前版本与回执校验跨 Host→Gateway，必须等 1.4、1.6、1.7 完成，原 4.10 再做端到端；插件组合根与开关不重复实现，不新增工具／API，保持 H 旧路径。
 
+10. **1.9 Host↔Gateway 受信通道绑定。** 1.9 只改 `src/gateway-client/index.ts`、`src/contracts/exec-context.ts`、`src/host/backend/delegation-channel.ts`、`runtime/http/delegation-channel.ts`、`runtime/http/router.ts`、`runtime/http/middleware.ts`、`runtime/core/dispatcher/modeling.ts`、`tests/integration/js/modeling/kernel-gateway.test.ts` 与新建 `tests/integration/js/modeling/kernel-supervised.test.ts`，作为 1.8 的受信通道前置。`gateway-client` 保留 `requestBody` 对普通请求自动注入 `holder` 的行为；仅 modeling 的 `/plan`、`/act` 请求由受信 Host 从闭包真实上下文显式经 `withSupervisedModelingCall({ isLive, link? }, run)` 标记并提供活跃校验函数，`delegationHeader` 为 modeling `/plan` 与 `/act` 签发证明。Host 复用现有受监督 child IPC（`bindChildChannel` 与真实会话 `DelegationChannel`）的一次性 ticket：绑定 `hostId/agentId/sessionId/role/turn/call/method/path/实际 body`，有效期 5s，断连／退出清空，单次消费且不可重放或跨模式串用；活跃函数在签发与消费时重新校验，取消后不使用。main 直接证明本次调用，proof 不含也不映射为假子／父关系；sub 必须提供真实活跃委派并在 Gateway 沿用旧 `binding` 校验与 `bindNativeRelation` 关系。不新增公开路由、工具或长效密钥，凭据不写模型参数、回执、URL、日志或磁盘。Gateway 仅 modeling 请求强制要求证明，裸完整 HTTP caller 头即使 owner／matching 也必须拒绝；Router 在门控前完成证明校验并同步绑定已验证调用，Middleware 原子校验 caller、scope 与锁；modeling 路径把经证明绑定且由可信传输自动注入的 `holder` 在内部提取传给原 lease gate，同时从封闭 envelope 中剥离该传输字段，未验证输入 `holder` 一律拒绝，普通请求与旧 `/act` raw py、`/plan` 非 modeling、旧 delegation 逻辑不变。集成测试使用真实 `createGatewayClient`、同进程 Router 与真实临时 child IPC（仅本地回环），有效请求必须经测试 fixture 正式签发后继续覆盖读写、锁、冲突与权限，拒绝案例保持确切语义。
+
 ## Risks / Trade-offs
 
 - 治理测试若使用通配目录或把 `modeling` 加入公开可寻址域，会为未来任意域开后门；以显式 7 公开域＋`generated`＋唯一 `modeling` 与 `INTERNAL_DOMAINS` 精确断言避免。
@@ -44,7 +46,11 @@
 - 1.6 若把 `code`、`force`、`wait/lease`、`dry_run`、`alias` 或任务自报身份带入门控，会让请求绕过既有授权或重放写入；以闭合 envelope、固定路由/读写效果与失败不回落约束。
 - 1.7 若在 4.4–4.8 实际 API 未就绪时开放占位动作或写入前不拒绝越权，会违反内核与权限边界；以生成声明核对、写前拒绝、真实 Blender 夹具与不开放未实现操作约束。
 - 1.8 若早于 1.4／1.6／1.7 或重复实现组合根/开关，会形成平行路径或绕过 Host 门控；以依赖前置与 Scope 阻止。
+- 1.9 若让裸完整 HTTP caller 头直接激活 modeling，或把 `holder` 当作可信而绕过证明，会伪造 Host／插件身份或绕过租约；以 modeling 强制一次性 IPC 证明、实际 body 指纹绑定、单次消费与断连清空、内部 holder 提取及未验证 holder 拒绝约束。
+- 1.9 若为 main 伪造子／父委派，或让 sub 绕过旧验证关系，会污染原生会话成员与授权；以 main 直接证明且不绑定 `NativeRelation`、sub 必须携带真实活跃 `Delegation` 并沿用旧 `binding`／`bindNativeRelation` 约束。
+- 1.9 若把旧成功测试简单改成拒绝，或直接移除 auth／mock 凭据为真，会掩盖读写、锁、冲突与权限回归；以真实 `createGatewayClient`、同进程 Router、真实临时 child IPC 正式签发并保留拒绝语义约束。
+- 1.9 若在证明校验与 caller／scope／锁门控之间留下 await，或在取消／断连后继续使用已验证凭据，会产生竞态；以同步绑定已验证调用、门控前复核 live 状态且无取消后使用约束。
 
 ## Migration Plan
 
-每个工作树内按 1.1 → 1.2 → 1.3 → 1.4 → 1.5 → 1.6 → 1.7 → 1.8 串行推进，1.2 与 1.3 可与 1.1 分树并行；1.1 先提交预期失败测试，待原 4.3 精确 Verify 通过后复验；1.3 依赖 3.8 就绪；1.4 前置原 4.1、4.2、3.6、3.7 精确 Verify 通过；1.5 在原 4.3 四层声明落地后执行；1.6 与 1.7 为独立任务，可在不同工作树并行；1.8 必须等 1.4、1.6、1.7 完成，原 4.10 再做端到端。回退时删除对应端 `enable` 条目或移除本次环境设置即可回到旧路径；路径提取、选择器与接线本身不持久化新状态、不改账本或生成物。原主变更 4.0／4.3 的写面不因本变更移动或复制；若原任务 Scope 或接口与本变更冲突，停下报告任务 id 与冲突路径，不擅自扩大 Scope。
+每个工作树内按 1.1 → 1.2 → 1.3 → 1.4 → 1.5 → 1.6 → 1.7 → 1.9 → 1.8 串行推进（1.9 为 1.8 的 Host↔Gateway 受信通道前置），1.2 与 1.3 可与 1.1 分树并行；1.1 先提交预期失败测试，待原 4.3 精确 Verify 通过后复验；1.3 依赖 3.8 就绪；1.4 前置原 4.1、4.2、3.6、3.7 精确 Verify 通过；1.5 在原 4.3 四层声明落地后执行；1.6 与 1.7 为独立任务，可在不同工作树并行；1.8 必须等 1.4、1.6、1.7 完成，原 4.10 再做端到端。回退时删除对应端 `enable` 条目或移除本次环境设置即可回到旧路径；路径提取、选择器与接线本身不持久化新状态、不改账本或生成物。原主变更 4.0／4.3 的写面不因本变更移动或复制；若原任务 Scope 或接口与本变更冲突，停下报告任务 id 与冲突路径，不擅自扩大 Scope。
