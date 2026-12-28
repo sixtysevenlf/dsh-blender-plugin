@@ -169,10 +169,12 @@ def execute_code(ctx, code):
         # instead of collapsing everything into one string. Callers that ran
         # a multi-line script otherwise cannot tell which line failed.
         tb = traceback.format_exc()
-        raise Exception(
+        error = Exception(
             json.dumps({
                 "exception_type": type(e).__name__,
                 "message": str(e),
                 "traceback": tb,
             })
         )
+        error.dsh_traceback = tb
+        raise error

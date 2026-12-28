@@ -344,4 +344,47 @@ describe('observability documentation contract', () => {
     expect(text).toMatch(/0.*1.*2/)
     expect(text).toMatch(/无网络|不发起网络|no network/i)
   })
+  it('documents addon JSONL logging, traceback evidence and Python lifecycle visibility', () => {
+    const tut = read('docs/操作教程.md')
+    const cfg = read('docs/配置参考.md')
+    for (const token of [
+      'blender/addon/dsh_blender_bridge/log_setup.py',
+      'addon-<pid>.log',
+      'addon-<pid>.lock',
+      'DSH_BLENDER_ADDON_LOG_DIR',
+      'runtime/logs/addon',
+      'log_state',
+      'addon_log_degraded',
+      'command_failed',
+      'evidence.traceback',
+      'execute_code',
+      'dispatch_tick_failed',
+      'dispatch_tick_recovered',
+      'suppressed=0',
+      'human_edit_sync_failed',
+      'queue_reject_send_failed',
+      'response_send_failed',
+      'pause_report_failed',
+      'presence_sync_failed',
+      'gateway_connected',
+      'gateway_disconnected',
+      'gateway_connect_failed',
+      'handshake_rejected',
+      'gateway_settings_update_failed',
+      'format_traceback',
+      'truncatedFields',
+      'log_payload_truncated',
+      'fcntl/msvcrt',
+      'logDir',
+      'logPath',
+      'lastError',
+      'degraded=true',
+    ]) {
+      expect(tut + cfg, token).toContain(token)
+    }
+    expect(cfg).toMatch(/addon-<pid>\.log\.1/)
+    expect(tut).toMatch(/Traceback \(most recent call last\)/)
+    expect(tut).toMatch(/stderr/)
+    expect(tut + cfg).toContain('不另发 `log_degraded`')
+  })
 })

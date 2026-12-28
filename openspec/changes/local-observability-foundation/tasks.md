@@ -79,7 +79,7 @@
 
 ## 7. Python addon 与业务域错误可见性
 
-- [ ] 7.1 用 Python 标准库 logging 实现 addon JSONL 实例日志、轮转和 stderr 降级；handler 异常回执带 traceback evidence 和 command_failed 事件；dispatcher/主线程/连接生命周期异常不静默；通过既有 event 帧回报 log_state；重建 addon zip 并更新配置/操作文档。
+- [x] 7.1 用 Python 标准库 logging 实现 addon JSONL 实例日志、轮转和 stderr 降级；handler 异常回执带 traceback evidence 和 command_failed 事件；dispatcher/主线程/连接生命周期异常不静默；通过既有 event 帧回报 log_state；重建 addon zip 并更新配置/操作文档。
   - Red: 先创建/扩展 `tests/unit/python/test_addon_logging.py`、`tests/unit/python/test_addon_dispatch_observability.py`、`tests/integration/python/test_addon_packaging.py` 的失败断言并运行对应 pytest 命令；实现前必须因缺少 log_setup/JSONL、pid 唯一文件与活性锁并发隔离/旧 pid 清理、log_state、handler 异常无 traceback evidence 或生命周期吞错而失败。
   - Scope: `blender/addon/dsh_blender_bridge/log_setup.py`、`blender/addon/dsh_blender_bridge/server.py`、`blender/addon/dsh_blender_bridge/failure.py`、`blender/addon/dsh_blender_bridge/connection/gateway.py`、`blender/addon/dsh_blender_bridge/session/dispatcher.py`、`blender/addon/dsh_blender_bridge/dispatch/__init__.py`、`blender/addon/dsh_blender_bridge/commands/core/__init__.py`、`blender/addon/dsh_blender_bridge.zip`、`tests/unit/python/test_addon_logging.py`、`tests/unit/python/test_addon_dispatch_observability.py`、`tests/unit/python/test_addon_*.py`、`tests/integration/python/test_addon_packaging.py`、`docs/配置参考.md`、`docs/操作教程.md`、`tests/integration/js/contract/release-consistency.test.ts`、`tests/contract/docs-observability.test.ts`。
   - Out: 不改 Python runtime 业务域文件（T7.2）；不改 Node 产品代码；不新增第三方 Python 包、wire 命令/帧类型、protocol 版本或注册命令计数；不改 execute_code 既有返回结构；不手改 zip 二进制（用构建脚本生成）。
