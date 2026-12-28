@@ -204,6 +204,7 @@ Windows 与 Linux 上 Gateway 可以为 agent 拉起一个隔离的 Blender GUI�
 
 - 曲面算法：[skills/blender-modeling/references/曲面算法.md](../../skills/blender-modeling/references/曲面算法.md)
 - 操作教程：[docs/操作教程.md](../操作教程.md)
+- 建模任务只读视图（DSH Web / DSH Desktop 安装与打开）：[docs/modeling/tasks-guide.md](../modeling/tasks-guide.md)
 - 配置参考：[docs/配置参考.md](../配置参考.md)
 - AI 安装提示词：[docs/AI-安装提示词.md](../AI-安装提示词.md)
 - 部署 SOP：[docs/部署SOP.md](../部署SOP.md)
