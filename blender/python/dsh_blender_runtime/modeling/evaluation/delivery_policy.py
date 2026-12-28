@@ -201,7 +201,7 @@ def _require_approved_high_risk_record(root: Path, pack: RulePack) -> None:
     if not inside:
         fail("invalid-value", "high_risk.fixture", "fixture escapes repository root")
     if not fixture_path.is_file():
-        fail("missing-high-risk-fixture", "high_risk.fixture", "missing " + str(fixture_path))
+        fail("missing-high-risk-fixture", "high_risk.fixture", "missing approved high-risk fixture")
     raw = parse_json_strict(fixture_path.read_text(encoding="utf-8"))
     if not isinstance(raw, Mapping):
         fail("invalid-type", "high_risk.fixture", "expected object")
