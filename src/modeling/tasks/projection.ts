@@ -15,14 +15,14 @@ import type {
   TaskEvent,
   TaskRequirements,
 } from './types.js'
-
+import { projectTaskDelivery, summarizeDeliveryGate } from './delivery-gate.js'
+import type { DeliveryProjectionContext } from './delivery-gate.js'
 export const PROJECTION_SCHEMA_VERSION = 1 as const
 const DEFAULT_MAX_TEXT = 240
 const ID_MAX = 96
 const REF_MAX = 200
 const SHORT_MAX = 120
 const REVISION_RE = /^[0-9a-f]{64}$/
-
 export type ProjectionCursor = { version: 1; seq: number; revision: string }
 export type TaskProjectionScope = {
   profile: string
@@ -99,6 +99,7 @@ export type ProjectionTaskNode = {
     seq: number
   } | null
   reopened: { seq: number; at: number; actor: ProjectionActor; reason: string } | null
+  delivery: ReturnType<typeof projectTaskDelivery>
   children: ProjectionTaskNode[]
 }
 export type ProjectionEvent = {
@@ -119,10 +120,11 @@ export type TaskProjectionSnapshot = {
   events: ProjectionEvent[]
   resourceRevisions: Record<string, number>
   summary: Record<string, number>
+  deliveryGate: ReturnType<typeof summarizeDeliveryGate>
 }
+export type ProjectionBuildOptions = { delivery?: DeliveryProjectionContext }
 export type SnapshotRelation =
   'initial' | 'newer' | 'freshness-changed' | 'same' | 'stale' | 'scope-mismatch'
-
 const SECRET_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
   [/\bdata:[a-z0-9.+-]+\/[a-z0-9.+-]+(?:;[a-z0-9=._-]+)*,[^\s"'<>]+/gi, '[attachment]'],
   [/\bfile:\/\/[^\s"'<>|]*/gi, '[path]'],
@@ -140,13 +142,11 @@ const SECRET_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
   [/\bsk-[A-Za-z0-9_-]{8,}\b/g, '[secret]'],
   [/(?:\.\.[\\/]){2,}[^\s"'<>|]*/g, '[path]'],
 ]
-
 const PATH_START = /[A-Za-z]:[\\/]|\\\\|\//g
 const PATH_BEFORE = /[\s([{'=`，。；：、（]/
 const PATH_DELIMITERS = new Set('\n\r\t"\'<>|,;，；。：！？!?、')
 const PATH_PLACEHOLDERS = ['[secret]', '[path]', '[attachment]', '[content]']
 const PATH_EXTENSION = /^[^\s/\\]*\.[A-Za-z0-9]{1,8}$/
-
 function scanPathTokenEnd(text: string, index: number, driveColon: number): number {
   let cursor = index
   while (cursor < text.length) {
@@ -203,7 +203,6 @@ function redactPaths(text: string): string {
   }
   return out + text.slice(kept)
 }
-
 /** 去除密钥、URL 凭据/查询密钥、绝对路径与大段附件内容后按上限截断。 */
 export function redactProjectionText(value: string, max = DEFAULT_MAX_TEXT): string {
   let text = value
@@ -225,18 +224,14 @@ function makeIdSanitizer(): (value: string) => string {
     return safe
   }
 }
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
-
 type IdFn = (value: string) => string
 type TextFn = (value: string, max?: number) => string
-
 function projectActor(actor: Actor, id: IdFn): ProjectionActor {
   return { id: id(actor.id), role: actor.role }
 }
-
 function projectAcceptance(
   acceptance: AcceptanceVersion,
   history: readonly AcceptanceVersion[],
@@ -270,7 +265,6 @@ function projectAcceptance(
     historyVersions: history.map((item) => item.version),
   }
 }
-
 function projectStatus(task: DerivedTask): ProjectionStatus {
   if (task.needsRecovery) return 'needs_recovery'
   if (task.blocked) return 'blocked'
@@ -289,7 +283,6 @@ function lastEventOfType<T extends TaskEvent['type']>(
   }
   return null
 }
-
 function projectBlockers(
   task: DerivedTask,
   id: IdFn,
@@ -307,7 +300,6 @@ function projectBlockers(
     staleReasons: [...task.staleReasons],
   }
 }
-
 function projectProgress(
   task: DerivedTask,
   id: IdFn,
@@ -323,7 +315,6 @@ function projectProgress(
     seq: progress.seq,
   }
 }
-
 function projectEvidence(
   task: DerivedTask,
   record: DerivedEvidence,
@@ -358,7 +349,6 @@ function projectEvidence(
     seq: submission ? submission.seq : null,
   }
 }
-
 function projectCompletion(task: DerivedTask, id: IdFn): ProjectionTaskNode['completion'] {
   const completion = task.completion
   if (!completion) return null
@@ -370,7 +360,6 @@ function projectCompletion(task: DerivedTask, id: IdFn): ProjectionTaskNode['com
     seq: completion.seq,
   }
 }
-
 function projectReopened(
   task: DerivedTask,
   id: IdFn,
@@ -385,7 +374,6 @@ function projectReopened(
     reason: text(event.reason),
   }
 }
-
 function projectEvent(event: TaskEvent, id: IdFn, text: TextFn): ProjectionEvent {
   const base: ProjectionEvent = {
     seq: event.seq,
@@ -427,7 +415,6 @@ function projectEvent(event: TaskEvent, id: IdFn, text: TextFn): ProjectionEvent
       return base
   }
 }
-
 function compareTasks(left: DerivedTask, right: DerivedTask): number {
   if (left.order !== right.order) return left.order - right.order
   return left.id < right.id ? -1 : left.id > right.id ? 1 : 0
@@ -443,11 +430,13 @@ function childrenByParent(derived: DerivedLedger): Map<string, DerivedTask[]> {
   for (const list of map.values()) list.sort(compareTasks)
   return map
 }
-
 interface NodeContext {
   id: IdFn
   text: TextFn
   children: Map<string, DerivedTask[]>
+  ledger: DerivedLedger
+  scope: TaskProjectionScope
+  delivery?: DeliveryProjectionContext
 }
 
 function projectNode(ctx: NodeContext, task: DerivedTask): ProjectionTaskNode {
@@ -474,6 +463,7 @@ function projectNode(ctx: NodeContext, task: DerivedTask): ProjectionTaskNode {
     evidence: task.evidence.map((record) => projectEvidence(task, record, id, text)),
     completion: projectCompletion(task, id),
     reopened: projectReopened(task, id, text),
+    delivery: projectTaskDelivery(task, ctx.ledger, ctx.scope, ctx.delivery, ctx.text),
     children,
   }
 }
@@ -510,13 +500,24 @@ function summarize(
 export function buildProjectionSnapshot(
   derived: DerivedLedger,
   scope: TaskProjectionScope,
+  options: ProjectionBuildOptions = {},
 ): TaskProjectionSnapshot {
   if (scope.taskId !== undefined && !Object.hasOwn(derived.tasks, scope.taskId)) {
     throw new Error('projection: task not found')
   }
   const id = makeIdSanitizer()
   const text: TextFn = (value, max = DEFAULT_MAX_TEXT) => redactProjectionText(value, max)
-  const tree = projectTree({ id, text, children: childrenByParent(derived) }, derived)
+  const tree = projectTree(
+    {
+      id,
+      text,
+      children: childrenByParent(derived),
+      ledger: derived,
+      scope,
+      delivery: options.delivery,
+    },
+    derived,
+  )
   const events = derived.events.map((event) => projectEvent(event, id, text))
   const resourceRevisions = Object.fromEntries(
     Object.entries(derived.resources).map(([resourceId, revision]) => [id(resourceId), revision]),
@@ -530,6 +531,7 @@ export function buildProjectionSnapshot(
     events,
     resourceRevisions,
     summary,
+    deliveryGate: summarizeDeliveryGate(tree),
   }
   const revision = createHash('sha256').update(JSON.stringify({ seq, payload })).digest('hex')
   return {
