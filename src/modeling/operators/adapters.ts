@@ -3,12 +3,27 @@
  * ModelingOpBinding；开关在注册时与每次调用时各判一次，动态关闭拒绝且不回放。
  * 回执直接保留结构化 OperatorReceipt（含原始 domain）；渲染只投影已知安全字段。
  */
-import { legalModelingOps } from '../../contracts/modeling-op.js'
+import { isDeepStrictEqual } from 'node:util'
+import {
+  buildKernelModelingOpOutputSchema,
+  buildKernelModelingOpParameters,
+  createKernelModelingSurface,
+  legalModelingOps,
+  type KernelModelingSurface,
+  type KernelRuntimeFacts,
+} from '../../contracts/modeling-op.js'
 import type { ModelingOpBinding } from '../../tools/op/index.js'
 import { rejectedReceipt } from './receipt.js'
-import { isPlainRecord } from './registry.js'
-import type { OperatorSelectors } from '../rollout.js'
-import type { OperatorReceipt, OperatorRegistry } from './types.js'
+import {
+  actionDescriptor,
+  fullSchema,
+  isPlainRecord,
+  policyFor,
+  resolveRegistered,
+  sdkSchema,
+} from './registry.js'
+import type { OperatorSelectors, WorkflowSelectors } from '../rollout.js'
+import type { OperatorContext, OperatorReceipt, OperatorRegistry } from './types.js'
 
 export type OperatorAdapterInvoke = (
   op: string,
@@ -214,19 +229,202 @@ function renderReceipt(value: unknown): unknown {
   return [{ type: 'text', text: JSON.stringify(projectReceipt(value)) }]
 }
 
+export interface KernelContextRequest {
+  readonly op: string
+  readonly sessionId: string | null
+  readonly exec: unknown
+  readonly modeling: Readonly<Record<string, unknown>>
+}
+
+export type KernelOperatorContextProvider = (
+  request: KernelContextRequest,
+) => OperatorContext | null | Promise<OperatorContext | null>
+
+export type KernelOperatorInvoke = (
+  op: string,
+  input: unknown,
+  context: OperatorContext,
+) => Promise<OperatorReceipt>
+
+export interface KernelOperatorAdapterOptions {
+  readonly workflow: WorkflowSelectors
+  readonly evidence: readonly unknown[] | (() => readonly unknown[] | undefined)
+  readonly context: KernelOperatorContextProvider
+  readonly invoke: KernelOperatorInvoke
+}
+
+const KERNEL_ALLOWED_KEYS = new Set(['action', 'op', 'modeling', 'session_id'])
+const KERNEL_SESSION_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/
+const KERNEL_FORBIDDEN_KEYS = new Set(
+  (
+    'agentId agent_id role caller identity scope authorization authorized permissions permission ' +
+    'version receipt_version write_scope trusted_context trustedContext decision_grant decisionGrant ' +
+    'grant grant_token grantToken human_decision humanDecision decision decision_id request_sha256 ' +
+    'public_key publicKey public_keys publicKeys verification_key verificationKey verification_keys ' +
+    'verificationKeys alg kid typ iss aud sidecar decision_sidecar decisionSidecar user_accepted ' +
+    'userAccepted dry_run args session'
+  ).split(' '),
+)
+
+interface KernelEnvelope {
+  op: string
+  modeling: Record<string, unknown>
+  sessionId: string | null
+}
+
+function sameStrings(left: readonly string[], right: readonly string[]): boolean {
+  return left.length === right.length && left.every((value, index) => value === right[index])
+}
+
+/** 运行时真实 handler 注册与生成 v1 声明对照；任何漂移失败关闭。 */
+export function registryKernelFacts(registry: OperatorRegistry): KernelRuntimeFacts {
+  return {
+    registered(op) {
+      const entry = resolveRegistered(registry, op)
+      const descriptor = actionDescriptor(op)
+      const described = registry.describe(op)
+      const sdk = sdkSchema(op)
+      const full = fullSchema(op)
+      const policy = policyFor(op)
+      if (!entry || !descriptor || !described || !sdk || !full || !policy) return undefined
+      if (typeof entry.handler !== 'function') return undefined
+      const policyOk =
+        described.owner === descriptor.owner &&
+        described.tier === descriptor.tier &&
+        described.effect === descriptor.effect &&
+        sameStrings(described.roles, descriptor.roles)
+      if (!policyOk) return undefined
+      const v1Ok =
+        isDeepStrictEqual(described.input.sdk, sdk) &&
+        isDeepStrictEqual(described.input.validation, full) &&
+        isDeepStrictEqual(described.policy, policy)
+      if (!v1Ok) return undefined
+      return {
+        owner: described.owner,
+        tier: described.tier,
+        effect: described.effect,
+        roles: [...described.roles],
+        schemaVersion: 1,
+      }
+    },
+  }
+}
+
+function hasForbiddenKernelKey(value: unknown, depth = 0): boolean {
+  if (depth > 32 || !isPlainRecord(value)) return false
+  for (const key of Object.keys(value)) {
+    if (KERNEL_FORBIDDEN_KEYS.has(key)) return true
+    const child = value[key]
+    if (Array.isArray(child)) {
+      if (child.some((entry) => hasForbiddenKernelKey(entry, depth + 1))) return true
+    } else if (hasForbiddenKernelKey(child, depth + 1)) return true
+  }
+  return false
+}
+
+function validKernelEnvelope(
+  args: Record<string, unknown>,
+  ops: readonly string[],
+): KernelEnvelope | null {
+  if (!isPlainRecord(args)) return null
+  const op = args.op
+  if (typeof op !== 'string' || !ops.includes(op)) return null
+  for (const key of Object.keys(args)) if (!KERNEL_ALLOWED_KEYS.has(key)) return null
+  if (Object.hasOwn(args, 'action') && args.action !== 'plan') return null
+  if (!Object.hasOwn(args, 'modeling') || !isPlainRecord(args.modeling)) return null
+  if (Object.hasOwn(args.modeling, 'op') || hasForbiddenKernelKey(args.modeling)) return null
+  let sessionId: string | null = null
+  if (Object.hasOwn(args, 'session_id')) {
+    const raw = args.session_id
+    if (typeof raw !== 'string' || !KERNEL_SESSION_PATTERN.test(raw)) return null
+    sessionId = raw
+  }
+  return { op, modeling: args.modeling, sessionId }
+}
+
+function kernelGate<T>(
+  operators: OperatorSelectors,
+  workflow: WorkflowSelectors,
+  legacy: () => T,
+  candidate: () => T,
+): T {
+  return operators.operators(legacy, () => workflow.kernelActions(legacy, candidate))
+}
+
+function gatedSurface(
+  selectors: OperatorSelectors,
+  workflow: WorkflowSelectors,
+  source: KernelModelingSurface,
+): KernelModelingSurface {
+  const gated: KernelModelingSurface = {
+    legalOps: () =>
+      kernelGate(
+        selectors,
+        workflow,
+        () => [],
+        () => source.legalOps(),
+      ),
+    parameters: (hostOps: readonly string[] = []) =>
+      buildKernelModelingOpParameters(hostOps, gated),
+    outputSchema: (hostOps: readonly string[] = []) =>
+      buildKernelModelingOpOutputSchema(hostOps, gated),
+  }
+  return gated
+}
+
+async function invokeKernel(
+  rawOp: string,
+  args: Record<string, unknown>,
+  exec: unknown,
+  kernelOps: readonly string[],
+  selectors: OperatorSelectors,
+  kernel: KernelOperatorAdapterOptions,
+  surface: KernelModelingSurface,
+): Promise<OperatorReceipt> {
+  return kernelGate(
+    selectors,
+    kernel.workflow,
+    () => Promise.resolve(rejectedReceipt(rawOp, 'unsupported')),
+    async () => {
+      if (!surface.legalOps().includes(rawOp)) return rejectedReceipt(rawOp, 'unsupported')
+      const envelope = validKernelEnvelope(args, kernelOps)
+      if (!envelope) return rejectedReceipt(rawOp, 'invalid_params')
+      let context: OperatorContext | null
+      try {
+        context = await kernel.context({
+          op: rawOp,
+          sessionId: envelope.sessionId,
+          exec,
+          modeling: envelope.modeling,
+        })
+      } catch {
+        return rejectedReceipt(rawOp, 'caller_identity_required')
+      }
+      if (!context) return rejectedReceipt(rawOp, 'caller_identity_required')
+      return kernel.invoke(rawOp, envelope.modeling, context)
+    },
+  )
+}
+
 function buildBinding(
-  ops: string[],
+  hostOps: string[],
+  kernelOps: string[],
   selectors: OperatorSelectors,
   invoke: OperatorAdapterInvoke,
+  kernel?: KernelOperatorAdapterOptions,
+  surface?: KernelModelingSurface,
 ): ModelingOpBinding {
-  return {
-    ops: [...ops],
+  const binding: ModelingOpBinding = {
+    ops: [...hostOps, ...kernelOps],
     async invoke(args, exec) {
       const rawOp = isPlainRecord(args) && typeof args.op === 'string' ? args.op : ''
+      if (kernel && surface && kernelOps.includes(rawOp)) {
+        return invokeKernel(rawOp, args, exec, kernelOps, selectors, kernel, surface)
+      }
       return selectors.operators(
         () => Promise.resolve(rejectedReceipt(rawOp, 'unsupported')),
         () => {
-          const envelope = validEnvelope(args, ops)
+          const envelope = validEnvelope(args, hostOps)
           if (!envelope) return Promise.resolve(rejectedReceipt(rawOp, 'invalid_params'))
           return invoke(envelope.op, envelope.modeling, exec)
         },
@@ -236,19 +434,38 @@ function buildBinding(
       return renderReceipt(value)
     },
   }
+  if (kernel && surface) {
+    binding.kernel = {
+      legalOps: () => surface.legalOps(),
+      parameters: (hostOpsArg: readonly string[] = hostOps) =>
+        buildKernelModelingOpParameters(hostOpsArg, surface),
+      outputSchema: (hostOpsArg: readonly string[] = hostOps) =>
+        buildKernelModelingOpOutputSchema(hostOpsArg, surface),
+    }
+  }
+  return binding
 }
 
 export function createOperatorAdapter(
   selectors: OperatorSelectors,
   registry: OperatorRegistry,
   invoke: OperatorAdapterInvoke,
+  kernel?: KernelOperatorAdapterOptions,
 ): ModelingOpBinding | undefined {
   return selectors.operators(
     () => undefined,
     () => {
-      const ops = discoverHostOps(registry)
+      const hostOps = discoverHostOps(registry)
+      let kernelOps: string[] = []
+      let surface: KernelModelingSurface | undefined
+      if (kernel) {
+        const source = createKernelModelingSurface(kernel.evidence, registryKernelFacts(registry))
+        surface = gatedSurface(selectors, kernel.workflow, source)
+        kernelOps = surface.legalOps()
+      }
+      const ops = [...hostOps, ...kernelOps]
       if (ops.length === 0) return undefined
-      return buildBinding(ops, selectors, invoke)
+      return buildBinding(hostOps, kernelOps, selectors, invoke, kernel, surface)
     },
   )
 }

@@ -5,6 +5,7 @@
  * Gateway 只读路径，不需要会话，也不会启动 Blender。session-read op 必须
  * 解析会话（dry-run 也一样），但不需要写授权。
  */
+import type { ParameterSchemaSpec, ValueSchemaSpec } from '@deepseek-ai/dsh-tools'
 import { asRecord, isRecord, text } from '../../contracts/dynamic.js'
 import type { HostContext } from '../../host/context.js'
 import { ensureGateway } from '../shared/gateway.js'
@@ -120,11 +121,19 @@ async function gate(
   }
 }
 
+/** 1.4：受控 P 内核动作的轻量 SDK 接口；生产注册在 1.8 接入，当前不暴露。 */
+export interface KernelModelingBinding {
+  legalOps(): readonly string[]
+  parameters(hostOps?: readonly string[]): ParameterSchemaSpec
+  outputSchema(hostOps?: readonly string[]): ValueSchemaSpec
+}
+
 /**
  * blender_op 与建模算子适配器之间的结构化桥：tools 只依赖本接口，不 import src/modeling。
  */
 export interface ModelingOpBinding {
   readonly ops: string[]
+  kernel?: KernelModelingBinding
   invoke(args: Record<string, unknown>, exec?: unknown): Promise<unknown>
   render(value: unknown): unknown
 }
