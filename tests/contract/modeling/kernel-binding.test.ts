@@ -54,9 +54,58 @@ const P_OPS = [
 const ID1 = '11111111-2222-4333-8444-555555555555'
 const ID2 = '22222222-3333-4444-8555-666666666666'
 const ID3 = '33333333-4444-4555-8666-777777777777'
+const ID4 = '44444444-5555-4666-8777-888888888888'
 const RES = { id: ID1, kind: 'object', revision: 3, generation: 0 }
 const MOD = { id: ID2, kind: 'modifier', revision: 2, generation: 0 }
 const CUT = { id: ID3, kind: 'object', revision: 1, generation: 0 }
+const TREE = { id: ID4, kind: 'node_tree', revision: 1, generation: 0 }
+const GRAPH_P_OPS = [
+  'modeling_gn_catalog',
+  'modeling_gn_inspect',
+  'modeling_gn_sample',
+  'modeling_gn_create',
+  'modeling_gn_add',
+  'modeling_gn_property',
+  'modeling_gn_default',
+  'modeling_gn_connect',
+  'modeling_gn_expose',
+  'modeling_gn_attach',
+  'modeling_gn_value',
+] as const
+const ALL_P_OPS = [...P_OPS, ...GRAPH_P_OPS] as const
+const GRAPH_SAMPLES: Record<string, JsonRecord> = {
+  modeling_gn_catalog: { query: 'Grid' },
+  modeling_gn_inspect: { target: TREE, node: 'n1' },
+  modeling_gn_sample: { target: RES, tree: TREE },
+  modeling_gn_create: { target: RES, name: 'Geometry' },
+  modeling_gn_add: { target: TREE, node_type: 'GeometryNodeMeshGrid', shared: false },
+  modeling_gn_property: {
+    target: TREE,
+    node: 'n1',
+    property: 'operation',
+    choice: 'ADD',
+    shared: true,
+  },
+  modeling_gn_default: { target: TREE, node: 'n1', socket: 'Value', value: -0.5, shared: false },
+  modeling_gn_connect: {
+    target: TREE,
+    source: 'n1:output:Mesh',
+    destination: 'n2:input:Geometry',
+    shared: true,
+  },
+  modeling_gn_expose: {
+    target: TREE,
+    name: 'Height',
+    socket_type: 'NodeSocketFloat',
+    direction: 'INPUT',
+    default_value: 0,
+    minimum: -1,
+    maximum: 2,
+    shared: false,
+  },
+  modeling_gn_attach: { target: RES, tree: TREE },
+  modeling_gn_value: { target: RES, tree: TREE, identifier: 'c1', value: -0.25 },
+}
 const BASE_ENUM = (TOOL_PARAM_SCHEMAS.blender_op as unknown as { op: { enum: readonly string[] } })
   .op.enum
 const descriptors = new Map<string, (typeof MODELING_ACTION_DESCRIPTORS)[number]>(
@@ -131,7 +180,19 @@ function registerAll(registry: ReturnType<typeof createOperatorRegistry>): void 
     )
 }
 
+function registerEach(
+  registry: ReturnType<typeof createOperatorRegistry>,
+  ops: readonly string[],
+): void {
+  for (const op of ops)
+    registry.register(
+      op,
+      vi.fn(async () => ({ ok: true, committed: true })),
+    )
+}
+
 function sampleFor(op: string): JsonRecord {
+  if (Object.hasOwn(GRAPH_SAMPLES, op)) return { ...GRAPH_SAMPLES[op] }
   switch (op) {
     case 'modeling_observe':
       return { targets: [RES], view: 'base' }
@@ -274,9 +335,24 @@ describe('kernel P action SDK binding contract', () => {
 
   it('issues only v1 frozen P evidence matching policy and filters by runtime registration facts', () => {
     expect(P_OPS).toHaveLength(9)
+    expect(GRAPH_P_OPS).toHaveLength(11)
+    expect(ALL_P_OPS).toHaveLength(20)
     const generatedP = MODELING_ACTION_ENUM.filter((op) => descriptors.get(op)?.owner === 'P')
-    expect([...P_OPS]).toEqual(generatedP)
+    expect(generatedP).toEqual([...ALL_P_OPS])
+    expect(generatedP.slice(0, 9)).toEqual([...P_OPS])
+    expect(generatedP.slice(9)).toEqual([...GRAPH_P_OPS])
     for (const op of P_OPS) expect(descriptors.get(op)?.tier).toBe('blender-session')
+    for (const op of GRAPH_P_OPS) {
+      const descriptor = descriptors.get(op)
+      expect(descriptor?.owner, op).toBe('P')
+      expect(descriptor?.tier, op).toBe('blender-session')
+      expect(descriptor?.roles, op).toEqual(['main', 'sub'])
+      expect(descriptor?.effect, op).toBe(
+        ['modeling_gn_catalog', 'modeling_gn_inspect', 'modeling_gn_sample'].includes(op)
+          ? 'read'
+          : 'write',
+      )
+    }
 
     const observe = descriptors.get('modeling_observe')
     if (!observe) throw new Error('missing observe descriptor')
@@ -309,9 +385,44 @@ describe('kernel P action SDK binding contract', () => {
       expect(issueKernelRouteEvidence(input), name).toEqual({ ok: false, code })
     }
     expect(issueKernelRouteEvidence(null)).toEqual({ ok: false, code: 'invalid_input' })
+    const graphBase = {
+      ...base,
+      op: 'modeling_gn_default',
+      effect: descriptors.get('modeling_gn_default')?.effect,
+    }
+    const graphCases: Array<[string, JsonRecord, string]> = [
+      ['graph wrong version', { ...graphBase, version: 2 }, 'unsupported_version'],
+      ['graph wrong receipt version', { ...graphBase, receiptVersion: 2 }, 'unsupported_version'],
+      ['graph wrong owner', { ...graphBase, owner: 'H' }, 'policy_mismatch'],
+      ['graph wrong tier', { ...graphBase, tier: 'host-local' }, 'policy_mismatch'],
+      ['graph wrong effect', { ...graphBase, effect: 'read' }, 'policy_mismatch'],
+      ['graph wrong roles', { ...graphBase, roles: ['main'] }, 'policy_mismatch'],
+      ['graph swapped roles', { ...graphBase, roles: ['sub', 'main'] }, 'policy_mismatch'],
+      ['graph unknown op', { ...graphBase, op: 'modeling_gn_unknown' }, 'not_frozen_kernel'],
+      ['graph empty route', { ...graphBase, route: '' }, 'invalid_route'],
+      ['graph path route', { ...graphBase, route: 'C:\\secret\\route' }, 'invalid_route'],
+      ['graph extra key', { ...graphBase, extra: true }, 'invalid_input'],
+    ]
+    for (const [name, input, code] of graphCases) {
+      expect(issueKernelRouteEvidence(input), name).toEqual({ ok: false, code })
+    }
 
     const evidence = P_OPS.map((op) => issueEvidence(op))
     expect(evidence.every((entry) => Object.isFrozen(entry))).toBe(true)
+    for (const item of evidence) {
+      const descriptor = descriptors.get(item.op)
+      expect(item).toEqual({
+        kind: 'kernel-route',
+        op: item.op,
+        route: 'fixture.kernel.route',
+        version: 1,
+        owner: 'P',
+        tier: 'blender-session',
+        effect: descriptor?.effect,
+        roles: ['main', 'sub'],
+        receiptVersion: 1,
+      })
+    }
 
     const registry = createOperatorRegistry()
     const facts = registryKernelFacts(registry)
@@ -360,6 +471,38 @@ describe('kernel P action SDK binding contract', () => {
       }),
     }
     expect(createKernelModelingSurface([evidence[0]], wrongVersionFacts).legalOps()).toEqual([])
+    const allRegistry = createOperatorRegistry()
+    registerEach(allRegistry, ALL_P_OPS)
+    const allFacts = registryKernelFacts(allRegistry)
+    const graphEvidence = GRAPH_P_OPS.map((op) => issueEvidence(op))
+    const unionEvidence = [...evidence, ...graphEvidence]
+    expect(createKernelModelingSurface(evidence, allFacts).legalOps()).toEqual([...P_OPS])
+    const forgedGraph = graphEvidence.map((item) => ({ ...item }))
+    expect(createKernelModelingSurface([...evidence, ...forgedGraph], allFacts).legalOps()).toEqual([
+      ...P_OPS,
+    ])
+    expect(createKernelModelingSurface(forgedGraph, allFacts).legalOps()).toEqual([])
+    expect(createKernelModelingSurface(graphEvidence, allFacts).legalOps()).toEqual([
+      ...GRAPH_P_OPS,
+    ])
+    const unionSurface = createKernelModelingSurface([...unionEvidence].reverse(), allFacts)
+    expect(unionSurface.legalOps()).toEqual([...ALL_P_OPS])
+    expect(createKernelModelingSurface(unionEvidence, badFacts).legalOps()).toEqual([])
+    expect(createKernelModelingSurface(unionEvidence, wrongVersionFacts).legalOps()).toEqual([])
+    const graphSubset = createOperatorRegistry()
+    for (const op of ['modeling_gn_value', 'modeling_observe', 'modeling_gn_catalog'])
+      graphSubset.register(
+        op,
+        vi.fn(async () => ({ ok: true })),
+      )
+    expect(
+      createKernelModelingSurface(unionEvidence, registryKernelFacts(graphSubset)).legalOps(),
+    ).toEqual(['modeling_observe', 'modeling_gn_catalog', 'modeling_gn_value'])
+    expect(revokeKernelRouteEvidence(graphEvidence[0])).toBe(true)
+    expect(unionSurface.legalOps()).toEqual(
+      ALL_P_OPS.filter((op) => op !== 'modeling_gn_catalog'),
+    )
+    expect(revokeKernelRouteEvidence(graphEvidence[0])).toBe(false)
 
     const shuffled = [...evidence].reverse()
     const reordered = createKernelModelingSurface(shuffled, facts)
@@ -560,5 +703,234 @@ describe('kernel P action SDK binding contract', () => {
     )
     expect(validRemove.ok).toBe(true)
     expect(recheckHandlers.modeling_modifier_remove).toHaveBeenCalledTimes(1)
+  })
+
+  it('validates the full twenty-op controlled surface and rejects invalid graph payloads through Invoker', async () => {
+    const registry = createOperatorRegistry()
+    registerEach(registry, ALL_P_OPS)
+    const evidence = ALL_P_OPS.map((op) => issueEvidence(op))
+    const surface = createKernelModelingSurface(evidence, registryKernelFacts(registry))
+    expect(surface.legalOps()).toEqual([...ALL_P_OPS])
+    const tool = defineTestTool(
+      buildKernelModelingOpParameters([], surface),
+      buildKernelModelingOpOutputSchema([], surface),
+    )
+    const props = asRecord(asRecord(tool.parameters).properties)
+    const enumOps = asRecord(props.op).enum as string[]
+    expect(enumOps).toEqual([...BASE_ENUM, ...ALL_P_OPS])
+    expect(new Set(enumOps).size).toBe(enumOps.length)
+    const branches = (asRecord(props.modeling).oneOf as unknown[]).map(asRecord)
+    const described = new Set<string>()
+    for (const branch of branches) {
+      expect(branch.type).toBe('object')
+      expect(branch.additionalProperties).toBe(false)
+      expect(Object.hasOwn(asRecord(branch.properties), 'op')).toBe(false)
+      for (const match of String(branch.description).matchAll(/modeling_[a-z_]+/g))
+        described.add(match[0])
+    }
+    expect([...described].sort()).toEqual([...ALL_P_OPS].sort())
+    const schemas = MODELING_ACTION_SCHEMAS as unknown as Record<
+      string,
+      { properties: Record<string, unknown>; required: string[] }
+    >
+    for (const op of ALL_P_OPS) {
+      const sample = sampleFor(op)
+      const schema = schemas[op] as unknown as JsonSchemaNode
+      expect(violations(schema, sample), op + ' schema sample').toEqual([])
+      expect(
+        violations(schema, { ...sample, extra: true }).length,
+        op + ' extra',
+      ).toBeGreaterThan(0)
+      for (const key of schemas[op].required) {
+        const missing = { ...sample }
+        delete missing[key]
+        expect(
+          violations(schema, missing).length,
+          op + ' missing ' + key,
+        ).toBeGreaterThan(0)
+      }
+      expect(
+        violations(schema, { ...sample, op }).length,
+        op + ' duplicate op',
+      ).toBeGreaterThan(0)
+      // Original nine remain covered on their exact original surface test; every graph
+      // sample must also pass the merged twenty-op tool schema.
+      if (op.startsWith('modeling_gn_'))
+        expect(violations(tool.parameters, { op, modeling: sample }), op).toEqual([])
+      expect(violations(tool.output.schema, receiptSample(op, true)), op + ' ok').toEqual([])
+      expect(violations(tool.output.schema, receiptSample(op, false)), op + ' fail').toEqual([])
+    }
+    const wrongGraph: Array<[string, JsonRecord]> = [
+      ['modeling_gn_catalog', { query: 1 }],
+      ['modeling_gn_inspect', { target: TREE, node: 1 }],
+      ['modeling_gn_sample', { target: RES }],
+      ['modeling_gn_add', { target: TREE, node_type: 'Grid', shared: 'yes' }],
+      ['modeling_gn_property', { target: TREE, node: 'n1', property: 'p', choice: 1 }],
+      ['modeling_gn_default', { target: TREE, node: 'n1', socket: 's', value: '1' }],
+      ['modeling_gn_connect', { target: TREE, source: 'a', destination: 'b', shared: 1 }],
+      ['modeling_gn_expose', { target: TREE, name: 'n', socket_type: 'RNA', direction: 'INPUT' }],
+      [
+        'modeling_gn_expose',
+        { target: TREE, name: 'n', socket_type: 'NodeSocketFloat', direction: 'BOTH' },
+      ],
+      [
+        'modeling_gn_expose',
+        {
+          target: TREE,
+          name: 'n',
+          socket_type: 'NodeSocketFloat',
+          direction: 'INPUT',
+          minimum: '0',
+        },
+      ],
+      ['modeling_gn_attach', { target: RES }],
+      ['modeling_gn_value', { target: RES, tree: TREE, identifier: 'c1', value: '1' }],
+    ]
+    for (const [op, modeling] of wrongGraph) {
+      expect(
+        violations(schemas[op] as unknown as JsonSchemaNode, modeling).length,
+        op + ' wrong graph type',
+      ).toBeGreaterThan(0)
+    }
+    const execute = vi.fn(async () => ({ text: 'ok' }))
+    const runnable = defineTestTool(
+      buildKernelModelingOpParameters([], surface),
+      buildKernelModelingOpOutputSchema([], surface),
+      execute,
+    )
+    await runnable.execute(
+      { op: 'modeling_gn_default', modeling: sampleFor('modeling_gn_default') },
+      {},
+    )
+    expect(execute).toHaveBeenCalledTimes(1)
+    await expect(
+      runnable.execute(
+        {
+          op: 'modeling_gn_default',
+          modeling: { target: TREE, node: 'n1', socket: 'Value', value: '1' },
+        },
+        {},
+      ),
+    ).rejects.toThrow()
+    expect(execute).toHaveBeenCalledTimes(1)
+    const recheckRegistry = createOperatorRegistry()
+    const handlers: Record<string, ReturnType<typeof vi.fn>> = {}
+    for (const op of ['modeling_gn_default', 'modeling_gn_expose']) {
+      const handler = vi.fn(async (input: JsonRecord) => {
+        const target = asRecord(input.target)
+        return {
+          ok: true,
+          committed: true,
+          targets: [target],
+          affected: [{ ...target, revision: Number(target.revision) + 1 }],
+        }
+      })
+      handlers[op] = handler
+      recheckRegistry.register(op, handler as unknown as OperatorHandler)
+    }
+    const invoker = createOperatorInvoker(recheckRegistry)
+    const ctx = trustedContext()
+    const validDefault = await invoker.invoke(
+      'modeling_gn_default',
+      sampleFor('modeling_gn_default'),
+      ctx,
+    )
+    expect(validDefault.ok).toBe(true)
+    expect(handlers.modeling_gn_default).toHaveBeenCalledTimes(1)
+    const invalidDefault = await invoker.invoke(
+      'modeling_gn_default',
+      { target: TREE, node: 'n1', socket: 'Value' },
+      ctx,
+    )
+    expect(invalidDefault.ok).toBe(false)
+    expect(invalidDefault.failure?.code).toBe('invalid_params')
+    expect(handlers.modeling_gn_default).toHaveBeenCalledTimes(1)
+    const validExpose = await invoker.invoke(
+      'modeling_gn_expose',
+      sampleFor('modeling_gn_expose'),
+      ctx,
+    )
+    expect(validExpose.ok).toBe(true)
+    expect(handlers.modeling_gn_expose).toHaveBeenCalledTimes(1)
+    const invalidExpose = await invoker.invoke(
+      'modeling_gn_expose',
+      { target: TREE, name: 'Height', socket_type: 'NodeSocketFloat', direction: 'BOTH' },
+      ctx,
+    )
+    expect(invalidExpose.ok).toBe(false)
+    expect(invalidExpose.failure?.code).toBe('invalid_params')
+    expect(handlers.modeling_gn_expose).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the original nine issuance proofs exact while requiring signed graph evidence for the full twenty-op union', () => {
+    expect(P_OPS).toHaveLength(9)
+    expect(GRAPH_P_OPS).toHaveLength(11)
+    expect(ALL_P_OPS).toHaveLength(20)
+    const generatedP = MODELING_ACTION_ENUM.filter((op) => descriptors.get(op)?.owner === 'P')
+    expect(generatedP).toEqual([...ALL_P_OPS])
+    expect(generatedP.slice(0, 9)).toEqual([...P_OPS])
+    expect(generatedP.slice(9)).toEqual([...GRAPH_P_OPS])
+    for (const op of ALL_P_OPS) {
+      const descriptor = descriptors.get(op)
+      expect(descriptor?.owner, op).toBe('P')
+      expect(descriptor?.tier, op).toBe('blender-session')
+      expect(descriptor?.roles, op).toEqual(['main', 'sub'])
+      if (op.startsWith('modeling_gn_')) {
+        const read = ['modeling_gn_catalog', 'modeling_gn_inspect', 'modeling_gn_sample'].includes(op)
+        expect(descriptor?.effect, op).toBe(read ? 'read' : 'write')
+      }
+    }
+    const original = P_OPS.map((op) => issueEvidence(op))
+    const graph = GRAPH_P_OPS.map((op) => issueEvidence(op))
+    for (const item of [...original, ...graph]) {
+      const descriptor = descriptors.get(item.op)
+      expect(item).toEqual({
+        kind: 'kernel-route',
+        op: item.op,
+        route: 'fixture.kernel.route',
+        version: 1,
+        owner: 'P',
+        tier: 'blender-session',
+        effect: descriptor?.effect,
+        roles: ['main', 'sub'],
+        receiptVersion: 1,
+      })
+      expect(Object.isFrozen(item)).toBe(true)
+    }
+    const registry = createOperatorRegistry()
+    registerEach(registry, ALL_P_OPS)
+    const facts = registryKernelFacts(registry)
+    expect(createKernelModelingSurface([], facts).legalOps()).toEqual([])
+    const forgedGraph = graph.map((item) => ({ ...item }))
+    expect(createKernelModelingSurface(forgedGraph, facts).legalOps()).toEqual([])
+    expect(createKernelModelingSurface(original, facts).legalOps()).toEqual([...P_OPS])
+    expect(createKernelModelingSurface([...original, ...forgedGraph], facts).legalOps()).toEqual([
+      ...P_OPS,
+    ])
+    expect(createKernelModelingSurface(graph, facts).legalOps()).toEqual([...GRAPH_P_OPS])
+    const unionSurface = createKernelModelingSurface([...graph, ...original].reverse(), facts)
+    expect(unionSurface.legalOps()).toEqual([...ALL_P_OPS])
+    const tool = defineTestTool(
+      buildKernelModelingOpParameters([], unionSurface),
+      buildKernelModelingOpOutputSchema([], unionSurface),
+    )
+    const props = asRecord(asRecord(tool.parameters).properties)
+    expect(asRecord(props.op).enum).toEqual([...BASE_ENUM, ...ALL_P_OPS])
+    for (const op of GRAPH_P_OPS) {
+      const sample = GRAPH_SAMPLES[op]
+      expect(violations(tool.parameters, { op, modeling: sample }), op).toEqual([])
+      expect(
+        violations(tool.parameters, { op, modeling: { ...sample, extra: true } }).length,
+        op + ' extra',
+      ).toBeGreaterThan(0)
+      expect(violations(tool.output.schema, receiptSample(op, true)), op + ' receipt').toEqual([])
+    }
+    expect(violations(tool.parameters, { op: 'modeling_gn_default', modeling: { target: TREE, node: 'n1', socket: 'Value', value: '1' } }).length).toBeGreaterThan(0)
+    expect(violations(tool.parameters, { op: 'modeling_gn_expose', modeling: { target: TREE, name: 'H', socket_type: 'RNA', direction: 'INPUT' } }).length).toBeGreaterThan(0)
+    expect(revokeKernelRouteEvidence(graph[0])).toBe(true)
+    expect(unionSurface.legalOps()).toEqual(
+      ALL_P_OPS.filter((op) => op !== 'modeling_gn_catalog'),
+    )
+    expect(revokeKernelRouteEvidence(graph[0])).toBe(false)
   })
 })

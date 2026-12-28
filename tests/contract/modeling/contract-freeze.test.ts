@@ -62,6 +62,21 @@ const signatures: Record<string, string> = {
     'target:resource cutter:resource operation:boolean_operation persistence:persistence consume_cutter?:bool',
 }
 
+const graphSignatures: Record<string, string> = {
+  gn_catalog: 'query?:text',
+  gn_inspect: 'target:resource node?:text',
+  gn_sample: 'target:resource tree:resource',
+  gn_create: 'target:resource name?:text',
+  gn_add: 'target:resource node_type:text shared?:bool',
+  gn_property: 'target:resource node:text property:text choice:text shared?:bool',
+  gn_default: 'target:resource node:text socket:text value:gn_number shared?:bool',
+  gn_connect: 'target:resource source:text destination:text shared?:bool',
+  gn_expose:
+    'target:resource name:text socket_type:gn_socket direction:gn_direction default_value?:gn_number minimum?:gn_number maximum?:gn_number shared?:bool',
+  gn_attach: 'target:resource tree:resource',
+  gn_value: 'target:resource tree:resource identifier:text value:gn_number',
+}
+
 const resources = `contact-and-support hard-surface-and-shading hard-surface-judgement
 hard-surface-live-iteration independent-review mixed-assembly modeling-task-hygiene
 organic-soft-procedural procedural-geometry-nodes procedural-gn-iteration projection-and-scale
@@ -76,6 +91,7 @@ const owners = {
   H: 'task_missing task_stale task_blocked evidence_missing decision_unavailable',
   P: 'resource_missing revision_conflict coverage_incomplete invalid_order recovery_required decision_invalid',
 }
+const extraDomainCodes = ['input_is_linked', 'out_of_range'] as const
 function inspectActionErrors(key: string, actual: string[]) {
   const expected = inheritedErrors.slice(0, 3)
   if (key.startsWith('task_')) {
@@ -84,6 +100,19 @@ function inspectActionErrors(key: string, actual: string[]) {
     if (['task_evidence', 'task_complete'].includes(key)) expected.push('modeling_evidence_missing')
     if (key === 'task_complete')
       expected.push('modeling_task_blocked', 'modeling_decision_unavailable')
+  } else if (key.startsWith('gn_')) {
+    expected.push(
+      ...inheritedErrors.slice(4),
+      'modeling_resource_missing',
+      'modeling_revision_conflict',
+    )
+    if (['gn_catalog', 'gn_inspect', 'gn_sample'].includes(key)) {
+      if (key === 'gn_sample') expected.push('modeling_coverage_incomplete')
+    } else {
+      expected.push('scope_conflict', 'modeling_recovery_required')
+      if (key === 'gn_default') expected.push('input_is_linked', 'out_of_range')
+      if (['gn_expose', 'gn_value'].includes(key)) expected.push('out_of_range')
+    }
   } else {
     expected.push(
       ...inheritedErrors.slice(4),
@@ -136,12 +165,28 @@ function inspectTaskTypes(types: Row) {
   assert.equal(types.evidence_ids, 'nonempty set of evidence identifiers')
   assert.deepEqual(types.progress, ['in_progress', 'blocked', 'needs_recovery'])
   assert.deepEqual(types.boolean_operation, ['difference', 'union', 'intersect'])
+  assert.equal(types.gn_number, 'finite number')
+  assert.deepEqual(types.gn_socket, ['NodeSocketInt', 'NodeSocketFloat', 'NodeSocketGeometry'])
+  assert.deepEqual(types.gn_direction, ['INPUT', 'OUTPUT'])
 }
 
 function action(a: unknown, ids: Set<string>, codes: Set<string>, types: Row) {
   complete(a, ['op', 'owner', 'tier', 'effect', 'roles', 'parameters', 'errors', 'summary'])
   text(a.op)
   text(a.summary)
+  const expectedKeys = [
+    'effect',
+    'errors',
+    'op',
+    'owner',
+    'parameters',
+    'roles',
+    'summary',
+    'tier',
+  ]
+  if (a.op === 'modeling_bevel_set') expectedKeys.push('requireOneOf')
+  if (a.op === 'modeling_boolean_add') expectedKeys.push('requiresWhenConsuming')
+  assert.deepEqual(Object.keys(a).sort(), expectedKeys.sort(), 'action keys: ' + a.op)
   strings(a.roles)
   strings(a.errors)
   row(a.parameters)
@@ -181,13 +226,25 @@ function action(a: unknown, ids: Set<string>, codes: Set<string>, types: Row) {
   ].map((name) => 'modeling_' + name)
   assert.deepEqual(a.roles, mainOnly.includes(a.op) ? ['main'] : ['main', 'sub'])
   const key = a.op.slice('modeling_'.length)
-  assert(Object.hasOwn(signatures, key), 'unexpected action ' + key)
-  assert.equal(a.effect, ['task_read', 'observe', 'modifier_list'].includes(key) ? 'read' : 'write')
+  const expectedSignature = Object.hasOwn(signatures, key)
+    ? signatures[key]
+    : Object.hasOwn(graphSignatures, key)
+      ? graphSignatures[key]
+      : undefined
+  assert(expectedSignature !== undefined, 'unexpected action ' + key)
+  assert.equal(
+    a.effect,
+    ['task_read', 'observe', 'modifier_list', 'gn_catalog', 'gn_inspect', 'gn_sample'].includes(
+      key,
+    )
+      ? 'read'
+      : 'write',
+  )
   const actual = Object.entries(a.parameters).map(([name, p]) => {
     row(p)
     return `${name}${p.required ? '' : '?'}:${p.type}`
   })
-  assert.deepEqual(actual.sort(), signatures[key].split(' ').sort(), 'signature mismatch: ' + key)
+  assert.deepEqual(actual.sort(), expectedSignature.split(' ').sort(), 'signature mismatch: ' + key)
   if (host && a.op !== 'modeling_task_create') {
     const task = a.parameters.task_id
     complete(task, ['type', 'required'])
@@ -338,12 +395,17 @@ function validate(data: unknown) {
   const entries = Object.entries(owners).flatMap(([owner, list]) =>
     list.split(' ').map((name) => ['modeling_' + name, owner]),
   )
+  for (const code of extraDomainCodes) entries.push([code, 'P'])
   const assigned = Object.fromEntries(entries)
   assert.deepEqual(Object.keys(data.errors.domain).sort(), Object.keys(assigned).sort())
   const inherited = new Set(errors.codes.map((x) => x.code))
   for (const id of data.errors.existing) assert(inherited.has(id), 'unregistered base error')
   for (const [key, err] of Object.entries(data.errors.domain)) {
-    assert(/^modeling_[a-z_]+$/.test(key) && !inherited.has(key))
+    assert(
+      (key.startsWith('modeling_')
+        ? /^modeling_[a-z_]+$/.test(key)
+        : (extraDomainCodes as readonly string[]).includes(key)) && !inherited.has(key),
+    )
     complete(err, ['owner', 'description', 'retryable'])
     text(err.description)
     assert(['H', 'P', 'I'].includes(String(err.owner)))
@@ -351,16 +413,28 @@ function validate(data: unknown) {
     assert.equal(err.owner, assigned[key])
     assert.equal(err.retryable, ['modeling_task_stale', 'modeling_revision_conflict'].includes(key))
   }
+  const unprefixed = Object.keys(data.errors.domain)
+    .filter((code) => !code.startsWith('modeling_'))
+    .sort()
+  assert.deepEqual(unprefixed, [...extraDomainCodes].sort())
+  for (const code of unprefixed) {
+    const domainEntry: Row = data.errors.domain[code] as Row
+    assert.equal(domainEntry.owner, 'P', code)
+    assert.equal(domainEntry.retryable, false, code)
+  }
   const codes = new Set([...Object.keys(data.errors.domain), ...data.errors.existing])
   const ids = new Set<string>()
   assert(Array.isArray(data.actions) && data.actions.length > 0)
-  for (const item of data.actions) action(item, ids, codes, data.types)
-  assert.deepEqual(
-    [...ids].sort(),
-    Object.keys(signatures)
-      .map((name) => 'modeling_' + name)
-      .sort(),
+  const expectedOrder = [...Object.keys(signatures), ...Object.keys(graphSignatures)].map(
+    (name) => 'modeling_' + name,
   )
+  assert.deepEqual(
+    data.actions.map((item: Row) => item.op),
+    expectedOrder,
+    'action order',
+  )
+  for (const item of data.actions) action(item, ids, codes, data.types)
+  assert.deepEqual([...ids].sort(), [...expectedOrder].sort())
   inspectReceipt(data.receipt)
   inspectDecision(data.decision)
   return ids
@@ -446,7 +520,7 @@ function checkVectors() {
 function inspectErrorDocs(domain: Row, md: string) {
   const lines = md
     .split('\n')
-    .filter((line) => /^\| `modeling_\w+` \|/.test(line) && !/\| (read|write) \|/.test(line))
+    .filter((line) => /^\| `[a-z][a-z0-9_]*` \|/.test(line) && !/\| (read|write) \|/.test(line))
   const expected = Object.entries(domain).map(([code, e]) => {
     row(e)
     const retry = e.retryable ? '可重读后再决定' : '不可自动重试'
@@ -462,6 +536,9 @@ describe('modeling v1 declaration freeze', () => {
       md = doc()
     expect(md).toContain(digest(source()))
     expect(md).toContain(digest(vectors()))
+    expect(md).toContain('0ea8875bce2466ed7d86a26806fc0a85e778d9f72c4ee2618f1fce8e176683fe')
+    expect(md).toContain('## 2026-12-26 · 两侧独立复核')
+    expect(md).toContain('17 个动作共 54 个参数，Host 8 个动作、Python 9 个动作。')
     for (const a of data.actions) {
       const parameters = Object.entries(a.parameters)
         .map(([k, p]) => {
@@ -469,7 +546,9 @@ describe('modeling v1 declaration freeze', () => {
           return `${k}${x.required ? '' : '?'}:${x.type}`
         })
         .join(', ')
-      expect(md).toContain(`| \`${a.op}\` | ${a.owner} | ${a.effect} | \`${parameters}\` |`)
+      expect(md).toContain(
+        `| \`${a.op}\` | ${a.owner} | ${a.effect} | \`${parameters}\` | ${a.summary} |`,
+      )
     }
     inspectErrorDocs(data.errors.domain, md)
     for (const code of data.errors.existing) expect(md).toContain('`' + code + '`')
@@ -585,4 +664,151 @@ describe('modeling v1 declaration freeze', () => {
     expect(() => inspectErrorDocs(JSON.parse(source()).errors.domain, changed)).toThrow()
   })
   it('checks public interoperability vectors without a signing key', checkVectors)
+  it('requires the additive graph action union with exact signatures, types, order and owned errors', () => {
+    const data = JSON.parse(source())
+    const actions: Row[] = data.actions
+    const initialCount = Object.keys(signatures).length
+    assert.equal(initialCount, 17)
+    assert.deepEqual(
+      actions.slice(0, initialCount).map((a) => a.op),
+      Object.keys(signatures).map((k) => 'modeling_' + k),
+    )
+    const graph = actions.slice(initialCount)
+    assert.deepEqual(
+      graph.map((a) => a.op),
+      Object.keys(graphSignatures).map((k) => 'modeling_' + k),
+      'graph action union and order',
+    )
+    const baseRead = (actions.find((a) => a.op === 'modeling_modifier_list') as Row)
+      .errors as string[]
+    const baseWrite = (actions.find((a) => a.op === 'modeling_bevel_add') as Row).errors as string[]
+    const expectedErrors: Record<string, string[]> = {
+      gn_catalog: baseRead,
+      gn_inspect: baseRead,
+      gn_sample: [...baseRead, 'modeling_coverage_incomplete'],
+      gn_create: baseWrite,
+      gn_add: baseWrite,
+      gn_property: baseWrite,
+      gn_default: [...baseWrite, 'input_is_linked', 'out_of_range'],
+      gn_connect: baseWrite,
+      gn_expose: [...baseWrite, 'out_of_range'],
+      gn_attach: baseWrite,
+      gn_value: [...baseWrite, 'out_of_range'],
+    }
+    const readKeys = ['gn_catalog', 'gn_inspect', 'gn_sample']
+    for (const a of graph) {
+      const key = String(a.op).slice('modeling_'.length)
+      assert.equal(a.owner, 'P', key)
+      assert.equal(a.tier, 'blender-session', key)
+      assert.deepEqual(a.roles, ['main', 'sub'], key)
+      assert.equal(a.effect, readKeys.includes(key) ? 'read' : 'write', key)
+      assert.deepEqual(
+        Object.keys(a).sort(),
+        ['effect', 'errors', 'op', 'owner', 'parameters', 'roles', 'summary', 'tier'],
+        'action keys: ' + key,
+      )
+      const actual = Object.entries(a.parameters as Row).map(([name, p]) => {
+        row(p)
+        return `${name}${p.required ? '' : '?'}:${p.type}`
+      })
+      assert.deepEqual(actual.sort(), graphSignatures[key].split(' ').sort(), 'graph signature ' + key)
+      assert.deepEqual(
+        [...(a.errors as string[])].sort(),
+        [...expectedErrors[key]].sort(),
+        'graph errors: ' + key,
+      )
+    }
+    assert.equal(actions.length, 28)
+    assert.equal(data.types.gn_number, 'finite number')
+    assert.deepEqual(data.types.gn_socket, ['NodeSocketInt', 'NodeSocketFloat', 'NodeSocketGeometry'])
+    assert.deepEqual(data.types.gn_direction, ['INPUT', 'OUTPUT'])
+    const expectedDomain = [
+      'modeling_task_missing',
+      'modeling_task_stale',
+      'modeling_task_blocked',
+      'modeling_evidence_missing',
+      'modeling_resource_missing',
+      'modeling_revision_conflict',
+      'modeling_coverage_incomplete',
+      'modeling_invalid_order',
+      'modeling_recovery_required',
+      'modeling_decision_unavailable',
+      'modeling_decision_invalid',
+      'input_is_linked',
+      'out_of_range',
+    ].sort()
+    const domain = data.errors.domain as Record<string, Row>
+    assert.deepEqual(Object.keys(domain).sort(), expectedDomain)
+    assert.deepEqual(
+      Object.keys(domain)
+        .filter((code) => !code.startsWith('modeling_'))
+        .sort(),
+      ['input_is_linked', 'out_of_range'],
+    )
+    for (const code of ['input_is_linked', 'out_of_range']) {
+      complete(domain[code], ['owner', 'description', 'retryable'])
+      text(domain[code].description)
+      assert.equal(domain[code].owner, 'P', code)
+      assert.equal(domain[code].retryable, false, code)
+    }
+    assert.doesNotThrow(() => validate(data))
+  })
+  it('documents the expanded union and retains the original digest and historical review text', () => {
+    const data = JSON.parse(source())
+    const md = doc()
+    expect(md).toContain('0ea8875bce2466ed7d86a26806fc0a85e778d9f72c4ee2618f1fce8e176683fe')
+    expect(md).toContain('62931862f703a315e8475a2cc5232712574ef0ceecec835a69e2b16760f0396d')
+    expect(md).toContain('## 2026-12-26 · 两侧独立复核')
+    expect(md).toContain('17 个动作共 54 个参数，Host 8 个动作、Python 9 个动作。')
+    expect(md).toContain(digest(source()))
+    for (const a of data.actions.slice(17)) {
+      const parameters = Object.entries(a.parameters)
+        .map(([k, p]) => {
+          const x = p as { type: string; required: boolean }
+          return `${k}${x.required ? '' : '?'}:${x.type}`
+        })
+        .join(', ')
+      expect(md).toContain(`| \`${a.op}\` | ${a.owner} | ${a.effect} | \`${parameters}\` |`)
+    }
+    for (const code of ['input_is_linked', 'out_of_range']) expect(md).toContain('`' + code + '`')
+  })
+  it('rejects graph union drift even with a refreshed digest', () => {
+    const data = JSON.parse(source())
+    const mutate = (change: (x: typeof data) => void, label: string) => {
+      const copy = structuredClone(data)
+      change(copy)
+      expect(() => validate(copy), label).toThrow()
+    }
+    const byOp = (x: typeof data, op: string) => x.actions.find((a: Row) => a.op === op)
+    mutate((x) => x.actions.pop(), 'missing graph action')
+    mutate((x) => {
+      const i = x.actions.findIndex((a: Row) => a.op === 'modeling_gn_add')
+      const j = x.actions.findIndex((a: Row) => a.op === 'modeling_gn_property')
+      ;[x.actions[i], x.actions[j]] = [x.actions[j], x.actions[i]]
+    }, 'graph order')
+    mutate((x) => delete byOp(x, 'modeling_gn_default').parameters.shared, 'missing shared')
+    mutate((x) => (byOp(x, 'modeling_gn_expose').parameters.minimum.required = true), 'minimum required')
+    mutate((x) => (byOp(x, 'modeling_gn_value').parameters.value.type = 'text'), 'value type')
+    mutate((x) => (byOp(x, 'modeling_gn_catalog').effect = 'write'), 'catalog effect')
+    mutate((x) => (byOp(x, 'modeling_gn_add').roles = ['main']), 'graph roles')
+    mutate((x) => (byOp(x, 'modeling_gn_attach').owner = 'H'), 'graph owner')
+    mutate((x) => (byOp(x, 'modeling_gn_attach').tier = 'host-local'), 'graph tier')
+    mutate((x) => {
+      const a = byOp(x, 'modeling_gn_default')
+      a.errors = a.errors.filter((c: string) => c !== 'input_is_linked')
+    }, 'missing input_is_linked')
+    mutate((x) => byOp(x, 'modeling_gn_expose').errors.push('input_is_linked'), 'unexpected input_is_linked')
+    mutate((x) => byOp(x, 'modeling_gn_catalog').errors.push('modeling_coverage_incomplete'), 'read coverage')
+    mutate((x) => byOp(x, 'modeling_gn_sample').errors.pop(), 'sample coverage')
+    mutate((x) => byOp(x, 'modeling_gn_property').errors.push('modeling_invalid_order'), 'graph order error')
+    mutate((x) => (x.types.gn_number = 'number'), 'gn_number')
+    mutate((x) => x.types.gn_socket.pop(), 'gn_socket')
+    mutate((x) => (x.types.gn_direction = ['INPUT']), 'gn_direction')
+    mutate((x) => (x.errors.domain.input_is_linked.owner = 'H'), 'input_is_linked owner')
+    mutate((x) => (x.errors.domain.out_of_range.retryable = true), 'out_of_range retryable')
+    mutate((x) => delete x.errors.domain.out_of_range, 'missing out_of_range')
+    mutate((x) => {
+      x.errors.domain.extra_domain = { owner: 'P', retryable: false, description: 'x' }
+    }, 'third non-prefix domain code')
+  })
 })
