@@ -280,6 +280,7 @@ export function createActRoutes(E: HttpRouteDeps) {
                 MODELING_TIMEOUT_MS,
                 null,
                 modelingRequest.instanceId,
+                'modeling',
               )
             : await engine.act(
                 payload.code || '',
