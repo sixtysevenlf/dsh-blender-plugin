@@ -1111,3 +1111,63 @@ def test_compact_receipt_excludes_raw_geometry_and_stays_small(tmp_path, monkeyp
     assert receipt["last_observation"]["bounds"]["size"] == [1.0, 1.0, 1.0]
     raw = json.loads((out / "receipts.json").read_text(encoding="utf-8"))
     assert len(raw["steps"][0]["receipt"]["observations"][0]["data"]["vertices"]) == 1500
+
+
+def test_save_race_preserves_foreign_receipts_file(tmp_path, monkeypatch):
+    enable_headless(monkeypatch)
+    box_obj = ref("object")
+    box_mesh = ref("mesh")
+    monkeypatch.setattr(
+        kernel_dispatch, "execute", lambda op, args: box_receipt(box_obj, box_mesh)
+    )
+    out = tmp_path / "out"
+
+    def save_with_foreign_receipts(path):
+        Path(path).write_bytes(b"OUR_PARTIAL")
+        (Path(path).parent / "receipts.json").write_text("FOREIGN", encoding="utf-8")
+
+    monkeypatch.setattr(batch, "_save_mainfile", save_with_foreign_receipts)
+    plan = {"steps": [{"id": "box", "op": "modeling_box_create", "input": dict(BOX_INPUT)}]}
+    receipt = batch.run_batch(
+        plan,
+        caller_id=CALLER,
+        job_id=job_id(),
+        output_dir=str(out),
+        allowed_ops=ALL_OPS,
+    )
+    json.dumps(receipt, allow_nan=False)
+    assert receipt["ok"] is False and receipt["output"] is None
+    assert receipt["failure"]["stage"] == "save"
+    foreign = out / "receipts.json"
+    assert foreign.is_file() and foreign.read_text(encoding="utf-8") == "FOREIGN"
+    assert not (out / "model.blend").exists()
+
+
+def test_save_race_preserves_foreign_model_file(tmp_path, monkeypatch):
+    enable_headless(monkeypatch)
+    box_obj = ref("object")
+    box_mesh = ref("mesh")
+    monkeypatch.setattr(
+        kernel_dispatch, "execute", lambda op, args: box_receipt(box_obj, box_mesh)
+    )
+    out = tmp_path / "out"
+
+    def save_with_foreign_model(path):
+        Path(path).write_bytes(b"OUR_PARTIAL")
+        (Path(path).parent / "model.blend").write_bytes(b"FOREIGN_MODEL")
+
+    monkeypatch.setattr(batch, "_save_mainfile", save_with_foreign_model)
+    plan = {"steps": [{"id": "box", "op": "modeling_box_create", "input": dict(BOX_INPUT)}]}
+    receipt = batch.run_batch(
+        plan,
+        caller_id=CALLER,
+        job_id=job_id(),
+        output_dir=str(out),
+        allowed_ops=ALL_OPS,
+    )
+    json.dumps(receipt, allow_nan=False)
+    assert receipt["ok"] is False and receipt["output"] is None
+    assert receipt["failure"]["stage"] == "save"
+    foreign = out / "model.blend"
+    assert foreign.is_file() and foreign.read_bytes() == b"FOREIGN_MODEL"
+    assert not (out / "receipts.json").exists()
