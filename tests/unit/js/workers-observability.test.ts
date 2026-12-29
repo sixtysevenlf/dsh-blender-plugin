@@ -122,6 +122,8 @@ describe('worker RPC observability', () => {
   })
 
   it('fails on abrupt close and timeout without waiting full default timeout', async () => {
+    // RST before the client receives any response bytes: no data event is
+    // guaranteed, so byte accounting must stay exactly 0 while failing fast.
     const { worker } = await listen((socket) => {
       socket.once('data', () => {
         socket.resetAndDestroy()
@@ -133,7 +135,23 @@ describe('worker RPC observability', () => {
     )) as WorkerRpcErrorClass
     expect(Date.now() - started).toBeLessThan(1500)
     expect(['worker_closed', 'worker_eof']).toContain(closed.rpcReason)
-    expect(closed.bytesRead).toBeGreaterThan(0)
+    expect(closed.bytesRead).toBe(0)
+    expect(closed.evidence().bytesRead).toBe(0)
+
+    // Deterministic graceful EOF after partial response bytes: TCP preserves
+    // write-then-FIN ordering, so the client must count every delivered byte.
+    const partialText = '{"partial":'
+    const eofCase = await listen((socket) => {
+      socket.once('data', () => socket.end(partialText))
+    })
+    const eofStarted = Date.now()
+    const partial = (await workerCall(eofCase.worker, { op: 'exec', code: '1' }, 5000).catch(
+      (e) => e,
+    )) as WorkerRpcErrorClass
+    expect(Date.now() - eofStarted).toBeLessThan(1500)
+    expect(partial.rpcReason).toBe('worker_eof')
+    expect(partial.bytesRead).toBe(Buffer.byteLength(partialText, 'utf8'))
+    expect(partial.evidence().bytesRead).toBe(Buffer.byteLength(partialText, 'utf8'))
 
     const slow = await listen(() => {})
     const timed = (await workerCall(slow.worker, { op: 'exec' }, 30).catch(
