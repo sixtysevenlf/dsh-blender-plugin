@@ -62,6 +62,14 @@
       }
     ]
   },
+  "supervisedAct": {
+    "previousActSha256": "923e5bc90ff511851dca0e4064db40df11e6811a51e27d05a8bbe44c4aa8e9b7",
+    "actSha256": "cd6fa9d318806c58d08ab3e61df22538ac24fe1cc6228bb1235c41e33cef02ef",
+    "previousManifestSha256": "5e5b05790bc1742d23ae3184becd9059a31f1ad2adf0c210bc5702559a04d009",
+    "manifestSha256": "018ed48d5410bad19cff4b95a5c715b1ef173c69bbc6ab34b1d7a1f12bc36972",
+    "aggregateSha256": "da4bf62f67503a6cb2a3304cba95ab9827939048d5c6246c3f5991b8a17e5a7c",
+    "internalSha256": "5de642dbfc668902762c0a6ad3d89bd6a43bcfd94d0867ae5930177b8f950e7f"
+  },
   "previousBaseline": {
     "fileCount": 22,
     "aggregateSha256": "2374a05c1b308dbfc8db61e9efd84848dd1ca4178115c685063c16ef2faafe33",
