@@ -182,6 +182,9 @@ describe('headless run: success and process contract', () => {
     const args = H.spawn.mock.calls[0][1] as string[]
     expect(args[0]).toBe('-b')
     expect(args).not.toContain('--factory-startup')
+    expect(args).toContain('--python-exit-code')
+    expect(args[args.indexOf('--python-exit-code') + 1]).toBe('2')
+    expect(args.indexOf('--python-exit-code')).toBeLessThan(args.indexOf('--python'))
     expect(args).toContain('--python')
     expect(args).toContain(H.script.win)
     expect(args.slice(args.indexOf('--'))).toEqual(['--', tmp, '--a', 'b'])
@@ -357,6 +360,47 @@ describe('headless run: failure modes', () => {
     expect(r.status).toBe('blender_error')
     expect(r.reason).toBe('exit code 3')
     expect(r.stderrTail).toContain('boom')
+  })
+
+  it('reports an uncaught Python failure from exit code 2 as script_error', async () => {
+    spawnChild()
+    const h = makeHarness(tmp)
+    const r = await runHeadless(
+      h,
+      {},
+      {
+        exitCode: 2,
+        stderr:
+          'Traceback (most recent call last):\n' +
+          '  File "dsh_headless.py", line 1, in <module>\n' +
+          'RuntimeError: boom\n',
+      },
+    )
+    expect(r.ok).toBe(false)
+    expect(r.status).toBe('script_error')
+    expect(r.exitCode).toBe(2)
+    expect(String(r.lastException)).toContain('RuntimeError: boom')
+  })
+
+  it('keeps caught exceptions and ordinary Traceback logs successful at exit 0', async () => {
+    spawnChild()
+    const h = makeHarness(tmp)
+    const r = await runHeadless(
+      h,
+      {},
+      {
+        exitCode: 0,
+        stdout:
+          'DSH_STAGE {"name":"script-end"}\nDSH_STAGE {"name":"done"}\nHEADLESS {"ok":true}\n',
+        stderr:
+          'Traceback (most recent call last):\n' +
+          '  File "script.py", line 3, in <module>\n' +
+          'ValueError: caught\n',
+      },
+    )
+    expect(r.ok).toBe(true)
+    expect(r.status).toBe('finished')
+    expect(r.exitCode).toBe(0)
   })
 
   it('reports a timeout and kills the child', async () => {

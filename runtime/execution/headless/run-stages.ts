@@ -146,13 +146,16 @@ export async function collectHeadlessOutcome(input: CollectInput): Promise<Headl
   const expectEval = evaluateExpect(p.exp, stdout)
   // ---- v0.9.3：shots 行 + 取景自诊断（主体占画面 <5% → warning）
   const shotsSummary = parsedOut.shotsRes ? summarizeShots(parsedOut.shotsRes) : null
+  const failureClass = classifyFailure(res, !!gpuFailed, failure.lastException)
   const runOk =
     !res.timedOut &&
+    !res.canceled &&
+    !res.spawnErr &&
     res.exitCode === 0 &&
+    failureClass === 'finished' &&
     !gpuFailed &&
     (!expectEval || expectEval.ok) &&
     (!shotsSummary || shotsSummary.ok)
-  const failureClass = classifyFailure(res, !!gpuFailed, failure.lastException)
   const FAIL_HINT = failureHint(failureClass)
   parsed = applyShotsResult(parsed, shotsSummary)
   const outJsonInfo = writeResultJson(
@@ -203,6 +206,7 @@ export interface RecordInput {
   resultTruncated: boolean
   pathWarnings: unknown[]
   shotsSummary: ShotsSummary | null
+  runOk?: boolean
   ledgerAppend: HeadlessDeps['ledgerAppend']
   jobStore: HeadlessDeps['jobStore']
 }
@@ -212,7 +216,16 @@ export function recordCompletedRun(input: RecordInput): void {
   const { p, runRec, res, failureClass, artifacts, logs, expectEval, parsed, parsedOut } = input
   const { outJsonInfo, resultTruncated, pathWarnings, shotsSummary, ledgerAppend } = input
   try {
-    runRec.status = res.timedOut ? 'killed' : res.exitCode === 0 ? 'done' : 'failed'
+    const ok =
+      input.runOk === undefined
+        ? res.exitCode === 0 && !res.timedOut && !res.canceled && failureClass === 'finished'
+        : input.runOk
+    runRec.status =
+      res.timedOut || res.canceled
+        ? 'killed'
+        : ok && failureClass === 'finished'
+          ? 'done'
+          : 'failed'
     runRec.failureClass = failureClass
     runRec.exitCode = res.exitCode
     runRec.signal = res.signal

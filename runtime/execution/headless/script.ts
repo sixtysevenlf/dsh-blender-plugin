@@ -9,12 +9,33 @@ import { hardExitSyncTail } from '../../hard_exit.js'
 import { writeHeadlessScript } from '../../staging.js'
 import { slipFixPath } from '../../core/output/index.js'
 import { wslToWin } from '../../config/platform.js'
+import { PYTHON_EXIT_CODE } from './failure.js'
 import type { PreparedHeadless } from './types.js'
 
 export interface BuiltHeadlessScript {
   body: string
   args: string[]
   sp: ReturnType<typeof writeHeadlessScript> | null
+}
+
+function expectBlocks(p: PreparedHeadless): { pre: string; post: string } {
+  if (!p.exp) return { pre: '', post: '' }
+  const NL = String.fromCharCode(10)
+  return {
+    pre: [
+      '# ---- DSH expect: before ----',
+      'import json as _dsh_ejson',
+      '_DSH_EXP0 = {"objects": len(bpy.data.objects), "meshes": len(bpy.data.meshes), "materials": len(bpy.data.materials)}',
+    ].join(NL),
+    post: [
+      '# ---- DSH expect: after ----',
+      'try:',
+      '    _DSH_EXP1 = {"objects": len(bpy.data.objects), "meshes": len(bpy.data.meshes), "materials": len(bpy.data.materials)}',
+      '    print("DSH_EXPECT " + _dsh_ejson.dumps({"before": _DSH_EXP0, "after": _DSH_EXP1, "delta": {k: _DSH_EXP1[k] - _DSH_EXP0[k] for k in _DSH_EXP1}}))',
+      'except Exception as _e:',
+      '    print("DSH_EXPECT " + _dsh_ejson.dumps({"error": str(_e)[:160]}))',
+    ].join(NL),
+  }
 }
 
 /**
@@ -43,23 +64,7 @@ export function buildHeadlessScript(p: PreparedHeadless): BuiltHeadlessScript {
   // v0.8.10：workdir → 脚本内 chdir + sys.path 首位（Blender 是 Windows 进程，必须过 K.win_path）
   if (opts.workdir) headParts.push(workdirBlock(slipFixPath(String(opts.workdir), null)))
   if (p.scriptFileInfo) headParts.push(scriptFileBlock(p.scriptFileInfo.resolved))
-  const expectPre = p.exp
-    ? [
-        '# ---- DSH expect: before ----',
-        'import json as _dsh_ejson',
-        '_DSH_EXP0 = {"objects": len(bpy.data.objects), "meshes": len(bpy.data.meshes), "materials": len(bpy.data.materials)}',
-      ].join(String.fromCharCode(10))
-    : ''
-  const expectPost = p.exp
-    ? [
-        '# ---- DSH expect: after ----',
-        'try:',
-        '    _DSH_EXP1 = {"objects": len(bpy.data.objects), "meshes": len(bpy.data.meshes), "materials": len(bpy.data.materials)}',
-        '    print("DSH_EXPECT " + _dsh_ejson.dumps({"before": _DSH_EXP0, "after": _DSH_EXP1, "delta": {k: _DSH_EXP1[k] - _DSH_EXP0[k] for k in _DSH_EXP1}}))',
-        'except Exception as _e:',
-        '    print("DSH_EXPECT " + _dsh_ejson.dumps({"error": str(_e)[:160]}))',
-      ].join(String.fromCharCode(10))
-    : ''
+  const { pre: expectPre, post: expectPost } = expectBlocks(p)
   const NL = String.fromCharCode(10)
   // v0.9.3：shots 走 qc_render_views —— outdir 用 Windows 形态（Blender 侧），其余键由调用方定
   const shotsPre = p.shotsWanted
@@ -97,7 +102,9 @@ export function buildHeadlessScript(p: PreparedHeadless): BuiltHeadlessScript {
   let sp: ReturnType<typeof writeHeadlessScript> | null = null
   if (body) {
     sp = writeHeadlessScript(body, p.paths)
-    args.push('--python', sp.win)
+    // The real execution argv must turn an uncaught Python exception into a non-zero Blender
+    // exit; otherwise Blender exits 0 and the background job looks successful.
+    args.push('--python-exit-code', String(PYTHON_EXIT_CODE), '--python', sp.win)
   }
   args.push('--')
   if (opts.outdir) args.push(p.outdirWin)
