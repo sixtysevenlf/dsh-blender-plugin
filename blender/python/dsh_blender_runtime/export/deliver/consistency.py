@@ -65,7 +65,8 @@ def _dv_resolve_declared(root, entry, target_file=None):
                 return {"name": name, "path": "", "status": "out_of_bounds",
                         "detail": "清单路径位于交付目录之外: %s" % rp}
             tf = _dv_abs(_dv_win(target_file)) if target_file else ""
-            if tf and _dv_within(root_real, tf) and os.path.basename(tf) == name and os.path.isfile(tf):
+            if (tf and _dv_within(root_real, os.path.realpath(tf))
+                    and os.path.basename(tf) == name and os.path.isfile(tf)):
                 return {"name": name, "path": tf, "status": "ok",
                         "detail": "路径已迁移：按单文件目标核对交付目录内同名文件"}
             return {"name": name, "path": "", "status": "out_of_bounds",
@@ -186,6 +187,8 @@ def _dv_check_entry(man, fmt, entry, index, root, target_file, obs, summary, rej
         return
     observed = (obs.get("files") or {}).get(base) or {}
     reasons = []
+    if not observed or not observed.get("md5"):
+        reasons.append("not_read")
     if observed.get("md5") and entry_dict.get("md5") and observed["md5"] != entry_dict["md5"]:
         reasons.append("md5_mismatch")
     if observed.get("bytes") is not None and isinstance(entry_dict.get("bytes"), int) and observed["bytes"] != entry_dict["bytes"]:
@@ -222,6 +225,23 @@ def _deliver_verify_consistency(_state):
         _dv_check_entry(man, fmt, entry, index, root, target_file, obs, summary, rejected, chk, seen)
     declared_names = [e.get("name") for e in files if isinstance(e, dict) and isinstance(e.get("name"), str)]
     declared_roles = [e.get("role") for e in files if isinstance(e, dict)]
+    if target_file and not target_file.endswith("_manifest.json"):
+        target_key = os.path.normcase(os.path.realpath(target_file))
+        resolved = (_dv_resolve_declared(root, item, target_file) for item in files)
+        matches = any(row["status"] == "ok" and os.path.normcase(os.path.realpath(row["path"])) == target_key
+                      for row in resolved)
+        chk("requested_file_declared", matches, "核实本次指定的文件与清单记录指向同一文件")
+        if not matches:
+            summary["undeclared"].append(os.path.basename(target_file))
+            rejected.append({"kind": "undeclared", "name": os.path.basename(target_file), "detail": "请求文件不在清单内"})
+    if fmt == "obj":
+        declared_mtl = {e.get("name") for e in files if isinstance(e, dict) and e.get("role") == "mtl"}
+        for library in (obs.get("obj") or {}).get("mtllib", []):
+            present = _dv_name_ok(library) and library in declared_mtl and library in summary["delivered"]
+            chk("mtllib_declared:" + library, present, "OBJ 引用的材质库必须随清单交付")
+            if not present:
+                summary["missing"].append({"name": library, "reason": "mtllib_unverified"})
+                rejected.append({"kind": "missing", "name": library, "detail": "未核实 OBJ 引用的材质库"})
     required = _DV_REQUIRED_ROLE.get(fmt)
     due_ok = bool(required) and required in declared_roles
     chk("manifest_due_complete", due_ok, "必需 role=%r / 清单声明 roles=%r" % (required, declared_roles))
