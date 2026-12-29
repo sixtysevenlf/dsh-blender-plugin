@@ -20055,7 +20055,7 @@
         "runtime/core/dispatcher/recipe.ts": "80776702f43c8c29922b8fe2a8733c5ae78e17c8ab6288ec277df328e7ff935b",
         "blender/python/dsh_blender_runtime/modeling/recipes/entry.py": "e03788736c4a007865bbcbb3798cff8dbeaf93d3d37dd491110d28eb08f523bd",
         "blender/python/dsh_blender_runtime/modeling/recipes/common.py": "c37c86db6ef7914ffdfe9ab20ee39cd15b04ce1718ceabbf5994592886402bdf",
-        "tests/integration/js/modeling/kernel-transport.test.ts": "a0a61263ae9ddb8005407a234949d864326ebad3b4fa79b08e0cb4682005b16e",
+        "tests/integration/js/modeling/kernel-transport.test.ts": "0dfe6e7c2a5ddb3e03fbd79f3de030cfa69203a274c0bff670840b4f5d66171a",
         "tests/integration/js/modeling/recipe-transport.test.ts": "3138624fec7b12925f05fa7a1f36267fc0aa82decb35d3a44914c23be8d6131c",
         "tests/integration/blender/modeling/recipe_entry.py": "a44bab152b6ef1a25ad6137577e1b78f5c9b0b7a5b9790e33931f300f50ee4fc",
         "tests/contract/modeling/catalog-usability.test.ts": "7f0abadd290a9c0a538efa2f96a64483485b83b9fb20de61054e563e689ad3e9",
