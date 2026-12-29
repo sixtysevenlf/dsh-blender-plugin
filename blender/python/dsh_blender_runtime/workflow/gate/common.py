@@ -74,7 +74,8 @@ def _kernel():
     """模块命名空间里没有 K（K 在 dsh_rt_kernel 模块上）—— 与 sculpt.py / uv_tools.py 同一套取法。"""
     return sys.modules.get("dsh_rt_kernel")
 
-GATE_VERSION = 3   # 3（v0.9.6 最终集成）：**任一 skipped/degraded ⇒ 顶层 degraded**（旧口径 pass+skipped=pass
+GATE_VERSION = 4   # 4（1.52）：执行前 scope_lock + 自动验收范围对齐（漏件/事后缩减拒绝，声明例外最多 degraded）；
+                   # 3（v0.9.6 最终集成）：**任一 skipped/degraded ⇒ 顶层 degraded**（旧口径 pass+skipped=pass
                    #   被 Lead 否决）+ gate.degrade_if / gate.echo（不可信分辨率 ⇒ degraded，不许假通过）；
                    #   2（v0.9.6 复审修复）：skipped 状态 + gate.skip_if_missing + gate_run(overrides=) +
                    #   回执 coverage / 嵌套三态（audit_connectivity 的 gate.verdict）
