@@ -3,7 +3,7 @@ import hashlib
 import os
 import re
 import stat
-from pathlib import PureWindowsPath
+import ntpath
 
 from .common import _dv_win
 from .consistency import _dv_finalize_verify, _dv_within
@@ -17,7 +17,12 @@ def _relative_name(value):
         return None
     if ":" in value or any(ord(char) < 32 for char in value):
         return None
-    if PureWindowsPath(value).is_reserved():
+    if hasattr(ntpath, "isreserved"):
+        reserved = ntpath.isreserved(value)
+    else:
+        from pathlib import PureWindowsPath
+        reserved = any(PureWindowsPath(part).is_reserved() for part in parts)
+    if reserved:
         return None
     return "/".join(parts)
 
