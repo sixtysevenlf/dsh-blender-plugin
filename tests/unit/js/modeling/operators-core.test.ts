@@ -10,6 +10,16 @@ import {
 } from '../../../../shared/protocol/tool-surface.generated.js'
 import { createOperatorInvoker } from '../../../../src/modeling/operators/invoker.js'
 import {
+  snapshotContext,
+  snapshotJson,
+  stripProtectedArgs,
+} from '../../../../src/modeling/operators/invoker-snapshot.js'
+import {
+  verifyCompensation,
+  type OperatorTrustedContext,
+} from '../../../../src/modeling/operators/receipt-recovery.js'
+import { matchesSchema, type SchemaNode } from '../../../../src/modeling/operators/registry-facts.js'
+import {
   createOperatorRegistry,
   resolveRegistered,
   isAnyCreationOp,
@@ -2904,4 +2914,190 @@ describe('migrated primitive creation receipts', () => {
       expect(handler, name).not.toHaveBeenCalled()
     },
   )
+})
+
+describe('operator boundary extraction guards', () => {
+  it('fails closed on dangerous snapshot inputs and strips protected args only where allowed', () => {
+    expect(snapshotJson(JSON.parse('{"__proto__":{"polluted":true}}') as unknown)).toStrictEqual({
+      ok: false,
+    })
+    expect(
+      snapshotJson(JSON.parse('{"constructor":{"prototype":{}}}') as unknown),
+    ).toStrictEqual({ ok: false })
+    let getterCalls = 0
+    const withGetter: Record<string, unknown> = {}
+    Object.defineProperty(withGetter, 'x', {
+      enumerable: true,
+      get: () => {
+        getterCalls += 1
+        return 1
+      },
+    })
+    expect(snapshotJson(withGetter)).toStrictEqual({ ok: false })
+    expect(getterCalls).toBe(0)
+    expect(snapshotJson(Object.assign(Object.create(null), { a: 1 }))).toStrictEqual({
+      ok: false,
+    })
+    expect(snapshotJson(new Array(2) as unknown[])).toStrictEqual({ ok: false })
+    expect(snapshotJson(-0)).toStrictEqual({ ok: false })
+    expect(snapshotJson(Number.POSITIVE_INFINITY)).toStrictEqual({ ok: false })
+    const cycle: Record<string, unknown> = {}
+    cycle.self = cycle
+    expect(snapshotJson(cycle)).toStrictEqual({ ok: false })
+    const copied = snapshotJson({
+      modeling: { width_mm: 10, decision_grant: 'forged' },
+      decision_grant: 'forged',
+      keep: true,
+    })
+    expect(copied).toStrictEqual({
+      ok: true,
+      value: {
+        modeling: { width_mm: 10, decision_grant: 'forged' },
+        decision_grant: 'forged',
+        keep: true,
+      },
+    })
+    expect(
+      stripProtectedArgs({
+        decision_grant: 'x',
+        trusted_context: {},
+        modeling: { width_mm: 10, grant: 'y', nested: { decision: 'z' } },
+        keep: true,
+      }),
+    ).toStrictEqual({
+      modeling: { width_mm: 10, nested: { decision: 'z' } },
+      keep: true,
+    })
+  })
+
+  it('snapshots only whitelisted trusted context facts and fails closed on malformed or hostile context', () => {
+    const empty = {
+      caller: null,
+      session: null,
+      scope: null,
+      checkpoint: null,
+      verifyRestoration: null,
+      decision: null,
+    }
+    expect(snapshotContext(null)).toStrictEqual(empty)
+    expect(snapshotContext({ caller: { id: '   ', role: 'main' } })).toStrictEqual(empty)
+    expect(
+      snapshotContext({
+        caller: { id: 'agent-main', role: 'main', extra: 'forged' },
+        session: { id: 'session-1', active: true, authorized: true, extra: 'forged' },
+        scope: { id: 'scope-1', kind: 'resources', resources: ['r1'], extra: 'forged' },
+        checkpoint: { id: 'cp-1', identity: 'i', digest: 'd', verified: true, extra: 'forged' },
+        decision: { request: 1, observation: 2, extra: 3 },
+      }),
+    ).toStrictEqual({
+      caller: { id: 'agent-main', role: 'main' },
+      session: { id: 'session-1', active: true, authorized: true },
+      scope: { id: 'scope-1', kind: 'resources', resources: ['r1'] },
+      checkpoint: { id: 'cp-1', verified: true, identity: 'i', digest: 'd' },
+      verifyRestoration: null,
+      decision: null,
+    })
+    const hostile = {
+      get caller(): never {
+        throw new Error('hostile context getter')
+      },
+    }
+    expect(snapshotContext(hostile)).toStrictEqual(empty)
+  })
+
+  it('accepts compensation only when a verified checkpoint and trusted verifier independently match the claim', () => {
+    const checkpoint = {
+      id: 'cp-1',
+      verified: true,
+      identity: 'identity-fp',
+      digest: 'digest-fp',
+    }
+    const proof = { checkpoint_id: 'cp-1', identity: 'identity-fp', digest: 'digest-fp' }
+    const seen: OperatorCheckpointFact[] = []
+    const context = (extra: Partial<OperatorTrustedContext> = {}): OperatorTrustedContext => ({
+      caller: { id: 'agent-main', role: 'main' },
+      session: null,
+      scope: null,
+      checkpoint,
+      verifyRestoration: (fact) => {
+        seen.push(fact)
+        return proof
+      },
+      ...extra,
+    })
+    expect(verifyCompensation(false, false, context(), proof)).toBe(true)
+    expect(seen).toHaveLength(1)
+    expect(Object.isFrozen(seen[0])).toBe(true)
+    expect(
+      verifyCompensation(false, false, context({ checkpoint: { ...checkpoint, verified: false } }), proof),
+    ).toBe(false)
+    expect(verifyCompensation(false, false, context({ checkpoint: null }), proof)).toBe(false)
+    expect(verifyCompensation(true, false, context(), proof)).toBe(false)
+    expect(verifyCompensation(false, 'unknown', context(), proof)).toBe(false)
+    expect(verifyCompensation(false, false, context({ verifyRestoration: null }), proof)).toBe(false)
+    expect(
+      verifyCompensation(
+        false,
+        false,
+        context({ verifyRestoration: () => ({ ...proof, digest: 'other' }) }),
+        proof,
+      ),
+    ).toBe(false)
+    expect(verifyCompensation(false, false, context(), { ...proof, identity: 'forged' })).toBe(false)
+    expect(
+      verifyCompensation(
+        false,
+        false,
+        context({
+          verifyRestoration: () => {
+            throw new Error('verifier down')
+          },
+        }),
+        proof,
+      ),
+    ).toBe(false)
+    expect(
+      verifyCompensation(
+        false,
+        false,
+        context({ checkpoint: { id: '   ', verified: true, identity: 'i', digest: 'd' } }),
+        proof,
+      ),
+    ).toBe(false)
+  })
+
+  it('fails closed when registry schema validation sees extra keys, duplicate targets, unsafe numbers or invalid patterns', () => {
+    const objectSchema: SchemaNode = {
+      type: 'object',
+      required: ['a'],
+      properties: { a: { type: 'integer', minimum: 1 } },
+      additionalProperties: false,
+    }
+    expect(matchesSchema(objectSchema, { a: 1 })).toBe(true)
+    expect(matchesSchema(objectSchema, { a: 1, extra: 2 })).toBe(false)
+    expect(matchesSchema(objectSchema, { a: 1.5 })).toBe(false)
+    expect(matchesSchema(objectSchema, { a: 0 })).toBe(false)
+    expect(matchesSchema(objectSchema, {})).toBe(false)
+    const uniqueSchema: SchemaNode = {
+      type: 'array',
+      uniqueItems: true,
+      items: { type: 'object' },
+    }
+    const first = { id: ID1, kind: 'object', revision: 1, generation: 0 }
+    expect(matchesSchema(uniqueSchema, [first])).toBe(true)
+    expect(matchesSchema(uniqueSchema, [first, { ...first, revision: 2 }])).toBe(false)
+    expect(matchesSchema(uniqueSchema, [first, { ...first, id: ID2 }])).toBe(true)
+    expect(matchesSchema({ type: 'number' }, -0)).toBe(false)
+    expect(matchesSchema({ type: 'number' }, Number.NaN)).toBe(false)
+    expect(matchesSchema({ type: 'number' }, MAX + 1)).toBe(false)
+    expect(matchesSchema({ type: 'string', pattern: '[' }, 'x')).toBe(false)
+    const oneOf: SchemaNode = {
+      oneOf: [
+        { type: 'number', minimum: 0 },
+        { type: 'number', maximum: 10 },
+      ],
+    }
+    expect(matchesSchema(oneOf, 5)).toBe(false)
+    expect(matchesSchema(oneOf, 20)).toBe(true)
+  })
 })
