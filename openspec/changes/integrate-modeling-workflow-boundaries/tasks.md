@@ -239,6 +239,16 @@
   - Out: 保留全部历史基准、23 件清单与原资产库检查。不得排除启动清单、通过改写旧摘要消除失败、使用动态期望值或放宽私有域仅影响注册表的约束。
   - Verify: node node_modules/vitest/vitest.mjs run tests/contract/modeling/contract-generation.test.ts tests/contract/modeling/python-boundary.test.ts 与 node scripts/gen.mjs --check 退出 0。两种空集均核对新全量摘要和旧全量摘要。只反向替换已逐字核准的 act 摘要两处，即可复原 58e9719 的启动清单。任一其他内容偏移仍失败。
 
+- [ ] 1.48 为本轮受控建模试用包同步 Alpha 3 插件版本、安装指引与发布检查
+  - Scope: package.json、package-lock.json、src/constants.ts、.github/workflows/release.yml、scripts/checks/workflow-coverage.mjs、tests/integration/js/contract/release-consistency.test.ts、tests/unit/js/contract/{addon-pack,docs-bilingual}.test.ts、tests/contract/modeling/kernel-binding.test.ts、tests/e2e/gui/test_qc_backend.py、README.md、AGENTS.md、llms.txt、CHANGELOG.md、MIGRATIONS.md、docs/zh/README.md、docs/{architecture,操作教程,配置参考,DSH-更新适配,部署SOP,给第三方的安装清单,AI-安装提示词,vision-custom-backend}.md、docs/modeling/{user-guide,tasks-guide,kernel-guide}.md
+  - Out: 只变更插件当前版本和相应说明，不更改 DSH 宿主版本和开关、新旧功能逻辑、Bridge 版本、协议、已冻结样本或历史实测，不发布到 npm、扩展商店或 GitHub Release。自动标记块仅由原有生成器更新。
+  - Verify: 先以 VERSION=3.1.0-alpha.3 执行 node scripts/checks/release-consistency.mjs，原树应因仍为 Alpha 2 失败。新版本测试先确认旧树失败再合入。同步 1.49 后，node scripts/checks/release-consistency.mjs、node scripts/gen.mjs --check、node node_modules/vitest/vitest.mjs run tests/integration/js/contract/release-consistency.test.ts tests/unit/js/contract/addon-pack.test.ts tests/unit/js/contract/docs-bilingual.test.ts tests/contract/modeling/kernel-binding.test.ts 均退出 0。插件为 3.1.0-alpha.3，扩展为 2.2.0，协议为 13。
+
+- [ ] 1.49 根据当前生成结果更新 Alpha 3 的文档和状态响应样本，验证实装包
+  - Scope: tests/fixtures/docs-generated.golden.json、tests/fixtures/route-matrix.rows.json、tests/BEHAVIOR_MATRIX.json
+  - Out: 从 renderDocs 与真实路由测试输出派生，仅刷新所需版本字段，保留既有路由、计数、反例、历史建模验收与原始审批记录。不得以改文件名替代编译。
+  - Verify: node scripts/check-behavior-matrix.mjs --release、node node_modules/vitest/vitest.mjs run tests/unit/js/contract/docs-generated.test.ts tests/integration/js/routes/success.test.ts、node scripts/gate.mjs、node scripts/check-win-helper.mjs --packed 均退出 0。离线安装并核对打包清单、运行时版本、Windows helper 版本及归档 SHA-256。
+
 ## Workflow follow-up
 
 - 原变更 `rebuild-agent-modeling-workflow` 的 4.0、4.3 任务描述保持有效；原 4.0 此次仅由集成 owner 扩展 `scripts/gen/python-registry.mjs`、`tests/contract/modeling/contract-generation.test.ts`、`tests/fixtures/modeling/contract-generation.json`，严格验证 `contracts/source/python.json` 新的 `target.internalDomains=['modeling']`，不增加旧可寻址域，单独登记生成的 `INTERNAL_DOMAINS`，保留旧基线摘要 `06ae144` 并独立复算开发后完整空集摘要，禁止删掉任何原对照，只有此次内容影响的 Python registry 变化；原 4.3 写现有范围内的 `contracts/source/python.json`、注册表和 Python 包、测试、`pyproject.toml`，仍由集成 owner 统一生成。
