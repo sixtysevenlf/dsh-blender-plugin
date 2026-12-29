@@ -550,6 +550,50 @@ describe('modeling task view display helpers', () => {
     expect(reopenRows[0].reason).toBe('第一次')
   })
 
+  it('never paints a release with incomplete counts or contradictory task evidence', () => {
+    const valid = {
+      status: 'released',
+      clean: true,
+      taskCount: 1,
+      releasedCount: 1,
+      blockedCount: 0,
+      deferredCount: 0,
+      reasons: [],
+    }
+    for (const patch of [
+      { blockedCount: 1 },
+      { deferredCount: 1 },
+      { releasedCount: 0 },
+      { taskCount: 1.5 },
+      { taskCount: 0, releasedCount: 0 },
+      { blockedCount: undefined },
+      { reasons: ['evidence-stale'] },
+    ]) {
+      expect(deliveryGateRow({ deliveryGate: { ...valid, ...patch } })).toBeNull()
+    }
+    const node = { status: 'released', clean: true, verdictState: 'pass', reasons: [] }
+    for (const patch of [
+      { verdictState: 'degraded' },
+      { verdictState: undefined },
+      { reasons: ['evidence-stale'] },
+      { missingRules: ['topology'] },
+      { missingCoverage: ['budget'] },
+      { coverageGaps: [{}] },
+    ]) {
+      expect(nodeDeliveryGapText({ delivery: { ...node, ...patch } })).not.toContain('已放行')
+    }
+    expect(
+      deliveryGateRow({
+        deliveryGate: { ...valid, clean: false, reasons: ['high-risk-accepted'] },
+      }),
+    ).toMatchObject({ status: 'released', clean: false })
+    expect(
+      nodeDeliveryGapText({
+        delivery: { ...node, clean: false, verdictState: 'fail', reasons: ['high-risk-accepted'] },
+      }),
+    ).toContain('未洁净')
+  })
+
   it('formats delivery gate summaries and node delivery gaps without echoing untrusted fields', () => {
     const snapshot = {
       ...makeSnapshot([]),
