@@ -39,6 +39,13 @@ const FILES = {
   dispatchSource: 'contracts/source/dispatch.json',
   dispatchPy: 'blender/python/dsh_blender_runtime/modeling/actions/dispatch.py',
   taskActions: 'src/modeling/tasks/actions.ts',
+  pureTransport: 'src/modeling/operators/pure-transport.ts',
+  hostCompute: 'src/host/modeling-compute.ts',
+  recipesInit: 'blender/python/dsh_blender_runtime/modeling/recipes/__init__.py',
+  recipeIntegrationTest: 'tests/integration/blender/modeling/first_party_recipes.py',
+  recipeUnitTest: 'tests/unit/python/test_modeling_no_private_bypass.py',
+  catalogUsabilityTest: 'tests/contract/modeling/catalog-usability.test.ts',
+  catalogHelpSmoke: 'tests/integration/blender/modeling/catalog_help_smoke.py',
   auditDoc: 'docs/modeling/operator-retirement-audit.md',
   ledgerDoc: 'docs/modeling/operator-retirement-ledger.md',
 }
@@ -76,16 +83,17 @@ const RELATIONSHIPS = [
 const BLOCKERS = new Set([
   'no_direct_new_action',
   'partial_coverage_only',
-  'public_path_gated_by_rollout_evidence',
+  'public_kernel_path_gated_by_rollout_evidence',
+  'pure_compute_path_gated_by_rollout_worker',
+  'host_task_path_gated_by_rollout',
   'public_dispatch_unwired',
   'isolated_kernel_only',
   'pure_compute_adapter_unwired',
   'public_channel_unwired',
   'complementary_retention',
-  'legacy_golden_freeze_blocks_old_helper_removal',
   'whole_stack_vs_single_effect',
-  'recipe_adapter_missing_8_8',
-  'help_migration_missing_8_9',
+  'recipe_production_caller_binding_missing_8_8',
+  'help_actual_smoke_missing_8_9',
   'legacy_short_address_bug',
   'legacy_review_contains_failures',
   'gui_viewport_dependency',
@@ -126,9 +134,9 @@ const MAPPING = {
     ['modeling_sculpt_remesh', 'modeling_sculpt_multires', 'modeling_effect_add'],
     'kernel_replacement_candidate',
     '旧 sculpt_setup 以 KEEP/VOXEL/MULTIRES/SUBDIV/DYNTOPO 多模式配置雕刻与细分，并可改全局对称；新动作拆为 modeling_sculpt_remesh、modeling_sculpt_multires 与 modeling_effect_add(subdivision) 三条独立受控路径。',
-    '互补保留：旧 sculpt_setup 是多模式雕刻配置入口并可切换 DYNTOPO/全局对称；新动作分别负责体素重构（bake）、多级保留（keep_live）与通用细分效果，持久性与作用域不同，且均未接入公开 dispatch。',
+    '互补保留：旧 sculpt_setup 是多模式雕刻配置入口并可切换 DYNTOPO/全局对称；新动作分别负责体素重构（bake）、多级保留（keep_live）与通用细分效果，持久性与作用域不同。',
     ['complementary_retention'],
-    '新 sculpt/multires/effect 路径均在隔离内核，公开 dispatch 未接线；DYNTOPO 与全局对称无对应新动作，互补差异需保留说明。',
+    'DYNTOPO 与全局对称无对应新动作；新旧路径的持久性/作用域差异需保留说明，六项验收与调用者迁移未齐。',
   ),
   'plan.sculpt_apply': M(
     ['modeling_sculpt_displace'],
@@ -136,7 +144,7 @@ const MAPPING = {
     '旧 sculpt_apply 按笔触、镜像路径与遮罩直接写基础网格顶点；新 modeling_sculpt_displace 以有限笔划变形基础网格，位置与半径用场景单位并受检查点保护。',
     '语义差异：旧 sculpt_apply 支持镜像路径与遮罩并直接写基础顶点；新 modeling_sculpt_displace 只接受有限笔划与 use_mask，走统一检查点/回执。',
     [],
-    'modeling_sculpt_displace 仅有隔离内核单测与真实 Blender 适配器测试，未接公开 dispatch；未与旧 sculpt_apply 逐项对照结果/错误/副作用。',
+    'modeling_sculpt_displace 有隔离内核单测与真实 Blender 适配器测试，但未与旧 sculpt_apply 逐项对照结果/错误/副作用。',
   ),
   'plan.sculpt_filter': M(
     [],
@@ -160,7 +168,7 @@ const MAPPING = {
     '旧 sculpt_remesh 的 VOXEL 直接重构、其余模式创建 REMESH 后 modifier_apply 并改活动对象；新 modeling_sculpt_remesh 在检查点保护下重建拓扑并复核回执。',
     '语义差异：旧 sculpt_remesh 会按模式创建 REMESH 后 apply 并改活动对象；新 modeling_sculpt_remesh 按 mode/voxel_size/max_cells/octree_depth 在独占写权与检查点下执行并返回修订回执。',
     [],
-    'modeling_sculpt_remesh 仅在隔离内核与真实 Blender 适配器测试中验证，公开 dispatch 未接线（sculpt 契约测试显式断言保持未接线）。',
+    'modeling_sculpt_remesh 有隔离内核与真实 Blender 适配器测试，但未与旧 sculpt_remesh 逐项对照结果/错误/副作用，旧 REMESH apply 分支差异未覆盖。',
   ),
   'plan.sculpt_selftest': M(
     [],
@@ -173,10 +181,10 @@ const MAPPING = {
   'plan.sculpt_help': M(
     [],
     'none',
-    '旧 sculpt_help 列出雕刻笔刷/拓扑模式限制；新动作中没有 sculpt 帮助入口（8.9 目录/帮助整理未落地）。',
+    '旧 sculpt_help 列出雕刻笔刷/拓扑模式限制；新动作中没有 sculpt 帮助入口，目录发现已有建模目录与可用性测试。',
     null,
-    ['help_migration_missing_8_9'],
-    '无对应新帮助动作；8.9 帮助与发现迁移未完成。',
+    ['help_actual_smoke_missing_8_9'],
+    '无对应新帮助动作；目录发现已有建模目录与可用性测试，实际 help smoke 仍缺。',
   ),
   'plan.fix_repair': M(
     ['modeling_mesh_repair'],
@@ -184,7 +192,7 @@ const MAPPING = {
     '旧 fix_repair 用 BMesh 合点/溶解/删松散/重算法线/补洞，写回后才判改善；新 modeling_mesh_repair 在检查点保护下按显式 actions 子集修复并复核统计与修订。',
     '语义差异：旧 fix_repair 写回后才判改善、失败回执也可能已改数据；新 modeling_mesh_repair 先校验写集/检查点并区分补偿与需恢复。',
     [],
-    'modeling_mesh_repair 仅有隔离内核契约单测与真实 Blender 适配器测试，公开 dispatch 未接线；未逐项对照旧修复输出与失败回执。',
+    'modeling_mesh_repair 有隔离内核契约单测与真实 Blender 适配器测试，但未逐项对照旧修复输出与失败回执。',
   ),
   'plan.fix_decimate': M(
     ['modeling_mesh_decimate'],
@@ -192,7 +200,7 @@ const MAPPING = {
     '旧 fix_decimate 切换活动对象、加 Decimate 后 modifier_apply 且未校验 FINISHED；新 modeling_mesh_decimate 以 bake-only 语义按 ratio/target_tris/mode 减面并复核拓扑。',
     '语义差异：旧 fix_decimate 经临时 Decimate 修改器 apply 且不校验返回；新 modeling_mesh_decimate 明确 bake-only、受检查点保护并复核减面后拓扑。',
     [],
-    'modeling_mesh_decimate 仅在隔离内核与适配器测试覆盖，公开 dispatch 未接线；旧实现未校验返回值的缺陷对照与调用者迁移未完成。',
+    'modeling_mesh_decimate 有隔离内核与适配器测试，但旧实现未校验返回值的缺陷对照与调用者迁移未完成。',
   ),
   'plan.fix_selftest': M(
     [],
@@ -205,10 +213,10 @@ const MAPPING = {
   'plan.fix_help': M(
     [],
     'none',
-    '旧 fix_help 返回修复动作与减面参数说明；新动作没有 fix 帮助入口，8.9 未落地。',
+    '旧 fix_help 返回修复动作与减面参数说明；新动作没有 fix 帮助入口，目录发现已有建模目录与可用性测试。',
     null,
-    ['help_migration_missing_8_9'],
-    '无对应新帮助动作；8.9 帮助迁移未完成。',
+    ['help_actual_smoke_missing_8_9'],
+    '无对应新帮助动作；目录发现已有建模目录与可用性测试，实际 help smoke 仍缺。',
   ),
   'plan.uv_stats': M(
     [],
@@ -261,9 +269,9 @@ const MAPPING = {
   'plan.uv_help': M(
     [],
     'none',
-    '旧 uv_help 列出 UV 参数；新动作无 UV 帮助，8.9 未落地。',
+    '旧 uv_help 列出 UV 参数；新动作无 UV 帮助，目录发现已有建模目录与可用性测试。',
     null,
-    ['help_migration_missing_8_9'],
+    ['help_actual_smoke_missing_8_9'],
     '无 UV 帮助新动作。',
   ),
   'plan.print_walls': M(
@@ -301,9 +309,9 @@ const MAPPING = {
   'plan.print_help': M(
     [],
     'none',
-    '旧 print_help 列制造检查参数；新动作无打印帮助，8.9 未落地。',
+    '旧 print_help 列制造检查参数；新动作无打印帮助，目录发现已有建模目录与可用性测试。',
     null,
-    ['help_migration_missing_8_9'],
+    ['help_actual_smoke_missing_8_9'],
     '无打印帮助新动作。',
   ),
   'plan.sweep_analyze': M(
@@ -335,7 +343,7 @@ const MAPPING = {
     'none',
     '旧 sweep_help 返回路径/截面/弯折说明；新动作无扫掠帮助。',
     null,
-    ['help_migration_missing_8_9'],
+    ['help_actual_smoke_missing_8_9'],
     '无扫掠帮助新动作。',
   ),
   'plan.audit_mesh': M(
@@ -445,9 +453,9 @@ const MAPPING = {
   'plan.audit_help': M(
     [],
     'none',
-    '旧 audit_help 返回网格检查与连通门用法；新动作无审计帮助，8.9 未落地。',
+    '旧 audit_help 返回网格检查与连通门用法；新动作无审计帮助，目录发现已有建模目录与可用性测试。',
     null,
-    ['help_migration_missing_8_9'],
+    ['help_actual_smoke_missing_8_9'],
     '无审计帮助新动作。',
   ),
   'plan.pipe_run': M(
@@ -455,7 +463,7 @@ const MAPPING = {
     'none',
     '旧 pipe_run 按工件引用顺序调用模块 API，写集取决于步骤；新动作无多步工件管线执行器（task ledger 不等价）。',
     null,
-    ['recipe_adapter_missing_8_8'],
+    ['recipe_production_caller_binding_missing_8_8'],
     '无管线执行新动作；旧 recipe/管线保留。',
   ),
   'plan.pipe_put': M(
@@ -503,7 +511,7 @@ const MAPPING = {
     'none',
     '旧 pipe_help 返回多步调用与工件引用约定；新动作无管线帮助。',
     null,
-    ['help_migration_missing_8_9'],
+    ['help_actual_smoke_missing_8_9'],
     '无管线帮助新动作。',
   ),
   'plan.shape_draft': M(
@@ -512,7 +520,7 @@ const MAPPING = {
     '旧 shape_draft 按类别返回粗评估表与约束；新 modeling_shape_draft 纯计算适配器输出同一形状草稿（隔离适配器单测对照旧输出）。',
     null,
     [],
-    'modeling_shape_draft 仅在纯计算隔离适配器单测中与旧输出对照，公开 blender_op/纯计算通道未接线，无调用者迁移。',
+    'modeling_shape_draft 已在纯计算隔离适配器单测中与旧输出对照，但无调用者迁移、真实开发者批准与双人复核。',
   ),
   'plan.shape_draft_check': M(
     ['modeling_shape_draft_check'],
@@ -520,7 +528,7 @@ const MAPPING = {
     '旧 shape_draft_check 校验草稿记录与禁填信息；新 modeling_shape_draft_check 纯计算适配器做同类结构/证据检查。',
     null,
     [],
-    '纯计算隔离适配器单测覆盖，未接公开通道，无调用者迁移与批准。',
+    '纯计算隔离适配器单测覆盖，但无调用者迁移与批准。',
   ),
   'plan.shape_plan': M(
     ['modeling_shape_plan'],
@@ -528,7 +536,7 @@ const MAPPING = {
     '旧 shape_plan 按类别读策略表返回视图/步骤/验收建议；新 modeling_shape_plan 纯计算适配器返回同类形状分析计划。',
     null,
     [],
-    '纯计算隔离适配器单测对照旧输出，未接公开通道，无调用者迁移与批准。',
+    '纯计算隔离适配器单测对照旧输出，但无调用者迁移与批准。',
   ),
   'plan.shape_sections': M(
     [],
@@ -544,7 +552,7 @@ const MAPPING = {
     '旧 shape_loft 经短地址 vehicle 委托 loft 且解析失败；新 modeling_loft_create 接受毫米截面环列表做放样，输入语义不同于 vehicle 站表。',
     null,
     ['legacy_short_address_bug', 'legacy_review_contains_failures'],
-    '旧短地址缺陷未修，新 loft 参数/输出结构不同且未接公开 dispatch，仅为部分重叠。',
+    '旧短地址缺陷未修，新 loft 参数/输出结构不同，仅为部分重叠。',
   ),
   'plan.shape_fit': M(
     [],
@@ -600,7 +608,7 @@ const MAPPING = {
     '旧 shape_help 输出分层方法与形状动作说明；新 modeling_shape_help 纯计算适配器返回同类帮助（隔离适配器单测对照旧输出）。',
     null,
     [],
-    '纯计算隔离适配器单测覆盖，未接公开通道，无调用者迁移与批准。',
+    '纯计算隔离适配器单测覆盖，但无调用者迁移与批准。',
   ),
   'plan.vehicle_spec': M(
     [],
@@ -629,9 +637,9 @@ const MAPPING = {
   'plan.vehicle_loft': M(
     ['modeling_loft_create', 'modeling_effect_add', 'modeling_bevel_add'],
     'partial_or_composed',
-    '旧 vehicle_loft 按站表建壳并添加/尝试应用倒角与细分；新动作可分别做 loft、bevel 与 effect，但无站表配方适配（8.8 未落地）。',
+    '旧 vehicle_loft 按站表建壳并添加/尝试应用倒角与细分；新动作可分别做 loft、bevel 与 effect，整段配方由 modeling/recipes 适配器承担，生产 caller 绑定与逐项验收未齐。',
     null,
-    ['recipe_adapter_missing_8_8'],
+    ['recipe_production_caller_binding_missing_8_8'],
     '仅单步动作部分重叠；站表壳配方、apply 异常残留行为未迁移与对照。',
   ),
   'plan.vehicle_panels': M(
@@ -639,7 +647,7 @@ const MAPPING = {
     'partial_or_composed',
     '旧 vehicle_panels 建薄板切具、apply 修改器并删切具/分离松散件；新动作提供布尔/切孔/切槽但无车辆面板配方与修改器 apply 流程。',
     null,
-    ['recipe_adapter_missing_8_8'],
+    ['recipe_production_caller_binding_missing_8_8'],
     '仅切割步骤部分重叠；面板配方与异常残留未迁移。',
   ),
   'plan.vehicle_regions': M(
@@ -647,7 +655,11 @@ const MAPPING = {
     'partial_or_composed',
     '旧 vehicle_regions 按区间独立放样且 side 依赖失败的 vehicle_sections；新 modeling_loft_create 只做单次放样，无区间/站表配方。',
     null,
-    ['legacy_short_address_bug', 'legacy_review_contains_failures', 'recipe_adapter_missing_8_8'],
+    [
+      'legacy_short_address_bug',
+      'legacy_review_contains_failures',
+      'recipe_production_caller_binding_missing_8_8',
+    ],
     '旧短地址失败与部分残留风险未解决；新 loft 仅部分重叠。',
   ),
   'plan.vehicle_fit': M(
@@ -661,9 +673,9 @@ const MAPPING = {
   'plan.vehicle_base': M(
     ['modeling_boolean_add', 'modeling_box_create', 'modeling_effect_add'],
     'partial_or_composed',
-    '旧 vehicle_base 创建壳体、轮眉布尔后固化并删临时切具、可重建车轮；新动作可表达布尔/基体/效果，但无车辆壳体配方（8.8 未落地）。',
+    '旧 vehicle_base 创建壳体、轮眉布尔后固化并删临时切具、可重建车轮；新动作可表达布尔/基体/效果，整段车辆壳体配方由 modeling/recipes 适配器承担，生产 caller 绑定与逐项验收未齐。',
     null,
-    ['recipe_adapter_missing_8_8'],
+    ['recipe_production_caller_binding_missing_8_8'],
     '仅几何步骤部分重叠；车辆配方与旧同名清理行为未迁移。',
   ),
   'plan.vehicle_selftest': M(
@@ -679,7 +691,7 @@ const MAPPING = {
     'none',
     '旧 vehicle_help 列出车辆规格/建壳/站表说明；新动作无车辆帮助。',
     null,
-    ['help_migration_missing_8_9'],
+    ['help_actual_smoke_missing_8_9'],
     '无车辆帮助新动作。',
   ),
   'plan.clear_check': M(
@@ -703,7 +715,7 @@ const MAPPING = {
     'none',
     '旧 clear_help 返回间隙规则格式与采样限制；新动作无间隙帮助。',
     null,
-    ['help_migration_missing_8_9'],
+    ['help_actual_smoke_missing_8_9'],
     '无间隙帮助新动作。',
   ),
   'plan.human_base': M(
@@ -711,7 +723,7 @@ const MAPPING = {
     'none',
     '旧 human_base 重建同名素体、应用 Skin/细分并可重建关节标记；新动作无人体素体生成配方。',
     null,
-    ['recipe_adapter_missing_8_8'],
+    ['recipe_production_caller_binding_missing_8_8'],
     '无人体配方新动作；旧实现保留。',
   ),
   'plan.human_measure': M(
@@ -735,7 +747,7 @@ const MAPPING = {
     'none',
     '旧 human_head 重建同名头部网格并按需尝试应用细分、清空重建标记集合；新动作无头部配方。',
     null,
-    ['recipe_adapter_missing_8_8'],
+    ['recipe_production_caller_binding_missing_8_8'],
     '无头部配方新动作；旧实现保留。',
   ),
   'plan.human_selftest': M(
@@ -751,7 +763,7 @@ const MAPPING = {
     'none',
     '旧 human_help 返回比例/素体/头部参数说明；新动作无人体帮助。',
     null,
-    ['help_migration_missing_8_9'],
+    ['help_actual_smoke_missing_8_9'],
     '无人体帮助新动作。',
   ),
   'plan.face_ratios': M(
@@ -783,7 +795,7 @@ const MAPPING = {
     'none',
     '旧 face_help 返回输入点位与比例说明；新动作无面部帮助。',
     null,
-    ['help_migration_missing_8_9'],
+    ['help_actual_smoke_missing_8_9'],
     '无面部帮助新动作。',
   ),
   'plan.asm_scan': M(
@@ -813,9 +825,9 @@ const MAPPING = {
   'plan.asm_repair': M(
     ['modeling_boolean_add', 'modeling_boolean_cut'],
     'partial_or_composed',
-    '旧 asm_repair 规划并执行平移整件/复扫，布尔分支复制切具交给 geo.boolean；新动作可表达布尔与切割，但无装配修复配方（8.8 未落地）。',
+    '旧 asm_repair 规划并执行平移整件/复扫，布尔分支复制切具交给 geo.boolean；新动作可表达布尔与切割，整段装配修复配方由 modeling/recipes 适配器承担，生产 caller 绑定与逐项验收未齐。',
     null,
-    ['recipe_adapter_missing_8_8'],
+    ['recipe_production_caller_binding_missing_8_8'],
     '仅布尔步骤部分重叠；装配修复规划、快照与平移行为未迁移。',
   ),
   'plan.asm_export': M(
@@ -847,7 +859,7 @@ const MAPPING = {
     'none',
     '旧 asm_help 返回装配步骤/清单/修复/导出说明；新动作无装配帮助。',
     null,
-    ['help_migration_missing_8_9'],
+    ['help_actual_smoke_missing_8_9'],
     '无装配帮助新动作。',
   ),
   'plan.blockout_base': M(
@@ -859,17 +871,17 @@ const MAPPING = {
       'modeling_effect_add',
     ],
     'partial_or_composed',
-    '旧 blockout_base 是白模模板配方：直接创建布置原语、独立镜像对象、live Bevel、reset 清理并可渲染导出；新动作提供基体/镜像/效果/倒角单步，但无模板配方（8.8 未落地）。',
+    '旧 blockout_base 是白模模板配方：直接创建布置原语、独立镜像对象、live Bevel、reset 清理并可渲染导出；新动作提供基体/镜像/效果/倒角单步，整段模板配方由 modeling/recipes blockout 适配器承担，生产 caller 绑定与逐项验收未齐。',
     '互补保留：旧 blockout_base 是整套白模模板与集合清理/渲染配方，镜像为独立对象、正宽度倒角保留 live Bevel；新动作是逐个稳定引用的基体/效果/倒角步骤，输出结构与持久性由调用者组合决定。',
-    ['complementary_retention', 'recipe_adapter_missing_8_8'],
-    '无模板配方适配；新单步动作未覆盖模板/清理/渲染导出组合。',
+    ['complementary_retention', 'recipe_production_caller_binding_missing_8_8'],
+    '配方适配器与单步动作的模板/清理/渲染导出组合仍需逐项对照；新单步动作未覆盖完整模板组合。',
   ),
   'plan.blockout_batch': M(
     ['modeling_box_create', 'modeling_bevel_add'],
     'partial_or_composed',
     '旧 blockout_batch 逐件调用 base 并可输出图片/模型、默认清理；新动作只有单步基体/倒角，无批处理配方。',
     null,
-    ['recipe_adapter_missing_8_8'],
+    ['recipe_production_caller_binding_missing_8_8'],
     '无批处理新动作；仅单步部分重叠。',
   ),
   'plan.blockout_export': M(
@@ -909,7 +921,7 @@ const MAPPING = {
     'none',
     '旧 blockout_help 列出白模模板/原语/渲染/导出选项；新动作无白模帮助。',
     null,
-    ['help_migration_missing_8_9'],
+    ['help_actual_smoke_missing_8_9'],
     '无白模帮助新动作。',
   ),
   'plan.shapesolve_solve': M(
@@ -933,7 +945,7 @@ const MAPPING = {
     'none',
     '旧 shapesolve_help 返回轮廓求解输入/预算/限制；新动作无求解帮助。',
     null,
-    ['help_migration_missing_8_9'],
+    ['help_actual_smoke_missing_8_9'],
     '无求解帮助新动作。',
   ),
   'plan.surface_loft': M(
@@ -941,13 +953,13 @@ const MAPPING = {
     'partial_or_composed',
     '旧 surface_loft 归一化截面规格、内存放样并创建网格对象；新 modeling_surface_spec_normalize/mesh_data 只做纯计算，modeling_loft_create 直接按 rings_mm 创建，无同一 spec 配方。',
     null,
-    ['recipe_adapter_missing_8_8'],
+    ['recipe_production_caller_binding_missing_8_8'],
     '纯计算与立即放样未组合成原配方；旧 spec 到对象的输出结构未对照。',
   ),
   'plan.surface_sweep': M(
     ['modeling_surface_spec_normalize', 'modeling_surface_mesh_data'],
     'partial_or_composed',
-    '旧 surface_sweep 按截面/轨迹/扭转生成内存几何并创建网格对象；新纯计算适配器按 spec 输出内存网格数据但不创建对象（且公开通道未接线）。',
+    '旧 surface_sweep 按截面/轨迹/扭转生成内存几何并创建网格对象；新纯计算适配器按 spec 输出内存网格数据但不创建对象。',
     null,
     [],
     '旧轨迹/扭转输入与对象创建未覆盖；新纯计算仅部分重叠。',
@@ -1021,7 +1033,7 @@ const MAPPING = {
     'none',
     '旧 surface_help 描述规格/网格产物/未实现接口；新动作无曲面帮助。',
     null,
-    ['help_migration_missing_8_9'],
+    ['help_actual_smoke_missing_8_9'],
     '无曲面帮助新动作。',
   ),
   'plan.gate_plan': M(
@@ -1077,7 +1089,7 @@ const MAPPING = {
     'none',
     '旧 gate_help 列出门包来源/判据/预设/三态约定；新动作无门帮助。',
     null,
-    ['help_migration_missing_8_9'],
+    ['help_actual_smoke_missing_8_9'],
     '无门帮助新动作。',
   ),
   'plan.material_scan': M(
@@ -1125,7 +1137,7 @@ const MAPPING = {
     'none',
     '旧 material_help 返回材质扫描/节点预设/烘焙说明；新动作无材质帮助。',
     null,
-    ['help_migration_missing_8_9'],
+    ['help_actual_smoke_missing_8_9'],
     '无材质帮助新动作。',
   ),
   'plan.generator_save': M(
@@ -1181,7 +1193,7 @@ const MAPPING = {
     'none',
     '旧 generator_help 列出生成器注册/缓存/运行方式；新动作无生成器帮助。',
     null,
-    ['help_migration_missing_8_9'],
+    ['help_actual_smoke_missing_8_9'],
     '无生成器帮助新动作。',
   ),
   'plan.plan_load': M(
@@ -1216,9 +1228,9 @@ const MAPPING = {
       'modeling_array_create',
     ],
     'partial_or_composed',
-    '旧 plan_build 默认预演，执行时删同名 PLAN_ 件并创建原语/独立阵列/镜像副本、写构建状态；新动作可做基体/镜像/阵列单步，但无计划构建配方（8.8 未落地）。',
+    '旧 plan_build 默认预演，执行时删同名 PLAN_ 件并创建原语/独立阵列/镜像副本、写构建状态；新动作可做基体/镜像/阵列单步，整段计划构建配方由 modeling/recipes plan_build 适配器承担，生产 caller 绑定与逐项验收未齐。',
     null,
-    ['recipe_adapter_missing_8_8'],
+    ['recipe_production_caller_binding_missing_8_8'],
     '仅单步部分重叠；计划解析、清理与构建状态未迁移。',
   ),
   'plan.plan_graph': M(
@@ -1250,7 +1262,7 @@ const MAPPING = {
     'none',
     '旧 plan_help 列出组件/特征/计划动作；新动作无计划帮助。',
     null,
-    ['help_migration_missing_8_9'],
+    ['help_actual_smoke_missing_8_9'],
     '无计划帮助新动作。',
   ),
   'plan.status': M(
@@ -1266,7 +1278,7 @@ const MAPPING = {
     'none',
     '旧 help 列出组件/连接/证据/门控方法（契约兜底）；新动作无契约帮助。',
     null,
-    ['help_migration_missing_8_9'],
+    ['help_actual_smoke_missing_8_9'],
     '无契约帮助新动作。',
   ),
   'plan.reset': M(
@@ -1394,7 +1406,7 @@ const MAPPING = {
     'none',
     '旧 fit_help 读取装配特征 JSON 按配合/特征查询参数；新动作无装配特征帮助。',
     null,
-    ['help_migration_missing_8_9'],
+    ['help_actual_smoke_missing_8_9'],
     '无配合帮助新动作。',
   ),
   'plan.interference_report': M(
@@ -1419,14 +1431,14 @@ const MAPPING = {
     '旧 opt.join 默认 dry_run，执行时按分组另存/改选择/调用 bpy.ops.object.join 并重命名、列出失败组；新 modeling_join_world_space 要求显式 targets、修正世界坐标并明确消耗来源。',
     '互补保留：opt.join 按优化分组批量调用原生 join、支持 dry_run/另存副本并逐组报告失败；新 modeling_join_world_space 面向显式稳定引用、世界坐标修正与来源消耗，输出结构与副作用不同。',
     ['complementary_retention'],
-    '无批量分组 join 新动作；新 join 也尚未接公开 dispatch，互补差异需保留。',
+    '无批量分组 join 新动作；新 join 与批量分组/dry_run 语义不同，互补差异需保留。',
   ),
   'opt.help': M(
     [],
     'none',
     '旧 opt.help 经会话门由 Host 返回对象精简帮助；新动作无优化帮助。',
     null,
-    ['help_migration_missing_8_9'],
+    ['help_actual_smoke_missing_8_9'],
     '无优化帮助新动作。',
   ),
   'route.audit_clash_all': M(
@@ -1442,7 +1454,7 @@ const MAPPING = {
     'partial_or_composed',
     '旧 route.fix_clash 是后端精确路由，等价 asm_repair（规划/平移/布尔修复）；新动作只提供布尔步骤，无装配修复配方。',
     null,
-    ['recipe_adapter_missing_8_8'],
+    ['recipe_production_caller_binding_missing_8_8'],
     '仅布尔步骤部分重叠；路由修复规划未迁移。',
   ),
   'route.fix_interference': M(
@@ -1520,10 +1532,10 @@ const MAPPING = {
   'geometry.geo.apply_mods': M(
     ['modeling_modifier_bake', 'modeling_effect_bake'],
     'public_replacement_candidate',
-    '旧 apply_mods 从求值对象生成新网格、清空整栈、替换基础数据并移除零用户旧网格；新 modeling_modifier_bake（公开接线）与 modeling_effect_bake（隔离内核）只固化指定单条效果并保留无关栈项。',
+    '旧 apply_mods 从求值对象生成新网格、清空整栈、替换基础数据并移除零用户旧网格；新 modeling_modifier_bake 与 modeling_effect_bake 只固化指定单条效果并保留无关栈项。',
     '语义差异：旧 apply_mods 一次固化整栈并替换基础网格；新 bake 只针对指定 modifier/effect 固化，保留其它栈项，输出结构与持久性不同。',
     ['whole_stack_vs_single_effect'],
-    '新 bake 只固化单条效果，不等价于整栈固化；公开路径受开关/签发证据门控，未对照整栈结果与旧网格清理副作用。',
+    '新 bake 只固化单条效果，不等价于整栈固化；未对照整栈结果与旧网格清理副作用。',
   ),
   'geometry.geo.bevel': M(
     ['modeling_bevel_add', 'modeling_bevel_bake', 'modeling_effect_add'],
@@ -1539,7 +1551,7 @@ const MAPPING = {
     '旧 geo.shade_auto 写平滑面与角度锐边，设锐边失败时回退 EDGE_SPLIT 并固化整栈；新 modeling_shade_auto 按角度标锐边并设平滑着色，受检查点/回执约束。',
     null,
     [],
-    'modeling_shade_auto 仅有隔离内核与真实 Blender 适配器测试，公开 dispatch 未接线；旧 EDGE_SPLIT 回退分支未对照。',
+    'modeling_shade_auto 有隔离内核与真实 Blender 适配器测试，但旧 EDGE_SPLIT 回退分支未对照。',
   ),
   'geometry.geo.shade_flat': M(
     ['modeling_shade_flat'],
@@ -1547,7 +1559,7 @@ const MAPPING = {
     '旧 geo.shade_flat 关闭基础网格全部面平滑（共享数据同步受影响）；新 modeling_shade_flat 设置平面着色并复查求值结果。',
     null,
     [],
-    'modeling_shade_flat 仅有隔离内核/适配器测试，公开 dispatch 未接线；共享数据副作用未对照。',
+    'modeling_shade_flat 有隔离内核/适配器测试，但共享数据副作用未对照。',
   ),
   'geometry.geo.recalc_normals': M(
     ['modeling_normals_recalc'],
@@ -1555,7 +1567,7 @@ const MAPPING = {
     '旧 geo.recalc_normals 用 BMesh 重算法线写回原网格；新 modeling_normals_recalc 统一基础网格法线方向并走统一回执。',
     null,
     [],
-    'modeling_normals_recalc 仅有隔离内核/适配器测试，公开 dispatch 未接线；未对照旧法线输出。',
+    'modeling_normals_recalc 有隔离内核/适配器测试，但未对照旧法线输出。',
   ),
   'geometry.geo.mesh_stats': M(
     ['modeling_observe'],
@@ -1617,7 +1629,7 @@ const MAPPING = {
     '旧 geo.box 用三轴区间变形单位立方体并经 solid 创建对象、可选固化倒角；新 modeling_box_create 按毫米尺寸与中心位置创建独立长方体并返回对象/网格引用（公开接线、需显式 bake 与开关/证据门控）。',
     '语义差异：旧 box 接受轴区间并可选固化倒角；新 modeling_box_create 接受毫米长宽高与中心，只创建独立基体并返回稳定引用，不含倒角。',
     [],
-    '新 box_create 公开路径受功能开关与签发证据门控，参数/倒角语义与旧 box 不同，未做旧结果对照与调用者迁移。',
+    '新 box_create 参数/倒角语义与旧 box 不同，未做旧结果对照与调用者迁移。',
   ),
   'geometry.geo.cyl': M(
     ['modeling_cylinder_create'],
@@ -1625,7 +1637,7 @@ const MAPPING = {
     '旧 geo.cyl 按端点和两端半径生成圆柱/圆台并烘入顶点后交给 solid；新 modeling_cylinder_create 按毫米端点与半径创建圆柱/圆台并返回稳定引用。',
     null,
     [],
-    'modeling_cylinder_create 仅有隔离内核/真实 Blender 适配器测试，公开 dispatch 未接线；旧可选倒角/平滑未覆盖。',
+    'modeling_cylinder_create 有隔离内核/真实 Blender 适配器测试，但旧可选倒角/平滑未覆盖。',
   ),
   'geometry.geo.tube': M(
     [
@@ -1646,7 +1658,7 @@ const MAPPING = {
     '旧 geo.prism 沿指定轴挤出平面截面并经 solid 创建实体；新 modeling_prism_create 沿轴在两个毫米位置拉伸二维轮廓。',
     null,
     [],
-    'modeling_prism_create 仅有隔离内核/适配器测试，公开 dispatch 未接线；未对照旧挤出结果。',
+    'modeling_prism_create 有隔离内核/适配器测试，但未对照旧挤出结果。',
   ),
   'geometry.geo.loft': M(
     ['modeling_loft_create'],
@@ -1654,7 +1666,7 @@ const MAPPING = {
     '旧 geo.loft 连接等点数截面环、可封端并经 solid 创建单网格对象；新 modeling_loft_create 在等点数三维截面间放样，坐标为毫米。',
     null,
     [],
-    'modeling_loft_create 仅有隔离内核/适配器测试，公开 dispatch 未接线；未对照旧 loft 输出。',
+    'modeling_loft_create 有隔离内核/适配器测试，但未对照旧 loft 输出。',
   ),
   'geometry.geo.stack': M(
     ['modeling_stack_create'],
@@ -1662,12 +1674,12 @@ const MAPPING = {
     '旧 geo.stack 把轴向位置与平面点列转三维环再调 loft 创建实体；新 modeling_stack_create 沿轴叠放多个位置和等点数轮廓。',
     null,
     [],
-    'modeling_stack_create 仅有隔离内核/适配器测试，公开 dispatch 未接线；未对照旧 stack 输出。',
+    'modeling_stack_create 有隔离内核/适配器测试，但未对照旧 stack 输出。',
   ),
   'geometry.geo.boolean': M(
     ['modeling_boolean_add', 'modeling_boolean_cut'],
     'public_replacement_candidate',
-    '旧 geo.boolean 对目标整栈求值并固化、默认删切具、失败可能已改场景；新 modeling_boolean_add 声明引用切割体布尔效果并默认保留输入（公开接线），modeling_boolean_cut 立即执行并保留切割对象（隔离内核）。',
+    '旧 geo.boolean 对目标整栈求值并固化、默认删切具、失败可能已改场景；新 modeling_boolean_add 声明引用切割体布尔效果并默认保留输入，modeling_boolean_cut 立即执行并保留切割对象。',
     '互补保留：旧 geo.boolean 是立即固化并默认删除切具的旧路径（失败可能已改场景）；新 modeling_boolean_add 保留可调布尔并默认保留切割体、consume_cutter 需检查点，modeling_boolean_cut 立即执行但保留切具，持久性与切具处理不同。',
     ['complementary_retention'],
     '旧立即固化/切具删除语义与新 live/保留输入不同；旧失败可能已改场景的副作用未对照，互补保留。',
@@ -1678,7 +1690,7 @@ const MAPPING = {
     '旧 geo.hole_cut 创建圆柱切具、合并/删除临时件后由 boolean 差集消费并固化目标；新 modeling_hole_cut 按中心/轴/半径/长度切孔并走统一回执。',
     null,
     [],
-    'modeling_hole_cut 仅有隔离内核/适配器测试，公开 dispatch 未接线；未对照旧合并/固化结果。',
+    'modeling_hole_cut 有隔离内核/适配器测试，但未对照旧合并/固化结果。',
   ),
   'geometry.geo.slots_cut': M(
     ['modeling_slots_cut'],
@@ -1686,31 +1698,31 @@ const MAPPING = {
     '旧 geo.slots_cut 创建盒形切具合成一件、差集后默认删切具并固化目标整栈；新 modeling_slots_cut 按每槽 XYZ 三对毫米范围切槽。',
     null,
     [],
-    'modeling_slots_cut 仅有隔离内核/适配器测试，公开 dispatch 未接线；旧切具删除/整栈固化副作用未对照。',
+    'modeling_slots_cut 有隔离内核/适配器测试，但旧切具删除/整栈固化副作用未对照。',
   ),
   'geometry.geo.mirror': M(
     ['modeling_mirror_create', 'modeling_effect_add'],
     'kernel_replacement_candidate',
     '旧 geo.mirror 复制基础网格在局部轴反射并翻面、新建独立对象并尝试复制 owner（不复制世界矩阵/修改器）；新 modeling_mirror_create 生成独立镜像对象保留原对象，modeling_effect_add 提供 live Mirror 效果。',
-    '互补保留：旧 geo.mirror 输出独立镜像对象（复制基础网格、不复制世界矩阵/修改器）；新 live Mirror 效果保留单对象可调栈，modeling_mirror_create 生成独立对象但路径未接线，输出结构与持久性不同。',
+    '互补保留：旧 geo.mirror 输出独立镜像对象（复制基础网格、不复制世界矩阵/修改器）；新 live Mirror 效果保留单对象可调栈，modeling_mirror_create 生成独立对象，输出结构与持久性不同。',
     ['complementary_retention'],
-    '独立对象镜像与 live 镜像互补；新 mirror_create/effect_add 均未接公开 dispatch，旧世界矩阵差异未对照。',
+    '独立对象镜像与 live 镜像互补；旧世界矩阵差异未对照。',
   ),
   'geometry.geo.linear_array': M(
     ['modeling_array_create', 'modeling_effect_add'],
     'kernel_replacement_candidate',
     '旧 geo.linear_array count 含原件、每副本独立网格并按平移左乘原世界矩阵；新 modeling_array_create 按毫米偏移生成独立阵列对象，modeling_effect_add 提供 live Array 效果。',
-    '互补保留：旧 linear_array 输出多个独立网格对象（count 含原件）；新 live Array 保留单对象可调栈，modeling_array_create 生成独立对象但路径未接线，输出结构与持久性不同。',
+    '互补保留：旧 linear_array 输出多个独立网格对象（count 含原件）；新 live Array 保留单对象可调栈，modeling_array_create 生成独立对象，输出结构与持久性不同。',
     ['complementary_retention'],
-    '独立对象阵列与 live 阵列互补；新 array_create/effect_add 未接公开 dispatch，旧世界矩阵语义未对照。',
+    '独立对象阵列与 live 阵列互补；旧世界矩阵语义未对照。',
   ),
   'geometry.geo.join': M(
     ['modeling_join_world_space'],
-    'kernel_replacement_candidate',
-    '旧 geo.join 直接拼接局部网格、不乘世界矩阵、保留首对象并删其余（黄金记录 legacy_join_discards_world_transform）；新 modeling_join_world_space 保留世界变换、合并后续对象并须明确消耗来源。',
-    '语义修正（breaking）：旧 join 丢弃世界变换仅拼局部坐标；新 join_world_space 以世界坐标合并并要求显式消耗来源、提供稳定引用与 tombstone。',
-    ['legacy_golden_freeze_blocks_old_helper_removal'],
-    '旧 1.2 黄金仍断言旧缺陷且新 join 未接公开 dispatch；旧错误语义不可经旧名调用的目标未满足，需用户决定更新黄金/移除旧 helper。',
+    'public_replacement_candidate',
+    '旧 geo.join 直接拼接局部网格、不乘世界矩阵（历史黄金记录 legacy_join_discards_world_transform）；c803649 起旧 geo.join 已修正为世界坐标合并并重置矩阵，新 modeling_join_world_space 同样保留世界变换并要求显式消耗来源。',
+    '语义修正（breaking）：历史旧 join 丢弃世界变换仅拼局部坐标；现 geo.join 与 modeling_join_world_space 均以世界坐标合并，新动作要求显式 consume_sources 并提供稳定引用/tombstone。',
+    [],
+    '旧 join 已修正且新动作公开接线；仍缺六项验收对照、调用者迁移与用户批准/双人复核（breaking 影响需逐项记录）。',
   ),
   'geometry.geo.clear_scene': M(
     [],
@@ -1747,9 +1759,9 @@ const MAPPING = {
   'geometry.geo.help': M(
     [],
     'none',
-    '旧 geo.help 构造几何帮助含各层函数名/用法；新动作无几何帮助，8.9 未落地。',
+    '旧 geo.help 构造几何帮助含各层函数名/用法；新动作无几何帮助，目录发现已有建模目录与可用性测试。',
     null,
-    ['help_migration_missing_8_9'],
+    ['help_actual_smoke_missing_8_9'],
     '无几何帮助新动作。',
   ),
   'geometry.geo.selftest': M(
@@ -1773,7 +1785,7 @@ const MAPPING = {
     'none',
     '旧 geo.help_text 是 extra 直接引用 geo_help，与 help 共用实现；新动作无对应帮助文本入口。',
     null,
-    ['help_migration_missing_8_9'],
+    ['help_actual_smoke_missing_8_9'],
     '无帮助文本新动作。',
   ),
   'assembly.clearance.pairwise_clearance': M(
@@ -1828,9 +1840,9 @@ const MAPPING = {
     ['modeling_mirror_create', 'modeling_effect_add'],
     'kernel_replacement_candidate',
     '旧 _mirror_object 是白模私有函数：复制基础网格局部 X 反射翻面、新对象矩阵 S @ matrix_world @ S，调用方另加倒角；新 modeling_mirror_create 生成独立镜像对象，modeling_effect_add 提供 live Mirror。',
-    '互补保留：旧 _mirror_object 是白模私有 helper，固定局部 X 反射并复制世界矩阵对称；新独立镜像对象/live Mirror 动作作用域与持久性不同且均未接公开 dispatch。',
+    '互补保留：旧 _mirror_object 是白模私有 helper，固定局部 X 反射并复制世界矩阵对称；新独立镜像对象/live Mirror 动作作用域与持久性不同。',
     ['complementary_retention'],
-    '旧私有 helper 无统一回执；新镜像动作未接公开 dispatch，矩阵对称语义未对照。',
+    '旧私有 helper 无统一回执；新镜像动作的矩阵对称语义未对照。',
   ),
   'geometry.surface.surface_spec_normalize': M(
     ['modeling_surface_spec_normalize'],
@@ -1838,7 +1850,7 @@ const MAPPING = {
     '旧模块函数 surface_spec_normalize 校验并归一化毫米规格/控制点/离散参数；新 modeling_surface_spec_normalize 纯计算适配器输出规范与 spec_hash，不创建对象。',
     null,
     [],
-    '纯计算隔离适配器单测对照旧数值夹具，但公开通道未接线、无调用者迁移与批准。',
+    '纯计算隔离适配器单测对照旧数值夹具，但无调用者迁移与批准。',
   ),
   'geometry.surface.surface_mesh_data': M(
     ['modeling_surface_mesh_data'],
@@ -1846,7 +1858,7 @@ const MAPPING = {
     '旧模块函数 surface_mesh_data 按规格算内存顶点/面索引/统计；新 modeling_surface_mesh_data 纯计算适配器输出同类内存网格数据与内容寻址产物。',
     null,
     [],
-    '纯计算隔离适配器单测对照旧数值夹具，但公开通道未接线、无调用者迁移与批准。',
+    '纯计算隔离适配器单测对照旧数值夹具，但无调用者迁移与批准。',
   ),
   'assembly.assembly.asm_export': M(
     [],
@@ -1877,7 +1889,7 @@ const MAPPING = {
     'partial_or_composed',
     '旧 fix_clash 是 extra API 入口，等价 plan.asm_repair 的规划/平移/布尔修复；新动作只提供布尔步骤，无装配修复配方。',
     null,
-    ['recipe_adapter_missing_8_8'],
+    ['recipe_production_caller_binding_missing_8_8'],
     '仅布尔步骤部分重叠；装配修复规划未迁移。',
   ),
 }
@@ -1912,6 +1924,21 @@ function parsePlanCatalog(text) {
   }
   return families
 }
+function productionRecipeBindingPresent() {
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(abs(dir), { withFileTypes: true })) {
+      const relative = dir + '/' + entry.name
+      if (entry.isDirectory()) {
+        if (relative === 'blender/python/dsh_blender_runtime/modeling/recipes') continue
+        if (walk(relative)) return true
+      } else if (entry.name.endsWith('.py')) {
+        if (/\bbound_recipe_call\s*\(/.test(readText(relative))) return true
+      }
+    }
+    return false
+  }
+  return walk('blender/python/dsh_blender_runtime')
+}
 function behaviorTestFiles() {
   const files = []
   const walk = (dir) => {
@@ -1940,6 +1967,32 @@ export function computeAudit() {
   const dispatchSource = readJson(FILES.dispatchSource)
   const dispatchPy = readText(FILES.dispatchPy)
   const taskActions = readText(FILES.taskActions)
+  const pureTransport = readText(FILES.pureTransport)
+  const hostCompute = readText(FILES.hostCompute)
+  const pureHostWired =
+    pureTransport.includes(
+      "descriptor.owner === 'C' && descriptor.tier === 'pure-compute' && descriptor.effect === 'read'",
+    ) && hostCompute.includes('export async function runPureCompute')
+  const recipesInit = readText(FILES.recipesInit)
+  const recipeAdapterPresent =
+    recipesInit.includes('OP_BLOCKOUT') &&
+    recipesInit.includes('OP_REVOLVE') &&
+    recipesInit.includes('OP_PLAN_BUILD')
+  const recipeTestsPresent =
+    fs.existsSync(abs(FILES.recipeIntegrationTest)) && fs.existsSync(abs(FILES.recipeUnitTest))
+  const recipeProductionBindingPresent = productionRecipeBindingPresent()
+  const catalogUsabilityPresent = fs.existsSync(abs(FILES.catalogUsabilityTest))
+  const helpSmokePresent = fs.existsSync(abs(FILES.catalogHelpSmoke))
+  const productionGaps = {
+    recipe_adapter_present: recipeAdapterPresent,
+    recipe_tests_present: recipeTestsPresent,
+    recipe_production_caller_binding_present: recipeProductionBindingPresent,
+    recipe_production_caller_binding_missing:
+      recipeAdapterPresent && recipeTestsPresent && !recipeProductionBindingPresent,
+    catalog_usability_test_present: catalogUsabilityPresent,
+    catalog_help_smoke_present: helpSmokePresent,
+    help_actual_smoke_missing: catalogUsabilityPresent && !helpSmokePresent,
+  }
 
   const declaredOps = declarations.actions.map((action) => action.op)
   const generatedEnum = parseModelingEnum(toolSurface)
@@ -1986,8 +2039,8 @@ export function computeAudit() {
       if (!implementation.length)
         implementation = ['blender/python/dsh_blender_runtime/modeling/actions/dispatch.py']
     } else if (action.owner === 'C' && action.tier === 'pure-compute') {
-      wiring = 'pure_compute_adapter_unwired'
-      wiredPublic = false
+      wiring = pureHostWired ? 'public_pure_compute_host' : 'pure_compute_adapter_unwired'
+      wiredPublic = pureHostWired
       implementation = modelingPyFiles.filter((file) => pyTexts.get(file).includes(op)).sort()
     } else {
       throw new Error('unexpected action owner/tier: ' + op)
@@ -2104,17 +2157,14 @@ export function computeAudit() {
       throw new Error(id + ' none relationship requires no actions')
     if (mapping.relationship !== 'none' && newActions.length === 0)
       throw new Error(id + ' requires at least one action')
+    let relationship = mapping.relationship
     if (
-      mapping.relationship === 'public_replacement_candidate' &&
-      !newActions.some((op) => actionByOp.get(op).wired_public)
+      relationship === 'public_replacement_candidate' ||
+      relationship === 'kernel_replacement_candidate'
     ) {
-      throw new Error(id + ' public candidate has no wired public action')
-    }
-    if (
-      mapping.relationship === 'kernel_replacement_candidate' &&
-      newActions.some((op) => actionByOp.get(op).wired_public)
-    ) {
-      throw new Error(id + ' kernel candidate must not include wired public action')
+      relationship = newActions.some((op) => actionByOp.get(op).wired_public)
+        ? 'public_replacement_candidate'
+        : 'kernel_replacement_candidate'
     }
     const complementary = ledgerEntry.category === 'complementary_retention'
     const correction = ledgerEntry.category === 'semantic_correction'
@@ -2125,17 +2175,28 @@ export function computeAudit() {
       throw new Error(id + ' requires complementary/semantic difference text')
     }
     const blockers = []
-    if (mapping.relationship === 'none') blockers.push('no_direct_new_action')
-    else if (mapping.relationship === 'partial_or_composed') blockers.push('partial_coverage_only')
-    else if (mapping.relationship === 'public_replacement_candidate')
-      blockers.push('public_path_gated_by_rollout_evidence')
-    else if (mapping.relationship === 'kernel_replacement_candidate') {
+    if (relationship === 'none') blockers.push('no_direct_new_action')
+    else if (relationship === 'partial_or_composed') blockers.push('partial_coverage_only')
+    else if (relationship === 'public_replacement_candidate') {
+      const tiersIn = new Set(newActions.map((op) => actionByOp.get(op).tier))
+      if (tiersIn.has('blender-session'))
+        blockers.push('public_kernel_path_gated_by_rollout_evidence')
+      if (tiersIn.has('pure-compute')) blockers.push('pure_compute_path_gated_by_rollout_worker')
+      if (tiersIn.has('host-local')) blockers.push('host_task_path_gated_by_rollout')
+    } else if (relationship === 'kernel_replacement_candidate') {
       const pure = newActions.every((op) => actionByOp.get(op).tier === 'pure-compute')
       if (pure) blockers.push('pure_compute_adapter_unwired', 'public_channel_unwired')
       else blockers.push('public_dispatch_unwired', 'isolated_kernel_only')
     }
     for (const extra of mapping.extra) {
       if (!BLOCKERS.has(extra)) throw new Error(id + ' uses unknown blocker ' + extra)
+      if (
+        extra === 'recipe_production_caller_binding_missing_8_8' &&
+        !productionGaps.recipe_production_caller_binding_missing
+      )
+        continue
+      if (extra === 'help_actual_smoke_missing_8_9' && !productionGaps.help_actual_smoke_missing)
+        continue
       if (!blockers.includes(extra)) blockers.push(extra)
     }
     const missingChecks = [...REQUIRED_CHECKS]
@@ -2161,10 +2222,35 @@ export function computeAudit() {
     }
     const presence = legacyPresence(record)
     const decisionRequired =
-      (mapping.relationship === 'public_replacement_candidate' ||
-        mapping.relationship === 'kernel_replacement_candidate') &&
+      (relationship === 'public_replacement_candidate' ||
+        relationship === 'kernel_replacement_candidate') &&
       !complementary &&
       ledgerEntry.approval_status === 'pending_user'
+    const gapNotes = []
+    if (relationship === 'public_replacement_candidate') {
+      gapNotes.push(
+        '新动作公开接线状态：' +
+          newActions.map((op) => op + '=' + actionByOp.get(op).wiring).join('、'),
+      )
+    } else if (relationship === 'kernel_replacement_candidate') {
+      gapNotes.push(
+        '仍有未公开接线动作：' +
+          newActions
+            .filter((op) => !actionByOp.get(op).wired_public)
+            .map((op) => op + '=' + actionByOp.get(op).wiring)
+            .join('、'),
+      )
+    }
+    if (blockers.includes('recipe_production_caller_binding_missing_8_8')) {
+      gapNotes.push(
+        '8.8 配方适配器与测试已存在，但生产调用者尚未绑定受信 recipe 上下文（bound_recipe_call 仅在测试中出现），生产入口仍回退旧路径',
+      )
+    }
+    if (blockers.includes('help_actual_smoke_missing_8_9')) {
+      gapNotes.push(
+        '8.9 目录发现与 catalog-usability.test.ts 已存在，但真实 Blender 的 catalog_help_smoke.py 尚未落地',
+      )
+    }
     const missingReason =
       '旧项 ' +
       id +
@@ -2172,6 +2258,7 @@ export function computeAudit() {
       mapping.gap +
       '；阻塞标记：' +
       blockers.join('、') +
+      (gapNotes.length ? '；' + gapNotes.join('；') : '') +
       '；真实调用者未迁移（' +
       (callerMigration.unmigrated_real_caller_count === 0
         ? '无代码/宿主调用点命中'
@@ -2184,7 +2271,7 @@ export function computeAudit() {
       channel: record.channel,
       owner: record.owner,
       new_actions: newActions,
-      relationship: mapping.relationship,
+      relationship,
       mapping_basis: '旧项 ' + id + '：' + mapping.basis,
       complementary_difference: mapping.difference,
       missing_checks: missingChecks,
@@ -2264,9 +2351,18 @@ export function computeAudit() {
     FILES.dispatchSource,
     FILES.dispatchPy,
     FILES.taskActions,
+    FILES.pureTransport,
+    FILES.hostCompute,
+    FILES.recipesInit,
+    FILES.recipeIntegrationTest,
+    FILES.recipeUnitTest,
+    FILES.catalogUsabilityTest,
+    FILES.catalogHelpSmoke,
   ]
   const fingerprints = {}
-  for (const file of sourceFiles) fingerprints[file] = sha256(readText(file))
+  for (const file of sourceFiles) {
+    if (fs.existsSync(abs(file))) fingerprints[file] = sha256(readText(file))
+  }
   const ledgerCore = { ...ledger }
   delete ledgerCore.migration_audit
   fingerprints[FILES.ledger + '#operators'] = sha256(JSON.stringify(ledgerCore))
@@ -2297,6 +2393,7 @@ export function computeAudit() {
       unwired_declared_actions: unwiredDeclared,
       wired_public_count: wiredPublic.length,
       unwired_declared_count: unwiredDeclared.length,
+      production_gaps: productionGaps,
       source_fingerprints: fingerprints,
     },
     new_action_catalog: actionCatalog,
@@ -2374,7 +2471,11 @@ function renderAuditDoc(audit) {
       audit.baseline.generated_enum_actions +
       '、Python registry P ' +
       audit.baseline.generated_registry_p_actions +
-      '、目录 48 P + 6 C；' +
+      '、目录 ' +
+      audit.baseline.declaration_tiers.blender_session +
+      ' P + ' +
+      audit.baseline.declaration_tiers.pure_compute +
+      ' C；' +
       code(audit.baseline.dispatch_source) +
       ' 公开接线 ' +
       audit.baseline.wired_public_count +
@@ -2416,6 +2517,20 @@ function renderAuditDoc(audit) {
       audit.summary.wave1 +
       ' |',
   )
+  const gaps = audit.baseline.production_gaps || {}
+  lines.push(
+    '| 生产缺口 | 8.8 配方适配器 ' +
+      (gaps.recipe_adapter_present ? '已存在' : '缺失') +
+      '；配方测试 ' +
+      (gaps.recipe_tests_present ? '已存在' : '缺失') +
+      '；生产 caller 绑定 ' +
+      (gaps.recipe_production_caller_binding_present ? '已存在' : '缺失') +
+      '；8.9 catalog-usability 测试 ' +
+      (gaps.catalog_usability_test_present ? '已存在' : '缺失') +
+      '；catalog_help_smoke.py ' +
+      (gaps.catalog_help_smoke_present ? '已存在' : '缺失') +
+      ' |',
+  )
   lines.push('')
   lines.push('### 来源指纹（SHA-256）')
   lines.push('')
@@ -2430,7 +2545,13 @@ function renderAuditDoc(audit) {
   lines.push(
     '以下 ' +
       audit.decision_required.length +
-      ' 项在 62 个新声明动作中存在具体替代候选（公开接线或隔离内核/纯计算适配器），但六项语义验收、调用者迁移、真实开发者批准与双人复核均未齐备。它们全部保留旧实现，不得自动退役或把测试/孤立内核当作证据齐全；请用户逐项决定继续验证、排期、延期或保留。',
+      ' 项在 ' +
+      audit.baseline.declaration_actions +
+      ' 个新声明动作中存在具体替代候选（公开接线 ' +
+      audit.baseline.wired_public_count +
+      ' 项、未公开接线 ' +
+      audit.baseline.unwired_declared_count +
+      ' 项），但六项语义验收、调用者迁移、真实开发者批准与双人复核均未齐备。它们全部保留旧实现，不得自动退役或把测试/孤立内核当作证据齐全；请用户逐项决定继续验证、排期、延期或保留。',
   )
   lines.push('')
   lines.push('| 旧项 | 新动作对应 | 关系 | 已有证据引用 | 缺失与阻塞 | 审批 |')
@@ -2542,25 +2663,57 @@ function renderAuditDoc(audit) {
       code('migration_audit.entries') +
       ' 与 1.7 顺序一致。',
   )
+  const wiredByOwner = (owner) =>
+    audit.new_action_catalog.filter((item) => item.owner === owner && item.wired_public).length
+  const unwiredByOwner = (owner) =>
+    audit.new_action_catalog.filter((item) => item.owner === owner && !item.wired_public).length
   lines.push(
-    '- 已核对 62 个新声明动作：8 个 H host-local 任务动作由 ' +
+    '- 已核对 ' +
+      audit.baseline.declaration_actions +
+      ' 个新声明动作：' +
+      wiredByOwner('H') +
+      ' 个 H host-local 任务动作由 ' +
       code('src/modeling/tasks/actions.ts') +
-      ' 注册；48 个 P blender-session 动作中仅 22 个进入 ' +
+      ' 注册（未接线 ' +
+      unwiredByOwner('H') +
+      '）；' +
+      wiredByOwner('P') +
+      ' 个 P blender-session 动作进入 ' +
       code('modeling/actions/dispatch.py') +
       ' 的 ' +
       code('IMPLEMENTED_ACTIONS') +
-      '，其余 26 个仅存在于隔离 effects/immediate/adapters 内核与测试；6 个 C pure-compute 动作仅存在于纯计算适配器与目录，未接公开通道。',
+      '（未接线 ' +
+      unwiredByOwner('P') +
+      '）；' +
+      wiredByOwner('C') +
+      ' 个 C pure-compute 动作经 Host ' +
+      code('src/modeling/operators/pure-transport.ts') +
+      ' 与 ' +
+      code('src/host/modeling-compute.ts') +
+      ' 公开（未接线 ' +
+      unwiredByOwner('C') +
+      '）。',
   )
   lines.push(
-    '- 已核对 8.8 与 8.9 交付物（' +
+    '- 已核对 8.8 与 8.9 交付物：' +
       code('first_party_recipes.py') +
-      '、' +
-      code('test_modeling_no_private_bypass.py') +
-      '、' +
+      ' ' +
+      (gaps.recipe_adapter_present && gaps.recipe_tests_present
+        ? '与配方测试已存在'
+        : '或配方测试缺失') +
+      '，生产 caller 绑定 ' +
+      code('bound_recipe_call') +
+      ' ' +
+      (gaps.recipe_production_caller_binding_present ? '已存在' : '缺失（生产入口仍回退旧路径）') +
+      '；' +
       code('catalog-usability.test.ts') +
-      '、' +
+      ' ' +
+      (gaps.catalog_usability_test_present ? '已存在' : '缺失') +
+      '，真实 Blender 的 ' +
       code('catalog_help_smoke.py') +
-      '）当前不存在，因此 recipe/help 迁移缺口已逐项记录。',
+      ' ' +
+      (gaps.catalog_help_smoke_present ? '已存在' : '缺失') +
+      '。',
   )
   lines.push(
     '- 已核对 1.7 的 18 条 ' +
@@ -2574,7 +2727,11 @@ function renderAuditDoc(audit) {
       code('runtime/catalog/data.generated.ts') +
       '、' +
       code('contracts/source/dispatch.json') +
-      ' 与 4 个模块 helper 源文件仍可定位全部 218 条旧记录；未改任何旧名、未删除任何旧入口。',
+      ' 与 ' +
+      (audit.legacy_retention.by_surface.source || 0) +
+      ' 个模块 helper 源文件仍可定位全部 ' +
+      audit.legacy_retention.total +
+      ' 条旧记录；未改名、未删除任何旧入口（行为修正以对应迁移记录为准）。',
   )
   lines.push(
     '- 已核对调用者：沿用 8.1 台账的静态调用者清单，逐项列出未迁移的真实代码/宿主调用点路径与参考引用数量；未把“无命中”当作外部无调用者。',
@@ -2607,14 +2764,13 @@ function renderAuditDoc(audit) {
       ' 项存在具体替代候选但缺批准与完整证据，是用户下一步需要决策的具体集合（见上表）；在获得真实开发者批准与双人复核前，不得改其状态或移除旧名。',
   )
   lines.push(
-    '- 测试通过或隔离内核/纯计算适配器存在不等于六项验收证据齐全；调用者迁移、错误契约、副作用与输出结构对照仍需逐项补齐。',
+    '- 测试通过或公开接线存在不等于六项验收证据齐全；调用者迁移、错误契约、副作用与输出结构对照仍需逐项补齐。',
   )
   lines.push(
     '- 本审计不授予审批、不激活替代项、不修改 ' +
       code('operator-migration.md') +
       '（该文件由 8.4 join owner 维护）。',
   )
-  lines.push('')
   return lines.join('\n') + '\n'
 }
 
@@ -2689,6 +2845,9 @@ export function check() {
       approved: audit.summary.approved,
       deferred: audit.summary.deferred,
       legacy_removed: audit.legacy_retention.removed,
+      recipe_production_caller_binding_missing:
+        audit.baseline.production_gaps.recipe_production_caller_binding_missing,
+      help_actual_smoke_missing: audit.baseline.production_gaps.help_actual_smoke_missing,
     },
   }
 }
