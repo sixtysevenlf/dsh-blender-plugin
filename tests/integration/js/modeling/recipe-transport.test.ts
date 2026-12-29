@@ -58,6 +58,7 @@ const RES = {
   generation: 0,
 }
 const SHA = 'a'.repeat(64)
+const MESH_ID = '33333333-2222-4333-8444-555555555555'
 const MAIN: CallerInfo = { hostId: HOST_ID, dshSessionId: 'root', agentId: 'root', role: 'main' }
 const SUB: CallerInfo = {
   hostId: HOST_ID,
@@ -195,7 +196,7 @@ function recipeDomain(
             {
               target: RES,
               view: 'evaluated',
-              revisions: { [RES.id]: 2 },
+              revisions: { [RES.id]: RES.revision, [MESH_ID]: 1 },
               digest: SHA,
               coverage: 'complete',
               data: {
@@ -836,10 +837,22 @@ describe('recipe authorization, rejection and recovery', () => {
   it('handles dry_run safely, missing runtime and unsupported recipe without legacy fallback', async () => {
     const gateway = await startGateway()
     const surface = createSurface(gateway, 'web', rolloutEnv('web', RECIPE_PREREQS))
+    const planPreview = {
+      ok: true,
+      committed: false,
+      complete: true,
+      op: 'plan_build',
+      targets: [],
+      affected: [],
+      persistence: null,
+      observations: [],
+      artifacts: [],
+      failure: null,
+      domain: { ok: true, dry_run: true, would_create: [], skipped: [], diagnostics: [] },
+    }
     gateway.setActImpl(async (call) => {
       const payload = recipePayloadOf(call.code)
-      if (payload.recipe === 'plan_build')
-        return markerReply('plan_build', recipeDomain('plan_build', null))
+      if (payload.recipe === 'plan_build') return markerReply('plan_build', planPreview)
       return defaultActReply()
     })
     const dry = await surface.run(
@@ -956,5 +969,419 @@ describe('recipe authorization, rejection and recovery', () => {
     )
     expect(receiptOf(recovered)).toMatchObject({ ok: true, committed: true, op: 'blockout_base' })
     expect(gateway.actCalls).toHaveLength(5)
+  })
+})
+
+function expectConservative(receipt: Record<string, unknown>, recipe: string): void {
+  expect(receipt.ok).toBe(false)
+  expect(receipt.op).toBe(recipe)
+  expect(receipt.committed).toBe(false)
+  expect(receipt.complete).toBe(false)
+  expect(receipt.failure).toEqual({
+    code: 'modeling_recovery_required',
+    scene_changed: 'unknown',
+    recovery: 'needs_recovery',
+  })
+}
+
+function baseInput(): Record<string, unknown> {
+  return {
+    name: 'x',
+    parts: [{ id: 'p', prim: 'box', size_mm: [10, 10, 10], at_mm: [0, 0, 5] }],
+  }
+}
+
+describe('recipe receipt integrity and bound input checks', () => {
+  it('rejects unproven success, cross-op and missing evidence while preserving real evidence', async () => {
+    const gateway = await startGateway()
+    const surface = createSurface(gateway, 'web', rolloutEnv('web', RECIPE_PREREQS))
+    const input = baseInput()
+    const missingComplete = recipeDomain('blockout_base', 'keep_live')
+    delete missingComplete.complete
+    const withFailure = {
+      ...recipeDomain('blockout_base', 'keep_live'),
+      failure: { code: 'unsupported', scene_changed: false, recovery: 'rejected_before_write' },
+    }
+    const noEvidence = {
+      ...recipeDomain('blockout_base', 'keep_live'),
+      affected: [],
+      observations: [],
+      artifacts: [],
+    }
+    const uncommitted = {
+      ...recipeDomain('blockout_base', 'keep_live'),
+      committed: false,
+      persistence: null,
+    }
+    const invalid = [
+      {},
+      { ok: true },
+      { ...recipeDomain('blockout_base', 'keep_live'), op: 'shape_revolve' },
+      noEvidence,
+      missingComplete,
+      withFailure,
+      uncommitted,
+    ]
+    for (const receipt of invalid) {
+      gateway.setActImpl(async () => markerReply('blockout_base', receipt))
+      const result = await surface.run('blender_op', recipeArgs('blockout_base', input), execMain())
+      expect(violations(surface.tool('blender_op').output.schema, result)).toEqual([])
+      expectConservative(receiptOf(result), 'blockout_base')
+    }
+    gateway.setActImpl(async () =>
+      markerReply('blockout_base', recipeDomain('blockout_base', 'keep_live')),
+    )
+    const valid = receiptOf(
+      await surface.run('blender_op', recipeArgs('blockout_base', input), execMain()),
+    )
+    expect(valid).toMatchObject({
+      ok: true,
+      committed: true,
+      complete: true,
+      op: 'blockout_base',
+      persistence: 'keep_live',
+    })
+    expect(valid.affected).toEqual([RES])
+    expect(valid.observations).toHaveLength(1)
+    expect(valid.artifacts).toHaveLength(1)
+  })
+
+  it('checks dry_run previews, read-only pipe runs and batch evidence against bound input', async () => {
+    const gateway = await startGateway()
+    const surface = createSurface(gateway, 'web', rolloutEnv('web', RECIPE_PREREQS))
+    const previewReceipt = {
+      ok: true,
+      committed: false,
+      complete: true,
+      op: 'plan_build',
+      targets: [],
+      affected: [],
+      persistence: null,
+      observations: [],
+      artifacts: [],
+      failure: null,
+      domain: { ok: true, dry_run: true, would_create: [], skipped: [], diagnostics: [] },
+    }
+    gateway.setActImpl(async () => markerReply('plan_build', previewReceipt))
+    const preview = receiptOf(
+      await surface.run('blender_op', recipeArgs('plan_build', { dry_run: true }), execMain()),
+    )
+    expect(preview).toMatchObject({
+      ok: true,
+      committed: false,
+      complete: true,
+      op: 'plan_build',
+      persistence: null,
+    })
+    expect(preview.affected).toEqual([])
+    expect(preview.observations).toEqual([])
+    expect(preview.artifacts).toEqual([])
+    const invalidCases: Array<{
+      recipe: string
+      input: Record<string, unknown>
+      receipt: Record<string, unknown>
+    }> = [
+      {
+        recipe: 'plan_build',
+        input: { dry_run: true },
+        receipt: recipeDomain('plan_build', 'bake'),
+      },
+      {
+        recipe: 'plan_build',
+        input: { dry_run: true },
+        receipt: { ...previewReceipt, domain: { ok: true } },
+      },
+      {
+        recipe: 'plan_build',
+        input: { dry_run: false },
+        receipt: previewReceipt,
+      },
+    ]
+    for (const entry of invalidCases) {
+      gateway.setActImpl(async () => markerReply(entry.recipe, entry.receipt))
+      expectConservative(
+        receiptOf(
+          await surface.run('blender_op', recipeArgs(entry.recipe, entry.input), execMain()),
+        ),
+        entry.recipe,
+      )
+    }
+    const readReceipt = {
+      ok: true,
+      committed: false,
+      complete: true,
+      op: 'pipe_run',
+      targets: [],
+      affected: [],
+      persistence: null,
+      observations: [],
+      artifacts: [],
+      failure: null,
+      domain: {
+        ok: true,
+        verdict: 'pass',
+        step_count: 1,
+        failed_steps: [],
+        artifacts: [],
+        steps: [{ i: 0, api: 'workflow.plan', op: 'status', out: null, ok: true, ms: 0 }],
+      },
+    }
+    gateway.setActImpl(async () => markerReply('pipe_run', readReceipt))
+    const readInput = { steps: [{ api: 'workflow.plan', op: 'status', args: {} }] }
+    const read = receiptOf(
+      await surface.run('blender_op', recipeArgs('pipe_run', readInput), execMain()),
+    )
+    expect(read).toMatchObject({
+      ok: true,
+      committed: false,
+      complete: true,
+      op: 'pipe_run',
+      persistence: null,
+    })
+    const baseDomain = recipeDomain('blockout_base', 'keep_live')
+    const pipeInvalid = [
+      {
+        ...readReceipt,
+        committed: true,
+        persistence: 'keep_live',
+        affected: [RES],
+        observations: baseDomain.observations,
+        artifacts: baseDomain.artifacts,
+      },
+      {
+        ...readReceipt,
+        domain: {
+          ...readReceipt.domain,
+          steps: [{ i: 0, api: 'geometry.geo', op: 'bevel', out: null, ok: true, ms: 0 }],
+        },
+      },
+    ]
+    for (const receipt of pipeInvalid) {
+      gateway.setActImpl(async () => markerReply('pipe_run', receipt))
+      expectConservative(
+        receiptOf(await surface.run('blender_op', recipeArgs('pipe_run', readInput), execMain())),
+        'pipe_run',
+      )
+    }
+    const batchReceipt = {
+      ...recipeDomain('blockout_batch', 'keep_live'),
+      domain: {
+        ok: true,
+        op: 'batch',
+        count: 1,
+        built: 1,
+        failed: [],
+        cleanup: false,
+        items: [recipeDomain('modeling_recipe_blockout', 'keep_live')],
+      },
+    }
+    gateway.setActImpl(async () => markerReply('blockout_batch', batchReceipt))
+    const batch = receiptOf(
+      await surface.run(
+        'blender_op',
+        recipeArgs('blockout_batch', { models: [], cleanup: false }),
+        execMain(),
+      ),
+    )
+    expect(batch).toMatchObject({ ok: true, committed: true, op: 'blockout_batch' })
+    expect(batch.affected).toEqual([RES])
+    expect(batch.observations).toHaveLength(1)
+    expect(batch.artifacts).toHaveLength(1)
+  })
+
+  it('rejects batch cleanup and trust fields before /act and defaults plan_build to preview', async () => {
+    const gateway = await startGateway()
+    const surface = createSurface(gateway, 'web', rolloutEnv('web', RECIPE_PREREQS))
+    const rejectedInputs: Array<{ recipe: string; input: Record<string, unknown> }> = [
+      { recipe: 'blockout_batch', input: { models: [] } },
+      { recipe: 'blockout_batch', input: { models: [], cleanup: true } },
+      { recipe: 'blockout_batch', input: { models: [], cleanup: 'false' } },
+      { recipe: 'blockout_base', input: { ...baseInput(), owner: 'agent' } },
+      { recipe: 'blockout_base', input: { ...baseInput(), callback: 'run' } },
+      {
+        recipe: 'plan_build',
+        input: { dry_run: true, meta: { callback_url: 'x' } },
+      },
+      {
+        recipe: 'pipe_run',
+        input: { steps: [{ api: 'workflow.plan', op: 'status', args: { owner: 'a' } }] },
+      },
+    ]
+    for (const entry of rejectedInputs) {
+      const receipt = receiptOf(
+        await surface.run('blender_op', recipeArgs(entry.recipe, entry.input), execMain()),
+      )
+      expect(receipt.ok).toBe(false)
+      expect(receipt.op).toBe(entry.recipe)
+      expect(receipt.failure).toMatchObject({
+        code: 'invalid_params',
+        scene_changed: false,
+        recovery: 'rejected_before_write',
+      })
+    }
+    expect(gateway.actCalls).toHaveLength(0)
+    const minimalPreview = {
+      ok: true,
+      committed: false,
+      complete: true,
+      op: 'plan_build',
+      targets: [],
+      affected: [],
+      persistence: null,
+      observations: [],
+      artifacts: [],
+      failure: null,
+      domain: { ok: true, dry_run: true },
+    }
+    gateway.setActImpl(async () => markerReply('plan_build', minimalPreview))
+    const preview = receiptOf(
+      await surface.run('blender_op', recipeArgs('plan_build', {}), execMain()),
+    )
+    expect(preview).toMatchObject({
+      ok: true,
+      committed: false,
+      complete: true,
+      op: 'plan_build',
+      persistence: null,
+    })
+    expect(preview.affected).toEqual([])
+    const writeReceipt = recipeDomain('plan_build', 'bake')
+    gateway.setActImpl(async () => markerReply('plan_build', writeReceipt))
+    expectConservative(
+      receiptOf(await surface.run('blender_op', recipeArgs('plan_build', {}), execMain())),
+      'plan_build',
+    )
+    expect(gateway.actCalls).toHaveLength(2)
+  })
+
+  it('rejects cross-tampered evidence and mismatched artifact digest or reference', async () => {
+    const gateway = await startGateway()
+    const surface = createSurface(gateway, 'web', rolloutEnv('web', RECIPE_PREREQS))
+    const input = baseInput()
+    const other = { ...RES, id: '22222222-2222-4333-8444-555555555555' }
+    const tampered: Array<Record<string, unknown>> = []
+    const badTarget = recipeDomain('blockout_base', 'keep_live')
+    const targetObservations = badTarget.observations as Array<Record<string, unknown>>
+    targetObservations[0] = {
+      ...targetObservations[0],
+      target: other,
+      revisions: { [other.id]: other.revision },
+    }
+    const targetArtifacts = badTarget.artifacts as Array<Record<string, unknown>>
+    targetArtifacts[0] = { ...targetArtifacts[0], id: 'obs-' + other.id }
+    tampered.push(badTarget)
+    const badReference = recipeDomain('blockout_base', 'keep_live')
+    const referenceArtifacts = badReference.artifacts as Array<Record<string, unknown>>
+    referenceArtifacts[0] = { ...referenceArtifacts[0], reference: 'b'.repeat(64) }
+    tampered.push(badReference)
+    const badArtifactId = recipeDomain('blockout_base', 'keep_live')
+    const idArtifacts = badArtifactId.artifacts as Array<Record<string, unknown>>
+    idArtifacts[0] = { ...idArtifacts[0], id: 'obs-' + other.id }
+    tampered.push(badArtifactId)
+    const badDigest = recipeDomain('blockout_base', 'keep_live')
+    const digestObservations = badDigest.observations as Array<Record<string, unknown>>
+    digestObservations[0] = { ...digestObservations[0], digest: 'b'.repeat(64) }
+    tampered.push(badDigest)
+    const extraObservation = recipeDomain('blockout_base', 'keep_live')
+    const extraObservations = extraObservation.observations as Array<Record<string, unknown>>
+    extraObservations.push({ ...extraObservations[0] })
+    tampered.push(extraObservation)
+    for (const receipt of tampered) {
+      gateway.setActImpl(async () => markerReply('blockout_base', receipt))
+      expectConservative(
+        receiptOf(await surface.run('blender_op', recipeArgs('blockout_base', input), execMain())),
+        'blockout_base',
+      )
+    }
+  })
+
+  it('rejects incomplete or inconsistent structured failure receipts conservatively', async () => {
+    const gateway = await startGateway()
+    const surface = createSurface(gateway, 'web', rolloutEnv('web', RECIPE_PREREQS))
+    const input = baseInput()
+    const base = {
+      ok: false,
+      committed: false,
+      complete: false,
+      op: 'blockout_base',
+      targets: [],
+      affected: [],
+      persistence: null,
+      observations: [],
+      artifacts: [],
+    }
+    const missingOp = {
+      ok: false,
+      committed: false,
+      complete: false,
+      targets: [],
+      affected: [],
+      persistence: null,
+      observations: [],
+      artifacts: [],
+    }
+    const invalid = [
+      { ...base, failure: { code: 'scope_conflict' } },
+      {
+        ...base,
+        failure: {
+          code: 'scope_conflict',
+          scene_changed: 'unknown',
+          recovery: 'rejected_before_write',
+        },
+      },
+      {
+        ...base,
+        failure: { code: 'not_declared', scene_changed: false, recovery: 'rejected_before_write' },
+      },
+      {
+        ...missingOp,
+        failure: {
+          code: 'scope_conflict',
+          scene_changed: false,
+          recovery: 'rejected_before_write',
+        },
+      },
+      {
+        ...base,
+        failure: {
+          code: 'scope_conflict',
+          scene_changed: false,
+          recovery: 'rejected_before_write',
+        },
+        committed: true,
+      },
+    ]
+    for (const receipt of invalid) {
+      gateway.setActImpl(async () => markerReply('blockout_base', receipt))
+      expectConservative(
+        receiptOf(await surface.run('blender_op', recipeArgs('blockout_base', input), execMain())),
+        'blockout_base',
+      )
+    }
+    gateway.setActImpl(async () =>
+      markerReply('blockout_base', {
+        ...base,
+        failure: {
+          code: 'scope_conflict',
+          scene_changed: false,
+          recovery: 'rejected_before_write',
+        },
+      }),
+    )
+    const valid = receiptOf(
+      await surface.run('blender_op', recipeArgs('blockout_base', input), execMain()),
+    )
+    expect(valid).toMatchObject({
+      ok: false,
+      committed: false,
+      complete: false,
+      op: 'blockout_base',
+      failure: {
+        code: 'scope_conflict',
+        scene_changed: false,
+        recovery: 'rejected_before_write',
+      },
+    })
   })
 })
