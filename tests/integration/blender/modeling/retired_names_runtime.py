@@ -131,10 +131,27 @@ def audit_contract():
     gaps = audit["baseline"]["production_gaps"]
     assert gaps["recipe_adapter_present"] is True
     assert gaps["recipe_tests_present"] is True
-    assert gaps["recipe_production_caller_binding_missing"] is True
+    from dsh_blender_runtime.modeling.recipes import entry
+    binding = gaps["recipe_production_binding"]
+    assert gaps["recipe_production_caller_binding_missing"] is False
+    assert gaps["recipe_production_caller_binding_present"] is True
+    assert binding["verified"] is True and binding["problems"] == []
+    assert binding["runtime_executed"] is False  # The audit itself only reads sources.
+    assert len(binding["chain"]) == 8 and all(link["verified"] for link in binding["chain"])
+    assert tuple(item["name"] for item in binding["names"]) == entry.LOCKED_RECIPES
+    assert len(entry.LOCKED_RECIPES) == 5
+    for item in binding["names"]:
+        assert item["bound"] and item["entry_locked"] and item["host_locked"]
+        assert item["entry_api"] == ".".join(entry._RECIPES[item["name"]])
+        before = scene_fingerprint()
+        rejected = entry.execute(item["name"], {}, None)
+        assert rejected["ok"] is False and rejected["failure"]["scene_changed"] is False
+        assert scene_fingerprint() == before
+    assert len(wired) == 62 and not unwired
     assert gaps["catalog_usability_test_present"] is True
-    assert gaps["catalog_help_smoke_present"] is False
-    assert gaps["help_actual_smoke_missing"] is True
+    assert gaps["catalog_help_smoke_present"] is True
+    assert gaps["help_actual_smoke_missing"] is False
+    assert (ROOT / "tests/integration/blender/modeling/catalog_help_smoke.py").is_file()
     tool_surface = (ROOT / "shared/protocol/tool-surface.generated.ts").read_text(encoding="utf-8")
     op_policy = (ROOT / "shared/protocol/op-policy.generated.ts").read_text(encoding="utf-8")
     assert "vision_detect" in tool_surface and "vision_infer" in tool_surface
