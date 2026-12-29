@@ -11,6 +11,8 @@ import {
   legalPersistence,
   type CreationFacts,
 } from './registry.js'
+import { isMigratedSceneOp, isPureComputeOp, type PrimitiveCreationFacts } from './migration-input.js'
+import { migratedSceneWriteCovered, pureComputeReceiptCovered } from './migration-receipt.js'
 import type {
   OperatorArtifact,
   OperatorCheckpointFact,
@@ -56,6 +58,7 @@ export interface OutcomeInput {
   context: OperatorTrustedContext
   domain: OperatorDomainResult | null
   creation?: CreationFacts | null
+  primitiveCreation?: PrimitiveCreationFacts | null
 }
 const RESOURCE_KEYS = ['id', 'kind', 'revision', 'generation'] as const
 const TASK_KEYS = ['task_id', 'acceptance_version'] as const
@@ -494,20 +497,21 @@ function writeAccepted(
   context: OperatorTrustedContext,
   domain: OperatorDomainResult,
   creation: CreationFacts | null,
+  primitiveCreation: PrimitiveCreationFacts | null,
 ): boolean {
-  if (!isCreationOp(op)) return writeCovered(tier, request, arrays, context)
+  if (isCreationOp(op)) {
+    if (tier !== 'blender-session') return false
+    return creationReceiptCovered({
+      op, persistence: request.write.persistence, targets: arrays.targets,
+      affected: arrays.affected.filter(isResourceTarget), observations: arrays.observations,
+      artifacts: arrays.artifacts, domain, creation, scope: context.scope, session: context.session,
+    })
+  }
+  if (!isMigratedSceneOp(op)) return writeCovered(tier, request, arrays, context)
   if (tier !== 'blender-session') return false
-  return creationReceiptCovered({
-    op,
-    persistence: request.write.persistence,
-    targets: arrays.targets,
-    affected: arrays.affected.filter(isResourceTarget),
-    observations: arrays.observations,
-    artifacts: arrays.artifacts,
-    domain,
-    creation,
-    scope: context.scope,
-    session: context.session,
+  return migratedSceneWriteCovered({
+    op, request: request.write, arrays, domain, scope: context.scope, session: context.session,
+    persistence: request.write.persistence, primitiveCreation,
   })
 }
 function classifyWrite(
@@ -517,6 +521,7 @@ function classifyWrite(
   context: OperatorTrustedContext,
   domain: OperatorDomainResult,
   creation: CreationFacts | null,
+  primitiveCreation: PrimitiveCreationFacts | null,
 ): OperatorReceipt {
   const arrays = readArrays(domain, tier)
   const hasFailure = domain.failure !== undefined && domain.failure !== null
@@ -526,7 +531,7 @@ function classifyWrite(
     const persistence = legal.find((value) => value === domain.persistence)
     const persistenceOk =
       legal.length === 0 || (persistence !== undefined && persistence === request.write.persistence)
-    if (persistenceOk && writeAccepted(op, tier, request, arrays, context, domain, creation)) {
+    if (persistenceOk && writeAccepted(op, tier, request, arrays, context, domain, creation, primitiveCreation)) {
       return successReceipt(op, persistence ?? null, arrays, domain)
     }
   }
@@ -577,6 +582,9 @@ function classifyRead(
   const changed = arrays !== null && arrays.affected.length > 0
   if (arrays && domain.ok === true && domain.complete === true && !hasFailure) {
     if (changed) return readFailure(op, domain, true, true)
+    if (isPureComputeOp(op)) {
+      return pureComputeReceiptCovered({ op, arrays, domain }) ? successReceipt(op, null, arrays, domain) : readFailure(op, domain, true, false)
+    }
     if (readCovered(tier, request, arrays)) return successReceipt(op, null, arrays, domain)
     return readFailure(op, domain, true, false)
   }
@@ -586,7 +594,5 @@ function classifyRead(
 export function classifyOutcome(input: OutcomeInput): OperatorReceipt {
   const { op, tier, effect, request, context, domain } = input
   if (domain === null) return handlerFailureReceipt(op, tier, effect)
-  return effect === 'write'
-    ? classifyWrite(op, tier, request, context, domain, input.creation ?? null)
-    : classifyRead(op, tier, request, domain)
+  return effect === 'write' ? classifyWrite(op, tier, request, context, domain, input.creation ?? null, input.primitiveCreation ?? null) : classifyRead(op, tier, request, domain)
 }
