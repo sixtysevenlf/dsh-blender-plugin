@@ -29,7 +29,7 @@ describe('blender_op active modeling discovery', () => {
   it('does not acquire a session or call a handler for a directory lookup', async () => {
     const { run, change, ready, invoke } = setup()
     const list = { op: 'catalog', args: { family: 'modeling' } }
-    expect((await run({ action: 'help' })).text).toContain('family')
+    expect((await run({ action: 'help', args: { family: 'modeling' } })).text).toContain('family')
     const current = JSON.parse((await run(list)).text)
     expect(current.actions.map((d: { op: string }) => d.op)).toEqual([
       'modeling_task_read',
@@ -48,7 +48,7 @@ describe('blender_op active modeling discovery', () => {
     change(['modeling_shape_plan', 'modeling_join_world_space'])
     expect((await run(list)).text).not.toContain('modeling_gn_inspect')
     expect((await run(list)).text).not.toContain('modeling_join_world_space')
-    expect((await run({ action: 'help' })).text).toContain('modeling')
+    expect((await run({ action: 'help', args: { family: 'modeling' } })).text).toContain('modeling')
     expect(ready).not.toHaveBeenCalled()
     expect(invoke).not.toHaveBeenCalled()
   })

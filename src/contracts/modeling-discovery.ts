@@ -56,7 +56,7 @@ export function modelingDirectory(allowed: readonly string[], requested?: string
   return {
     family: 'modeling',
     usage:
-      'op 与 modeling 同级；场景动作另传 session_id。用 catalog 的 args.family=选定的 modeling、args.op=动作名查询完整参数。',
+      'op 与 modeling 放在同一层，场景动作另传 session_id。用 op="catalog" 和 args={"family":"modeling","op":"动作名"} 查询完整参数。',
     actions,
   }
 }

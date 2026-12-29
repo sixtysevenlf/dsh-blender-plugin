@@ -47,12 +47,12 @@
 ### 2.1 公开发现入口（本地，不启动 Blender）
 
 ```js
-await tools.blender_op({ action: 'help' })
+await tools.blender_op({ action: 'help', args: { family: 'modeling' } })
 await tools.blender_op({ action: 'plan', op: 'catalog', args: { family: 'modeling' } })
 await tools.blender_op({ action: 'plan', op: 'catalog', args: { family: 'modeling', op: 'modeling_effect_add' } })
 ```
 
-- `action=help` 与 `family:'modeling'` 目录按**当前进程实际已启用的能力**（分片已开启且真实实现就绪）本地生成，不需要 ready 的 Blender 会话，也不启动 Blender；默认全关时不列出建模动作。关闭某个分片后，其动作不会从替代路径继续出现。
+- `action=help, args.family=modeling` 与 `family:'modeling'` 目录按**当前进程实际已启用的能力**（分片已开启且真实实现就绪）本地生成，不需要 ready 的 Blender 会话，也不启动 Blender；默认全关时不列出建模动作。关闭某个分片后，其动作不会从替代路径继续出现。
 - 带 `op` 的 catalog 返回该动作的闭合参数 schema（字段、类型、必填与错误目录），与 [modeling.json](../../contracts/source/modeling.json) 及生成注册表一致；以回执为准。不要背记旧表或猜测未列出的动作。
 
 ### 2.2 调用形状
@@ -105,7 +105,7 @@ const r = await tools.blender_op({
 
 ### 3.2 公开帮助示例链：box → effect_add → effect_set → observe → effect_bake
 
-以下参数与 `action=help`／`catalog family=modeling` 展示的公开帮助示例一致，并在真实 Blender 4.2.23 夹具 [catalog_help_smoke.py](../../tests/integration/blender/modeling/catalog_help_smoke.py) 中经 `dispatch.bound_call` + `dispatch.execute` 黑盒执行。默认场景单位 1 m：100 mm 立方体中心在原点时 bounds 为 ±0.05 m、size 0.1 m。
+以下参数与 `action=help, args.family=modeling`／`catalog family=modeling` 展示的公开帮助示例一致，并在真实 Blender 4.2.23 夹具 [catalog_help_smoke.py](../../tests/integration/blender/modeling/catalog_help_smoke.py) 中经 `dispatch.bound_call` + `dispatch.execute` 黑盒执行。默认场景单位 1 m：100 mm 立方体中心在原点时 bounds 为 ±0.05 m、size 0.1 m。
 
 ```js
 const SESSION = '<user-gui:instance>'

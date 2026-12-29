@@ -69,7 +69,7 @@ $env:DSH_BLENDER_MODELING_ROLLOUT = '{"desktop":{"version":"0.4.0-alpha.2","enab
 
 ```js
 // 本地帮助与建模族目录：按当前进程实际已启用的分片和实现就绪情况过滤，不启动 Blender
-await tools.blender_op({ action: 'help' })
+await tools.blender_op({ action: 'help', args: { family: 'modeling' } })
 await tools.blender_op({ action: 'plan', op: 'catalog', args: { family: 'modeling' } })
 // 单个动作的闭合参数 schema（字段、类型、必填、错误目录）
 await tools.blender_op({ action: 'plan', op: 'catalog', args: { family: 'modeling', op: 'modeling_effect_add' } })
@@ -181,7 +181,7 @@ const target4 = refOf(valued, 'object') ?? cur
 const after = await call('modeling_observe', { targets: [target4], view: 'evaluated' })
 ```
 
-- **发现（8.9）：** 用第 3 节的 `action=help` 与 `catalog args={family:'modeling'}` 查看当前实际已启用能力；动作的具体字段与错误目录用 `args={family:'modeling', op:'modeling_effect_add'}` 这类查询获取。目录与帮助不需要 Blender 会话。
+- **发现（8.9）：** 用第 3 节的 `action=help args={family:'modeling'}` 与 `catalog args={family:'modeling'}` 查看当前实际已启用能力；动作的具体字段与错误目录用 `args={family:'modeling', op:'modeling_effect_add'}` 这类查询获取。目录与帮助不需要 Blender 会话。
 - **可调效果（8.2，`modeling_effect_*`）：** 六类 `bevel`／`boolean`／`subdivision_surface`／`solidify`／`mirror`／`array`；`list` 只读，`add`／`set`／`move`／`enable`／`remove`／`bake` 写。`add` 的 `keep_live` 保留可调修改器；`add` 的 `bake` 仅在空栈允许；`set` 只改非空参数子集且至少一项变化；`bake` 仅固化栈首并保留其余栈项。参数单位：`*_mm` 为毫米，`angle_deg` 为度，`index` 从 0 开始。
 - **立即几何（8.3）：** 原语 `modeling_box_create`／`cylinder_create`／`prism_create`／`loft_create`／`stack_create` 创建新对象与网格；`modeling_boolean_cut`／`hole_cut`／`slots_cut`、`modeling_bevel_bake`、`modeling_shade_auto`／`shade_flat`、`modeling_normals_recalc` 直接改基础几何；`modeling_mirror_create`／`array_create` 生成独立对象并保留原对象。全部为 `bake`，不产生可调修改器；需要可调时用 8.2 的 `modeling_effect_add`。
 - **world-space join（8.4）：** `modeling_join_world_space {targets, persistence:'bake', consume_sources:true, name?}`；`targets` 至少 2 个互异对象引用，首项保留身份，后续源对象被消费；旧 `modeling_join` 别名返回 `unsupported`。旧 `geometry.geo.join` 改为保留世界变换，不再丢弃 `matrix_world`（breaking）。
