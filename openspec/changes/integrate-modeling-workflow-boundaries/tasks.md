@@ -255,7 +255,7 @@
   - Verify: 将路由中返回的插件版本与运行时读取的插件版本作精确对照，先验证 Alpha 1 常量会造成失败。再从实际引擎版本来源构造替身。分别执行 node node_modules/vitest/vitest.mjs run tests/integration/js/routes/success.test.ts 和 node node_modules/vitest/vitest.mjs run tests/integration/js/routes/gate.test.ts 均退出 0，合计 145 行，状态证据为 3.1.0-alpha.3。
 
 - [ ] 1.51 在后台作业异常退出时保留真实的失败状态
-  - Scope: runtime/execution/headless/**、runtime/services/jobs/executors/headless.ts、tests/unit/js/headless-*.test.ts、tests/unit/js/queued-headless-core.test.ts、tests/integration/js/modeling/headless-script-failure.test.ts
+  - Scope: tests/e2e/headless-script-failure.mjs、runtime/execution/headless/**、runtime/services/jobs/executors/headless.ts、tests/unit/js/headless-*.test.ts、tests/unit/js/queued-headless-core.test.ts、tests/integration/js/modeling/headless-script-failure.test.ts
   - Out: 不接管 GUI，不吞掉异常、超时与取消，不将普通文本中的 Traceback 一律当错，不修改渲染或通用日志系统。
   - Verify: node node_modules/vitest/vitest.mjs run tests/unit/js/headless-job-failures.test.ts tests/unit/js/headless-stages.test.ts 退出 0。真实 Blender 运行异常脚本后 wait 与 collect 终态为失败，普通脚本和已捕获异常仍可成功。
 
@@ -265,7 +265,7 @@
   - Verify: python -m pytest -q tests/unit/python/test_gate_scope.py 与 node scripts/modeling-bpy-fixture.mjs tests/integration/blender/modeling/gate_scope.py 退出 0。覆盖 50 件筛至 40 件、缺件、作用域变更、例外、完整复查及正常全量路径。
 
 - [ ] 1.53 未连接 GUI 时提供只读的本地帮助与发现
-  - Scope: src/tools/op/{execute,plan,session-read,offline-help,schema}.ts、tests/unit/js/modeling/offline-help.test.ts、tests/integration/js/modeling/offline-help.test.ts
+  - Scope: scripts/gen-offline-help.mjs、src/tools/op/{execute,plan,session-read,offline-help,offline-help-data,schema}.ts、tests/unit/js/modeling/offline-help.test.ts、tests/integration/js/modeling/offline-help.test.ts
   - Out: 不注册额外工具、op 或路由，不伪造 GUI，不放行场景读写，不改 62 项实际可见性、DNN 及资产模块。
   - Verify: node node_modules/vitest/vitest.mjs run tests/unit/js/modeling/offline-help.test.ts 退出 0。无 GUI 仍能读可用帮助及限制。非法名称不执行，带副作用的计划不得走帮助分支。
 
@@ -285,7 +285,7 @@
   - Verify: node node_modules/vitest/vitest.mjs run tests/unit/js/run-feedback.test.ts 退出 0。一个 wait 可获取足够的终态、失败及产物摘要，大日志受限且可用 collect 明确取回，未完成的作业不误称已完成。
 
 - [ ] 1.57 在独占的工厂空场景中按建模动作声明执行后台批次
-  - Scope: blender/python/dsh_blender_runtime/modeling/actions/batch.py、tests/unit/python/test_modeling_batch.py、tests/integration/blender/modeling/headless_batch.py
+  - Scope: blender/python/dsh_blender_runtime/modeling/actions/{batch,batch_validation,batch_results,batch_io}.py、tests/unit/python/test_modeling_batch.py、tests/integration/blender/modeling/headless_batch.py
   - Out: 不接受调用方设置身份、授权、脚本、表达式或恢复状态。只使用已声明并获准的建模分派，保持资源引用与修订校验，不触达 GUI 或原工程，不把部分写入当成功。
   - Verify: python -m pytest -q tests/unit/python/test_modeling_batch.py 与 node scripts/modeling-bpy-fixture.mjs tests/integration/blender/modeling/headless_batch.py 退出 0。真实空场景下创建、可调效果、求值复查、固化和新文件输出均可核对，错误及越权不输出成品。
 
