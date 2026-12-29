@@ -324,10 +324,12 @@ def test_entry_preserves_real_evidence_for_valid_write_preview_and_readonly(monk
     assert preview["affected"] == [] and preview["observations"] == [] and preview["artifacts"] == []
 
     batch_raw = {
-        "ok": True, "op": "batch", "count": 1, "built": 1, "failed": [],
+        "ok": True, "op": "batch", "count": 1, "built": 1, "failed": [], "cleanup": False,
         "items": [_success("modeling_recipe_blockout", "keep_live")],
     }
-    batch = _entry_raw(monkeypatch, batch_raw).execute("blockout_batch", {"models": []}, write_context())
+    batch = _entry_raw(monkeypatch, batch_raw).execute(
+        "blockout_batch", {"models": [], "cleanup": False}, write_context()
+    )
     assert batch["ok"] is True and batch["committed"] is True and batch["persistence"] == "keep_live"
     assert batch["affected"] == batch_raw["items"][0]["affected"]
     assert batch["observations"] == batch_raw["items"][0]["observations"]
@@ -392,12 +394,14 @@ def test_entry_rejects_preview_write_and_readonly_commit_claims(monkeypatch):
         "pipe_run",
     )
     batch_missing = {
-        "ok": True, "op": "batch", "count": 1, "built": 1, "failed": [],
+        "ok": True, "op": "batch", "count": 1, "built": 1, "failed": [], "cleanup": False,
         "items": [{"ok": True, "op": "modeling_recipe_blockout", "committed": True, "complete": True,
                    "persistence": "keep_live", "affected": [], "observations": [], "artifacts": [], "failure": None}],
     }
     _expect_conservative(
-        _entry_raw(monkeypatch, batch_missing).execute("blockout_batch", {"models": []}, write_context()),
+        _entry_raw(monkeypatch, batch_missing).execute(
+            "blockout_batch", {"models": [], "cleanup": False}, write_context()
+        ),
         "blockout_batch",
     )
 
@@ -451,4 +455,64 @@ def test_entry_rejects_incomplete_or_inconsistent_failure_and_unstructured_error
         "scene_changed": False,
         "recovery": "rejected_before_write",
     }
+
+
+def test_entry_rejects_unsupported_batch_cleanup_and_trust_fields_before_write(monkeypatch):
+    from dsh_blender_runtime.modeling.recipes import entry
+
+    calls = []
+    monkeypatch.setattr(
+        entry, "_call_actual_api", lambda address, op, payload: calls.append((address, op)) or {}
+    )
+    cases = [
+        ("blockout_batch", {"models": [{"name": "x"}]}),
+        ("blockout_batch", {"models": [], "cleanup": True}),
+        ("blockout_batch", {"models": [], "cleanup": "false"}),
+        ("blockout_base", {"name": "x", "owner": "agent"}),
+        ("blockout_base", {"name": "x", "parts": [{"id": "p", "owner": "a"}]}),
+        ("blockout_base", {"name": "x", "callback": "run"}),
+        ("shape_revolve", {"profile": [[0, 0], [1, 0], [1, 1]], "name": "x", "agent": {"id": "a"}}),
+        ("plan_build", {"dry_run": True, "meta": {"callback_url": "x"}}),
+        ("pipe_run", {"steps": [{"api": "workflow.plan", "op": "status", "args": {"owner": "a"}}]}),
+    ]
+    for recipe, payload in cases:
+        receipt = entry.execute(recipe, payload, write_context())
+        assert receipt["ok"] is False and receipt["committed"] is False, receipt
+        assert receipt["op"] == recipe, receipt
+        assert receipt["failure"] == {
+            "code": "invalid_params",
+            "scene_changed": False,
+            "recovery": "rejected_before_write",
+        }, receipt
+    assert calls == [], calls
+
+
+def test_entry_rejects_batch_receipt_that_cleaned_results_or_omitted_cleanup(monkeypatch):
+    valid_item = _success("modeling_recipe_blockout", "keep_live")
+    for cleanup in (True, None):
+        raw = {
+            "ok": True, "op": "batch", "count": 1, "built": 1, "failed": [],
+            "items": [valid_item],
+        }
+        if cleanup is not None:
+            raw["cleanup"] = cleanup
+        _expect_conservative(
+            _entry_raw(monkeypatch, raw).execute(
+                "blockout_batch", {"models": [], "cleanup": False}, write_context()
+            ),
+            "blockout_batch",
+        )
+
+
+def test_entry_defaults_plan_build_to_preview_and_requires_explicit_write(monkeypatch):
+    preview_raw = {"ok": True, "dry_run": True, "would_create": [], "skipped": [], "diagnostics": []}
+    preview = _entry_raw(monkeypatch, preview_raw).execute("plan_build", {}, write_context())
+    assert preview["ok"] is True and preview["committed"] is False, preview
+    assert preview["complete"] is True and preview["persistence"] is None, preview
+    assert preview["affected"] == [] and preview["observations"] == [] and preview["artifacts"] == []
+    write_raw = _success("modeling_recipe_plan_build", "bake")
+    _expect_conservative(
+        _entry_raw(monkeypatch, write_raw).execute("plan_build", {}, write_context()),
+        "plan_build",
+    )
 

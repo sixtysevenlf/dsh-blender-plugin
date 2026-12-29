@@ -211,6 +211,10 @@ def test_plan_build_dry_run_and_real_write():
     assert preview["domain"]["dry_run"] is True, preview["domain"]
     assert preview["domain"]["would_create"], preview["domain"]
     assert scene_names() == [], scene_names()
+    default_preview = entry.execute("plan_build", {}, ctx())
+    expect_ok(default_preview, "plan_build", None, committed=False)
+    assert default_preview["domain"]["dry_run"] is True, default_preview["domain"]
+    assert scene_names() == [], scene_names()
     written = entry.execute("plan_build", {"dry_run": False, "replace": True}, ctx())
     expect_ok(written, "plan_build", "bake")
     assert written["domain"]["op"] == "modeling_recipe_plan_build", written["domain"].get("op")
@@ -408,6 +412,33 @@ def test_entry_matches_direct_api_receipts_and_preserves_evidence():
     assert recipes.active_context() is None
 
 
+def test_batch_requires_explicit_cleanup_false_and_rejects_trust_fields_before_write():
+    reset()
+    model = {"name": "c0", "parts": [
+        {"id": "x", "prim": "box", "size_mm": [10, 10, 10], "at_mm": [0, 0, 5]},
+    ]}
+    for payload in (
+        {"models": [model]},
+        {"models": [model], "cleanup": True},
+        {"models": [model], "cleanup": "false"},
+    ):
+        rejected = entry.execute("blockout_batch", payload, ctx())
+        expect_fail(rejected, "invalid_params")
+        assert scene_names() == [], scene_names()
+    for recipe, payload in (
+        ("blockout_base", {"name": "t", "parts": [
+            {"id": "p", "prim": "box", "size_mm": [10, 10, 10], "at_mm": [0, 0, 5]},
+        ], "owner": "agent"}),
+        ("shape_revolve", {
+            "profile": [[0, 0], [10, 0], [10, 10], [0, 10]], "name": "t", "callback": "run",
+        }),
+    ):
+        rejected = entry.execute(recipe, payload, ctx())
+        expect_fail(rejected, "invalid_params")
+        assert scene_names() == [], scene_names()
+    assert recipes.active_context() is None
+
+
 if __name__ == "__main__":
     boot_kernel()
     test_locked_names_and_closed_payload_validation()
@@ -416,5 +447,6 @@ if __name__ == "__main__":
     test_plan_build_dry_run_and_real_write()
     test_pipe_run_blocks_legacy_geo_auto_apply_and_honors_dry_run()
     test_dry_run_never_writes_for_unsupported_recipe_and_unknown_api_result_recovers()
+    test_batch_requires_explicit_cleanup_false_and_rejects_trust_fields_before_write()
     test_entry_matches_direct_api_receipts_and_preserves_evidence()
     print("PASS recipe_entry")

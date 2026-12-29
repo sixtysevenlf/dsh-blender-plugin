@@ -26,6 +26,7 @@ import {
   resolveKernelReadiness,
 } from './kernel-transport.js'
 import { isPlainRecord } from './registry.js'
+import { recipeReceiptValid } from './recipe-receipt.js'
 
 export const RECIPE_NAMES = [
   'blockout_base',
@@ -36,6 +37,47 @@ export const RECIPE_NAMES = [
 ] as const
 type RecipeName = (typeof RECIPE_NAMES)[number]
 const DRY_RUN_ALLOWED = new Set<RecipeName>(['plan_build', 'pipe_run'])
+const FORBIDDEN_INPUT_KEYS = new Set([
+  'caller',
+  'session',
+  'scope',
+  'trusted',
+  'trusted_context',
+  'context',
+  'authorization',
+  'authorized',
+  'identity',
+  'agent',
+  'agent_id',
+  'role',
+  'owner',
+  'callback',
+  'callbacks',
+  'callback_url',
+  'executor',
+  'delegate',
+  'handler',
+  'hook',
+  'hooks',
+  'on_complete',
+  'on_error',
+  'write_scope',
+  'checkpoint',
+  'decision_grant',
+  'public_key',
+  'user_accepted',
+  'grant',
+  'grant_token',
+  'human_decision',
+])
+
+function hasForbiddenInputKey(value: unknown): boolean {
+  if (Array.isArray(value)) return value.some(hasForbiddenInputKey)
+  if (!isPlainRecord(value)) return false
+  return Object.entries(value).some(
+    ([key, item]) => FORBIDDEN_INPUT_KEYS.has(key) || hasForbiddenInputKey(item),
+  )
+}
 
 function isRecipeName(value: unknown): value is RecipeName {
   return typeof value === 'string' && (RECIPE_NAMES as readonly string[]).includes(value)
@@ -101,17 +143,21 @@ function toolValue(recipe: string, receipt: Record<string, unknown>): Record<str
 }
 
 function rejected(recipe: string, code: string): Record<string, unknown> {
-  return toolValue(recipe, failureDomain(code) as unknown as Record<string, unknown>)
+  return toolValue(recipe, {
+    ...(failureDomain(code) as unknown as Record<string, unknown>),
+    op: recipe,
+  })
 }
 
 function unknownOutcome(recipe: string): Record<string, unknown> {
-  return toolValue(
-    recipe,
-    failureDomain('modeling_recovery_required', 'unknown', 'needs_recovery') as unknown as Record<
-      string,
-      unknown
-    >,
-  )
+  return toolValue(recipe, {
+    ...(failureDomain(
+      'modeling_recovery_required',
+      'unknown',
+      'needs_recovery',
+    ) as unknown as Record<string, unknown>),
+    op: recipe,
+  })
 }
 
 function callLive(
@@ -156,6 +202,10 @@ function validateInvocation(rawArgs: unknown): Invocation {
     if (input.dry_run && !DRY_RUN_ALLOWED.has(recipe)) {
       return { ok: false, value: rejected(recipe, 'invalid_params') }
     }
+  }
+  if (hasForbiddenInputKey(input)) return { ok: false, value: rejected(recipe, 'invalid_params') }
+  if (recipe === 'blockout_batch' && input.cleanup !== false) {
+    return { ok: false, value: rejected(recipe, 'invalid_params') }
   }
   const sessionId =
     typeof args.session_id === 'string' && args.session_id.trim() ? args.session_id.trim() : null
@@ -212,17 +262,14 @@ function buildRecipeBinding(
       }
       if (reply.ok === true && reply.op === recipe && isPlainRecord(reply.result)) {
         const receipt = reply.result as unknown as Record<string, unknown>
-        if (receipt.ok === true) return toolValue(recipe, receipt)
-        if (receipt.ok === false) {
-          const failure = receipt.failure
-          if (isPlainRecord(failure) && typeof failure.code === 'string') {
-            return toolValue(recipe, receipt)
-          }
-        }
+        if (recipeReceiptValid(recipe, input, receipt)) return toolValue(recipe, receipt)
         return unknownOutcome(recipe)
       }
       const mapped = mapGatewayFailure(recipe, 'write', reply)
-      return toolValue(recipe, mapped as unknown as Record<string, unknown>)
+      return toolValue(recipe, {
+        ...(mapped as unknown as Record<string, unknown>),
+        op: recipe,
+      })
     },
     render(value) {
       const record = isPlainRecord(value) ? value : {}
