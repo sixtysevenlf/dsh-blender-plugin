@@ -122,6 +122,7 @@ async function runModelingPlan(
       MODELING_TIMEOUT_MS,
       null,
       request.instanceId,
+      'modeling',
     )
     const outcome = modelingActOutcome(out, request.op)
     if (!outcome.ok) {
