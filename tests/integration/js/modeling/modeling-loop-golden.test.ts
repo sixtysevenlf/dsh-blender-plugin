@@ -91,6 +91,12 @@ function sha256Hex(value: unknown): boolean {
 function same(left: unknown, right: unknown): boolean {
   return JSON.stringify(left) === JSON.stringify(right)
 }
+function finiteNumber(value: unknown, label: string): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    throw new Error(label + ' must be a finite number')
+  }
+  return value
+}
 
 function loadFixture(): Json {
   const raw = readFileSync(FIXTURE_PATH, 'utf8')
@@ -166,11 +172,13 @@ function validateFixture(fixture: Json): void {
   expect(wheels[0].center_x_mm).toBe(1350)
   expect(wheels[1].center_x_mm).toBe(-1300)
   for (const wheel of wheels) {
-    expect(wheel.radius_mm).toBe(300)
+    const radius = finiteNumber(wheel.radius_mm, 'wheel.radius_mm')
+    const centerZ = finiteNumber(wheel.center_z_mm, 'wheel.center_z_mm')
+    expect(radius).toBe(300)
     expect(wheel.segments).toBe(12)
-    expect(wheel.center_z_mm - wheel.radius_mm).toBe(0)
-    expect(Number(wheel.y0_mm)).toBeLessThan(-800)
-    expect(Number(wheel.y1_mm)).toBeGreaterThan(800)
+    expect(centerZ - radius).toBe(0)
+    expect(finiteNumber(wheel.y0_mm, 'wheel.y0_mm')).toBeLessThan(-800)
+    expect(finiteNumber(wheel.y1_mm, 'wheel.y1_mm')).toBeGreaterThan(800)
   }
   const duck = spec.ducktail as Json
   expect(duck.op).toBe('modeling_stack_create')
@@ -261,6 +269,11 @@ function validateFixture(fixture: Json): void {
   expect(catalogRequired).toContain('modeling_stack_create')
   expect(catalogRequired).toContain('modeling_evaluate')
   expect(spec.progress_notes).toHaveLength(2)
+
+  const reportMeta = fixture.report as Json
+  expect(reportMeta.path).toBe('docs/modeling/golden-task-report.md')
+  expect(reportMeta.evidence_root).toBe('$EVIDENCE_ROOT')
+  expect(reportMeta.evidence_json_marker).toBe('golden-task-evidence')
 }
 
 function parseReportEvidence(markdown: string): Json {
@@ -371,13 +384,11 @@ function validateEnd(
       need(image.width === 1024 && image.height === 576, 'imageSize-' + String(image.id))
       need(image.mediaType === 'image/png', 'imageMedia-' + String(image.id))
       need(image.attachmentShaMatches === true, 'imageAttachmentSha-' + String(image.id))
-      need(
-        typeof image.viewEvidenceReason === 'string' && image.viewEvidenceReason.length > 0,
-        'imageViewEvidence-' + String(image.id),
-      )
+      need(image.viewEvidenceReason === 'no_source', 'imageViewEvidence-' + String(image.id))
       need(
         typeof image.file === 'string' &&
-          image.file.includes('wf29-golden') &&
+          image.file.startsWith('$EVIDENCE_ROOT/') &&
+          !image.file.includes('\\') &&
           image.file.endsWith('.png'),
         'imageFile-' + String(image.id),
       )
@@ -518,6 +529,7 @@ function validateEnd(
     need(
       Array.isArray(task.evidenceIds) &&
         task.evidenceIds.length === 1 &&
+        isRecord(evaluation) &&
         task.evidenceIds[0] === evaluation.evidenceId,
       'taskEvidenceIds',
     )
@@ -525,9 +537,10 @@ function validateEnd(
   const artifacts = end.artifacts
   need(isRecord(artifacts), 'artifacts')
   if (isRecord(artifacts)) {
-    for (const key of ['runRoot', 'resultFile', 'hostLog', 'imagesDir']) {
+    for (const key of ['runRoot', 'resultFile', 'hostLog', 'imagesDir', 'trial']) {
+      const value = artifacts[key]
       need(
-        typeof artifacts[key] === 'string' && artifacts[key].includes('wf29-golden'),
+        typeof value === 'string' && value.startsWith('$EVIDENCE_ROOT/') && !value.includes('\\'),
         'artifact-' + key,
       )
     }
@@ -620,7 +633,8 @@ describe('9.1 dual-end golden task evidence in report', () => {
     expect(markdown).toContain('0.4.0-alpha.2')
     expect(markdown).toContain('4.2.23')
     expect(markdown).toContain('d0cbe84903e8')
-    expect(markdown).toContain('wf29-golden')
+    expect(markdown).toContain('$EVIDENCE_ROOT')
+    expect(markdown).toContain('no_source')
     expect(markdown).toContain('11d3f0777fb934ceba54aefe3d91a76bec8754fc18ba90c40d23de572d096a6b')
     expect(markdown).toMatch(/无推理|未启动正式历史模型回放/)
   })
@@ -702,6 +716,16 @@ describe('9.1 dual-end golden task evidence in report', () => {
         ;(((c.ends as Json).web as Json).stacks as Json).bodyBaked = ['bevel']
       }).length,
     ).toBeGreaterThan(0)
+  })
+
+  it('keeps fixture and report paths portable and redacts run identifiers', () => {
+    const fixtureRaw = readFileSync(FIXTURE_PATH, 'utf8')
+    expect(fixtureRaw).not.toMatch(/[A-Za-z]:[\\/]/)
+    const { markdown } = loadReportEvidence()
+    expect(markdown).not.toMatch(/[A-Za-z]:[\\/]/)
+    expect(markdown).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i)
+    expect(markdown).toContain('$EVIDENCE_ROOT')
+    expect(markdown).toContain('可信已保存车壳几何文件')
   })
 
   it('rejects a report whose structured evidence block is missing', () => {
