@@ -242,6 +242,7 @@ def test_op_specific_invalid_values_are_rejected_before_scene_access():
         dict(prism, profile_mm=[[0, 0], [1, 1], [2]]),
         dict(prism, profile_mm=[[0, 0], [1, float("nan")], [2, 2]]),
         dict(prism, axis="W"),
+        dict(prism, axis="z"),
         dict(prism, axis=1),
         dict(prism, a0_mm=100),
         dict(prism, a0_mm=float("inf")),
@@ -272,9 +273,12 @@ def test_op_specific_invalid_values_are_rejected_before_scene_access():
         dict(boolean, target=ref("mesh", 1, 0)),
         dict(boolean, cutter=dict(boolean["target"])),
         dict(boolean, operation="xor"),
+        dict(boolean, operation="DIFFERENCE"),
         dict(boolean, operation=1),
         dict(boolean, solver="slow"),
+        dict(boolean, solver="EXACT"),
         dict(boolean, consume_cutter=True),
+        dict(boolean, consume_cutter=False),
         dict(boolean, consume_cutter="false"),
         dict(boolean, consume_cutter=None),
         {"target": boolean["target"], "cutter": boolean["cutter"], "persistence": "bake", "name": "Bad"},
@@ -286,6 +290,7 @@ def test_op_specific_invalid_values_are_rejected_before_scene_access():
         dict(hole, holes_mm=[{"center": [0, 0, 0], "axis": "Z", "r": 1}]),
         dict(hole, holes_mm=[{"center": [0, 0], "axis": "Z", "r": 1, "length": 1}]),
         dict(hole, holes_mm=[{"center": [0, 0, 0], "axis": "Q", "r": 1, "length": 1}]),
+        dict(hole, holes_mm=[{"center": [0, 0, 0], "axis": "z", "r": 1, "length": 1}]),
         dict(hole, holes_mm=[{"center": [0, 0, 0], "axis": "Z", "r": 0, "length": 1}]),
         dict(hole, holes_mm=[{"center": [0, 0, 0], "axis": "Z", "r": 1, "length": -1}]),
         dict(hole, holes_mm=[{"center": [0, 0, 0], "axis": "Z", "r": 1, "length": 1, "extra": 2}]),
@@ -331,6 +336,7 @@ def test_op_specific_invalid_values_are_rejected_before_scene_access():
     mirror = args_map["modeling_mirror_create"]
     bad["modeling_mirror_create"] = [
         dict(mirror, axis="W"),
+        dict(mirror, axis="x"),
         dict(mirror, axis=1),
         dict(mirror, name=""),
         dict(mirror, name=None),
@@ -438,6 +444,21 @@ class FakeScene:
         self.objects = {}
 
 
+class FakeMatrix:
+    def __matmul__(self, point):
+        return point
+
+
+class FakeVertex:
+    def __init__(self, co):
+        self.co = co
+
+
+class FakePolygon:
+    def __init__(self, size):
+        self.vertices = tuple(range(size))
+
+
 class FakeBlock:
     def __init__(self, name, pointer, *, data=None):
         self.name = name
@@ -446,12 +467,22 @@ class FakeBlock:
         self.type = "MESH"
         self.modifiers = []
         self.props = {}
+        self.matrix_world = FakeMatrix()
 
     def as_pointer(self):
         return self.pointer
 
     def get(self, key):
         return self.props.get(key)
+
+
+def fake_cylinder_mesh(bounds):
+    mesh = FakeBlock("Cyl", 101)
+    mesh.vertices = [FakeVertex([0.0, 0.0, 0.0]) for _ in range(32)]
+    mesh.vertices[0] = FakeVertex(list(bounds["max"]))
+    mesh.edges = [object() for _ in range(48)]
+    mesh.polygons = [FakePolygon(4) for _ in range(16)] + [FakePolygon(16) for _ in range(2)]
+    return mesh
 
 
 class FakeResolved:
@@ -511,7 +542,7 @@ class CreationHarness:
             raise RuntimeError("handler crashed before write")
         object_ref = ref("object", 1, 0)
         mesh_ref = ref("mesh", 1, 0)
-        mesh = FakeBlock("Cyl", 101)
+        mesh = fake_cylinder_mesh({"max": [0.02, 0.02, 0.1]})
         ob = FakeBlock("Cyl", 100, data=mesh)
         self.scene.objects[ob.name] = ob
         self.blocks[object_ref["id"]] = FakeResolved(object_ref, ob)
@@ -577,7 +608,7 @@ class CreationHarness:
         if self.tamper == "artifact":
             result["artifacts"][0]["reference"] = DIGEST_B
         if self.tamper == "affected":
-            result["affected"].append(dict(mesh_ref))
+            result["affected"].append(ref("object", 1, 0))
         if self.raise_after:
             raise RuntimeError("handler crashed after write")
         return result
@@ -666,6 +697,7 @@ def test_handler_failures_unknown_states_and_lost_reply_are_conservative(monkeyp
 
 
 def test_invalid_plan_and_scope_conflict_are_rejected_without_handler(monkeypatch):
+    original_plan = protected_immediate.primitives.build_write_plan
     harness = CreationHarness(monkeypatch)
     monkeypatch.setattr(
         protected_immediate.primitives,
@@ -677,6 +709,7 @@ def test_invalid_plan_and_scope_conflict_are_rejected_without_handler(monkeypatc
     )
     expect_failure("invalid_params", bad_plan)
     assert harness.calls["handle"] == []
+    monkeypatch.setattr(protected_immediate.primitives, "build_write_plan", original_plan)
 
     harness2 = CreationHarness(monkeypatch)
     args = harness2.scene  # noqa: F841
@@ -684,7 +717,7 @@ def test_invalid_plan_and_scope_conflict_are_rejected_without_handler(monkeypatc
         "modeling_cylinder_create", valid_args()["modeling_cylinder_create"]
     )
     internal = protected_immediate.convert_args("modeling_cylinder_create", params, harness2.scene)
-    plan = primitives.build_write_plan("modeling_cylinder_create", internal, context())
+    plan = original_plan("modeling_cylinder_create", internal, context())
     held = guarded_write._COORDINATOR.acquire({"id": "other-actor", "role": "main"}, plan)
     assert held["ok"] is True
     try:

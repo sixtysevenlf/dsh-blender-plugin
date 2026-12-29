@@ -964,12 +964,12 @@ def test_standalone_boundary_not_publicly_wired():
     assert len(set(immediate.ACTION_NAMES)) == len(immediate.ACTION_NAMES)
     assert all(op.startswith("modeling_") for op in immediate.ACTION_NAMES)
     declared_names = set(declared_capability_names())
-    assert declared_names & expected == {"modeling_box_create"}
-    assert remaining.isdisjoint(declared_names)
+    assert declared_names & expected == expected
+    assert remaining.issubset(declared_names)
     contract = json.loads((ROOT / "contracts/source/modeling.json").read_text(encoding="utf-8"))
     declared = {action["op"] for action in contract["actions"]}
-    assert declared & expected == {"modeling_box_create"}
-    assert remaining.isdisjoint(declared)
+    assert declared & expected == expected
+    assert remaining.issubset(declared)
     reset()
     ctx = write_context()
     fingerprint = scene_fingerprint()
@@ -983,15 +983,19 @@ def test_standalone_boundary_not_publicly_wired():
     assert scene_fingerprint() == fingerprint
     for op in sorted(remaining):
         with actions_dispatch.bound_call(ctx):
-            unsupported = actions_dispatch.execute(op, {})
-        assert unsupported["ok"] is False and unsupported["failure"]["code"] == "unsupported", (op, unsupported)
-        assert unsupported["affected"] == [] and unsupported["observations"] == []
+            rejected_op = actions_dispatch.execute(op, {})
+        assert rejected_op["ok"] is False, (op, rejected_op)
+        assert rejected_op["failure"]["code"] in ("invalid_params", "unsupported"), (op, rejected_op)
+        assert rejected_op["failure"]["recovery"] == "rejected_before_write", (op, rejected_op)
+        assert rejected_op["failure"]["scene_changed"] is False, (op, rejected_op)
+        assert rejected_op["affected"] == [] and rejected_op["observations"] == []
         assert scene_fingerprint() == fingerprint
     unknown = immediate.dispatch("modeling_join_world_space", {"targets": []}, ctx)
     expect_failure(unknown, "modeling_join_world_space", "unsupported")
     return {
         "actions": len(expected),
-        "unregistered": len(remaining),
+        "declared": len(expected & declared_names),
+        "unregistered": len(expected - declared_names),
         "protected": len(protected),
         "wired": ["modeling_box_create"],
     }
