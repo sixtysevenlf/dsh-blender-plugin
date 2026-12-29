@@ -249,6 +249,11 @@
   - Out: 从 renderDocs 与真实路由测试输出派生，仅刷新所需版本字段，保留既有路由、计数、反例、历史建模验收与原始审批记录。不得以改文件名替代编译。
   - Verify: node scripts/check-behavior-matrix.mjs --release、node node_modules/vitest/vitest.mjs run tests/unit/js/contract/docs-generated.test.ts tests/integration/js/routes/success.test.ts、node scripts/gate.mjs、node scripts/check-win-helper.mjs --packed 均退出 0。离线安装并核对打包清单、运行时版本、Windows helper 版本及归档 SHA-256。
 
+- [ ] 1.50 修复 Alpha 3 路由矩阵采集依赖的旧版测试替身
+  - Scope: tests/integration/js/routes/{success,gate}.test.ts
+  - Out: 只修复状态测试的硬编码插件版本。保留实际 HTTP 请求、全部 29 条路由和五项检查，不改产品行为和历史建模证据。
+  - Verify: 将路由中返回的插件版本与运行时读取的插件版本作精确对照，先验证 Alpha 1 常量会造成失败。再从实际引擎版本来源构造替身。分别执行 node node_modules/vitest/vitest.mjs run tests/integration/js/routes/success.test.ts 和 node node_modules/vitest/vitest.mjs run tests/integration/js/routes/gate.test.ts 均退出 0，合计 145 行，状态证据为 3.1.0-alpha.3。
+
 ## Workflow follow-up
 
 - 原变更 `rebuild-agent-modeling-workflow` 的 4.0、4.3 任务描述保持有效；原 4.0 此次仅由集成 owner 扩展 `scripts/gen/python-registry.mjs`、`tests/contract/modeling/contract-generation.test.ts`、`tests/fixtures/modeling/contract-generation.json`，严格验证 `contracts/source/python.json` 新的 `target.internalDomains=['modeling']`，不增加旧可寻址域，单独登记生成的 `INTERNAL_DOMAINS`，保留旧基线摘要 `06ae144` 并独立复算开发后完整空集摘要，禁止删掉任何原对照，只有此次内容影响的 Python registry 变化；原 4.3 写现有范围内的 `contracts/source/python.json`、注册表和 Python 包、测试、`pyproject.toml`，仍由集成 owner 统一生成。
