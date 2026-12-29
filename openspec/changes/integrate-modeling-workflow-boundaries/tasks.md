@@ -254,6 +254,56 @@
   - Out: 只修复状态测试的硬编码插件版本。保留实际 HTTP 请求、全部 29 条路由和五项检查，不改产品行为和历史建模证据。
   - Verify: 将路由中返回的插件版本与运行时读取的插件版本作精确对照，先验证 Alpha 1 常量会造成失败。再从实际引擎版本来源构造替身。分别执行 node node_modules/vitest/vitest.mjs run tests/integration/js/routes/success.test.ts 和 node node_modules/vitest/vitest.mjs run tests/integration/js/routes/gate.test.ts 均退出 0，合计 145 行，状态证据为 3.1.0-alpha.3。
 
+- [ ] 1.51 在后台作业异常退出时保留真实的失败状态
+  - Scope: runtime/execution/headless/**、runtime/services/jobs/executors/headless.ts、tests/unit/js/headless-*.test.ts、tests/unit/js/queued-headless-core.test.ts、tests/integration/js/modeling/headless-script-failure.test.ts
+  - Out: 不接管 GUI，不吞掉异常、超时与取消，不将普通文本中的 Traceback 一律当错，不修改渲染或通用日志系统。
+  - Verify: node node_modules/vitest/vitest.mjs run tests/unit/js/headless-job-failures.test.ts tests/unit/js/headless-stages.test.ts 退出 0。真实 Blender 运行异常脚本后 wait 与 collect 终态为失败，普通脚本和已捕获异常仍可成功。
+
+- [ ] 1.52 执行前锁定验收范围，识别事后筛选与未核准排除
+  - Scope: blender/python/dsh_blender_runtime/workflow/gate/**、tests/unit/python/test_gate*.py、tests/integration/blender/modeling/gate_scope.py
+  - Out: 不把通过的对象倒推为完整验收集，不将声明例外当审批，不丢弃原审计事实，不改资产库、原规则包和用户决定。
+  - Verify: python -m pytest -q tests/unit/python/test_gate_scope.py 与 node scripts/modeling-bpy-fixture.mjs tests/integration/blender/modeling/gate_scope.py 退出 0。覆盖 50 件筛至 40 件、缺件、作用域变更、例外、完整复查及正常全量路径。
+
+- [ ] 1.53 未连接 GUI 时提供只读的本地帮助与发现
+  - Scope: src/tools/op/{execute,plan,session-read,offline-help,schema}.ts、tests/unit/js/modeling/offline-help.test.ts、tests/integration/js/modeling/offline-help.test.ts
+  - Out: 不注册额外工具、op 或路由，不伪造 GUI，不放行场景读写，不改 62 项实际可见性、DNN 及资产模块。
+  - Verify: node node_modules/vitest/vitest.mjs run tests/unit/js/modeling/offline-help.test.ts 退出 0。无 GUI 仍能读可用帮助及限制。非法名称不执行，带副作用的计划不得走帮助分支。
+
+- [ ] 1.54 对照参考、重测同一机位并独立复核未参与拟合的观察
+  - Scope: blender/python/dsh_blender_runtime/render/visualreport/**、tests/unit/python/test_visualreport*.py、tests/integration/blender/modeling/visual_review.py
+  - Out: 不动 DNN，不以掩膜指标充当真人评分，不用非等比或任意变形掩盖偏差，不将同一图或训练视角当成独立复核。
+  - Verify: python -m pytest -q tests/unit/python/test_visualreport_review.py 与 node scripts/modeling-bpy-fixture.mjs tests/integration/blender/modeling/visual_review.py 退出 0。检查有界配准、局部误差、不同版本的前后复测、保留视角独立证据与无效输入降级。
+
+- [ ] 1.55 核实最终交付文件清单和校验命令的实际结果
+  - Scope: blender/python/dsh_blender_runtime/export/deliver/**、tests/unit/python/test_deliver*.py、tests/integration/blender/modeling/delivery_consistency.py
+  - Out: 不写调用方现有工程或清单，不将文件存在等同质量通过，不忽略校验失败、过期哈希和遗漏文件，不改变授权、导出格式和资产库。
+  - Verify: python -m pytest -q tests/unit/python/test_delivery_consistency.py 与 node scripts/modeling-bpy-fixture.mjs tests/integration/blender/modeling/delivery_consistency.py 退出 0。完整回执可核，文件消失、替换、越界或最终校验失败均不可干净通过。
+
+- [ ] 1.56 减少后台反复轮询和重复输出，保留完整诊断的获取入口
+  - Scope: src/tools/run/{execute,presenter,present,schema,summary}.ts、tests/unit/js/run-*.test.ts、tests/integration/js/modeling/job-feedback.test.ts
+  - Out: submit 仍立即返回，保留 wait 超时语义、现有队列和 collect，禁止靠缓存省略写入与失败，不读取用户历史。
+  - Verify: node node_modules/vitest/vitest.mjs run tests/unit/js/run-feedback.test.ts 退出 0。一个 wait 可获取足够的终态、失败及产物摘要，大日志受限且可用 collect 明确取回，未完成的作业不误称已完成。
+
+- [ ] 1.57 在独占的工厂空场景中按建模动作声明执行后台批次
+  - Scope: blender/python/dsh_blender_runtime/modeling/actions/batch.py、tests/unit/python/test_modeling_batch.py、tests/integration/blender/modeling/headless_batch.py
+  - Out: 不接受调用方设置身份、授权、脚本、表达式或恢复状态。只使用已声明并获准的建模分派，保持资源引用与修订校验，不触达 GUI 或原工程，不把部分写入当成功。
+  - Verify: python -m pytest -q tests/unit/python/test_modeling_batch.py 与 node scripts/modeling-bpy-fixture.mjs tests/integration/blender/modeling/headless_batch.py 退出 0。真实空场景下创建、可调效果、求值复查、固化和新文件输出均可核对，错误及越权不输出成品。
+
+- [ ] 1.58 将受控批次连接到 blender_run 正式后台队列
+  - Scope: src/tools/run/{index,batch,schema,execute,presenter}.ts、src/modeling/operators/headless-batch.ts、src/tools/index.ts、src/plugin.ts、src/plugin-surfaces.ts、src/contracts/exec-context.ts、src/modeling/rollout.ts、tests/unit/js/modeling/headless-batch.test.ts、tests/integration/js/modeling/headless-batch.test.ts
+  - Out: 不增加工具、op 枚举或路由，不以用户输入决定身份或绕过开关，保留旧脚本、渲染和可见 GUI 边界，不更改已批准回放协议。
+  - Verify: node node_modules/vitest/vitest.mjs run tests/unit/js/modeling/headless-batch.test.ts 退出 0。正式归档经受控调用创建工厂场景并回读对象，验证无 GUI、禁用、无身份、未知动作、脚本注入、异常、只读回执及不覆盖源文件。
+
+- [ ] 1.59 提供 Web 与 Desktop 分端的显式试用开关与工作流诊断
+  - Scope: src/modeling/{rollout,activation}.ts、src/modeling/guidance/{native-catalog,preset,host-adapter}.ts、src/tools/session/{execute,index,presenter,schema}.ts、src/tools/index.ts、src/plugin.ts、src/plugin-surfaces.ts、src/host/context.ts、src/contracts/modeling-discovery.ts、src/tools/op/{index,execute,schema}.ts、tests/unit/js/modeling/activation.test.ts、tests/integration/js/modeling/activation.test.ts
+  - Out: 保持默认关闭，旧入口继续支持，不跳过未经验证的版本检查，不能由模型自启或以技能名称推断实际加载，状态不暴露隐私。原回放、知识及交付审批不变。
+  - Verify: node node_modules/vitest/vitest.mjs run tests/unit/js/modeling/activation.test.ts tests/integration/js/modeling/activation.test.ts 退出 0。分别对两端验证未配置、错误版本、兼容技能、用户显式启用及缺件，提供无 GUI 可读的版本、实际注册、可用数量和修复提示。
+
+- [ ] 1.60 补齐实装自检、单 Agent 复核、交付与回退说明
+  - Scope: docs/modeling/{user-guide,tasks-guide,evaluation-guide,rollout-and-rollback}.md、README.md、docs/zh/README.md、docs/操作教程.md、CHANGELOG.md、src/modeling/guidance/preset.ts、scripts/modeling-probes/alpha3-acceptance.mjs、tests/integration/js/modeling/alpha3-workflow.test.ts、docs/modeling/operator-retirement-audit.md、tests/fixtures/modeling/operator-retirement.json
+  - Out: 只由既有生成器同步审计引用，不改旧证据、知识正文批准、迁移结论与发布渠道，不联网、不操作用户日常配置或工程。
+  - Verify: node scripts/modeling-migration-audit.mjs --check、node scripts/gen.mjs --check、node scripts/check-doc-paths.mjs --enforce、node scripts/gate.mjs 退出 0。隔离实装后以公开工具进行后台建模、异常、帮助与复查，报告实测结果及未覆盖项。
+
 ## Workflow follow-up
 
 - 原变更 `rebuild-agent-modeling-workflow` 的 4.0、4.3 任务描述保持有效；原 4.0 此次仅由集成 owner 扩展 `scripts/gen/python-registry.mjs`、`tests/contract/modeling/contract-generation.test.ts`、`tests/fixtures/modeling/contract-generation.json`，严格验证 `contracts/source/python.json` 新的 `target.internalDomains=['modeling']`，不增加旧可寻址域，单独登记生成的 `INTERNAL_DOMAINS`，保留旧基线摘要 `06ae144` 并独立复算开发后完整空集摘要，禁止删掉任何原对照，只有此次内容影响的 Python registry 变化；原 4.3 写现有范围内的 `contracts/source/python.json`、注册表和 Python 包、测试、`pyproject.toml`，仍由集成 owner 统一生成。
