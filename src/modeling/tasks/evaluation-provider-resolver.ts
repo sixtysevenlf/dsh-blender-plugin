@@ -17,6 +17,7 @@ import type { RevisionProvider } from './freshness.js'
 import type { RecoveryProvider } from './rollup.js'
 
 export interface EvaluationProviderResolver {
+  invalidateScene?(): void
   providerFor(scope: EvaluationEvidenceScope): RevisionProvider | undefined
   resolveForCall?(
     scope: EvaluationEvidenceScope,
