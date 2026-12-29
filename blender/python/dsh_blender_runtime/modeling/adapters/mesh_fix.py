@@ -99,6 +99,14 @@ def _finite_number(value, label, lo, hi):
     return number
 
 
+def _persistence(value, required="bake"):
+    if value != required:
+        raise resources.ModelingError(
+            "invalid_params", "persistence must be " + required, {"persistence": value}
+        )
+    return required
+
+
 def _repair_action_list(value):
     if not isinstance(value, list) or not value:
         raise resources.ModelingError("invalid_params", "actions must be a non-empty list of repair action names")
@@ -114,6 +122,7 @@ def _repair_action_list(value):
 
 def _validate_repair_args(args, keys):
     params = {"target": resources.validate_ref(args["target"])}
+    params["persistence"] = _persistence(args.get("persistence"))
     if params["target"]["kind"] != "object":
         raise resources.ModelingError("invalid_params", "mesh repair target must be an object resource")
     if "actions" in keys:
@@ -139,6 +148,7 @@ def _decimate_mode(value):
 
 def _validate_decimate_args(args, keys):
     params = {"target": resources.validate_ref(args["target"])}
+    params["persistence"] = _persistence(args.get("persistence"))
     if params["target"]["kind"] != "object":
         raise resources.ModelingError("invalid_params", "mesh decimate target must be an object resource")
     has_ratio = "ratio" in keys
@@ -159,11 +169,11 @@ def validate_args(op, args):
         raise resources.ModelingError("invalid_params", "unknown mesh fix action", {"op": op})
     if not isinstance(args, dict):
         raise resources.ModelingError("invalid_params", "mesh fix arguments must be an object")
-    repair_keys = {"actions", "merge_threshold", "eps_area", "max_hole_edges"}
-    decimate_keys = {"ratio", "target_tris", "mode"}
+    repair_keys = {"actions", "merge_threshold", "eps_area", "max_hole_edges", "persistence"}
+    decimate_keys = {"ratio", "target_tris", "mode", "persistence"}
     allowed = {"target"} | (repair_keys if op == MESH_REPAIR else decimate_keys)
     keys = set(args)
-    missing = ["target"] if "target" not in keys else []
+    missing = [key for key in ("target", "persistence") if key not in keys]
     extra = sorted(key if isinstance(key, str) else repr(key) for key in keys - allowed)
     if missing or extra:
         raise resources.ModelingError(
@@ -177,7 +187,9 @@ def validate_args(op, args):
 
 
 def _intent_for(op, params):
-    parameters = {key: value for key, value in params.items() if key != "target"}
+    parameters = {
+        key: value for key, value in params.items() if key not in ("target", "persistence")
+    }
     return {
         "verb": op,
         "targets": [dict(params["target"])],
@@ -756,7 +768,7 @@ def _handle(op, args, context, apply, scene):
         "resources": [resolved.ref["id"], mesh_ref["id"]],
     }
     scope_refs = [dict(resolved.ref), dict(mesh_ref)]
-    call_params = {key: value for key, value in params.items() if key != "target"}
+    call_params = {key: value for key, value in params.items() if key not in ("target", "persistence")}
     actor = {"id": trusted["caller"]["id"], "role": trusted["caller"]["role"]}
     try:
         outcome = guarded_write.submit_coordinated(

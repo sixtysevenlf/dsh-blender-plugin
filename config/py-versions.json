@@ -58,8 +58,8 @@
       "sha256": "da2dc88ddf703d393dc70c1c6ddaa77af4a8a487df6c1aefa8206fb9589bb21c"
     },
     "geo": {
-      "version": "2.2.2",
-      "sha256": "77a484aea10eb307b9a3231a1c0cc32470363f441cc39753c5759f53b3f64c58"
+      "version": "2.2.3",
+      "sha256": "ee9ac8f3d69cff114c39ebf3cf86a3c43f111c70435dcd8eddfac93ff8b5e705"
     },
     "human": {
       "version": "2.0.1",
@@ -146,8 +146,8 @@
       "sha256": "3d85a707d246ff8fdd8ebd8e0ffa1edc01ab9fe8303007c178e1cfe89036e7d0"
     },
     "surface": {
-      "version": "3.0.3",
-      "sha256": "24ca285bed58a74eeb0ee1b893efb90285795dd15fdccfcea7bf4750dbee7d8c"
+      "version": "3.0.4",
+      "sha256": "35d21ebc950780fb4b78a00a7239b68210001ce04e0684baad861ffd91dd7e06"
     },
     "sweep": {
       "version": "2.0.1",

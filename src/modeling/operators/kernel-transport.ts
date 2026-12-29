@@ -11,11 +11,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
-import {
-  isGraphModelingOp,
-  issueKernelRouteEvidence,
-  type KernelRouteEvidence,
-} from '../../contracts/modeling-op.js'
+import { issueKernelRouteEvidence, type KernelRouteEvidence } from '../../contracts/modeling-op.js'
 import type { GatewayBinding } from '../../host/gateway-binding.js'
 import { callerFromExec } from '../../host/exec-context.js'
 import { activeDelegation, type Delegation } from '../../host/native-delegation.js'
@@ -38,6 +34,11 @@ import {
 } from './adapters.js'
 import { graphImplementationOps } from './graph-readiness.js'
 import { createOperatorInvoker, type OperatorCoordinationOptions } from './invoker.js'
+import {
+  filterGatedKernelOps,
+  migrationCategoryOf,
+  migrationImplementationOps,
+} from './migration-readiness.js'
 import { rejectedReceipt } from './receipt.js'
 import {
   actionDescriptor,
@@ -58,12 +59,16 @@ const BASE_P_OPS = P_DESCRIPTORS.filter(
   (entry) =>
     !entry.op.startsWith('modeling_gn_') &&
     entry.op !== 'modeling_evaluate' &&
-    !isCreationOp(entry.op),
+    !isCreationOp(entry.op) &&
+    migrationCategoryOf(entry.op) === null,
 ).map((entry) => entry.op)
 const CREATION_P_OPS = P_DESCRIPTORS.filter((entry) => isCreationOp(entry.op)).map(
   (entry) => entry.op,
 )
 const GRAPH_P_OPS = P_DESCRIPTORS.filter((entry) => entry.op.startsWith('modeling_gn_')).map(
+  (entry) => entry.op,
+)
+const MIGRATION_P_OPS = P_DESCRIPTORS.filter((entry) => migrationCategoryOf(entry.op) !== null).map(
   (entry) => entry.op,
 )
 export interface KernelReadinessOptions {
@@ -175,6 +180,7 @@ export function resolveKernelReadiness(options: KernelReadinessOptions = {}): Ke
   const gateway = gatewayCapabilityReady(gatewayPath, exists, readText)
   const baseOps = kernelImplementationOps(dispatchPath, exists, readText)
   let graphOps: string[] = []
+  let migrationOps: string[] = []
   if (baseOps.length > 0) {
     let dispatchText: string
     try {
@@ -184,6 +190,13 @@ export function resolveKernelReadiness(options: KernelReadinessOptions = {}): Ke
     }
     if (dispatchText.length > 0) {
       graphOps = graphImplementationOps(dispatchPath, dispatchText, exists, readText, GRAPH_P_OPS)
+      migrationOps = migrationImplementationOps(
+        dispatchPath,
+        dispatchText,
+        exists,
+        readText,
+        MIGRATION_P_OPS,
+      )
     }
   }
   const ops = [...baseOps, ...graphOps]
@@ -199,6 +212,7 @@ export function resolveKernelReadiness(options: KernelReadinessOptions = {}): Ke
       }
     }
   }
+  ops.push(...migrationOps)
   const kernel = baseOps.length > 0
   return { ready: gateway && kernel, gateway, kernel, ops }
 }
@@ -488,21 +502,7 @@ function buildKernelTransportBinding(
 ): ModelingOpBinding | undefined {
   const readiness = resolveKernelReadiness(options.readiness)
   if (!readiness.ready) return undefined
-  const coreOps = readiness.ops.filter((op) => !isCreationOp(op))
-  const baseOps = coreOps.filter((op) => !isGraphModelingOp(op))
-  const graphSelection = options.workflow.graphActions(
-    () => baseOps,
-    () => coreOps,
-  )
-  const creationOps = readiness.ops.filter(isCreationOp)
-  const primitiveSelection = options.workflow.primitiveActions(
-    () => graphSelection,
-    () => [...graphSelection, ...creationOps],
-  )
-  const allowedOps = options.workflow.evaluationEvidence(
-    () => primitiveSelection.filter((op) => op !== 'modeling_evaluate'),
-    () => primitiveSelection,
-  )
+  const allowedOps = filterGatedKernelOps(readiness.ops, options.workflow)
   const evidence: KernelRouteEvidence[] = []
   for (const op of allowedOps) {
     const descriptor = actionDescriptor(op)

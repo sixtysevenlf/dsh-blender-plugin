@@ -29,6 +29,10 @@
 
 当前 `contracts/source/modeling.json` 的 SHA-256 为 `dbf95f60598ca950cb54f0bf47ea677b65ade2db86e5549f3916ace029bae401`。此前初始 17 项、`0ea8875bce2466ed7d86a26806fc0a85e778d9f72c4ee2618f1fce8e176683fe` 摘要、2026-12-26 复核记录、`6822cebdbaa20648effed4920871b1c6f47455ed2f4c038b861f2cad00dcaa1b` 的 28 项并集说明以及 `43b1f1e60e008a9ddd985de875b30b7e9999caa96c7b5d45414464e7960bbe3f` 的 29 项并集说明均保留原样；本节记录在其后末尾唯一追加的写动作 `modeling_box_create`，完整并集为 30 个动作（Host 8、Blender 会话 22），P 动作共 22 个。该动作归属 P、层级 `blender-session`、效果 `write`、角色 `[main, sub]`，参数按声明顺序精确为 `length_mm:length_mm`、`width_mm:length_mm`、`height_mm:length_mm`、`x_mm?:gn_number`、`y_mm?:gn_number`、`z_mm?:gn_number`、`name?:text`、`persistence:persistence`；`x_mm`、`y_mm`、`z_mm` 为可选数值且默认 `0`，`name` 为可选文本，`persistence` 必填并固定为 `bake`。适用错误集合及顺序与原 `modeling_bevel_add` 完全相同，不新增错误码。尺寸与位置统一按毫米声明，进入既有几何函数时换算为米；该动作只声明新建基体，旧 29 项证据或旧开关都不能激活它。声明仍为 `declaration-only`，本节仅记录生成声明，不表示产品已启用、实际产品验收或真实 Blender 证据。
 
+## 2026-12-29 · 增量迁移动作与纯计算通道
+
+当前 `contracts/source/modeling.json` 的 SHA-256 为 `0a13ce72842131a525dd46e017a8fd9c702fd4bb316546aa0d843de3095acdca`。此前初始 17 项、`0ea8875bce2466ed7d86a26806fc0a85e778d9f72c4ee2618f1fce8e176683fe` 摘要、2026-12-26 复核记录、`6822cebdbaa20648effed4920871b1c6f47455ed2f4c038b861f2cad00dcaa1b` 的 28 项并集说明、`43b1f1e60e008a9ddd985de875b30b7e9999caa96c7b5d45414464e7960bbe3f` 的 29 项并集说明以及 `dbf95f60598ca950cb54f0bf47ea677b65ade2db86e5549f3916ace029bae401` 的 30 项并集说明均保留原样；本节记录在其后纯增量追加的 26 个 P 场景动作与 6 个 C 纯计算只读动作，完整并集为 62 个动作（H 8、P 48、C 6）。新增 P 26 个：7 个 `modeling_effect_*`（`modeling_effect_list` 只读，其余写）、13 个立即几何动作、`modeling_join_world_space`、2 个 `modeling_mesh_*` 与 3 个 `modeling_sculpt_*`，均归属 P、层级 `blender-session`、角色 `[main, sub]`，写入沿用既有写错误集合（`modeling_effect_add`、`modeling_effect_move`、`modeling_effect_bake` 另含 `modeling_invalid_order`），不新增错误码。新增 C 6 个：`modeling_surface_spec_normalize`、`modeling_surface_mesh_data`、`modeling_shape_plan`、`modeling_shape_draft`、`modeling_shape_draft_check` 与 `modeling_shape_help`，均归属 C、层级 `pure-compute`、效果 `read`、角色 `[main, sub]`，适用错误仅 `invalid_params`、`caller_identity_required`、`scope_forbidden` 与 `unsupported`；纯计算只读，不能走 P 的 Blender 会话路由、不申请或获得修改租约。新增类型描述符支持有界数组 `$array`（`minItems`、可选 `maxItems` 与 `uniqueItems: true`）、可选字段记录 `$fields`（字段类型映射与 `required` 列表）以及仅用于真实算法 spec/record 的 `bounded data object`（`formula_input` 仅用于 `modeling_surface_spec_normalize.spec`、`modeling_surface_mesh_data.spec` 与 `modeling_shape_draft_check.record`）。声明仍为 `declaration-only`，不表示新增动作已启用或 Python 处理器已实现，不声明正式验收。
+
 ## 入口与知识
 
 H 负责 `blender-modeling` 预设和同名原生 Skill，保留现有 `blender-all`。入口为 [SKILL.md](../../skills/blender-modeling/SKILL.md)，目录按 `foundation`、`method`、`recipe` 解析。下面只登记本次冻结的资源 id，正文和标签仍归各文件所有，不预先认定内容验收。
@@ -71,6 +75,38 @@ I 维护权威声明和版本。新名以 `modeling_` 开头，统一由 `blende
 | `modeling_gn_value` | P | write | `target:resource, tree:resource, identifier:text, value:gn_number` | 为指定对象单独设置节点组实例控制值 |
 | `modeling_evaluate` | P | read | `target:resource, task_id:id, acceptance_version:revision` | 为指定任务与验收版本记录当前对象的几何观察及独立质量判定 |
 | `modeling_box_create` | P | write | `length_mm:length_mm, width_mm:length_mm, height_mm:length_mm, x_mm?:gn_number, y_mm?:gn_number, z_mm?:gn_number, name?:text, persistence:persistence` | 按毫米尺寸与中心位置新建长方体，返回独立的对象和网格引用 |
+| `modeling_effect_list` | P | read | `target:resource` | 查看对象的可调效果、栈顺序与修改器引用 |
+| `modeling_effect_add` | P | write | `target:resource, effect:effect_kind, parameters:effect_options, persistence:persistence` | 添加倒角、布尔、细分、实体化、镜像或阵列，显式选择保留或固化。布尔保留切割体 |
+| `modeling_effect_set` | P | write | `target:resource, modifier:resource, parameters:effect_options` | 按修改器引用修改非空参数子集，保持其他栈项 |
+| `modeling_effect_move` | P | write | `target:resource, modifier:resource, index:index` | 把效果移到指定的从零开始的栈位置 |
+| `modeling_effect_enable` | P | write | `target:resource, modifier:resource, enabled:bool` | 启用或停用指定修改器的求值 |
+| `modeling_effect_remove` | P | write | `target:resource, modifier:resource` | 移除指定效果，保留对象和其他修改器 |
+| `modeling_effect_bake` | P | write | `target:resource, modifier:resource, persistence:persistence` | 只固化指定效果并取得新基础几何 |
+| `modeling_cylinder_create` | P | write | `p0_mm:point_data, p1_mm:point_data, radius_mm:length_mm, radius2_mm?:gn_number, segments?:segments, name?:text, persistence:persistence` | 按两个端点和半径创建圆柱或圆台，长度为毫米 |
+| `modeling_prism_create` | P | write | `profile_mm:profile_data, axis:upper_axis, a0_mm:gn_number, a1_mm:gn_number, name?:text, persistence:persistence` | 沿轴在两个位置之间拉伸二维轮廓，坐标为毫米 |
+| `modeling_loft_create` | P | write | `rings_mm:rings_data, cap?:bool, name?:text, persistence:persistence` | 在等点数的三维截面之间放样，坐标为毫米 |
+| `modeling_stack_create` | P | write | `sections_mm:sections_data, axis?:upper_axis, cap?:bool, name?:text, persistence:persistence` | 沿轴叠放多个位置和等点数轮廓，坐标为毫米 |
+| `modeling_boolean_cut` | P | write | `target:resource, cutter:resource, operation?:boolean_operation, solver?:solver_mode, persistence:persistence` | 立即执行布尔并保留切割对象 |
+| `modeling_hole_cut` | P | write | `target:resource, holes_mm:holes_data, persistence:persistence` | 按中心、轴、半径和长度切孔，长度为毫米 |
+| `modeling_slots_cut` | P | write | `target:resource, slots_mm:slots_data, persistence:persistence` | 按每个槽的 XYZ 三对毫米范围切槽 |
+| `modeling_bevel_bake` | P | write | `target:resource, width_mm:length_mm, segments?:segments, angle_deg?:angle_deg, persistence:persistence` | 直接对基础几何倒角，宽度为毫米，不添加可调栈项 |
+| `modeling_shade_auto` | P | write | `target:resource, angle_deg?:angle_deg, persistence:persistence` | 按角度标锐边并设置平滑着色 |
+| `modeling_shade_flat` | P | write | `target:resource, persistence:persistence` | 设置平面着色并复查求值结果 |
+| `modeling_normals_recalc` | P | write | `target:resource, persistence:persistence` | 统一基础网格法线方向 |
+| `modeling_mirror_create` | P | write | `target:resource, axis?:upper_axis, name?:text, persistence:persistence` | 沿指定轴生成独立镜像对象，保留原对象 |
+| `modeling_array_create` | P | write | `target:resource, count:segments, offset_mm:point_data, name?:text, persistence:persistence` | 按毫米偏移生成独立阵列对象，保留原对象 |
+| `modeling_join_world_space` | P | write | `targets:join_targets, name?:text, consume_sources:bool, persistence:persistence` | 保留世界变换，把后续对象合入首项；须明确消耗来源对象 |
+| `modeling_mesh_repair` | P | write | `target:resource, actions?:repair_list, merge_threshold?:gn_number, eps_area?:gn_number, max_hole_edges?:index, persistence:persistence` | 在检查点保护下修复网格，合并距离和面积按场景单位 |
+| `modeling_mesh_decimate` | P | write | `target:resource, ratio?:gn_number, target_tris?:segments, mode?:decimate_mode, persistence:persistence` | 按比例或目标三角面数减面并复核拓扑 |
+| `modeling_sculpt_remesh` | P | write | `target:resource, mode?:remesh_mode, voxel_size?:gn_number, max_cells?:segments, octree_depth?:index, persistence:persistence` | 重建拓扑，体素边长为场景单位，省略时自动选择 |
+| `modeling_sculpt_multires` | P | write | `target:resource, levels:segments, persistence:persistence` | 添加多级细分并保留可调修改器 |
+| `modeling_sculpt_displace` | P | write | `target:resource, strokes:sculpt_strokes, use_mask?:bool, persistence:persistence` | 按有限笔划变形基础网格，位置与半径按场景单位 |
+| `modeling_surface_spec_normalize` | C | read | `spec:formula_input` | 无场景计算，规范化曲面规格并返回摘要 |
+| `modeling_surface_mesh_data` | C | read | `spec:formula_input` | 无场景计算，从规格生成顶点和面数据 |
+| `modeling_shape_plan` | C | read | `object_class?:text, family?:text` | 按类别与族查询形状分析方法，无场景依赖 |
+| `modeling_shape_draft` | C | read | `object_class?:text, hint?:text` | 生成可修订的形状分析草稿，无场景依赖 |
+| `modeling_shape_draft_check` | C | read | `record:formula_input` | 检查形状草稿的证据和结构，不写场景 |
+| `modeling_shape_help` | C | read | `` | 查询形状分析方法和适用边界 |
 
 主 Agent 控制建卡、分配、改验收、重开和完成。子 Agent 只在其分配范围读取、汇报进度和提交证据。`assignee` 只描述分配目标。父项完成要求版本、依赖和所有必需子项有效。进度中的阻塞和待恢复都不能当作完成。
 

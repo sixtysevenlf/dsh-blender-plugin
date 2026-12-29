@@ -4,9 +4,9 @@
  */
 
 export type OperatorRole = 'main' | 'sub'
-export type OperatorTier = 'host-local' | 'blender-session'
+export type OperatorTier = 'host-local' | 'blender-session' | 'pure-compute'
 export type OperatorEffect = 'read' | 'write'
-export type OperatorOwner = 'H' | 'P'
+export type OperatorOwner = 'H' | 'P' | 'C'
 export type OperatorPersistence = 'keep_live' | 'bake'
 export type OperatorSceneChanged = boolean | 'unknown'
 export type OperatorRecovery = 'rejected_before_write' | 'compensated' | 'needs_recovery'
@@ -81,6 +81,12 @@ export interface OperatorWriteRequest {
   taskId: string | null
   acceptanceVersion: number | null
   revises: boolean
+  /** 合并等有序动作的完整目标列表（保持请求顺序）。 */
+  orderedTargets: OperatorResourceRef[]
+  /** join_world_space 的显式 consume_sources 事实。 */
+  consumesSources: boolean
+  /** 独立复制动作的源对象（仅被读取，不推进）。 */
+  copySource: OperatorResourceRef | null
 }
 
 /** Invoker 从已校验参数提取的读请求事实。 */

@@ -9,6 +9,7 @@ stay pure and testable.
 
 import json
 import math
+import re
 
 from .. import checkpoint, observe, resources, revisions, writesets
 
@@ -35,6 +36,7 @@ _COUNT_KEYS = (
     "objects",
     "instances",
 )
+_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 _ROLES = ("main", "sub")
 _RECOVERY_STATES = ("rejected_before_write", "compensated", "needs_recovery")
 
@@ -736,3 +738,136 @@ def create_single_object(scene, mesh, name, owner=None, collection=None):
     except Exception as error:
         restored = batch.rollback()
         return {"ok": False, "error": error, "restored": restored}
+
+
+def valid_vec3(value):
+    return (
+        isinstance(value, (list, tuple))
+        and len(value) == 3
+        and all(is_finite(item) for item in value)
+    )
+
+
+def valid_bounds(bounds):
+    if not isinstance(bounds, dict):
+        return False
+    for key in ("min", "max", "size"):
+        if not valid_vec3(bounds.get(key)):
+            return False
+    low, high, size = bounds["min"], bounds["max"], bounds["size"]
+    for index in range(3):
+        if float(high[index]) < float(low[index]) - 1e-9:
+            return False
+        expected = float(high[index]) - float(low[index])
+        if abs(float(size[index]) - expected) > max(1e-6, abs(expected) * 1e-5):
+            return False
+    return True
+
+
+def valid_counts(counts):
+    if not isinstance(counts, dict):
+        return False
+    for key in _COUNT_KEYS:
+        if key in counts:
+            value = counts[key]
+            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                return False
+    if counts.get("objects") != 1 or counts.get("instances") != 0:
+        return False
+    for key in ("vertices", "edges", "faces", "triangles"):
+        value = counts.get(key)
+        if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+            return False
+    return True
+
+
+def verify_observation(value, target_ref, *, mesh_ref=None, require_mesh=False):
+    if not isinstance(value, dict):
+        raise ValueError("observation is invalid")
+    if resources.validate_ref(value.get("target")) != target_ref:
+        raise ValueError("observation target does not match")
+    if value.get("view") != "evaluated" or value.get("coverage") != "complete":
+        raise ValueError("observation view or coverage is incomplete")
+    digest = value.get("digest")
+    if not isinstance(digest, str) or not _SHA256_RE.match(digest):
+        raise ValueError("observation digest is invalid")
+    revisions = value.get("revisions")
+    if not isinstance(revisions, dict) or revisions.get(target_ref["id"]) != target_ref["revision"]:
+        raise ValueError("observation revisions do not cover the target")
+    if require_mesh:
+        if mesh_ref is None or resources.validate_ref(mesh_ref)["kind"] != "mesh":
+            raise ValueError("observation mesh reference is invalid")
+        if revisions.get(mesh_ref["id"]) != mesh_ref["revision"]:
+            raise ValueError("observation revisions do not cover the mesh")
+    data = value.get("data")
+    if not isinstance(data, dict) or data.get("space") != "world" or data.get("empty") is not False:
+        raise ValueError("observation data is incomplete")
+    if not valid_counts(data.get("counts")):
+        raise ValueError("observation counts are invalid")
+    if not valid_bounds(data.get("bounds")):
+        raise ValueError("observation bounds are invalid")
+    for raw_key in ("vertices", "edges", "faces", "material_indices", "normals"):
+        if raw_key in data:
+            raise ValueError("observation data leaks raw arrays")
+    return value
+
+
+def verify_artifacts(artifacts, observations):
+    if not isinstance(artifacts, list) or len(artifacts) != len(observations):
+        raise ValueError("observation artifacts are missing")
+    for artifact, observation in zip(artifacts, observations):
+        target = observation["target"]
+        expected = {"id": "obs-" + target["id"], "kind": "observation", "reference": observation["digest"]}
+        if not isinstance(artifact, dict) or artifact != expected:
+            raise ValueError("observation artifact does not match")
+
+
+def mesh_geometry_counts(ob):
+    mesh = getattr(ob, "data", None)
+    vertices = getattr(mesh, "vertices", None)
+    edges = getattr(mesh, "edges", None)
+    polygons = getattr(mesh, "polygons", None)
+    if vertices is None or edges is None or polygons is None:
+        return None
+    triangles = 0
+    for polygon in polygons:
+        triangles += max(0, len(getattr(polygon, "vertices", ())) - 2)
+    return {
+        "vertices": len(vertices),
+        "edges": len(edges),
+        "faces": len(polygons),
+        "triangles": triangles,
+        "objects": 1,
+        "instances": 0,
+    }
+
+
+def mesh_world_bounds(ob):
+    mesh = getattr(ob, "data", None)
+    matrix = getattr(ob, "matrix_world", None)
+    vertices = getattr(mesh, "vertices", None)
+    if matrix is None or vertices is None or len(vertices) == 0:
+        return None
+    points = [matrix @ vertex.co for vertex in vertices]
+    low = [min(float(point[index]) for point in points) for index in range(3)]
+    high = [max(float(point[index]) for point in points) for index in range(3)]
+    return {"min": low, "max": high, "size": [high[index] - low[index] for index in range(3)]}
+
+
+def verify_mesh_observation(ob, observation):
+    counts = mesh_geometry_counts(ob)
+    bounds = mesh_world_bounds(ob)
+    if counts is None or bounds is None:
+        raise ValueError("resolved mesh geometry is unavailable")
+    observed_counts = observation["data"]["counts"]
+    for key, value in counts.items():
+        if observed_counts.get(key) != value:
+            raise ValueError("observation counts do not match the resolved mesh")
+    observed_bounds = observation["data"]["bounds"]
+    for key in ("min", "max", "size"):
+        actual = observed_bounds[key]
+        expected = bounds[key]
+        for index in range(3):
+            tolerance = max(1e-5, abs(expected[index]) * 1e-5)
+            if abs(float(actual[index]) - expected[index]) > tolerance:
+                raise ValueError("observation bounds do not match the resolved mesh")

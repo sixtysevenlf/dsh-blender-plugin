@@ -165,6 +165,37 @@ def assert_evidence_bundle(bundle_dict, *, role, version, pack):
     return bundle, payload
 
 
+def assert_host_delivery_contract(result, geometry_payload, verdict_payload):
+    """The Host 1.31 delivery bridge consumes exactly these real assessment fields."""
+    assert DIGEST_RE.fullmatch(geometry_payload["digest"])
+    assert geometry_payload["coverage"]["status"] == "complete"
+    results = verdict_payload["results"]
+    assert isinstance(results, list) and results
+    required_rules = verdict_payload["required_rules"]
+    assert isinstance(required_rules, list) and required_rules
+    assert all(isinstance(rule, str) and rule for rule in required_rules)
+    assert isinstance(verdict_payload["required_coverage"], list)
+    result_finding_ids = []
+    for item in results:
+        assert set(item) == {"rule_id", "outcome", "coverage", "findings"}
+        assert item["outcome"] in ("pass", "fail", "degraded")
+        assert item["coverage"]["status"] in ("complete", "partial", "unavailable")
+        for finding in item["findings"]:
+            assert set(finding) == {"finding_id", "rule_id", "code", "message", "locator"}
+            result_finding_ids.append(finding["finding_id"])
+    declared = [finding["finding_id"] for finding in verdict_payload["findings"]]
+    assert sorted(result_finding_ids) == sorted(declared)
+    state = verdict_payload["state"]
+    delivery = result["assessment"]["delivery"]
+    coverage_status = verdict_payload["coverage"]["status"]
+    if state == "degraded":
+        assert coverage_status != "complete" and delivery != "released"
+    if coverage_status != "complete":
+        assert delivery != "released"
+    if delivery == "released":
+        assert state in ("pass", "fail") and coverage_status == "complete"
+
+
 def assert_observation(result, target, *, expected_counts, expected_empty=False):
     assert len(result["observations"]) == 1
     observation = result["observations"][0]
@@ -234,6 +265,7 @@ def assert_success(result, target, *, task_id, version, expected_counts, expecte
     assert observation["revisions"] == expected_revisions
     assert verdict.coverage.value in ("partial", "unavailable")
     assert verdict_payload["state"] in ("pass", "fail", "degraded")
+    assert_host_delivery_contract(result, geometry_payload, verdict_payload)
     artifacts = result["artifacts"]
     assert len(artifacts) == 2
     by_kind = {}

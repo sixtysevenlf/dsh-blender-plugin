@@ -220,6 +220,32 @@ def _make_component(cid, c, suffix=""):
     return ob
 
 
+def _plan_build_recipe(pl, replace):
+    import sys
+    recipes = sys.modules.get("dsh_blender_runtime.modeling.recipes")
+    ctx = recipes.active_context() if recipes is not None else None
+    if ctx is None:
+        return None
+    result = recipes.dispatch(recipes.OP_PLAN_BUILD, {
+        "plan": pl.get("raw") or {}, "replace": bool(replace),
+    }, ctx)
+    if result.get("ok") and isinstance(result.get("domain"), dict):
+        merged = dict(result)
+        for key, value in result["domain"].items():
+            merged.setdefault(key, value)
+        env = pl.get("envelope")
+        if env and _kernel() is not None:
+            try:
+                _contract_api["register_envelope"](
+                    "plan_env", env["min"], env["max"], list(merged.get("objects") or []),
+                    "由 plan 编译时建")
+                merged["envelope_check"] = json.loads(_contract_api["check_envelope"]("plan_env"))["envelopes"][0]
+            except Exception:
+                merged["envelope_check"] = None
+        return merged
+    return result
+
+
 def p_build(dry_run=True, replace=True):
     st = _store()
     pl = st["plan"]
@@ -252,6 +278,9 @@ def p_build(dry_run=True, replace=True):
     if dry_run:
         return _dump({"ok": True, "dry_run": True, "would_create": created, "skipped": skipped,
                    "diagnostics": d["diagnostics"]})
+    _recipe = _plan_build_recipe(pl, replace)
+    if _recipe is not None:
+        return _dump(_recipe)
     if replace:
         for cid in comps:
             for suf in [""] + ["_%d" % i for i in range(1, 33)]:

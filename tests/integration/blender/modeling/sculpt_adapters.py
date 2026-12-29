@@ -238,7 +238,7 @@ def voxel_remesh_public_path():
     old_raw = observe.observe(obj_ref, "evaluated")
     old_finding, old_verdict, old_declaration = cube_finding_and_verdict(old_raw)
     context = trusted()
-    params = {"target": obj_ref, "voxel_size": 0.25}
+    params = {"target": obj_ref, "voxel_size": 0.25, "persistence": "bake"}
     plan = sculpt.build_write_plan(sculpt.SCULPT_REMESH, params, context, scene=scene)
     assert plan["exclusive_scope"] is True and plan["requires_checkpoint"] is True
     assert set(plan["writes"]) == {obj_ref["id"], mesh_ref["id"]}
@@ -290,7 +290,7 @@ def multires_public_path():
     old_raw = observe.observe(obj_ref, "evaluated")
     _finding, old_verdict, old_declaration = cube_finding_and_verdict(old_raw)
     context = trusted()
-    params = {"target": obj_ref, "levels": 2}
+    params = {"target": obj_ref, "levels": 2, "persistence": "keep_live"}
     plan = sculpt.build_write_plan(sculpt.SCULPT_MULTIRES, params, context, scene=scene)
     assert plan["writes"] == [obj_ref["id"]] and plan["affected"] == [obj_ref["id"]]
     assert plan["creates_modifier"] is True and plan["requires_checkpoint"] is True
@@ -338,7 +338,11 @@ def displace_public_path():
     old_raw = observe.observe(obj_ref, "evaluated")
     _finding, old_verdict, old_declaration = cube_finding_and_verdict(old_raw)
     context = trusted()
-    params = {"target": obj_ref, "strokes": [{"points": [[0, 0, 0]], "radius": 0.5, "strength": 0.8}]}
+    params = {
+        "target": obj_ref,
+        "strokes": [{"points": [[0, 0, 0]], "radius": 0.5, "strength": 0.8}],
+        "persistence": "bake",
+    }
     plan = sculpt.build_write_plan(sculpt.SCULPT_DISPLACE, params, context, scene=scene)
     assert set(plan["writes"]) == {obj_ref["id"], mesh_ref["id"]}
     assert plan["intent"]["persistence"] == "bake"
@@ -387,42 +391,55 @@ def rejects_unsuitable_targets_and_scopes():
         assert checkpoint_clean(scene)
         checks[label] = code
 
-    rejected(sculpt.SCULPT_REMESH, {"target": {**obj_ref, "revision": 2}}, "modeling_revision_conflict", "stale_ref")
+    rejected(sculpt.SCULPT_REMESH,
+             {"target": {**obj_ref, "revision": 2}, "persistence": "bake"},
+             "modeling_revision_conflict", "stale_ref")
     missing = resources.make_ref(resources.new_resource_id(), "object", 1, 0)
-    rejected(sculpt.SCULPT_REMESH, {"target": missing}, "modeling_resource_missing", "missing_ref")
-    rejected(sculpt.SCULPT_REMESH, {"target": mesh_ref}, "invalid_params", "wrong_kind")
-    rejected(sculpt.SCULPT_REMESH, {"target": obj_ref, "mode": "quad"}, "invalid_params", "bad_mode")
-    rejected(sculpt.SCULPT_REMESH, {"target": obj_ref, "voxel_size": 0.00001}, "invalid_params", "voxel_budget")
+    rejected(sculpt.SCULPT_REMESH, {"target": missing, "persistence": "bake"},
+             "modeling_resource_missing", "missing_ref")
+    rejected(sculpt.SCULPT_REMESH, {"target": mesh_ref, "persistence": "bake"}, "invalid_params", "wrong_kind")
+    rejected(sculpt.SCULPT_REMESH, {"target": obj_ref, "mode": "quad", "persistence": "bake"},
+             "invalid_params", "bad_mode")
+    rejected(sculpt.SCULPT_REMESH, {"target": obj_ref, "voxel_size": 0.00001, "persistence": "bake"},
+             "invalid_params", "voxel_budget")
+    rejected(sculpt.SCULPT_REMESH, {"target": obj_ref}, "invalid_params", "missing_persistence")
+    rejected(sculpt.SCULPT_REMESH, {"target": obj_ref, "persistence": "keep_live"},
+             "invalid_params", "wrong_persistence")
     empty_mesh = bpy.data.meshes.new("EmptyMesh")
     empty_ob = link_object("EmptyObject", empty_mesh)
     resources.adopt(empty_mesh, "mesh", scene=scene)
     empty_ref = resources.adopt(empty_ob, "object", scene=scene)
-    rejected(sculpt.SCULPT_REMESH, {"target": empty_ref}, "unsupported", "empty_mesh_remesh")
-    rejected(sculpt.SCULPT_MULTIRES, {"target": empty_ref, "levels": 2}, "unsupported", "empty_mesh_multires")
+    rejected(sculpt.SCULPT_REMESH, {"target": empty_ref, "persistence": "bake"}, "unsupported", "empty_mesh_remesh")
+    rejected(sculpt.SCULPT_MULTIRES, {"target": empty_ref, "levels": 2, "persistence": "keep_live"},
+             "unsupported", "empty_mesh_multires")
     plain = bpy.data.objects.new("PlainEmpty", None)
     scene.collection.objects.link(plain)
     plain_ref = resources.adopt(plain, "object", scene=scene)
-    rejected(sculpt.SCULPT_REMESH, {"target": plain_ref}, "unsupported", "non_mesh_object")
+    rejected(sculpt.SCULPT_REMESH, {"target": plain_ref, "persistence": "bake"}, "unsupported", "non_mesh_object")
     shared_mesh = cube_mesh("SharedMesh")
     link_object("SharedA", shared_mesh)
     shared_b = link_object("SharedB", shared_mesh)
     resources.adopt(shared_mesh, "mesh", scene=scene)
     shared_ref = resources.adopt(shared_b, "object", scene=scene)
     assert shared_mesh.users == 2
-    rejected(sculpt.SCULPT_REMESH, {"target": shared_ref}, "scope_conflict", "shared_mesh")
+    rejected(sculpt.SCULPT_REMESH, {"target": shared_ref, "persistence": "bake"}, "scope_conflict", "shared_mesh")
     mod_mesh = cube_mesh("ModMesh")
     mod_ob = link_object("ModObject", mod_mesh)
     resources.adopt(mod_mesh, "mesh", scene=scene)
     mod_ref = resources.adopt(mod_ob, "object", scene=scene)
     mod_ob.modifiers.new("Bevel", "BEVEL")
-    rejected(sculpt.SCULPT_REMESH, {"target": mod_ref}, "unsupported", "existing_modifier")
+    rejected(sculpt.SCULPT_REMESH, {"target": mod_ref, "persistence": "bake"}, "unsupported", "existing_modifier")
     resource_scope = {
         "id": "session-1",
         "kind": "resources",
         "resources": [obj_ref["id"], mesh_ref["id"]],
     }
     scoped = sculpt.execute_write(
-        sculpt.SCULPT_REMESH, {"target": obj_ref}, trusted(scope=resource_scope), scene=scene, algorithm=MatureAlgorithm()
+        sculpt.SCULPT_REMESH,
+        {"target": obj_ref, "persistence": "bake"},
+        trusted(scope=resource_scope),
+        scene=scene,
+        algorithm=MatureAlgorithm(),
     )
     expect_rejected("scope_forbidden", scoped)
     checks["non_exclusive_scope"] = "scope_forbidden"
@@ -434,7 +451,7 @@ def coordination_blocks_conflicting_writer_then_recovers():
     reset()
     scene, cube, _ob, mesh_ref, obj_ref = adopt_cube("CoordMesh", "CoordObject")
     context = trusted()
-    params = {"target": obj_ref, "voxel_size": 0.25}
+    params = {"target": obj_ref, "voxel_size": 0.25, "persistence": "bake"}
     plan = sculpt.build_write_plan(sculpt.SCULPT_REMESH, params, context, scene=scene)
     lease = guarded_write._COORDINATOR.acquire({"id": "other-actor", "role": "main"}, plan)
     assert lease["ok"] is True
@@ -463,7 +480,7 @@ def compensates_post_write_failure_and_retries():
     pre_obj_digest = checkpoint.resource_digest(obj_ref, scene=scene)
     pre_mesh_digest = checkpoint.resource_digest(mesh_ref, scene=scene)
     context = trusted()
-    params = {"target": obj_ref, "voxel_size": 0.25}
+    params = {"target": obj_ref, "voxel_size": 0.25, "persistence": "bake"}
 
     class FailAfterMutation(MatureAlgorithm):
         def sculpt_remesh(self, **kwargs):
@@ -503,7 +520,7 @@ def marks_needs_recovery_then_reevidences():
     reset()
     scene, mesh, _ob, mesh_ref, obj_ref = adopt_cube("AdvanceMesh", "AdvanceObject")
     context = trusted()
-    params = {"target": obj_ref, "voxel_size": 0.25}
+    params = {"target": obj_ref, "voxel_size": 0.25, "persistence": "bake"}
     real_observe = observe.observe
 
     def observe_after_external_advance(ref, view="evaluated", *, scene=None, include_normals=True):
