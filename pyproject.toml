@@ -41,7 +41,8 @@ containers = ["dsh_blender_runtime"]
 # 但应用域之间互不 import —— 跨域服务走 K.api("<domain>.<module>") 运行时查找
 # （需要 bpy 场景或交付上下文的服务不属于 workflow 的纯函数，见 docs/architecture.md §4）。
 # 2.4 删除 core/ 后，层方向收为应用域 → workflow → kernel；4.3 在应用域与 workflow 之间加入唯一内部 modeling 域。
-layers = ["animation | assembly | export | geometry | render", "modeling", "workflow", "kernel"]
+# 装配入口只把固定算法连接到各自通道。应用域不能反向调用装配入口。
+layers = ["pure_modeling | modeling_providers", "animation | assembly | export | geometry | render", "modeling", "workflow", "kernel"]
 exhaustive = true
 # 包根上的路径辅助（由 KERNEL_BOOTSTRAP 直接 import），不属于任何域。
 # 包根上的装载期辅助模块：_migration 是旧属性提示（路径 facts 在 kernel.paths）。
