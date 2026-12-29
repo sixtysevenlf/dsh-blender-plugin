@@ -121,8 +121,6 @@ function errorCodeOf(body: unknown): string | undefined {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return undefined
   const record = body as Record<string, unknown>
   if (typeof record.code === 'string' && record.code) return record.code.slice(0, 128)
-  if (record.ok === false && typeof record.error === 'string' && record.error)
-    return record.error.slice(0, 128)
   return undefined
 }
 
