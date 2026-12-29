@@ -760,6 +760,22 @@ describe.each(['web', 'desktop'] as const)(
       expect(gateway.actCalls).toHaveLength(1)
     })
 
+    it('does not promote a partial write scope, accept caller fields or infer a missing session', async () => {
+      const gateway = await startGateway()
+      const surface = createSurface(gateway, profile, rolloutEnv(profile, RECIPES))
+      gateway.setActImpl(previewReply)
+      for (const extra of [
+        { write_scope: 'object:Part' },
+        { caller: { role: 'main' } },
+        { session_id: '' },
+        { args: [] },
+      ]) {
+        const result = await surface.run('blender_op', { ...PREVIEW, ...extra }, execMain())
+        expect(result.envelope).toMatchObject({ ok: false, code: 'invalid_params' })
+      }
+      expect(gateway.actCalls).toHaveLength(0)
+    })
+
     it('reserves all five names even when no P binding can be built at registration time', async () => {
       const gateway = await startGateway()
       process.env.DSH_BLENDER_GATEWAY_ENTRY = path.join(ARTIFACT_ROOT, 'missing-gateway.js')
