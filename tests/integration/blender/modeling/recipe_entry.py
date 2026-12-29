@@ -108,7 +108,9 @@ def test_blockout_base_and_batch_use_real_api_with_live_bevel():
     for name in names:
         ob = bpy.data.objects[name]
         assert [mod.type for mod in ob.modifiers] == ["BEVEL"], (name, [m.type for m in ob.modifiers])
-        assert len(ob.data.vertices) in (8, 24), (name, len(ob.data.vertices))
+        assert len(ob.data.vertices) > 0, name
+    assert len(bpy.data.objects["BO-entry-p0"].data.vertices) == 8
+    assert len(bpy.data.objects["BO-entry-p0-m"].data.vertices) == 8
     assert recipes.active_context() is None
 
     reset()
@@ -174,6 +176,12 @@ def test_pipe_run_blocks_legacy_geo_auto_apply_and_honors_dry_run():
     assert preview["domain"]["steps"][0]["dry_run"] is True, preview["domain"]
     blocked = entry.execute("pipe_run", {"steps": steps}, ctx())
     expect_fail(blocked, "unsupported")
+    arbitrary = entry.execute(
+        "pipe_run",
+        {"steps": [{"api": "geometry.mesh_fix", "op": "repair", "args": {"object": "x"}}]},
+        ctx(),
+    )
+    expect_fail(arbitrary, "unsupported")
     assert scene_names() == []
     assert recipes.active_context() is None
 

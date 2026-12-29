@@ -572,23 +572,38 @@ describe('workflow selectors expose cumulative exact alpha.2 opt-ins', () => {
   )
 
   it.each(['web', 'desktop'] as const)(
-    'gates recipeActions independently on 8.8 at alpha.2 on %s',
+    'gates recipeActions on 8.8 plus kernel, effect and primitive prerequisites on %s',
     (target) => {
       const other = target === 'web' ? 'desktop' : 'web'
+      const required = ['4.1', '4.2', '4.9', '4.10', '8.2', '8.3', '8.8']
       const select = (profile: string, env: NodeJS.ProcessEnv) =>
         workflowSelectors(profile, env).recipeActions(...routes)
-      expect(select(target, envFor(target, ['8.8']))).toBe('candidate')
-      expect(select(target, envFor(target, ['8.8', '4.1', '4.2', '4.9', '4.10']))).toBe('candidate')
-      expect(select(other, envFor(target, ['8.8']))).toBe('legacy')
+      expect(select(target, envFor(target, required))).toBe('candidate')
+      expect(select(other, envFor(target, required))).toBe('legacy')
+      expect(select(target, envFor(target, ['8.8']))).toBe('legacy')
+      for (const omitted of required) {
+        expect(
+          select(
+            target,
+            envFor(
+              target,
+              required.filter((id) => id !== omitted),
+            ),
+          ),
+          omitted,
+        ).toBe('legacy')
+      }
       for (const only of [[], ['4.1', '4.2', '4.9', '4.10'], ['8.7'], ['8.9']]) {
         expect(select(target, envFor(target, only)), only.join(',')).toBe('legacy')
       }
       for (const version of [alpha1, '0.4.0-alpha.3', '0.4.0-alpha.2+local', '0.4.0']) {
-        expect(select(target, envFor(target, ['8.8'], version)), version).toBe('legacy')
+        expect(select(target, envFor(target, required, version)), version).toBe('legacy')
       }
-      expect(select(target, envFor(target, ['8.8', '3.1']))).toBe('legacy')
-      const s = workflowSelectors(target, envFor(target, ['8.8']))
-      expect(s.kernelActions(...routes)).toBe('legacy')
+      expect(select(target, envFor(target, [...required, '3.1']))).toBe('legacy')
+      const s = workflowSelectors(target, envFor(target, required))
+      expect(s.kernelActions(...routes)).toBe('candidate')
+      expect(s.effectActions(...routes)).toBe('candidate')
+      expect(s.primitiveActions(...routes)).toBe('candidate')
       expect(s.recipeActions(...routes)).toBe('candidate')
     },
   )
