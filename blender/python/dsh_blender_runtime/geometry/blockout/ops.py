@@ -157,9 +157,8 @@ def _recipe_spec(a, collection):
         else:
             row["radius_bu"] = p["radius_bu"]
         parts.append(row)
-    mat = _white_material()
     return {"name": a["nm"], "parts": parts, "collection": collection or DEFAULT_COLLECTION,
-            "material": mat.name, "anchor": a["anc"], "bevel_mm": a["bevel_val"],
+            "material": DEFAULT_MATERIAL, "anchor": a["anc"], "bevel_mm": a["bevel_val"],
             "persistence": "keep_live", "reset": bool(a["do_reset"])}
 
 

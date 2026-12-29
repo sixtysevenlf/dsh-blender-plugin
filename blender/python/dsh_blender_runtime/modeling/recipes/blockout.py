@@ -222,9 +222,20 @@ def _ensure_collection(scene, name):
 def _ensure_material(name):
     bpy = immediate_common.bpy_module()
     mat = bpy.data.materials.get(name)
-    if mat is None:
-        mat = bpy.data.materials.new(name)
-        mat.diffuse_color = (0.82, 0.82, 0.82, 1.0)
+    if mat is not None:
+        return mat
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    try:
+        for node in mat.node_tree.nodes:
+            if node.type == "BSDF_PRINCIPLED":
+                node.inputs["Base Color"].default_value = (0.82, 0.82, 0.82, 1.0)
+                node.inputs["Roughness"].default_value = 0.6
+                node.inputs["Metallic"].default_value = 0.0
+                break
+    except Exception:
+        pass
+    mat.diffuse_color = (0.82, 0.82, 0.82, 1.0)
     return mat
 
 

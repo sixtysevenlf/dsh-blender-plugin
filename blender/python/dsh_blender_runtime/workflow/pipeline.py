@@ -46,8 +46,27 @@ def legacy_geo_step_blocked(api_name, op):
     return address in ("geometry.geo", "geo") and str(op) in _LEGACY_GEO_AUTO_APPLY
 
 
+_PROTECTED_PIPE_READ_STEPS = frozenset((
+    ("geometry.geo", "bbox_all"),
+    ("geometry.geo", "mesh_stats"),
+    ("geometry.geo", "tri_count"),
+    ("geometry.geo", "help"),
+    ("workflow.plan", "status"),
+    ("workflow.plan", "diag"),
+    ("workflow.plan", "help"),
+))
+
+
+def protected_pipe_step_blocked(api_name, op):
+    """Inside a recipe scope only explicitly read-only pipe steps remain addressable."""
+    if legacy_geo_step_blocked(api_name, op):
+        return True
+    address = _PIPE_ADDRS.get(str(api_name), str(api_name))
+    return (address, str(op)) not in _PROTECTED_PIPE_READ_STEPS
+
+
 def _recipe_scope_blocks(api_name, op):
-    if not legacy_geo_step_blocked(api_name, op):
+    if not protected_pipe_step_blocked(api_name, op):
         return False
     recipes = sys.modules.get("dsh_blender_runtime.modeling.recipes")
     return recipes is not None and recipes.active_context() is not None
@@ -164,8 +183,8 @@ def pipe_run(steps=None, stop_on_fail=True, dry_run=False):
             rows.append(row)
             continue
         if _recipe_scope_blocks(api_name, op):
-            row.update({"ok": False, "error": "legacy geo auto-apply helper is not available in the recipe scope; "
-                        "use modeling_recipe_* actions"})
+            row.update({"ok": False, "error": "pipe_run cannot forward arbitrary module APIs or legacy geo "
+                        "auto-apply helpers inside the protected recipe scope; use protected modeling actions"})
             rows.append(row)
             failed.append(i)
             if stop_on_fail:
