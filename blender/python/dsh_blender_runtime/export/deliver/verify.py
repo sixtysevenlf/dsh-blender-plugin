@@ -316,7 +316,7 @@ def _deliver_verify_p3(_state):
     finally:
         _state.update((k, v) for k, v in locals().items() if k != "_state")
 
-def deliver_verify(path_or_dir=None, manifest="auto", external_checks=None):
+def deliver_verify(path_or_dir=None, manifest="auto", external_checks=None, required_files=None):
     """读回产物逐项自检（正式入口：由插件逐文件重读，不依赖调用方自写脚本）。
 
     返回 {ok, checks:[{name, ok, detail, ...数字}], passed, failed, scope, quality,
@@ -333,11 +333,19 @@ def deliver_verify(path_or_dir=None, manifest="auto", external_checks=None):
     清单文件本身必须位于交付目录内（含 junction/symlink 逃逸拒绝且不读取）。
     本接口仅做文件与清单一致性（格式层）核对：ok 不代表建模质量通过，也不签发任何交付授权。
     """
+    from .required_files import verify_required_files
+
     _state = dict(locals())
-    for _fn_ in (_deliver_verify_p1, _deliver_verify_p2, _deliver_verify_consistency, _deliver_verify_p3):
-        _r = _fn_(_state)
-        if _r is not None:
-            return _dv_finalize_verify(_r, _state)
+    try:
+        if required_files is not None:
+            return verify_required_files(path_or_dir, required_files, manifest, external_checks)
+        for _fn_ in (_deliver_verify_p1, _deliver_verify_p2, _deliver_verify_consistency, _deliver_verify_p3):
+            _r = _fn_(_state)
+            if _r is not None:
+                return _dv_finalize_verify(_r, _state)
+    except (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError, OverflowError) as exc:
+        return _dv_finalize_verify({"ok": False, "checks": _state.get("checks", []),
+                                    "error": "文件或清单无法核对：%s" % type(exc).__name__}, _state)
 
 
 def deliver_help():
@@ -347,8 +355,9 @@ def deliver_help():
         "ops": {
             "export": "export(dir, objects=None, scope=None, name='model', fmt='obj'|'stl', normalize=True, "
                       "target_half_extent=1.0, per_part_materials=True, manifest=True, units_note=True, include_hidden=False)",
-            "verify": "verify(path_or_dir=None, manifest='auto', external_checks=None) → 逐项 PASS/FAIL（清单完整性 / 清单必须位于交付目录内 / 文件身份、md5、字节、面数、g 与 usemtl 行数 / 路径必须在交付目录内（含 junction/symlink 逃逸拒绝）/ 应交与已交 / 单位 / 归一化可反推）；"
+            "verify": "verify(path_or_dir=None, manifest='auto', external_checks=None, required_files=None) → 逐项 PASS/FAIL（清单完整性 / 清单必须位于交付目录内 / 文件身份、md5、字节、面数、g 与 usemtl 行数 / 路径必须在交付目录内（含 junction/symlink 逃逸拒绝）/ 应交与已交 / 单位 / 归一化可反推）；"
                       "manifest='auto' 只认磁盘上的 *_manifest.json，manifest='memory' 才是拿最近一次导出的内存记录（较弱）；"
+                      "required_files=[{path,bytes,sha256}] 可独立核对任意格式的非空文件，使用交付目录内相对路径与定稿摘要，不混用显式 manifest，只核对字节和摘要。"
                       "external_checks=[{name?, status, exit_code?, timed_out?, complete?}] 仅是外部诊断状态输入：本插件只读复查、绝不执行任何外部进程或脚本，cmd/argv/command/script 或未知字段直接拒绝且不启动；"
                       "非零/缺状态/超时/不完整阻断，手填成功不可信（executed=false, trusted=false），外部状态永远不会使交付通过；"
                       "返回 scope=delivery_file_consistency、quality.assessed=false、authorization.granted=false：只核格式与清单一致，不代表建模质量，也不签发授权",
