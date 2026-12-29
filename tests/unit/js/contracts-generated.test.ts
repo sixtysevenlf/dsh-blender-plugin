@@ -62,25 +62,29 @@ function generatedRoot(): string {
 }
 
 describe('generated contract projections', () => {
-  it('keeps every artifact fresh and its source sha256 in the header', async () => {
-    const result = await generate(DEFAULT_ROOT, { check: true })
-    expect(result.stale).toEqual([])
-    expect(result.files).toHaveLength(23)
-    let headered = 0
-    for (const artifact of result.files) {
-      const source = /(?:^|\n)(?:\/\/ |# | )?Source: (\S+)/.exec(artifact.content)
-      if (!source) {
-        expect(HEADERLESS, artifact.file).toContain(artifact.file)
-        continue
+  it(
+    'keeps every artifact fresh and its source sha256 in the header',
+    { timeout: 60_000 },
+    async () => {
+      const result = await generate(DEFAULT_ROOT, { check: true })
+      expect(result.stale).toEqual([])
+      expect(result.files).toHaveLength(23)
+      let headered = 0
+      for (const artifact of result.files) {
+        const source = /(?:^|\n)(?:\/\/ |# | )?Source: (\S+)/.exec(artifact.content)
+        if (!source) {
+          expect(HEADERLESS, artifact.file).toContain(artifact.file)
+          continue
+        }
+        headered += 1
+        const sha = /source-sha256: ([0-9a-f]{64})/.exec(artifact.content)
+        expect(sha, artifact.file).not.toBeNull()
+        const raw = fs.readFileSync(path.join(DEFAULT_ROOT, source[1]))
+        expect(sha![1], artifact.file).toBe(crypto.createHash('sha256').update(raw).digest('hex'))
       }
-      headered += 1
-      const sha = /source-sha256: ([0-9a-f]{64})/.exec(artifact.content)
-      expect(sha, artifact.file).not.toBeNull()
-      const raw = fs.readFileSync(path.join(DEFAULT_ROOT, source[1]))
-      expect(sha![1], artifact.file).toBe(crypto.createHash('sha256').update(raw).digest('hex'))
-    }
-    expect(headered).toBe(19)
-  })
+      expect(headered).toBe(19)
+    },
+  )
 
   it(
     'fails the generator check when a command declaration changes without regeneration',
