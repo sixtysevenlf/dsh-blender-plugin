@@ -1158,6 +1158,58 @@ describe('migrated mesh and sculpt receipts', () => {
   })
 })
 
+describe('pure compute shape draft records', () => {
+  it('accepts shape_draft_check records beyond host bounded-data limits', async () => {
+    const reference = 'b'.repeat(64)
+    const domain: OperatorDomainResult = {
+      ok: true,
+      committed: false,
+      complete: true,
+      persistence: null,
+      targets: [],
+      affected: [],
+      observations: [],
+      artifacts: [
+        { id: 'shape-draft-check-' + reference.slice(0, 12), kind: 'artifact', reference },
+      ],
+      failure: null,
+    }
+    const deep: JsonObject = {}
+    let cursor = deep
+    for (let depth = 0; depth < 20; depth += 1) {
+      const child: JsonObject = {}
+      cursor.child = child
+      cursor = child
+    }
+    const record: JsonObject = {
+      object: {
+        name: 'seat',
+        class: 'furniture',
+        size_class: 'C',
+        size_ref: 'arms',
+        confidence: 'mid',
+      },
+      parts: [
+        {
+          part: 'seat',
+          role: '主体',
+          form_class: 'plate',
+          evidence: 'x'.repeat(5000),
+          to_confirm: ['shape'],
+          confidence: 'mid',
+        },
+      ],
+      extra: deep,
+    }
+    const { invoker, handler } = setup('modeling_shape_draft_check', domain)
+    const receipt = await invoker.invoke('modeling_shape_draft_check', { record }, {
+      caller: MAIN,
+    } as OperatorContext)
+    expectSuccess(receipt, 'modeling_shape_draft_check', null, domain)
+    expect(handler).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('nested generated schema constraints', () => {
   it('enforces nested optional records, bounded arrays, extra fields, dangerous keys and unsafe numbers', () => {
     const op = EFFECT_ADD
