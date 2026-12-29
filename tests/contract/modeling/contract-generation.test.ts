@@ -46,6 +46,14 @@ type Baseline = {
 type Fixture = {
   source: { sha256: string; tool: string; counts: Record<string, number> }
   baseline: Baseline & { sourceCommit: string; catalogAdditions: CatalogAddition[] }
+  supervisedAct: {
+    previousActSha256: string
+    actSha256: string
+    previousManifestSha256: string
+    manifestSha256: string
+    aggregateSha256: string
+    internalSha256: string
+  }
   previousBaseline: Baseline
   assetBaseline: Baseline & { catalogAdditions: CatalogAddition[]; internalSha256: string }
   internalDomains: {
@@ -247,6 +255,25 @@ function aggregateSha(files: File[]): string {
   const rows: [string, string][] = files.map((e) => [e.file, sha256(e.content)])
   rows.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
   return sha256(JSON.stringify(rows))
+}
+// Pin every new file first, then reconstruct the historical set by undoing only
+// the two copies of the act.py hash in the verified boot manifest.
+function checkActBaselines(files: File[], key: 'internalSha256' | 'aggregateSha256') {
+  const current = fixture.supervisedAct
+  expect(current, 'missing supervised act baseline').toBeDefined()
+  eq(aggregateSha(files), current[key], 'all current projections')
+  const bootPath = 'shared/protocol/boot.generated.ts'
+  const boot = files.filter((row) => row.file === bootPath)
+  eq(boot.length, 1, 'unique boot manifest')
+  const text = boot[0].content
+  eq(sha256(text), current.manifestSha256, 'current boot manifest')
+  eq(text.split(current.actSha256).length, 3, 'act identity appears twice')
+  const original = text.replaceAll(current.actSha256, current.previousActSha256)
+  eq(sha256(original), current.previousManifestSha256, 'historical boot manifest')
+  const oldFiles = files.map((row) =>
+    row.file === bootPath ? { file: bootPath, content: original } : row,
+  )
+  eq(aggregateSha(oldFiles), fixture.assetBaseline[key], 'all historical projections')
 }
 function sdkSchema(value: unknown, atLabel: string): JsonSchemaNode {
   const schema = obj(value, atLabel)
@@ -592,7 +619,7 @@ describe('modeling contract generation', () => {
     const internal = fixture.internalDomains
     eq(renderedEmpty.length, fixture.baseline.fileCount)
     eq(renderedEmpty.length, internal.baseline.fileCount)
-    eq(aggregateSha(renderedEmpty), fixture.assetBaseline.internalSha256)
+    checkActBaselines(renderedEmpty, 'internalSha256')
     expect(fixture.assetBaseline.internalSha256).not.toBe(fixture.assetBaseline.aggregateSha256)
     expect(internal.baseline.aggregateSha256).not.toBe(fixture.baseline.aggregateSha256)
     eq(snapshotGenerated(), before)
@@ -719,14 +746,14 @@ describe('modeling contract generation', () => {
     }
     eq(renderedReverted.length, fixture.baseline.fileCount)
     eq(renderedReverted.length, fixture.assetBaseline.fileCount)
-    eq(aggregateSha(renderedReverted), fixture.assetBaseline.aggregateSha256)
+    checkActBaselines(renderedReverted, 'aggregateSha256')
 
     const render = await loadRender()
     const empty = structuredClone(realSource)
     empty.actions = []
     const renderedNew = await render(isolatedRoot, JSON.stringify(empty, null, 2))
     eq(renderedNew.length, internal.baseline.fileCount)
-    eq(aggregateSha(renderedNew), fixture.assetBaseline.internalSha256)
+    checkActBaselines(renderedNew, 'internalSha256')
 
     const oldMap = filesMap(renderedReverted)
     const newMap = filesMap(renderedNew)
