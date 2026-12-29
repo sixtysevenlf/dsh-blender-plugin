@@ -52,6 +52,65 @@ const ALL_P_ACTIONS = [...P_ACTIONS, ...GRAPH_P_ACTIONS]
 const EVALUATE_ACTION = 'modeling_evaluate'
 const BOX_CREATE_ACTION = 'modeling_box_create'
 const FULL_P_ACTIONS = [...ALL_P_ACTIONS, EVALUATE_ACTION, BOX_CREATE_ACTION]
+const SCENE_P_ACTIONS = [
+  'modeling_effect_list',
+  'modeling_effect_add',
+  'modeling_effect_set',
+  'modeling_effect_move',
+  'modeling_effect_enable',
+  'modeling_effect_remove',
+  'modeling_effect_bake',
+  'modeling_cylinder_create',
+  'modeling_prism_create',
+  'modeling_loft_create',
+  'modeling_stack_create',
+  'modeling_boolean_cut',
+  'modeling_hole_cut',
+  'modeling_slots_cut',
+  'modeling_bevel_bake',
+  'modeling_shade_auto',
+  'modeling_shade_flat',
+  'modeling_normals_recalc',
+  'modeling_mirror_create',
+  'modeling_array_create',
+  'modeling_join_world_space',
+  'modeling_mesh_repair',
+  'modeling_mesh_decimate',
+  'modeling_sculpt_remesh',
+  'modeling_sculpt_multires',
+  'modeling_sculpt_displace',
+]
+const COMPUTE_C_ACTIONS = [
+  'modeling_surface_spec_normalize',
+  'modeling_surface_mesh_data',
+  'modeling_shape_plan',
+  'modeling_shape_draft',
+  'modeling_shape_draft_check',
+  'modeling_shape_help',
+]
+const EXPANDED_P_ACTIONS = [...FULL_P_ACTIONS, ...SCENE_P_ACTIONS]
+const READ_P_ACTIONS = [
+  'modeling_observe',
+  'modeling_modifier_list',
+  'modeling_gn_catalog',
+  'modeling_gn_inspect',
+  'modeling_gn_sample',
+  EVALUATE_ACTION,
+  'modeling_effect_list',
+]
+
+type ActionRow = {
+  op: string
+  owner: string
+  tier: string
+  effect: string
+  roles: string[]
+  errors: string[]
+}
+
+function registryActions(registry: string): Record<string, ActionRow> {
+  return JSON.parse(registry.split('\nMODELING_ACTIONS = ')[1]) as Record<string, ActionRow>
+}
 
 describe('python private modeling boundary', () => {
   it('declares target.internalDomains and keeps seven public domains, 44 modules and 39 addresses', async () => {
@@ -62,7 +121,7 @@ describe('python private modeling boundary', () => {
       compatDomainMap: 7,
       compatModuleMap: 43,
       addresses: 39,
-      modelingActions: 22,
+      modelingActions: 48,
       importlinterContracts: 3,
       internalDomainsFieldLines: 1,
     })
@@ -98,7 +157,11 @@ describe('python private modeling boundary', () => {
     expect(registry).not.toContain("'domain': 'modeling'")
     expect(registry).not.toContain("'modeling.")
     expect((registry.match(/'module':/g) ?? []).length).toBe(counts.modules)
-    for (const op of FULL_P_ACTIONS) expect(registry).toContain('"' + op + '"')
+    for (const op of EXPANDED_P_ACTIONS) expect(registry).toContain('"' + op + '"')
+    for (const op of COMPUTE_C_ACTIONS) {
+      expect(registry, op).not.toContain('"' + op + '"')
+      expect(registry, op).not.toContain("'" + op + "'")
+    }
   })
 
   it('declares the four-layer import contract and keeps the other three-layer restrictions', () => {
@@ -123,41 +186,32 @@ describe('python private modeling boundary', () => {
   it('projects the exact private capabilities without adding public module addresses', async () => {
     const rendered = await generated()
     const registry = rendered.get('blender/python/dsh_blender_runtime/generated/registry.py')!
-    const actions = JSON.parse(registry.split('\nMODELING_ACTIONS = ')[1]) as Record<
-      string,
-      { op: string; owner: string; tier: string }
-    >
-    expect(counts.modelingActions).toBe(22)
-    expect((registry.match(/"op": "modeling_/g) ?? []).length).toBe(22)
-    expect(Object.keys(actions).sort()).toEqual([...FULL_P_ACTIONS].sort())
+    const actions = registryActions(registry)
+    expect(counts.modelingActions).toBe(48)
+    expect((registry.match(/"op": "modeling_/g) ?? []).length).toBe(48)
+    expect(Object.keys(actions).sort()).toEqual([...EXPANDED_P_ACTIONS].sort())
     expect(Object.keys(actions).slice(0, 9).sort()).toEqual([...P_ACTIONS].sort())
     expect(Object.keys(actions).slice(9, 20)).toEqual([...GRAPH_P_ACTIONS])
     expect(Object.keys(actions).slice(20, 21)).toEqual([EVALUATE_ACTION])
-    expect(Object.keys(actions).slice(21)).toEqual([BOX_CREATE_ACTION])
-    for (const op of FULL_P_ACTIONS) {
-      const read = [
-        'modeling_observe',
-        'modeling_modifier_list',
-        'modeling_gn_catalog',
-        'modeling_gn_inspect',
-        'modeling_gn_sample',
-        EVALUATE_ACTION,
-      ].includes(op)
+    expect(Object.keys(actions).slice(21, 22)).toEqual([BOX_CREATE_ACTION])
+    expect(Object.keys(actions).slice(22)).toEqual([...SCENE_P_ACTIONS])
+    for (const op of EXPANDED_P_ACTIONS) {
       expect(actions[op], op).toMatchObject({
         op,
         owner: 'P',
         tier: 'blender-session',
-        effect: read ? 'read' : 'write',
+        effect: READ_P_ACTIONS.includes(op) ? 'read' : 'write',
         roles: ['main', 'sub'],
       })
     }
+    for (const op of COMPUTE_C_ACTIONS) expect(Object.hasOwn(actions, op), op).toBe(false)
   })
 
-  it('projects all twenty-two P actions with 44 modules and 39 addresses without public graph addresses', async () => {
+  it('projects all forty-eight P actions with 44 modules and 39 addresses without public graph addresses', async () => {
     expect(counts.publicDomains).toBe(7)
     expect(counts.modules).toBe(44)
     expect(counts.addresses).toBe(39)
-    expect(counts.modelingActions).toBe(22)
+    expect(counts.modelingActions).toBe(48)
     const source = JSON.parse(fs.readFileSync(pkgPath('contracts/source/python.json'), 'utf8'))
     expect(Object.keys(source.modules)).toHaveLength(44)
     const addresses = JSON.parse(
@@ -167,31 +221,21 @@ describe('python private modeling boundary', () => {
     expect(Object.keys(addresses.modules)).toHaveLength(44)
     const rendered = await generated()
     const registry = rendered.get('blender/python/dsh_blender_runtime/generated/registry.py')!
-    const actions = JSON.parse(registry.split('\nMODELING_ACTIONS = ')[1]) as Record<
-      string,
-      { op: string; owner: string; tier: string; effect: string; roles: string[] }
-    >
-    expect(Object.keys(actions).sort()).toEqual([...FULL_P_ACTIONS].sort())
+    const actions = registryActions(registry)
+    expect(Object.keys(actions).sort()).toEqual([...EXPANDED_P_ACTIONS].sort())
     expect(Object.keys(actions).slice(9, 20)).toEqual([...GRAPH_P_ACTIONS])
     expect(Object.keys(actions).slice(20, 21)).toEqual([EVALUATE_ACTION])
-    expect(Object.keys(actions).slice(21)).toEqual([BOX_CREATE_ACTION])
+    expect(Object.keys(actions).slice(21, 22)).toEqual([BOX_CREATE_ACTION])
+    expect(Object.keys(actions).slice(22)).toEqual([...SCENE_P_ACTIONS])
     expect(Object.keys(actions).slice(0, 9).sort()).toEqual([...P_ACTIONS].sort())
-    expect((registry.match(/"op": "modeling_/g) ?? []).length).toBe(22)
+    expect((registry.match(/"op": "modeling_/g) ?? []).length).toBe(48)
     expect((registry.match(/'module':/g) ?? []).length).toBe(44)
-    for (const op of FULL_P_ACTIONS) {
-      const read = [
-        'modeling_observe',
-        'modeling_modifier_list',
-        'modeling_gn_catalog',
-        'modeling_gn_inspect',
-        'modeling_gn_sample',
-        EVALUATE_ACTION,
-      ].includes(op)
+    for (const op of EXPANDED_P_ACTIONS) {
       expect(actions[op], op).toMatchObject({
         op,
         owner: 'P',
         tier: 'blender-session',
-        effect: read ? 'read' : 'write',
+        effect: READ_P_ACTIONS.includes(op) ? 'read' : 'write',
         roles: ['main', 'sub'],
       })
     }
@@ -201,19 +245,17 @@ describe('python private modeling boundary', () => {
     expect(counts.publicDomains).toBe(7)
     expect(counts.modules).toBe(44)
     expect(counts.addresses).toBe(39)
-    expect(counts.modelingActions).toBe(22)
+    expect(counts.modelingActions).toBe(48)
     const rendered = await generated()
     const registry = rendered.get('blender/python/dsh_blender_runtime/generated/registry.py')!
-    const actions = JSON.parse(registry.split('\nMODELING_ACTIONS = ')[1]) as Record<
-      string,
-      { op: string; owner: string; tier: string; effect: string; roles: string[] }
-    >
-    expect(Object.keys(actions).sort()).toEqual([...FULL_P_ACTIONS].sort())
+    const actions = registryActions(registry)
+    expect(Object.keys(actions).sort()).toEqual([...EXPANDED_P_ACTIONS].sort())
     expect(Object.keys(actions).slice(0, 9).sort()).toEqual([...P_ACTIONS].sort())
     expect(Object.keys(actions).slice(9, 20)).toEqual([...GRAPH_P_ACTIONS])
     expect(Object.keys(actions).slice(20, 21)).toEqual([EVALUATE_ACTION])
-    expect(Object.keys(actions).slice(21)).toEqual([BOX_CREATE_ACTION])
-    expect((registry.match(/"op": "modeling_/g) ?? []).length).toBe(22)
+    expect(Object.keys(actions).slice(21, 22)).toEqual([BOX_CREATE_ACTION])
+    expect(Object.keys(actions).slice(22)).toEqual([...SCENE_P_ACTIONS])
+    expect((registry.match(/"op": "modeling_/g) ?? []).length).toBe(48)
     expect((registry.match(/'module':/g) ?? []).length).toBe(44)
     expect(actions[EVALUATE_ACTION]).toMatchObject({
       op: EVALUATE_ACTION,
@@ -240,5 +282,37 @@ describe('python private modeling boundary', () => {
     expect(Object.keys(addresses.modules)).toHaveLength(44)
     expect(JSON.stringify(addresses)).not.toContain('evaluate')
     expect(JSON.stringify(addresses)).not.toContain('box_create')
+  })
+
+  it('keeps the six read-only pure-compute C actions outside the private P python projection and lease surface', async () => {
+    const source = JSON.parse(
+      fs.readFileSync(pkgPath('contracts/source/modeling.json'), 'utf8'),
+    ) as { actions: ActionRow[] }
+    expect(source.actions).toHaveLength(62)
+    expect(source.actions.slice(0, 30)).toHaveLength(30)
+    const compute = source.actions.filter((action) => action.owner === 'C')
+    expect(compute.map((action) => action.op)).toEqual([...COMPUTE_C_ACTIONS])
+    expect(compute).toHaveLength(6)
+    for (const action of compute) {
+      expect(action, action.op).toMatchObject({
+        owner: 'C',
+        tier: 'pure-compute',
+        effect: 'read',
+        roles: ['main', 'sub'],
+      })
+      expect([...action.errors].sort(), action.op).toEqual(
+        ['invalid_params', 'caller_identity_required', 'scope_forbidden', 'unsupported'].sort(),
+      )
+    }
+    const rendered = await generated()
+    const registry = rendered.get('blender/python/dsh_blender_runtime/generated/registry.py')!
+    const actions = registryActions(registry)
+    expect(Object.keys(actions)).toHaveLength(48)
+    for (const op of COMPUTE_C_ACTIONS) {
+      expect(Object.hasOwn(actions, op), op).toBe(false)
+      expect(registry, op).not.toContain('"' + op + '"')
+      expect(registry, op).not.toContain("'" + op + "'")
+    }
+    expect(JSON.stringify(actions)).not.toContain('pure-compute')
   })
 })
