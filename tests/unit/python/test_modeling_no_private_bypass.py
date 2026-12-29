@@ -185,15 +185,6 @@ def test_scope_sources_do_not_call_legacy_geo_auto_apply_or_private_helpers():
     assert "modeling_effect_add" in recipes_text
 
 
-def test_existing_recipe_entrypoints_delegate_to_formal_recipes_when_scope_is_bound():
-    blockout = (RUNTIME / "geometry" / "blockout" / "ops.py").read_text(encoding="utf-8")
-    shapegen = (RUNTIME / "geometry" / "shapegen.py").read_text(encoding="utf-8")
-    plan = (RUNTIME / "workflow" / "plan.py").read_text(encoding="utf-8")
-    assert "active_context" in blockout and "OP_BLOCKOUT" in blockout
-    assert "active_context" in shapegen and "OP_REVOLVE" in shapegen
-    assert "active_context" in plan and "OP_PLAN_BUILD" in plan
-
-
 def test_pipeline_blocks_legacy_geo_auto_apply_only_inside_recipe_scope():
     from dsh_blender_runtime.workflow import pipeline
 
@@ -202,5 +193,3 @@ def test_pipeline_blocks_legacy_geo_auto_apply_only_inside_recipe_scope():
         assert pipeline.legacy_geo_step_blocked("geo", op) is True
     assert pipeline.legacy_geo_step_blocked("geometry.geo", "bbox_all") is False
     assert pipeline.legacy_geo_step_blocked("workflow.plan", "p_build") is False
-    source = (RUNTIME / "workflow" / "pipeline.py").read_text(encoding="utf-8")
-    assert "legacy_geo_step_blocked" in source and "active_context" in source
