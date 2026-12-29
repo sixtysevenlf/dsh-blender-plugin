@@ -212,3 +212,14 @@ node scripts/modeling-bpy-fixture.mjs tests/integration/blender/modeling/evaluat
 单元测试覆盖：无数据 fail closed、验收版本／规则版本／资源／覆盖逐项复查、账本绑定与摘要、规则冲突与伪造 verdict、批准高风险分类与未知 code、真实可信引用与 RS256 Grant、伪造布尔与未验证引用拒绝、接受后保留原 finding 与风险披露、声明最终阻断／中间 deferred／stale 阻断、软规范缺图不误阻、投影兼容与脱敏。
 
 `evaluation-delivery.test.ts` 覆盖真实 Python 判定载荷到交付门记录的映射、缺失来源／几何指纹／结果／必需规则时失败关闭、受监督评估 blocked／deferred 不得干净通过、旧验收版本／错任务／旧资源／旧规则与过期账本证据阻断、真实用户决定接受与伪造／过期／错绑拒绝，以及几何观察与最终质量的区别。`delivery-runtime.test.ts` 用真实 `createEvaluationRuntime`、`createTaskInvokerBridge`、`registerModelingReadTransport`、临时 SQLite 账本和真实用户决定服务覆盖：完整有效证据经任务提交与只读传输得到 `released`／`clean`；真实 degraded 载荷保留规则、覆盖缺口与阻断原因；高风险 finding 仅在有效用户决定下按规则放行且保留原 finding 与披露；缺来源、伪造／过期／错绑决定、跨根／跨 profile、换源、撤销与任务重新打开均保守阻断，视图在无实时来源时明确区分未核验与已失效并保留已有问题。该联合测试是本地夹具，不构成正式双端或真实 Blender 证据；真实评估契约由 Blender 4.2 的 `evaluation_action.py` 验证。
+
+## 6. 9.2 双端实测记录与已知边界
+
+2026-12-29 使用同一开发包 `dsh-blender-plugin-3.1.0-alpha.2.tgz`（SHA-256 `11d3f0777fb934ceba54aefe3d91a76bec8754fc18ba90c40d23de572d096a6b`，源码 `f488b89`），分别在隔离 profile 中运行真实 DSH Web 与 DSH Desktop `0.4.0-alpha.2`（Desktop 为官方 `DesktopHostProcess`，无可见窗口），连接真实 Blender 4.2.23（build `d0cbe84903e8`，工厂空场景、随包 addon、随机 Gateway 端口、只读权限）：
+
+- 通过正式 `blender_op` 入口执行基体创建（`modeling_box_create`）、live 参数（`modeling_bevel_add`，`keep_live`）、真实 `modeling_evaluate`、`modeling_task_evidence`、子卡完成与父汇总；父在子完成前完成被 `modeling_task_blocked` 拒绝且账本字节不变。真实规则包下评估 `coverage=partial`、`verdict=degraded`、`delivery=blocked`，证据规则令牌为 `evaluation-rules:v1:fac34faadedf923ec3d4cba327cce904ae5ed1cda804cb6ac50a4be22471510a`。
+- 经 ops 合法修改 live 参数（`modeling_bevel_set` 角度阈值 100°→95°，对象修订 2→3）后，旧证据 stale（`resource-unavailable`、`rule-version`），同授权域 owner 只读 RPC 快照任务为 `stale_done`、交付门 `blocked`；子／父完成分别被 `modeling_evidence_missing`／`modeling_task_blocked` 拒绝且账本不变。
+- 主会话 `modeling_task_reopen` 后重建评估证据并再次完成子卡与父汇总；真实 SQLite 账本事件 13 条、seq 连续、`task/created`=2、`task/reopened`=1、`task/accepted`=4，旧证据保留。随后经公开 `blender_py` 删除未保存对象，只读快照证据 `resource-unavailable`、任务 `stale_done`、交付门 `blocked`，账本无半写。
+- 两端脱敏汇总（工作区专用证据目录别名 `<wf29-evidence>/9.2-eval-reopen/`）：`web-summary.json`（SHA-256 `a1750eca79aadf851b9d179998542df4c3c35146d7dc3ff45eff5fdcd61e878d`）与 `desktop-summary.json`（SHA-256 `bf3d027e81db8bb0ee47796af7194acddcfc3437817d676c251ce67ea60e10e8`）。
+- **已知边界（失败关闭）**：`blender/python/dsh_blender_runtime/kernel/act.py` 将 `execute_code` 的 stdout 截断为最后 16000 字符。`modeling_evaluate` 回执行随评估几何数据增长；实测带实际倒角（2mm、1 段、30°）时约 16608 字符，会被截断导致 Gateway 结果标记缺失、Host 映射为 `unsupported`。上述双端实测使用不改变评估网格的角度阈值 live 参数（回执行 13044 字符）完成新鲜度与重开路径；更大的评估回执在修复该输出上限前仍失败关闭。
+- 本次实测验证真实评估证据的登记、新鲜度、重开与只读交付门；真实规则包的显式待校准缺口使交付门保持 `blocked`，未验证干净 `released` 通过。
