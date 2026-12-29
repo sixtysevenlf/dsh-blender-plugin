@@ -389,7 +389,9 @@ def test_entry_rejects_preview_write_and_readonly_commit_claims(monkeypatch):
     }
     _expect_conservative(
         _entry_raw(monkeypatch, pipe_write_step).execute(
-            "pipe_run", {"steps": [{"api": "geometry.geo", "op": "bevel", "args": {}}]}, write_context()
+            "pipe_run",
+            {"steps": [{"api": "workflow.plan", "op": "status", "args": {}}]},
+            write_context(),
         ),
         "pipe_run",
     )
@@ -516,3 +518,93 @@ def test_entry_defaults_plan_build_to_preview_and_requires_explicit_write(monkey
         "plan_build",
     )
 
+
+def test_entry_rejects_blocked_pipe_steps_before_api_call(monkeypatch):
+    from dsh_blender_runtime.modeling.recipes import entry
+
+    calls = []
+    monkeypatch.setattr(
+        entry, "_call_actual_api", lambda address, op, payload: calls.append((address, op)) or {}
+    )
+    cases = [
+        {"steps": [{"api": "geometry.geo", "op": "bevel", "args": {"ob": "x"}}]},
+        {"steps": [{"api": "geometry.mesh_fix", "op": "repair", "args": {"object": "x"}}]},
+        {
+            "steps": [
+                {"api": "workflow.plan", "op": "status", "args": {}},
+                {"api": "geometry.geo", "op": "bevel", "args": {"ob": "x"}},
+            ]
+        },
+        {
+            "steps": [
+                {"api": "workflow.plan", "op": "status", "args": {}},
+                {"api": "geometry.mesh_fix", "op": "repair", "args": {"object": "x"}},
+            ],
+            "dry_run": False,
+        },
+    ]
+    for payload in cases:
+        receipt = entry.execute("pipe_run", payload, write_context())
+        assert receipt["ok"] is False and receipt["committed"] is False, receipt
+        assert receipt["op"] == "pipe_run", receipt
+        assert receipt["failure"] == {
+            "code": "unsupported",
+            "scene_changed": False,
+            "recovery": "rejected_before_write",
+        }, receipt
+    assert calls == [], calls
+    preview_raw = {
+        "ok": True, "verdict": "pass", "step_count": 1, "failed_steps": [], "artifacts": [],
+        "steps": [{"i": 0, "api": "geometry.geo", "op": "bevel", "out": None, "ok": True,
+                   "dry_run": True, "args_keys": []}],
+    }
+    preview = _entry_raw(monkeypatch, preview_raw).execute(
+        "pipe_run",
+        {"steps": [{"api": "geometry.geo", "op": "bevel", "args": {}}], "dry_run": True},
+        write_context(),
+    )
+    assert preview["ok"] is True and preview["committed"] is False, preview
+    assert preview["domain"]["steps"][0]["dry_run"] is True, preview["domain"]
+    assert calls == [("workflow.pipeline", "run")], calls
+
+
+def test_entry_keeps_allowed_pipe_input_bad_output_conservative(monkeypatch):
+    payload = {"steps": [{"api": "workflow.plan", "op": "status", "args": {}}]}
+    for error in (
+        "pipe_run cannot forward arbitrary module APIs or legacy geo auto-apply helpers",
+        "legacy geo auto-apply helper",
+    ):
+        _expect_conservative(
+            _entry_raw(monkeypatch, {"ok": False, "error": error}).execute(
+                "pipe_run", payload, write_context()
+            ),
+            "pipe_run",
+        )
+
+
+def test_entry_rejects_cross_tampered_evidence_and_artifact_digest(monkeypatch):
+    payload = {"name": "x"}
+    other = dict(REF)
+    other["id"] = "22222222-2222-4333-8444-555555555555"
+    cases = []
+    bad_target = _success("modeling_recipe_blockout", "keep_live")
+    bad_target["observations"][0]["target"] = other
+    bad_target["observations"][0]["revisions"] = {other["id"]: other["revision"]}
+    cases.append(bad_target)
+    bad_reference = _success("modeling_recipe_blockout", "keep_live")
+    bad_reference["artifacts"][0]["reference"] = "b" * 64
+    cases.append(bad_reference)
+    bad_artifact_id = _success("modeling_recipe_blockout", "keep_live")
+    bad_artifact_id["artifacts"][0]["id"] = "obs-" + other["id"]
+    cases.append(bad_artifact_id)
+    bad_digest = _success("modeling_recipe_blockout", "keep_live")
+    bad_digest["observations"][0]["digest"] = "b" * 64
+    cases.append(bad_digest)
+    extra_observation = _success("modeling_recipe_blockout", "keep_live")
+    extra_observation["observations"].append(dict(extra_observation["observations"][0]))
+    cases.append(extra_observation)
+    for raw in cases:
+        _expect_conservative(
+            _entry_raw(monkeypatch, raw).execute("blockout_base", payload, write_context()),
+            "blockout_base",
+        )

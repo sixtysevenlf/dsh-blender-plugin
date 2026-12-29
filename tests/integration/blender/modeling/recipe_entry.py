@@ -64,12 +64,14 @@ def expect_ok(receipt, recipe, persistence=None, committed=True):
         assert receipt.get("persistence") in ("keep_live", "bake"), receipt
         assert affected and observations and artifacts, receipt
         targets = {ref["id"] for ref in affected}
+        assert len(affected) == len(observations) == len(artifacts), receipt
+        assert {observation["target"]["id"] for observation in observations} == targets
         for ref in affected:
             assert resources.resolve(ref).ref == ref, ref
-        for observation in observations:
+        for observation, artifact in zip(observations, artifacts):
             assert observation["target"]["id"] in targets, observation
-        for artifact in artifacts:
-            assert isinstance(artifact.get("reference"), str) and artifact["reference"], artifact
+            assert artifact["id"] == "obs-" + observation["target"]["id"], artifact
+            assert artifact["reference"] == observation["digest"], artifact
     else:
         assert receipt.get("persistence") is None, receipt
         assert affected == [] and observations == [] and artifacts == [], receipt
@@ -231,16 +233,39 @@ def test_pipe_run_blocks_legacy_geo_auto_apply_and_honors_dry_run():
     steps = [{"api": "geometry.geo", "op": "bevel", "args": {"ob": "x"}}]
     preview = entry.execute("pipe_run", {"steps": steps, "dry_run": True}, ctx())
     expect_ok(preview, "pipe_run", None, committed=False)
-    assert all(step.get("dry_run") is True for step in preview["domain"]["steps"]), preview["domain"]
+    assert preview["domain"]["steps"][0]["dry_run"] is True, preview["domain"]
     blocked = entry.execute("pipe_run", {"steps": steps}, ctx())
-    expect_conservative(blocked, "pipe_run")
+    expect_fail(blocked, "unsupported")
     arbitrary = entry.execute(
         "pipe_run",
         {"steps": [{"api": "geometry.mesh_fix", "op": "repair", "args": {"object": "x"}}]},
         ctx(),
     )
-    expect_conservative(arbitrary, "pipe_run")
+    expect_fail(arbitrary, "unsupported")
+    mixed = entry.execute(
+        "pipe_run",
+        {"steps": [
+            {"api": "workflow.plan", "op": "status", "args": {}},
+            {"api": "geometry.geo", "op": "bevel", "args": {"ob": "x"}},
+        ]},
+        ctx(),
+    )
+    expect_fail(mixed, "unsupported")
     assert scene_names() == []
+    original = entry._call_actual_api
+    try:
+        entry._call_actual_api = lambda address, op, payload: {
+            "ok": False,
+            "error": "pipe_run cannot forward arbitrary module APIs or legacy geo auto-apply helpers",
+        }
+        bad_output = entry.execute(
+            "pipe_run",
+            {"steps": [{"api": "workflow.plan", "op": "status", "args": {}}]},
+            ctx(),
+        )
+        expect_conservative(bad_output, "pipe_run")
+    finally:
+        entry._call_actual_api = original
     read_only = entry.execute(
         "pipe_run",
         {"steps": [{"api": "workflow.plan", "op": "status", "args": {}}]},

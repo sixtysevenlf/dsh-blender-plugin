@@ -1253,6 +1253,47 @@ describe('recipe receipt integrity and bound input checks', () => {
     expect(gateway.actCalls).toHaveLength(2)
   })
 
+  it('rejects cross-tampered evidence and mismatched artifact digest or reference', async () => {
+    const gateway = await startGateway()
+    const surface = createSurface(gateway, 'web', rolloutEnv('web', RECIPE_PREREQS))
+    const input = baseInput()
+    const other = { ...RES, id: '22222222-2222-4333-8444-555555555555' }
+    const tampered: Array<Record<string, unknown>> = []
+    const badTarget = recipeDomain('blockout_base', 'keep_live')
+    const targetObservations = badTarget.observations as Array<Record<string, unknown>>
+    targetObservations[0] = {
+      ...targetObservations[0],
+      target: other,
+      revisions: { [other.id]: other.revision },
+    }
+    const targetArtifacts = badTarget.artifacts as Array<Record<string, unknown>>
+    targetArtifacts[0] = { ...targetArtifacts[0], id: 'obs-' + other.id }
+    tampered.push(badTarget)
+    const badReference = recipeDomain('blockout_base', 'keep_live')
+    const referenceArtifacts = badReference.artifacts as Array<Record<string, unknown>>
+    referenceArtifacts[0] = { ...referenceArtifacts[0], reference: 'b'.repeat(64) }
+    tampered.push(badReference)
+    const badArtifactId = recipeDomain('blockout_base', 'keep_live')
+    const idArtifacts = badArtifactId.artifacts as Array<Record<string, unknown>>
+    idArtifacts[0] = { ...idArtifacts[0], id: 'obs-' + other.id }
+    tampered.push(badArtifactId)
+    const badDigest = recipeDomain('blockout_base', 'keep_live')
+    const digestObservations = badDigest.observations as Array<Record<string, unknown>>
+    digestObservations[0] = { ...digestObservations[0], digest: 'b'.repeat(64) }
+    tampered.push(badDigest)
+    const extraObservation = recipeDomain('blockout_base', 'keep_live')
+    const extraObservations = extraObservation.observations as Array<Record<string, unknown>>
+    extraObservations.push({ ...extraObservations[0] })
+    tampered.push(extraObservation)
+    for (const receipt of tampered) {
+      gateway.setActImpl(async () => markerReply('blockout_base', receipt))
+      expectConservative(
+        receiptOf(await surface.run('blender_op', recipeArgs('blockout_base', input), execMain())),
+        'blockout_base',
+      )
+    }
+  })
+
   it('rejects incomplete or inconsistent structured failure receipts conservatively', async () => {
     const gateway = await startGateway()
     const surface = createSurface(gateway, 'web', rolloutEnv('web', RECIPE_PREREQS))
