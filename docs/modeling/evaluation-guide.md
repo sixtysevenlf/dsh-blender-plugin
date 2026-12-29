@@ -223,3 +223,13 @@ node scripts/modeling-bpy-fixture.mjs tests/integration/blender/modeling/evaluat
 - 两端脱敏汇总（工作区专用证据目录别名 `<wf29-evidence>/9.2-eval-reopen/`）：`web-summary.json`（SHA-256 `a1750eca79aadf851b9d179998542df4c3c35146d7dc3ff45eff5fdcd61e878d`）与 `desktop-summary.json`（SHA-256 `bf3d027e81db8bb0ee47796af7194acddcfc3437817d676c251ce67ea60e10e8`）。
 - **已知边界（失败关闭）**：`blender/python/dsh_blender_runtime/kernel/act.py` 将 `execute_code` 的 stdout 截断为最后 16000 字符。`modeling_evaluate` 回执行随评估几何数据增长；实测带实际倒角（2mm、1 段、30°）时约 16608 字符，会被截断导致 Gateway 结果标记缺失、Host 映射为 `unsupported`。上述双端实测使用不改变评估网格的角度阈值 live 参数（回执行 13044 字符）完成新鲜度与重开路径；更大的评估回执在修复该输出上限前仍失败关闭。
 - 本次实测验证真实评估证据的登记、新鲜度、重开与只读交付门；真实规则包的显式待校准缺口使交付门保持 `blocked`，未验证干净 `released` 通过。
+
+### 6.1 受监督建模整条回执的修复复测
+
+`aabf88e` 原生归档的 SHA-256 为 `5536dc67d5625cae4fbc40f2d93e392c921a57800fa1cf462f717f09fe016570`。同一独立 SDK 测试分别加载旧包与修复包，走受监督 Gateway 和随包 Python 执行封装，由隔离 Blender 4.2.23 执行。两种配置下，100 mm 方块使用 2 mm、1 段、30° 活动倒角，从 6 面变为 26 面。旧包保留末尾 16,000 字符，结果标记为 0，返回 `unsupported`。新包完整返回 16,637 个 ASCII 字符，唯一标记可解析，评估保持 `degraded`，交付保持 `blocked`。此处测量的是内核标准输出，数值随输入、任务和对象标识变化。
+
+仅授权后的建模读写分支传递内部结果模式，保留不超过 1 MiB 的 UTF-8 输出。超限时返回失败，普通 `blender_py` 仍保留末尾 16,000 字符。写入可能已发生，遇到结果未知应先重读资源和检查点，切勿按未写入直接重放。
+
+随后使用该归档分别安装到官方 Web 与 Desktop `0.4.0-alpha.2`，均在隔离 profile、`read-only`、零推理环境下经正式 `blender_op` 调用。活动倒角宽度从 2 改为 4 mm，角度保持 30°，求值前后均为 26 面。修订 2 → 3，两个端各自的几何证据摘要都随之变化。每端 5 次 owner 只读查询分别显示子任务 `done → stale_done → stale_done → done → stale_done`。每端均有 13 条连续事件、1 次重开和 4 次接受，4 组拒绝前后的账本内容保持一致。未保存对象消失后显示 `resource-unavailable`。各次评估的公开紧凑回执为 3,776 字节，与上面的内核输出分别统计。
+
+两端各 16 项检查均为真。Web 首次隔离安装缺少 SDK 依赖，补齐本地 peer 依赖后在新目录重测。最终脱敏摘要的 SHA-256 为 Web `1fa27e33bd95e1977491be246382f62822d83d7b0f5c4c505775d7be0fba3ac1`、Desktop `15aa5a1ff346341d4d7eefefa6e29a56167cbd6f3ffcf977a9ec4d07f4660a90`。上述查询使用真实只读 RPC，桌面窗口可见性另验。
