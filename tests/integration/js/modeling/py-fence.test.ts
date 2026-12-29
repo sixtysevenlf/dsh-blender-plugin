@@ -168,6 +168,15 @@ afterEach(() => {
   }
 })
 
+function normalizeObservabilityIds(value: unknown): unknown {
+  return JSON.parse(
+    JSON.stringify(value).replace(
+      /req-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g,
+      'req-<id>',
+    ),
+  ) as unknown
+}
+
 describe('4.9 blender_py external change fence', () => {
   it.each(['web', 'desktop'] as const)(
     'keeps the original script execution/result and adds one fixed exclusive fence probe (%s)',
@@ -182,7 +191,7 @@ describe('4.9 blender_py external change fence', () => {
       const mark = backend.requests.length
       const candidate = createSurface(plan(profile, FENCE), profile)
       const result = await candidate.run('blender_py', { code: USER_OK, see: false })
-      expect(result).toEqual(legacyResult)
+      expect(normalizeObservabilityIds(result)).toEqual(normalizeObservabilityIds(legacyResult))
       const bodies = actRequests(mark)
       expect(bodies).toHaveLength(2)
       expect(bodies[0]).toEqual(legacyBodies[0])
@@ -234,7 +243,7 @@ describe('4.9 blender_py external change fence', () => {
     const mark = backend.requests.length
     const candidate = createSurface(plan('web', FENCE))
     const result = await candidate.run('blender_py', { code: USER_ERR, see: false })
-    expect(result).toEqual(legacyResult)
+    expect(normalizeObservabilityIds(result)).toEqual(normalizeObservabilityIds(legacyResult))
     const bodies = actRequests(mark)
     expect(bodies).toHaveLength(2)
     expect(bodies[0]).toEqual(actRequests(legacyMark)[0])
@@ -278,7 +287,7 @@ describe('4.9 blender_py external change fence', () => {
     const mark = backend.requests.length
     const candidate = createSurface(plan('web', FENCE))
     const result = await candidate.run('blender_py', { code: USER_OK, see: false })
-    expect(result).toEqual(legacyResult)
+    expect(normalizeObservabilityIds(result)).toEqual(normalizeObservabilityIds(legacyResult))
     expect(actRequests(mark)).toHaveLength(1)
   })
 
@@ -325,7 +334,7 @@ describe('4.9 blender_py external change fence', () => {
     const mark = backend.requests.length
     const candidate = createSurface(plan('web', FENCE))
     const result = await candidate.run('blender_py', { code: USER_OK, see: false })
-    expect(result).toEqual(legacyResult)
+    expect(normalizeObservabilityIds(result)).toEqual(normalizeObservabilityIds(legacyResult))
     const bodies = actRequests(mark)
     expect(bodies).toHaveLength(2)
     expect(bodies.filter((body) => body.code !== USER_OK)).toHaveLength(1)

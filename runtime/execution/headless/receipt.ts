@@ -36,6 +36,9 @@ export interface HeadlessReceiptInput {
   childEnvKeys: string[]
   res: SpawnResult
   logs: HeadlessRunRec['logs']
+  stdoutCapture?: SpawnResult['stdoutCapture']
+  stderrCapture?: SpawnResult['stderrCapture']
+  logCaptureFailures?: SpawnResult['logCaptureFailures']
   failure: FailureContext
   artifacts: ArtifactCollection
   noiseFiltered: number
@@ -87,6 +90,9 @@ export function buildHeadlessReceipt(r: HeadlessReceiptInput): Record<string, un
     resultParseError: r.parseError, // v0.9.3
     stdoutTail: stdoutTail,
     stderrTail: stderrTail,
+    stdoutCapture: r.stdoutCapture || null,
+    stderrCapture: r.stderrCapture || null,
+    logCaptureFailures: r.logCaptureFailures || rec.logCaptureFailures || [],
     stage: rec.stage,
     stageName: rec.stageName,
     stageAt: rec.stageAt,

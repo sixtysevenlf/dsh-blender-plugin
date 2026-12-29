@@ -14,6 +14,7 @@ import traceback
 import uuid
 
 from . import config as config_module
+from . import log_setup
 from .commands.context import CommandContext
 from .connection.gateway import GatewayConnection
 from .generated.commands import COMMAND_NAMES
@@ -311,6 +312,8 @@ class DSHBlenderBridgeServer:
         self.dispatcher.reported_pause = False
 
         try:
+            if not log_setup.get_log_state().get("logDir"):
+                log_setup.configure_addon_logging(_INSTANCE_ID)
             start_runtime_handlers()
 
             # start() is called from the operator, i.e. the main thread, so
@@ -323,6 +326,10 @@ class DSHBlenderBridgeServer:
             print("DSH Blender Bridge connecting to the DSH Gateway at " + gateway_url(self.gateway_port)
                   + " (start the DSH plugin to finish the handshake)")
         except Exception as exc:
+            log_setup.log_event(
+                "error", "server_start_failed", instanceId=_INSTANCE_ID,
+                message=str(exc), errorType=type(exc).__name__,
+                traceback=log_setup.format_traceback(exc))
             print("Failed to start the DSH Gateway connection: %s" % str(exc))
             self.stop()
 
@@ -341,11 +348,21 @@ class DSHBlenderBridgeServer:
         try:
             if bpy.app.timers.is_registered(self._tick):
                 bpy.app.timers.unregister(self._tick)
-        except Exception:
-            pass
+        except Exception as exc:
+            log_setup.log_event(
+                "warn", "server_timer_unregister_failed", instanceId=_INSTANCE_ID,
+                message=str(exc), errorType=type(exc).__name__,
+                traceback=log_setup.format_traceback(exc))
 
-        stop_runtime_handlers()
+        try:
+            stop_runtime_handlers()
+        except Exception as exc:
+            log_setup.log_event(
+                "warn", "server_stop_failed", instanceId=_INSTANCE_ID,
+                message=str(exc), errorType=type(exc).__name__,
+                traceback=log_setup.format_traceback(exc))
         self.settings.pending = {}
+        log_setup.flush_logs()
 
         print("DSH Blender Bridge Gateway connection stopped")
 
@@ -373,13 +390,16 @@ class DSHBlenderBridgeServer:
         """Blender timer: publish the main-thread scene snapshot, then run one tick."""
         if not self.running:
             return None
+        prelude_failed = False
         try:
             self.process_endpoint_events()
-        except Exception:
+            self._project = self._current_project()
+            self.scene_state.update(self._scene_snapshot())
+        except Exception as exc:
+            prelude_failed = True
+            self.dispatcher.report_tick_failure(exc)
             traceback.print_exc()
-        self._project = self._current_project()
-        self.scene_state.update(self._scene_snapshot())
-        return self.dispatcher.tick()
+        return self.dispatcher.tick(_pre_failed=prelude_failed)
 
     # -- dispatch ----------------------------------------------------------
     def execute_command(self, command):

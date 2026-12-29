@@ -44,8 +44,11 @@ describe('status/doctor readiness agreement', () => {
 
     const health = await backend.get('/health')
     expect(health.json.ok).toBe(true)
-    expect(health.json.readiness).toBeUndefined()
-    expect(health.json.ready).toBeUndefined()
+    expect(health.json.live).toBe(true)
+    expect(health.json.ready).toBe(false)
+    expect(health.json.status).toBe('not_ready')
+    expect(health.json.readiness.ready).toBe(false)
+    expect(Array.isArray(health.json.issues)).toBe(true)
 
     const status = await backend.get('/status')
     expect(status.json.ok).toBe(true)

@@ -1,12 +1,14 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   RUNTIME_RPC_CHANNEL,
   RUNTIME_RPC_ENDPOINT,
   registerRuntimeRpc,
 } from '../../../runtime/vision/runtime-rpc.js'
+import { loadRuntimeRpcModule } from '../../../src/plugin.js'
+import { wireHostRpcDiagnostics } from '../../../src/host/rpc-wiring.js'
 import {
   callDnnRuntimeRpc,
   dnnRuntimeRpcPayload,
@@ -148,5 +150,78 @@ describe('vision runtime RPC wiring (task 6.1 integration)', () => {
     }
     expect(opPolicy).not.toMatch(/runtime\s*[._-]?(install|remove)/i)
     expect(visionSource).not.toMatch(/runtime\s*[._-]?(install|remove)/i)
+  })
+  it('registers through the real built runtime loader and logs RPC events', async () => {
+    let handler:
+      | ((endpoint: string, payload: unknown, signal?: unknown, peer?: unknown) => Promise<unknown>)
+      | null = null
+    let channel = ''
+    const ctx = {
+      inject: (names: string[], callback: (scope: any) => void) => {
+        callback({
+          connection: {
+            rpc: {
+              handle(name: string, fn: typeof handler) {
+                channel = name
+                handler = fn
+              },
+            },
+          },
+        })
+      },
+      effect: (fn: () => unknown) => fn(),
+    }
+    const rows: any[] = []
+    const logger = {
+      debug: () => {},
+      info: (event: string, fields: any) => rows.push({ level: 'info', event, fields }),
+      warn: (event: string, fields: any) => rows.push({ level: 'warn', event, fields }),
+      error: (event: string, fields: any) => rows.push({ level: 'error', event, fields }),
+      child: () => logger,
+      whenReady: async () => true,
+      flush: async () => true,
+      close: async () => {},
+      status: () => ({}),
+    }
+    const dispose = wireHostRpcDiagnostics(ctx as never, {} as never, {
+      logger: logger as never,
+      loader: loadRuntimeRpcModule,
+      runtimeDeps: { sharedRoot: tempRoot(), platform: 'win32-x64', now: () => NOW },
+    })
+    await vi.waitFor(() => expect(channel).toBe(RUNTIME_RPC_CHANNEL), { timeout: 3000 })
+    expect(handler).toBeTypeOf('function')
+    if (!handler) return
+    const callHandler = handler as unknown as (
+      endpoint: string,
+      payload: unknown,
+      signal?: unknown,
+      peer?: unknown,
+    ) => Promise<any>
+    const ok = await callHandler(
+      RUNTIME_RPC_ENDPOINT,
+      { method: 'vision.runtime.catalog' },
+      undefined,
+      OWNER,
+    )
+    expect(ok.ok).toBe(true)
+    const logged = rows.find(
+      (row) => row.event === 'host_rpc_completed' && row.fields.endpoint === 'runtime',
+    )
+    expect(logged).toMatchObject({
+      level: 'info',
+      fields: { outcome: 'success', op: 'vision.runtime.catalog' },
+    })
+    expect(typeof logged.fields.requestId).toBe('string')
+    expect(logged.fields.requestId).toMatch(/^req-/)
+    const failed = await callHandler(
+      RUNTIME_RPC_ENDPOINT,
+      { method: 'vision.runtime.catalog' },
+      undefined,
+      AGENT,
+    )
+    expect(failed.ok).toBe(false)
+    expect(failed.error.details.requestId).toMatch(/^req-/)
+    dispose()
+    dispose()
   })
 })

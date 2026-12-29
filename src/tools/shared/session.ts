@@ -12,7 +12,7 @@ import type { GatewayBinding } from '../../host/gateway-binding.js'
 import { asRecord, isRecord, text } from '../../contracts/dynamic.js'
 import { gatewayPost } from '../../gateway-client/index.js'
 import { isFailureCode } from '#shared/protocol/failure.js'
-import { toolError } from '../errors.js'
+import { redactSecrets, toolError } from '../errors.js'
 import type { ToolFailure } from '../errors.js'
 
 export type SessionRow = Record<string, unknown>
@@ -56,12 +56,48 @@ export function gatewayFailure(body: Record<string, unknown>, what: string): Too
   const candidate = String(body.code || body.error || '')
   const code = isFailureCode(candidate) ? candidate : 'backend_error'
   const stage = typeof body.stage === 'string' ? (body.stage as AvailabilityStage) : undefined
-  const root = String(body.root_cause || body.error || what + ' 失败')
+  const root = redactSecrets(String(body.root_cause || body.error || what + ' 失败'))
+    .split(/\r?\n/)[0]
+    .trim()
   const fix = String(body.fix || body.hint || '会话或 Gateway 状态变化后重试')
-  const evidence = isRecord(body.evidence) ? JSON.stringify(body.evidence) : undefined
+  const evidence: Record<string, unknown> = isRecord(body.evidence) ? { ...body.evidence } : {}
+  const idKeys = [
+    'requestId',
+    'addonRequestId',
+    'jobId',
+    'stage',
+    'httpStatus',
+    'contentType',
+    'rawExcerpt',
+    'parseError',
+    'retryable',
+    'root_cause',
+    'fix',
+  ] as const
+  for (const key of idKeys) {
+    if (body[key] !== undefined && evidence[key] === undefined) evidence[key] = body[key]
+  }
+  if (typeof body.traceback === 'string' && evidence.traceback === undefined) {
+    evidence.traceback = body.traceback
+  }
+  if (typeof body.exception === 'string' && evidence.exception === undefined) {
+    evidence.exception = body.exception
+  }
+  if (isRecord(body.evidence) && Array.isArray(body.evidence.attemptRequestIds)) {
+    evidence.attemptRequestIds = body.evidence.attemptRequestIds
+  }
+  const retryable = typeof body.retryable === 'boolean' ? body.retryable : undefined
   return toolError(
     code,
-    { message: what + ' 失败 · ' + root, next_action: fix, detail: evidence },
+    {
+      message: what + ' 失败 · ' + root,
+      root_cause: root,
+      fix,
+      next_action: fix,
+      evidence,
+      ...(isRecord(body.evidence) ? { detail: JSON.stringify(body.evidence) } : {}),
+      ...(retryable === undefined ? {} : { retryable }),
+    },
     stage,
   )
 }

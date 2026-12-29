@@ -21,6 +21,7 @@ export const REQUIRED_FILES = [
   'lib/client.js',
   'lib/runtime/gateway.js',
   'lib/runtime/catalog/index.js',
+  'lib/runtime/diagnostics/cli.js',
   'lib/runtime/tripo/module.js',
   'lib/runtime/tripo/os-keyring-vault.js',
   'blender/addon/dsh_blender_bridge.zip',
@@ -33,11 +34,40 @@ export const REQUIRED_FILES = [
   'vendor/win-hidden-desktop/build.json',
 ]
 
-// Only the explicitly approved production native dependency may ship.
-export const ALLOWED_RUNTIME_DEPENDENCIES = ['@napi-rs/keyring']
+// Only the explicitly approved production dependencies may ship.
+export const ALLOWED_RUNTIME_DEPENDENCIES = ['@napi-rs/keyring', 'pino', 'pino-roll', 'prom-client']
 
 export const REQUIRED_RUNTIME_DEPENDENCIES = {
   '@napi-rs/keyring': '2.1.3',
+  pino: '10.4.0',
+  'pino-roll': '4.0.0',
+  'prom-client': '15.1.3',
+}
+
+export const REQUIRED_DEV_DEPENDENCIES = {
+  'pino-pretty': '13.2.0',
+}
+
+// Resolved production closure for pino/pino-roll/prom-client (from package-lock.json).
+// The offline cache must contain every transitive package so `npm install --offline`
+// never falls back to a developer cache or the network.
+export const RUNTIME_TRANSITIVE_DEPENDENCIES = {
+  '@opentelemetry/api': '1.10.0',
+  '@pinojs/redact': '0.4.0',
+  'atomic-sleep': '1.0.0',
+  bintrees: '1.0.2',
+  'date-fns': '4.4.0',
+  'on-exit-leak-free': '2.1.2',
+  'pino-abstract-transport': '3.0.0',
+  'pino-std-serializers': '7.1.0',
+  'process-warning': '5.1.1',
+  'quick-format-unescaped': '4.0.4',
+  'real-require': '1.0.0',
+  'safe-stable-stringify': '2.5.0',
+  'sonic-boom': '4.2.1',
+  split2: '4.2.0',
+  tdigest: '0.1.3',
+  'thread-stream': '4.2.1',
 }
 
 export const OFFLINE_CACHE_ENV = 'TRIPO_OFFLINE_NPM_CACHE'
@@ -101,9 +131,15 @@ export function keyringNativePackage(options = {}) {
 
 export function offlineDependencySpecs(options = {}) {
   const nativePackage = keyringNativePackage(options)
+  const entries = [
+    [KEYRING_PACKAGE, KEYRING_VERSION],
+    [nativePackage, KEYRING_VERSION],
+    ...Object.entries(REQUIRED_RUNTIME_DEPENDENCIES).filter(([name]) => name !== KEYRING_PACKAGE),
+    ...Object.entries(RUNTIME_TRANSITIVE_DEPENDENCIES),
+  ]
   return {
-    packages: [KEYRING_PACKAGE, nativePackage],
-    specs: [KEYRING_PACKAGE + '@' + KEYRING_VERSION, nativePackage + '@' + KEYRING_VERSION],
+    packages: entries.map(([name]) => name),
+    specs: entries.map(([name, version]) => name + '@' + version),
   }
 }
 
@@ -165,6 +201,7 @@ export const FIX_HINTS = {
   'lib/client.js': 'run npm run build',
   'lib/runtime/gateway.js': 'run npm run build',
   'lib/runtime/catalog/index.js': 'run npm run build',
+  'lib/runtime/diagnostics/cli.js': 'run npm run build',
   'lib/runtime/tripo/module.js': 'run npm run build',
   'lib/runtime/tripo/os-keyring-vault.js': 'run npm run build',
   'blender/addon/dsh_blender_bridge.zip': 'run npm run build:extension',
@@ -376,6 +413,26 @@ export function checkPackFiles(files, pkg) {
       )
     }
   }
+  const devDependencies = (pkg && pkg.devDependencies) || {}
+  for (const [dependency, expectedVersion] of Object.entries(REQUIRED_DEV_DEPENDENCIES)) {
+    if (!Object.prototype.hasOwnProperty.call(devDependencies, dependency)) {
+      errors.push(
+        'devDependencies missing ' + dependency + '@' + expectedVersion + ' (dev-only viewer)',
+      )
+      continue
+    }
+    if (devDependencies[dependency] !== expectedVersion) {
+      errors.push(
+        'devDependency ' +
+          dependency +
+          ' must be pinned to ' +
+          expectedVersion +
+          ' (found ' +
+          String(devDependencies[dependency]) +
+          ')',
+      )
+    }
+  }
   return { ok: errors.length === 0, errors }
 }
 
@@ -399,7 +456,13 @@ export function selfTest() {
       '!lib/surfaces/web/**',
       '!lib/client.next.js',
     ],
-    dependencies: { '@napi-rs/keyring': '2.1.3' },
+    dependencies: {
+      '@napi-rs/keyring': '2.1.3',
+      pino: '10.4.0',
+      'pino-roll': '4.0.0',
+      'prom-client': '15.1.3',
+    },
+    devDependencies: { 'pino-pretty': '13.2.0' },
   }
   const valid = [
     'package.json',
@@ -407,6 +470,7 @@ export function selfTest() {
     'lib/client.js',
     'lib/runtime/gateway.js',
     'lib/runtime/catalog/index.js',
+    'lib/runtime/diagnostics/cli.js',
     'lib/runtime/tripo/module.js',
     'lib/runtime/tripo/os-keyring-vault.js',
     'blender/addon/dsh_blender_bridge.zip',
@@ -441,15 +505,41 @@ export function selfTest() {
   )
   expectCase(
     'wrong runtime dependency pin',
-    checkPackFiles(valid, { ...pkg, dependencies: { '@napi-rs/keyring': '2.1.2' } }),
+    checkPackFiles(valid, { ...pkg, dependencies: { ...pkg.dependencies, pino: '10.3.0' } }),
     false,
   )
   expectCase(
     'unapproved runtime dependency',
     checkPackFiles(valid, {
       ...pkg,
-      dependencies: { '@napi-rs/keyring': '2.1.3', 'unapproved-runtime': '1.0.0' },
+      dependencies: { ...pkg.dependencies, 'unapproved-runtime': '1.0.0' },
     }),
+    false,
+  )
+  expectCase(
+    'pino-pretty in runtime dependencies',
+    checkPackFiles(valid, {
+      ...pkg,
+      dependencies: { ...pkg.dependencies, 'pino-pretty': '13.2.0' },
+    }),
+    false,
+  )
+  expectCase(
+    'missing pino-pretty devDependency',
+    checkPackFiles(valid, { ...pkg, devDependencies: {} }),
+    false,
+  )
+  expectCase(
+    'wrong pino-pretty dev pin',
+    checkPackFiles(valid, { ...pkg, devDependencies: { 'pino-pretty': '13.2.1' } }),
+    false,
+  )
+  expectCase(
+    'missing diagnostics cli',
+    checkPackFiles(
+      valid.filter((file) => file !== 'lib/runtime/diagnostics/cli.js'),
+      pkg,
+    ),
     false,
   )
   expectCase('wrong version', checkVersion('3.1.0-alpha.2', '3.1.0-alpha.1'), false)
@@ -460,6 +550,19 @@ export function selfTest() {
     linuxGnu.specs[1] !== '@napi-rs/keyring-linux-x64-gnu@2.1.3'
   ) {
     failures.push('linux gnu platform cache specs mismatch: ' + linuxGnu.specs.join(', '))
+  }
+  for (const required of [
+    'pino@10.4.0',
+    'pino-roll@4.0.0',
+    'prom-client@15.1.3',
+    'thread-stream@4.2.1',
+    'date-fns@4.4.0',
+    'tdigest@0.1.3',
+  ]) {
+    if (!linuxGnu.specs.includes(required)) failures.push('linux gnu cache missing ' + required)
+  }
+  if (linuxGnu.specs.some((spec) => spec.startsWith('pino-pretty@'))) {
+    failures.push('offline cache must not include dev-only pino-pretty')
   }
   const linuxMusl = offlineDependencySpecs({ platform: 'linux', arch: 'arm64', libc: 'musl' })
   if (linuxMusl.specs[1] !== '@napi-rs/keyring-linux-arm64-musl@2.1.3') {

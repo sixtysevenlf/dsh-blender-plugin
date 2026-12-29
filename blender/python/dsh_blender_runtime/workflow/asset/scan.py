@@ -184,37 +184,73 @@ def _same_path(left: str, right: str) -> bool:
         return os.path.normcase(os.path.abspath(left)) == os.path.normcase(os.path.abspath(right))
 
 
-def _iter_blend_files(scan_root: str) -> Iterable[str]:
-    if not scan_root or not os.path.isdir(scan_root):
+def _scan_error_text(exc: BaseException) -> str:
+    message = str(exc)
+    filename = getattr(exc, "filename", None)
+    if filename and str(filename) not in message:
+        message = "%s (%s)" % (message, filename)
+    return "%s: %s" % (type(exc).__name__, message[:200])
+
+
+def _iter_blend_files(
+    scan_root: str, errors: list[dict[str, Any]] | None = None
+) -> Iterable[str]:
+    if not scan_root:
+        return
+    try:
+        if not os.path.isdir(scan_root):
+            return
+    except OSError as exc:
+        if errors is not None:
+            errors.append({"path": scan_root, "error": _scan_error_text(exc)})
         return
     scan_real = os.path.realpath(scan_root)
-    for dirpath, dirnames, filenames in os.walk(scan_root, followlinks=False):
-        kept = []
-        for dirname in dirnames:
-            full = os.path.join(dirpath, dirname)
-            if os.path.islink(full):
-                continue
-            try:
-                if not ref.is_within_root(scan_real, os.path.realpath(full)):
+
+    def _walk_error(exc: OSError) -> None:
+        if errors is not None:
+            errors.append(
+                {
+                    "path": str(getattr(exc, "filename", None) or scan_root),
+                    "error": _scan_error_text(exc),
+                }
+            )
+
+    try:
+        walker = os.walk(scan_root, followlinks=False, onerror=_walk_error)
+        for dirpath, dirnames, filenames in walker:
+            kept = []
+            for dirname in dirnames:
+                full = os.path.join(dirpath, dirname)
+                if os.path.islink(full):
                     continue
-            except OSError:
-                continue
-            kept.append(dirname)
-        dirnames[:] = sorted(kept)
-        for filename in sorted(filenames):
-            if filename.startswith(".tmp-"):
-                continue
-            if not filename.lower().endswith(".blend"):
-                continue
-            full = os.path.join(dirpath, filename)
-            if os.path.islink(full):
-                continue
-            try:
-                if not ref.is_within_root(scan_real, os.path.realpath(full)):
+                try:
+                    if not ref.is_within_root(scan_real, os.path.realpath(full)):
+                        continue
+                except OSError as exc:
+                    if errors is not None:
+                        errors.append({"path": full, "error": _scan_error_text(exc)})
                     continue
-            except OSError:
-                continue
-            yield full
+                kept.append(dirname)
+            dirnames[:] = sorted(kept)
+            for filename in sorted(filenames):
+                if filename.startswith(".tmp-"):
+                    continue
+                if not filename.lower().endswith(".blend"):
+                    continue
+                full = os.path.join(dirpath, filename)
+                if os.path.islink(full):
+                    continue
+                try:
+                    if not ref.is_within_root(scan_real, os.path.realpath(full)):
+                        continue
+                except OSError as exc:
+                    if errors is not None:
+                        errors.append({"path": full, "error": _scan_error_text(exc)})
+                    continue
+                yield full
+    except OSError as exc:
+        if errors is not None:
+            errors.append({"path": scan_root, "error": _scan_error_text(exc)})
 
 
 def _thumbnail_state(item: Any) -> str:
@@ -428,12 +464,9 @@ def _live_collection_items(coll: Any) -> list[Any]:
     if coll is None:
         return []
     values = getattr(coll, "values", None)
-    try:
-        if callable(values):
-            return list(values())
-        return list(coll)
-    except Exception:
-        return []
+    if callable(values):
+        return list(values())
+    return list(coll)
 
 
 def _live_item_row(
@@ -583,7 +616,11 @@ def _live_id_for_ref(bpy: Any, normalized: dict[str, Any]) -> Any | None:
     data = getattr(bpy, "data", None)
     if data is None:
         return None
-    for item in _live_collection_items(getattr(data, attr, None)):
+    try:
+        items = _live_collection_items(getattr(data, attr, None))
+    except Exception:
+        return None
+    for item in items:
         if getattr(item, "name", None) != normalized["name"]:
             continue
         if getattr(item, "asset_data", None) is None:
@@ -706,6 +743,40 @@ def _load_target_item(
         )
 
 
+def _list_scan_failure(code: str, hint: str, errors: list[dict[str, Any]]) -> dict[str, Any]:
+    result = _failure(code, hint, "list")
+    result["errors"] = errors
+    return result
+
+
+def _row_warning(row: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "path": row.get("path"),
+        "source": row.get("source"),
+        "reason": row.get("reason"),
+    }
+
+
+def _load_error_row(
+    row_source: str,
+    file_path: str,
+    source_version: str,
+    current_version: str,
+    exc: Exception,
+) -> dict[str, Any]:
+    if _is_version_load_failure(exc, source_version, current_version):
+        return _unreadable_row(
+            row_source,
+            file_path,
+            "asset_version_unsupported",
+            source_version,
+            currentVersion=current_version,
+            hint="open the asset with a newer Blender version or re-export it from Blender %s"
+            % (current_version or "current"),
+        )
+    return _unreadable_row(row_source, file_path, "asset_invalid_file", source_version)
+
+
 def list_assets(args: Any = None) -> dict[str, Any]:
     try:
         parsed = _parse_args(args)
@@ -715,61 +786,70 @@ def list_assets(args: Any = None) -> dict[str, Any]:
     import bpy
 
     rows: list[dict[str, Any]] = []
+    warnings: list[dict[str, Any]] = []
     if source == "current_file":
-        rows = _list_current_file_rows(bpy)
+        try:
+            rows = _list_current_file_rows(bpy)
+        except Exception as exc:
+            return _list_scan_failure(
+                "asset_collection_read_failed",
+                "无法读取 current_file 资产集合: %s" % _scan_error_text(exc),
+                [{"path": "", "error": _scan_error_text(exc)}],
+            )
     else:
         try:
             targets = _scan_targets(bpy, parsed)
         except _ListError as exc:
             return _failure(exc.code, exc.hint, exc.stage)
+        except Exception as exc:
+            return _list_scan_failure(
+                "asset_library_read_failed",
+                "无法读取资产库配置: %s" % _scan_error_text(exc),
+                [{"path": "", "error": _scan_error_text(exc)}],
+            )
         if not targets:
             return _empty_result(parsed, source)
         current_file = str(getattr(getattr(bpy, "data", None), "filepath", "") or "")
         current_version = _current_version_label(bpy)
+        scan_errors: list[dict[str, Any]] = []
         for row_source, scan_root in targets:
-            for file_path in _iter_blend_files(scan_root):
+            for file_path in _iter_blend_files(scan_root, scan_errors):
                 if current_file and _same_path(file_path, current_file):
                     continue
                 try:
                     if os.path.getsize(file_path) == 0:
-                        rows.append(_unreadable_row(row_source, file_path, "asset_invalid_file"))
+                        row = _unreadable_row(row_source, file_path, "asset_invalid_file")
+                        rows.append(row)
+                        warnings.append(_row_warning(row))
                         continue
                 except OSError:
-                    rows.append(_unreadable_row(row_source, file_path, "asset_invalid_file"))
+                    row = _unreadable_row(row_source, file_path, "asset_invalid_file")
+                    rows.append(row)
+                    warnings.append(_row_warning(row))
                     continue
                 try:
                     source_version = naming.blend_source_version(file_path)
                 except naming.AssetNamingError as exc:
                     if exc.code != "asset_version_unknown":
-                        rows.append(_unreadable_row(row_source, file_path, "asset_invalid_file"))
+                        row = _unreadable_row(row_source, file_path, "asset_invalid_file")
+                        rows.append(row)
+                        warnings.append(_row_warning(row))
                         continue
                     source_version = ""
                 try:
                     file_rows = _read_file_rows(bpy, file_path, row_source, source_version)
                 except Exception as exc:
-                    if _is_version_load_failure(exc, source_version, current_version):
-                        rows.append(
-                            _unreadable_row(
-                                row_source,
-                                file_path,
-                                "asset_version_unsupported",
-                                source_version,
-                                currentVersion=current_version,
-                                hint="open the asset with a newer Blender version or re-export it from Blender %s"
-                                % (current_version or "current"),
-                            )
-                        )
-                    else:
-                        rows.append(
-                            _unreadable_row(
-                                row_source,
-                                file_path,
-                                "asset_invalid_file",
-                                source_version,
-                            )
-                        )
+                    row = _load_error_row(row_source, file_path, source_version, current_version, exc)
+                    rows.append(row)
+                    warnings.append(_row_warning(row))
                     continue
                 rows.extend(file_rows)
+        if scan_errors:
+            return _list_scan_failure(
+                "asset_scan_failed",
+                "资产目录读取失败: %s" % scan_errors[0]["error"],
+                scan_errors,
+            )
 
     if parsed["id_type"] is not None:
         rows = [row for row in rows if row.get("id_type") == parsed["id_type"]]
@@ -798,7 +878,7 @@ def list_assets(args: Any = None) -> dict[str, Any]:
     total = len(rows)
     offset = parsed["offset"]
     limit = parsed["limit"]
-    return {
+    result: dict[str, Any] = {
         "ok": True,
         "source": source,
         "items": rows[offset : offset + limit],
@@ -806,6 +886,9 @@ def list_assets(args: Any = None) -> dict[str, Any]:
         "limit": limit,
         "offset": offset,
     }
+    if warnings:
+        result["warnings"] = warnings
+    return result
 
 def get_asset(args: Any = None) -> dict[str, Any]:
     try:

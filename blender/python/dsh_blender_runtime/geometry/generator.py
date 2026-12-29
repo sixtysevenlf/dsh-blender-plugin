@@ -33,7 +33,7 @@ vs Manifold 1.77 s）。本插件是 bpy 原生路线，用户机器上两侧都
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.0.1"
+__version__ = "2.0.2"
 
 import json
 import os
@@ -149,22 +149,25 @@ def _hash(s):
     return hashlib.md5(s.encode("utf-8")).hexdigest()[:12]
 
 
+def _error_text(exc, limit=240):
+    return "%s: %s" % (type(exc).__name__, str(exc)[:limit])
+
+
 def _load_sidecar(side):
-    try:
-        with open(side, "r", encoding="utf-8") as fh:
-            return json.load(fh)
-    except Exception:
-        return {}
+    with open(side, "r", encoding="utf-8") as fh:
+        data = json.load(fh)
+    if not isinstance(data, dict):
+        raise ValueError("sidecar root must be a JSON object: %s" % side)
+    return data
 
 
 def _save_sidecar(side, obj):
-    try:
-        os.makedirs(os.path.dirname(side), exist_ok=True)
-        with open(side, "w", encoding="utf-8") as fh:
-            json.dump(obj, fh, ensure_ascii=False, indent=1)
-        return True
-    except Exception:
-        return False
+    parent = os.path.dirname(side)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    with open(side, "w", encoding="utf-8") as fh:
+        json.dump(obj, fh, ensure_ascii=False, indent=1)
+        fh.flush()
 
 
 def _blender_bin():
@@ -199,50 +202,88 @@ def generator_save(name, code, params=None, note="", dir=None, overwrite=True):
         if old is not None and old != code and not overwrite:
             return _dump({"ok": False, "error": "同名生成器已存在且内容不同；要覆盖就 overwrite=true",
                        "path": path, "hash_old": _hash(old), "hash_new": _hash(code)})
-    os.makedirs(root, exist_ok=True)
-    with open(path, "w", encoding="utf-8") as fh:
-        fh.write(code)
-    side_data = _load_sidecar(side)
+    warnings = []
+    try:
+        os.makedirs(root, exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(code)
+    except Exception as exc:
+        return _dump({"ok": False, "code": "generator_save_failed",
+                      "error": "写入生成器源码失败: %s" % _error_text(exc),
+                      "stage": "save", "path": path, "sidecar": side,
+                      "hint": "检查目标目录权限与磁盘空间后重试"})
+    side_data = {}
+    try:
+        side_data = _load_sidecar(side)
+    except FileNotFoundError:
+        side_data = {}
+    except Exception as exc:
+        warnings.append({"name": str(name), "reason": "sidecar_invalid: %s" % _error_text(exc), "path": side})
     meta = {"name": str(name), "params": params or {}, "note": str(note),
             "hash": _hash(code), "bytes": len(code), "saved_at": _now(), "path": path,
             "last_run": side_data.get("last_run")}
-    _save_sidecar(side, meta)
+    try:
+        _save_sidecar(side, meta)
+    except Exception as exc:
+        return _dump({"ok": False, "code": "sidecar_save_failed",
+                      "error": "sidecar 保存失败: %s" % _error_text(exc),
+                      "stage": "save", "path": path, "sidecar": side,
+                      "source_written": True, "metadata_saved": False,
+                      "hint": "生成器源码已写入但元数据未保存；修复目录权限/磁盘空间后重新保存"})
     st = _store()
     st["log"].append({"t": _now(), "action": "save", "name": str(name), "hash": meta["hash"]})
     del st["log"][:-200]
     stale = bool(meta.get("last_run") and meta["last_run"].get("hash") != meta["hash"])
-    return _dump({"ok": True, "name": str(name), "path": path, "sidecar": side, "hash": meta["hash"],
-               "bytes": len(code), "last_run_becomes_stale": stale,
-               "note": "改了源码 → 上次运行回执过期（这就是「未验证」的定义）；要绿灯就 generator_run 复现一次" if stale else ""})
+    result = {"ok": True, "name": str(name), "path": path, "sidecar": side, "hash": meta["hash"],
+              "bytes": len(code), "last_run_becomes_stale": stale,
+              "note": "改了源码 → 上次运行回执过期（这就是「未验证」的定义）；要绿灯就 generator_run 复现一次" if stale else ""}
+    if warnings:
+        result["warnings"] = warnings
+    return _dump(result)
 
 
 def generator_list(dir=None):
     root = _root(dir)
-    out = []
     try:
         names = sorted(os.listdir(root))
-    except Exception:
-        names = []
+    except Exception as exc:
+        return _dump({"ok": False, "code": "generator_list_failed",
+                      "error": "无法读取生成器目录: %s" % _error_text(exc),
+                      "stage": "list", "root": root,
+                      "hint": "检查目录是否存在且可读（DSH_GENERATOR_DIR 或 dir 参数）"})
+    out = []
+    warnings = []
     for n in names:
         if not n.endswith(".py"):
             continue
         base = n[:-3]
         side = os.path.join(root, base + ".json")
-        meta = _load_sidecar(side)
+        try:
+            meta = _load_sidecar(side)
+        except FileNotFoundError as exc:
+            meta = {}
+            warnings.append({"name": base, "reason": "sidecar_missing: %s" % _error_text(exc), "path": side})
+        except Exception as exc:
+            meta = {}
+            warnings.append({"name": base, "reason": "sidecar_invalid: %s" % _error_text(exc), "path": side})
         cur = None
         try:
             with open(os.path.join(root, n), "r", encoding="utf-8") as fh:
                 cur = _hash(fh.read())
-        except Exception:
-            pass
+        except Exception as exc:
+            warnings.append({"name": base, "reason": "hash_failed: %s" % _error_text(exc),
+                             "path": os.path.join(root, n)})
         lr = meta.get("last_run") or {}
         out.append({"name": base, "hash_now": cur, "hash_last_run": lr.get("hash"),
                     "stale": bool(lr and cur and lr.get("hash") != cur),
                     "verdict": lr.get("verdict"), "last_run_at": lr.get("t"),
                     "objects": (lr.get("receipt") or {}).get("objects"),
                     "note": meta.get("note")})
-    return _dump({"ok": True, "root": root, "count": len(out), "generators": out,
-               "rule": "stale=true 表示源码在最后一次运行之后被改过 → 那次回执不能再拿来当证据"})
+    result = {"ok": True, "root": root, "count": len(out), "generators": out,
+              "rule": "stale=true 表示源码在最后一次运行之后被改过 → 那次回执不能再拿来当证据"}
+    if warnings:
+        result["warnings"] = warnings
+    return _dump(result)
 
 
 def generator_get(name, dir=None):
@@ -254,7 +295,14 @@ def generator_get(name, dir=None):
         return _dump({"ok": False, "error": "生成器不存在: %s" % name, "looked_at": path})
     with open(path, "r", encoding="utf-8") as fh:
         code = fh.read()
-    meta = _load_sidecar(side)
+    try:
+        meta = _load_sidecar(side)
+    except FileNotFoundError:
+        meta = {}
+    except Exception as exc:
+        return _dump({"ok": False, "code": "sidecar_invalid",
+                      "error": "sidecar 读取失败: %s" % _error_text(exc),
+                      "stage": "get", "path": side})
     return _dump({"ok": True, "name": str(name), "path": path, "hash": _hash(code), "bytes": len(code),
                "code": code, "meta": meta,
                "stale": bool((meta.get("last_run") or {}).get("hash") and (meta["last_run"].get("hash") != _hash(code)))})
@@ -270,7 +318,14 @@ def generator_diff(name, dir=None):
         return _dump({"ok": False, "error": "生成器不存在: %s" % name})
     with open(path, "r", encoding="utf-8") as fh:
         code = fh.read()
-    meta = _load_sidecar(side)
+    try:
+        meta = _load_sidecar(side)
+    except FileNotFoundError:
+        meta = {}
+    except Exception as exc:
+        return _dump({"ok": False, "code": "sidecar_invalid",
+                      "error": "sidecar 读取失败: %s" % _error_text(exc),
+                      "stage": "diff", "path": side})
     lr = meta.get("last_run") or {}
     if not lr:
         return _dump({"ok": True, "name": str(name), "hash_now": _hash(code), "last_run": None,
@@ -329,7 +384,14 @@ def generator_run(name, args=None, dir=None, expect=None, engine="none", factory
         code = fh.read()
     h = _hash(code)
     ah = _hash(json.dumps(args or {}, sort_keys=True, ensure_ascii=False))
-    meta = _load_sidecar(side)
+    warnings = []
+    try:
+        meta = _load_sidecar(side)
+    except FileNotFoundError:
+        meta = {}
+    except Exception as exc:
+        meta = {}
+        warnings.append({"name": str(name), "reason": "sidecar_invalid: %s" % _error_text(exc), "path": side})
     lr = meta.get("last_run") or {}
     if use_cache and lr and lr.get("hash") == h and lr.get("args_hash") == ah and lr.get("verdict") == "supported":
         return _dump({"ok": True, "cached": True, "name": str(name), "hash": h, "args_hash": ah,
@@ -398,20 +460,31 @@ def generator_run(name, args=None, dir=None, expect=None, engine="none", factory
         lr0.update({"hash": h, "args_hash": ah, "verdict": verdict,
                     "t": _now(), "ms": ms, "receipt": receipt})
         meta["last_run"] = lr0
-        _save_sidecar(side, meta)
+        try:
+            _save_sidecar(side, meta)
+        except Exception as exc:
+            warnings.append({"name": str(name), "reason": "sidecar_save_failed: %s" % _error_text(exc), "path": side})
+        if warnings:
+            result["warnings"] = warnings
         return _dump(result)
     verdict, why = _check_expect(receipt, expect)
     meta["last_run"] = {"hash": h, "args_hash": ah, "verdict": verdict, "t": _now(), "ms": ms,
                         "receipt": receipt, "expect": expect}
-    _save_sidecar(side, meta)
+    try:
+        _save_sidecar(side, meta)
+    except Exception as exc:
+        warnings.append({"name": str(name), "reason": "sidecar_save_failed: %s" % _error_text(exc), "path": side})
     st = _store()
     st["runs"].append({"t": _now(), "name": str(name), "hash": h, "verdict": verdict, "ms": ms})
     del st["runs"][:-200]
-    return _dump({"ok": True, "cached": False, "name": str(name), "hash": h, "args_hash": ah, "ms": ms,
-               "exit": rc, "verdict": verdict, "why": why, "receipt": receipt, "script": run_py,
-               "expect": expect, "timeout_ms": timeout_ms,
-               "note": ("三个态：" "supported=预期满足；refuted=预期不满足（已把差异列在 why 里）；"
-                        "unresolved=没给 expect，只证明了能跑通、没证明跑对")})
+    result = {"ok": True, "cached": False, "name": str(name), "hash": h, "args_hash": ah, "ms": ms,
+              "exit": rc, "verdict": verdict, "why": why, "receipt": receipt, "script": run_py,
+              "expect": expect, "timeout_ms": timeout_ms,
+              "note": ("三个态：" "supported=预期满足；refuted=预期不满足（已把差异列在 why 里）；"
+                       "unresolved=没给 expect，只证明了能跑通、没证明跑对")}
+    if warnings:
+        result["warnings"] = warnings
+    return _dump(result)
 
 
 def generator_help():

@@ -6,6 +6,10 @@ import type { LeaseView } from '../lease-store.js'
 import type { SelectionStoreView } from '../host/index.js'
 import type { SessionRegistry } from '../../core/sessions/registry.js'
 import type { JobQueue } from '../../services/jobs/queue.js'
+import type { GatewayMetrics } from '../../core/observability/metrics.js'
+import type { HealthService } from '../../core/observability/health.js'
+import type { BpyEvidenceCache } from '../../core/observability/bpy-evidence.js'
+import type { EventLogger } from '#shared/observability/types.js'
 
 export type JsonFn = (res: ServerResponse, code: number, obj: unknown) => void
 export type StreamJsonFn = (
@@ -46,6 +50,12 @@ export interface HttpRouteDeps {
   engineProvenance: (opts?: unknown) => unknown
   reqCounts: Map<string, number>
   rttView: () => Record<string, unknown>
+  metrics?: GatewayMetrics
+  clock?: () => number
+  health?: HealthService
+  bpyEvidence?: BpyEvidenceCache
+  events?: EventLogger
+  addonGateway?: unknown
 }
 
 /** JSON 对象的边界解析：非对象一律当空对象（与旧 JS 的 `payload.x` 读取等价）。 */

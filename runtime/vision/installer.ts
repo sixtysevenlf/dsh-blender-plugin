@@ -152,6 +152,9 @@ export interface VisionInstallerOptions {
   timeouts?: Partial<VisionInstallTimeouts>
   /** App-owned process boundary; production must inject it. */
   supervisor?: ProcessSupervisor
+  /** Deterministic process-start readers for unit tests; production uses OS readers. */
+  selfProcessStartedAt?: () => number | null
+  readProcessStartedAt?: (pid: number) => number | null
 }
 
 export interface VisionInstaller {
@@ -507,6 +510,8 @@ interface VisionInstallerContext {
   hostId?: string
   lockTimeoutMs?: number
   lockRetryMs?: number
+  selfProcessStartedAt?: () => number | null
+  readProcessStartedAt?: (pid: number) => number | null
   platform: NodeJS.Platform
   arch: string
   env: NodeJS.ProcessEnv
@@ -1171,6 +1176,8 @@ async function runInstall(ctx: VisionInstallerContext): Promise<VisionInstallSta
       hostId: ctx.hostId,
       timeoutMs: ctx.lockTimeoutMs,
       retryMs: ctx.lockRetryMs,
+      ...(ctx.selfProcessStartedAt ? { selfProcessStartedAt: ctx.selfProcessStartedAt } : {}),
+      ...(ctx.readProcessStartedAt ? { readProcessStartedAt: ctx.readProcessStartedAt } : {}),
       now: ctx.now,
     })
   } catch (error) {
@@ -1248,6 +1255,8 @@ export function createVisionInstaller(options: VisionInstallerOptions): VisionIn
     sharedRoot,
     lockEnv: options.env ?? process.env,
     hostId: options.hostId,
+    selfProcessStartedAt: options.selfProcessStartedAt,
+    readProcessStartedAt: options.readProcessStartedAt,
     lockTimeoutMs: options.lockTimeoutMs,
     lockRetryMs: options.lockRetryMs,
     platform: options.platform ?? process.platform,

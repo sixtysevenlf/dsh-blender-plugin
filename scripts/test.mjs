@@ -89,11 +89,25 @@ function run(file, args, label) {
   if (r.status !== 0) process.exit(typeof r.status === 'number' ? r.status : 1)
 }
 
+function detectJsPython() {
+  if (process.env.PYTHON) return
+  const py = python()
+  if (path.isAbsolute(py)) {
+    if (fs.existsSync(py)) process.env.PYTHON = py
+    return
+  }
+  const probe = spawnSync(py, ['-c', 'import sys'], { stdio: 'ignore', env: process.env })
+  if (!probe.error && probe.status === 0) process.env.PYTHON = py
+}
+
 function runBudget() {
   run(process.execPath, [path.join(PKG, 'scripts', 'check-function-budget.mjs')], 'Function budget')
 }
 
 function runJs(mode, filters) {
+  // Modeling integration contains real pure-Python worker acceptance; expose the managed venv
+  // detected by python() so it does not depend on a developer shell exporting PYTHON.
+  detectJsPython()
   const vitest = path.join(PKG, 'node_modules', 'vitest', 'vitest.mjs')
   if (!fs.existsSync(vitest)) fail('vitest not installed; run npm install first')
   const args = [vitest, 'run']

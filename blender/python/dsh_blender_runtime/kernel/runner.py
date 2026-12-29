@@ -25,7 +25,7 @@ namespace 预置：bpy / K / math / random / numpy(np) / i / frac / st / penaliz
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.1.2"
+__version__ = "2.1.3"
 import bpy, json, math, random, time, traceback
 
 RUNNER_VERSION = 3
@@ -108,6 +108,7 @@ def _state():
         "running": False, "i": 0, "t0": 0.0, "spec": None, "ns": {}, "best": None,
         "history": [], "board": [], "board_groups": {}, "error": None, "stop": False,
         "done": False, "stop_reason": None, "tps": 0.0, "elapsed_ms": 0.0,
+        "progressErrors": 0, "lastProgressError": None,
         "timer": None, "step_code": None, "measure_code": None, "version": RUNNER_VERSION,
     })
 
@@ -258,6 +259,8 @@ def _status_dict(st, history=8, board=0):
         "error": st["error"], "stop_reason": st.get("stop_reason"),
         "patience": spec.get("patience"), "last_improve_i": st.get("last_improve_i"),
         "board_size": len(st.get("board") or []), "board_groups": len(st.get("board_groups") or {}),
+        "progressErrors": int(st.get("progressErrors") or 0),
+        "lastProgressError": st.get("lastProgressError"),
         "runner_version": RUNNER_VERSION,
     }
     if board:
@@ -297,7 +300,8 @@ def dsh_loop_start(spec=None, **kw):
     }
     st.update({"running": True, "i": 0, "t0": time.perf_counter(), "spec": s, "ns": {}, "last_improve_i": 0,
                "best": None, "history": [], "board": [], "board_groups": {}, "error": None,
-               "stop": False, "done": False, "stop_reason": None, "last": None, "tps": 0.0})
+               "stop": False, "done": False, "stop_reason": None, "last": None, "tps": 0.0,
+               "progressErrors": 0, "lastProgressError": None})
     try:
         st["step_code"] = compile(s["step"], "<dsh_loop.step>", "exec")
         st["measure_code"] = compile(s["measure"], "<dsh_loop.measure>", "exec")
@@ -440,6 +444,7 @@ def dsh_loop_sync(spec=None, progress_path=None, stop_path=None, heartbeat_ms=50
     出现 stop_path 时置 st["stop"]，下一次 tick 正常收工（单线程不能中断正在执行的 step）。
     """
     import os
+    import sys
     st0 = _state()
     if st0.get("running"):
         return _dump({"ok": False, "err": "loop already running", "status": _status_dict(st0)})
@@ -467,8 +472,14 @@ def dsh_loop_sync(spec=None, progress_path=None, stop_path=None, heartbeat_ms=50
             try:
                 with open(str(progress_path), "w", encoding="utf-8") as fh:
                     fh.write(_dump(_status_dict(st, int(history))))
-            except Exception:
-                pass
+            except Exception as exc:
+                message = "%s: %s" % (type(exc).__name__, str(exc)[:200])
+                st["progressErrors"] = int(st.get("progressErrors") or 0) + 1
+                st["lastProgressError"] = message
+                try:
+                    sys.stderr.write("dsh_loop_sync progress write failed: %s\n" % message)
+                except Exception:
+                    pass
     out = _status_dict(_state(), int(history))
     if int(board or 0) > 0:
         out["board"] = _board_payload(_state(), int(board))

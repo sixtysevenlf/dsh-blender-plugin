@@ -51,6 +51,24 @@ export interface JobLogs {
   stderr: string
 }
 
+export interface JobTrace {
+  requestId?: string
+  hostId?: string
+  sessionId?: string
+  agentId?: string
+  agentRole?: string
+  parentAgentId?: string
+  callId?: string
+  turnId?: string
+  submittedAt: number
+}
+
+export interface JobDiagnosticError {
+  message: string
+  code?: string
+  at: number
+}
+
 /** Render-pass cache receipt attached to a job result. Metadata only, never pixels. */
 export interface JobCacheReceipt {
   hit?: boolean
@@ -59,6 +77,8 @@ export interface JobCacheReceipt {
   entries?: number
   skipped?: string
   corrupt?: boolean
+  reason?: string
+  error?: string
 }
 
 export interface JobResult {
@@ -99,6 +119,7 @@ export interface JobRecord {
   result: JobResult | null
   artifacts: string[]
   logs: JobLogs
+  logsMeta?: Record<string, unknown>
   error: AvailabilityFailure | null
   events: JobEvent[]
   /** Temp working directory owned by the executor; removed on finish/restore. */
@@ -107,6 +128,13 @@ export interface JobRecord {
   cache?: JobCacheState
   /** Imported legacy ledger row: queryable, never enters cancel/promote writes. */
   readOnly?: boolean
+  /** Submission correlation snapshot (optional; legacy records stay readable). */
+  trace?: JobTrace
+  /** Last promote/cache failure retained on the record. */
+  promoteError?: JobDiagnosticError
+  /** Last cleanup/storage diagnostic failure retained on the record. */
+  storageError?: JobDiagnosticError
+  lastErrorAt?: number | null
 }
 
 export interface JobExecutionResult {
@@ -117,6 +145,9 @@ export interface JobExecutionResult {
   artifacts?: string[]
   parsed?: unknown
   error?: AvailabilityFailure
+  stdoutCapture?: unknown
+  stderrCapture?: unknown
+  logCaptureFailures?: unknown
 }
 
 export interface JobHandle {

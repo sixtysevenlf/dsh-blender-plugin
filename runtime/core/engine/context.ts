@@ -20,6 +20,10 @@ import type { LedgerApi } from '../../execution/ledger/state.js'
 import type { JobStoreApi } from '../../services/jobs/store.js'
 import type { RenderFlagInfo } from '../render-state.js'
 import type { TripoRuntime } from '../../tripo/wire.js'
+import type { EventLogger } from '#shared/observability/types.js'
+import type { GatewayMetrics } from '../observability/metrics.js'
+import type { BpyEvidenceCache } from '../observability/bpy-evidence.js'
+import { createNoopLogger } from '#shared/observability/logger.js'
 
 const RUNTIME_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 
@@ -44,6 +48,13 @@ export interface EngineDepsInput {
   perfCall?: (op: string, payload?: object) => Promise<string | number | boolean | null>
   headless?: (opts?: object) => Promise<Record<string, string | number | boolean | null>>
   tripo?: TripoRuntime
+  events?: EventLogger
+  logger?: EventLogger
+  clock?: () => number
+  observabilityMetrics?: GatewayMetrics
+  gatewayMetrics?: GatewayMetrics
+  bpyEvidence?: BpyEvidenceCache
+  bpyEvidenceCache?: BpyEvidenceCache
 }
 
 /** Everything a factory may need; optional slots are filled by the assembler in 6.2. */
@@ -53,6 +64,11 @@ export interface EngineContext {
   paths: RuntimeEnv['paths']
   config: Config
   metrics: EngineMetrics
+  logger: EventLogger
+  clock: () => number
+  observabilityMetrics?: GatewayMetrics
+  gatewayMetrics?: GatewayMetrics
+  bpyEvidence?: BpyEvidenceCache
   injected: Set<string>
   SESSION_NAME: string
   RESULTS_DIR: string
@@ -106,7 +122,11 @@ export function createEngineContext(input: EngineDepsInput = {}): EngineContext 
     createRenderState(paths)
   const injected = new Set<string>()
   const metrics = createEngineMetrics()
-  installAddonSend(addon, metrics, readRenderFlag)
+  const logger = input.events ?? input.logger ?? createNoopLogger('gateway')
+  const clock = input.clock ?? (() => Date.now())
+  const gatewayMetrics = input.observabilityMetrics ?? input.gatewayMetrics
+  const bpyEvidence = input.bpyEvidence ?? input.bpyEvidenceCache
+  installAddonSend(addon, metrics, readRenderFlag, logger, clock, gatewayMetrics, bpyEvidence)
   const SESSION_NAME = String(process.env.DSH_SESSION || 'plugin-pid-' + process.pid)
   const RESULTS_DIR = path.join(winToWsl(paths.WIN_TMP), 'results')
   const pythonInvoker = createPythonInvoker({
@@ -135,6 +155,10 @@ export function createEngineContext(input: EngineDepsInput = {}): EngineContext 
     paths,
     config,
     metrics,
+    logger,
+    clock,
+    ...(gatewayMetrics ? { observabilityMetrics: gatewayMetrics, gatewayMetrics } : {}),
+    ...(bpyEvidence ? { bpyEvidence } : {}),
     readRenderFlag,
     supervisor,
     vision,

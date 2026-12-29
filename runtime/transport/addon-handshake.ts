@@ -165,6 +165,10 @@ export interface AddonHandshakeError {
   fix: string
   upgrade_required?: boolean
   at: number
+  instanceId?: string
+  instanceIds?: string[]
+  reason?: string
+  epoch?: number
 }
 
 /** What the add-on applied from the handshake (slice 1: only `runtime` is produced). */
@@ -205,6 +209,37 @@ export interface AddonInstanceView {
   epoch: number
   /** Present once the add-on acknowledged the handshake settings. */
   settings?: AddonSettingsView | null
+  /** True while the current epoch owns a live connection. */
+  connected?: boolean
+  /** Last handshake failure for this instance (history is kept across reconnects). */
+  lastHandshakeFailure?: {
+    stage: string
+    code: string
+    message: string
+    reason?: string
+    fix?: string
+    upgrade_required?: boolean
+    at: number
+  } | null
+  /** Last disconnect observed for this instance. */
+  lastDisconnect?: {
+    code: string
+    message?: string
+    reason?: string
+    at: number
+  } | null
+  /** Canonical addon log_state reported over the existing event frame. */
+  logState?: {
+    logDir: string
+    logPath: string
+    pid: number
+    level: string
+    maxBytes: number
+    keep: number
+    degraded: boolean
+    lastError: string | null
+    instanceId: string
+  } | null
 }
 
 /** Return the instance registry when `addon` is a Gateway client (3.1), null for the legacy TCP client. */
