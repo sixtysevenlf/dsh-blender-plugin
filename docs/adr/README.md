@@ -19,3 +19,4 @@ These records capture the durable decisions for the alpha-2 refactor. They are r
 | [0013-version-and-compatibility](0013-version-and-compatibility.md) | Version and compatibility | alpha-2a-foundation (addon 2.1.1 identity and fixture); alpha-2e-host-release (plugin 3.1.0-alpha.2 and strict >=2.1.1 host gate) |
 | [0014-language-boundary-messages](0014-language-boundary-messages.md) | Language boundary passes messages | alpha-2d-blender |
 | [0015-blender-layout-package-name](0015-blender-layout-package-name.md) | Blender layout and package name | alpha-2a-foundation |
+| [0016-local-observability](0016-local-observability.md) | Local observability foundation (pino/pino-roll/prom-client, no telemetry, trusted health, offline CLI) | local-observability-foundation |

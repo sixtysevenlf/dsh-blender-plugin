@@ -2,6 +2,17 @@
 // HTTP server, routes, owner file or signals; createApp/App.start own those.
 import { createEngine } from '../engine.js'
 import { createApp } from '../app.js'
+import { createGatewayLogger } from '../core/observability/gateway-logger.js'
+import { createGatewayMetrics } from '../core/observability/metrics.js'
+import type { GatewayMetrics } from '../core/observability/metrics.js'
+import { createHealthService } from '../core/observability/health.js'
+import type { HealthService } from '../core/observability/health.js'
+import type { HealthMonitor } from '../core/observability/monitor.js'
+import { createHealthMonitor } from '../core/observability/monitor.js'
+import { createDefaultCollectors } from '../core/observability/collectors.js'
+import { BpyEvidenceCache } from '../core/observability/bpy-evidence.js'
+import { createObservationRegistry } from '../http/observation.js'
+import type { EventLogger } from '#shared/observability/types.js'
 import type { App } from '../app.js'
 import { engineDefault } from '../settings-values.js'
 import { createSelectionStore } from '../selectionstore.js'
@@ -37,15 +48,24 @@ export interface BuildGatewayOptions extends AddonGatewayOptions {
   tripoOptions?: Partial<TripoModuleOptions>
   /** Alias kept for callers/tests that name the options bag explicitly. */
   tripoModuleOptions?: Partial<TripoModuleOptions>
+  /** Structured Gateway logger; when omitted buildGatewayApp owns one and closes it on stop. */
+  events?: EventLogger
+  metrics?: GatewayMetrics
+  bpyEvidence?: BpyEvidenceCache
+  health?: HealthService
+  observations?: import('../http/observation.js').ObservationRegistry
 }
 
-function createAppJobQueue(
+export function createAppJobQueue(
   sessions: Pick<SessionRegistry, 'virtualGuiCount'>,
   runtime: RuntimeEnv,
   engine: EngineSurface,
   renderCache: RenderCache | null | undefined,
   supervisor: ProcessSupervisor,
   store: JobStoreApi,
+  events?: EventLogger,
+  clock?: () => number,
+  gatewayMetrics?: GatewayMetrics,
 ): JobQueue {
   return new JobQueue({
     store,
@@ -58,6 +78,9 @@ function createAppJobQueue(
       headlessRun: (job) => engine.headlessJob(job),
     }),
     reservedGpu: () => sessions.virtualGuiCount(),
+    ...(events ? { logger: events } : {}),
+    ...(clock ? { now: clock } : {}),
+    ...(gatewayMetrics ? { gatewayMetrics } : {}),
     renderCache:
       renderCache === undefined
         ? (createRenderCache({ config: runtime.config })?.cache ?? null)
@@ -128,6 +151,9 @@ function createGatewayEngine(
   jobStart: (opts?: object) => { id: string },
   queueRef: JobQueueRef,
   tripo: TripoRuntime,
+  events?: EventLogger,
+  gatewayMetrics?: GatewayMetrics,
+  optsBpyEvidence?: BpyEvidenceCache,
 ): EngineSurface {
   return createEngine(
     { addonClient, runtime },
@@ -138,6 +164,9 @@ function createGatewayEngine(
       jobStart,
       jobQueue: { snapshot: () => queueRef.current?.list() ?? [] },
       tripo,
+      ...(events ? { events } : {}),
+      ...(gatewayMetrics ? { observabilityMetrics: gatewayMetrics } : {}),
+      ...(optsBpyEvidence ? { bpyEvidence: optsBpyEvidence } : {}),
     },
   )
 }
@@ -168,12 +197,73 @@ function createGatewaySessions(
   )
 }
 
+function createGatewayHealth(
+  opts: BuildGatewayOptions,
+  events: EventLogger | undefined,
+  metrics: GatewayMetrics,
+  bpyEvidence: BpyEvidenceCache,
+  observations: ReturnType<typeof createObservationRegistry>,
+  addonGateway: AddonGateway,
+  engine: EngineSurface,
+  jobQueue: JobQueue,
+): { health: HealthService; healthMonitor: HealthMonitor } {
+  const health =
+    opts.health ??
+    createHealthService({
+      collectors: createDefaultCollectors({
+        addonGateway,
+        bpyEvidence,
+        engine,
+        jobQueue,
+        observations,
+        logger: events,
+        metrics,
+        clock: opts.clock,
+        workers: () => {
+          try {
+            return engine.worker.list()
+          } catch {
+            return []
+          }
+        },
+      }),
+      clock: opts.clock,
+      logger: events,
+      metrics,
+      bpyEvidence,
+    })
+  const healthMonitor = createHealthMonitor({
+    health,
+    logger: events,
+    metrics,
+    clock: opts.clock,
+    intervalMs: health.policy.monitorIntervalMs,
+  })
+  return { health, healthMonitor }
+}
+
 export function buildGatewayApp(opts: BuildGatewayOptions): App {
   const { runtime, port, host, homeLayout } = opts
+  const home = homeLayout.ok ? homeLayout.home : getHome()
+  const ownedLogger = opts.events ? null : createGatewayLogger({ home })
+  const events = opts.events ?? ownedLogger ?? undefined
+  const metrics = opts.metrics ?? createGatewayMetrics({ clock: opts.clock })
+  const bpyEvidence = opts.bpyEvidence ?? new BpyEvidenceCache({ clock: opts.clock })
+  const metricsForObservation = metrics
+  const observations =
+    opts.observations ??
+    createObservationRegistry({
+      onChange: (entries) => {
+        const streaming = entries.filter((entry) => entry.streaming).length
+        metricsForObservation.setHttpInflight(entries.length - streaming, streaming)
+      },
+    })
   const registryRef: { current: SessionRegistry | null } = { current: null }
   const addonGateway = new AddonGateway({
     ...opts,
     runtime,
+    bpyEvidence,
+    ...(events ? { events } : {}),
     onEvent: addonEventSink(opts, registryRef),
   })
   const addonClient = new GatewayAddonClient(addonGateway)
@@ -187,7 +277,11 @@ export function buildGatewayApp(opts: BuildGatewayOptions): App {
     config: runtime.config,
     supervisor,
   })
-  const jobStore = new JobStore({ homeDir: getHome() })
+  const jobStore = new JobStore({
+    homeDir: getHome(),
+    ...(events ? { logger: events } : {}),
+    ...(opts.clock ? { now: opts.clock } : {}),
+  })
   const queueRef: JobQueueRef = { current: null }
   const jobStart = createJobStart(queueRef)
   const tripo = resolveBuildTripo(opts)
@@ -200,12 +294,35 @@ export function buildGatewayApp(opts: BuildGatewayOptions): App {
     jobStart,
     queueRef,
     tripo,
+    events,
+    metrics,
+    bpyEvidence,
   )
   const sessions = createGatewaySessions(runtime, addonClient, supervisor)
   registryRef.current = sessions
   const cache = homeLayout.ok ? undefined : null
-  const jobQueue = createAppJobQueue(sessions, runtime, engine, cache, supervisor, jobStore)
+  const jobQueue = createAppJobQueue(
+    sessions,
+    runtime,
+    engine,
+    cache,
+    supervisor,
+    jobStore,
+    events,
+    opts.clock,
+    metrics,
+  )
   queueRef.current = jobQueue
+  const { health, healthMonitor } = createGatewayHealth(
+    opts,
+    events,
+    metrics,
+    bpyEvidence,
+    observations,
+    addonGateway,
+    engine,
+    jobQueue,
+  )
   return createApp({
     runtimeEnv: runtime,
     engine,
@@ -221,5 +338,18 @@ export function buildGatewayApp(opts: BuildGatewayOptions): App {
     host,
     homeLayout,
     tripo,
+    ...(events ? { events } : {}),
+    metrics,
+    health,
+    healthMonitor,
+    bpyEvidence,
+    observations,
+    ...(ownedLogger
+      ? {
+          closeObservability: async () => {
+            await ownedLogger.close(1000)
+          },
+        }
+      : {}),
   })
 }

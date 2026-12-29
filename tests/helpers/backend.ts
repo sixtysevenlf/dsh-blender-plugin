@@ -71,7 +71,7 @@ export async function startBackend(
         },
         options.env || {},
       ),
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
     },
   ) as unknown as ChildProcessWithoutNullStreams
   child.stdout?.on('data', (chunk) => {

@@ -471,8 +471,12 @@ def audit_duplicates(limit=30, top_k=None):
 
 
 def purge_orphans():
-    """清理 users==0 的 datablock（配套：孤儿灯/相机/网格/材质/图像）。"""
+    """清理 users==0 的 datablock（配套：孤儿灯/相机/网格/材质/图像）。
+
+    删除失败不再静默吞掉：收集到 failed 数组并以 ok=false + partial=true 回报。
+    """
     removed = {}
+    failed = []
     targets = [("lights", bpy.data.lights), ("cameras", bpy.data.cameras), ("meshes", bpy.data.meshes),
                ("materials", bpy.data.materials), ("images", bpy.data.images), ("node_groups", bpy.data.node_groups),
                ("collections", bpy.data.collections)]
@@ -480,15 +484,20 @@ def purge_orphans():
         n = 0
         for db in list(coll):
             try:
-                if int(db.users) == 0:
-                    coll.remove(db, do_unlink=True)
-                    n += 1
-            except Exception:
-                pass
+                if int(db.users) != 0:
+                    continue
+                coll.remove(db, do_unlink=True)
+                n += 1
+            except Exception as exc:
+                failed.append({"name": str(getattr(db, "name", "")),
+                               "error": "%s: %s" % (type(exc).__name__, str(exc)[:200])})
         if n:
             removed[name] = n
-    return _dump({"ok": True, "removed": removed, "total": sum(removed.values()),
-               "left": {k: len(getattr(bpy.data, k)) for k, _ in targets}})
+    result = {"ok": not failed, "removed": removed, "total": sum(removed.values()),
+              "left": {k: len(getattr(bpy.data, k)) for k, _ in targets}, "failed": failed}
+    if failed:
+        result["partial"] = True
+    return _dump(result)
 
 
 def audit_selftest():

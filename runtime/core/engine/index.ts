@@ -4,8 +4,11 @@
 import type { AddonClient as AddonClientType } from '../../transport/probes.js'
 import type { createWorkersApi } from '../../execution/workers/index.js'
 import type { RuntimeEnv } from '../../app-context.js'
+import type { EventLogger } from '#shared/observability/types.js'
 import type { JobHandle, JobRecord } from '../../services/jobs/model.js'
 import type { TripoRuntime } from '../../tripo/wire.js'
+import type { GatewayMetrics } from '../observability/metrics.js'
+import type { BpyEvidenceCache } from '../observability/bpy-evidence.js'
 
 /** 通道侧指标：谁在写 / 忙不忙 / 队列多深（供 /status、/who 用） */
 export interface EngineMetrics {
@@ -26,6 +29,11 @@ export interface EngineMetrics {
   workerExecs: number
   lastErrorAt: number | null
   aiPausedAt: number | null
+  lastOutcome?: string | null
+  lastRequestId?: string | null
+  lastAddonRequestId?: string | null
+  lastInstanceId?: string | null
+  inflightRecords?: Array<Record<string, unknown>>
 }
 
 export type WorkerApi = ReturnType<typeof createWorkersApi>
@@ -50,6 +58,16 @@ export interface EngineOptions {
   addonClient?: AddonClientType
   /** Composition-root values; defaults to createRuntimeEnv() in the engine assembler. */
   runtime?: RuntimeEnv
+  /** Structured event logger injected by the composition root. */
+  events?: EventLogger
+  logger?: EventLogger
+  /** Injectable clock for deterministic tests. */
+  clock?: () => number
+  /** Per-App private metrics registry. */
+  observabilityMetrics?: GatewayMetrics
+  gatewayMetrics?: GatewayMetrics
+  bpyEvidence?: BpyEvidenceCache
+  bpyEvidenceCache?: BpyEvidenceCache
 }
 
 /** 引擎公开面：http 层与脚本按能力名取用；多余字段经 index signature 保留 */
@@ -119,6 +137,11 @@ import type { EngineVisionDeps } from '../engine-api/index.js'
 export function createEngine(opts: EngineOptions = {}, deps: EngineDepsInput = {}): EngineSurface {
   const ctx = createEngineContext({ ...opts, ...deps })
   const { surface, trajectory } = assembleEngine(ctx)
+  Object.defineProperty(surface, 'trajectoryStatus', {
+    get: () => trajectory.getStatus(),
+    enumerable: false,
+    configurable: true,
+  })
   const wrapped = trajectory.withTrajectory(surface) as EngineSurface
   // Preserve the injected Tripo module identity; trajectory wrapping must not
   // clone or instrument the App-owned runtime instance.

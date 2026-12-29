@@ -7,6 +7,7 @@ import { asRecord, text } from '../../../contracts/dynamic.js'
 import type { Obj, ReactLike } from '../context.js'
 import type { DataApi } from '../data.js'
 import type { Rpc } from '../data/transport.js'
+import { showAndReportUiError } from '../ui-diagnostics.js'
 import { missingVirtualGuiPlans, virtualGuiCapabilityText } from '../presence.js'
 
 let react: ReactLike
@@ -67,6 +68,28 @@ export interface VirtualGuiCore {
 
 function rpcOf(): Rpc | null {
   return api.getPresenceRpc()
+}
+
+function failVirtualGui(
+  action: string,
+  message: string,
+  setView: SetView,
+  source: { response?: unknown; error?: unknown } = {},
+): void {
+  showAndReportUiError(api?.uiDiagnostics, {
+    view: 'settings-virtual-gui',
+    action,
+    phase: 'rpc',
+    message,
+    response: source.response,
+    error: source.error,
+    display: (text) => showVirtualGuiError(setView, text),
+  })
+}
+
+function failVirtualGuiError(action: string, setView: SetView, error: unknown): void {
+  const message = api?.errText ? api.errText(error) : String((error as Error)?.message || error)
+  failVirtualGui(action, message, setView, { error })
 }
 
 function virtualGuiRpc(payload: Obj): Promise<unknown> {
@@ -130,20 +153,28 @@ export function useVirtualGuiConfigCore(): VirtualGuiCore {
     install: null,
   })
   const [view, setView] = viewState
-  const promptState = react.useState<ConfigPrompt | null>(null)
-  const [prompt, setPrompt] = promptState
-  const busyState = react.useState(false)
-  const [busy, setBusy] = busyState
+  const [prompt, setPrompt] = react.useState<ConfigPrompt | null>(null)
+  const [busy, setBusy] = react.useState(false)
   const aliveRef = react.useRef(true)
   const pendingEnableRef = react.useRef(false)
-
   function writePermission(next: boolean): Promise<unknown> {
     const rpc = rpcOf()
     if (!rpc) return Promise.reject(new Error('DSH 连接服务不可用'))
     return rpc('/dsh-blender', 'permission', { op: 'set', allow: next === true }).then((res) => {
       const record = asRecord(res)
       if (!res || !record.ok || !record.value) {
-        throw new Error(text(asRecord(record.error).message) || '无法更新 virtual-gui 权限')
+        const error = asRecord(record.error)
+        const failureError = new Error(
+          text(error.message) || '无法更新 virtual-gui 权限',
+        ) as Error & {
+          code?: string
+          details?: unknown
+          response?: unknown
+        }
+        failureError.code = text(error.code)
+        failureError.details = error.details
+        failureError.response = res
+        throw failureError
       }
       setView((prev) => ({ ...prev, permission: permissionOf(record.value, prev.permission) }))
       return record.value
@@ -157,16 +188,18 @@ export function useVirtualGuiConfigCore(): VirtualGuiCore {
         if (!aliveRef.current) return
         const record = asRecord(res)
         if (!res || !record.ok || !record.value) {
-          showVirtualGuiError(
-            setView,
+          failVirtualGui(
+            'status',
             text(asRecord(record.error).message) || '无法读取 virtual-gui 状态',
+            setView,
+            { response: res },
           )
           return
         }
         applyVirtualGuiStatus(setView, record.value)
       })
       .catch((error: unknown) => {
-        if (aliveRef.current) showVirtualGuiError(setView, api.errText(error))
+        if (aliveRef.current) failVirtualGuiError('status', setView, error)
       })
   }
 
@@ -177,7 +210,6 @@ export function useVirtualGuiConfigCore(): VirtualGuiCore {
       aliveRef.current = false
     }
   }, [])
-
   return {
     view: view,
     setView: setView,
@@ -210,9 +242,10 @@ export function syncVirtualGuiPermission(
         title: '依赖仍未就绪',
       })
     } else {
-      showVirtualGuiError(
-        core.setView,
+      failVirtualGui(
+        'status',
         'virtual-gui 尚未就绪：' + virtualGuiCapabilityText(capability),
+        core.setView,
       )
     }
     core.setBusy(false)
@@ -228,7 +261,7 @@ export function syncVirtualGuiPermission(
         return true
       })
       .catch((error: unknown) => {
-        showVirtualGuiError(core.setView, api.errText(error))
+        failVirtualGuiError('permission-write', core.setView, error)
         core.setBusy(false)
         return false
       })
@@ -264,9 +297,11 @@ function finishVirtualGuiInstall(core: VirtualGuiCore, next: InstallState): void
       if (!core.aliveRef.current) return
       const record = asRecord(res)
       if (!res || !record.ok || !record.value) {
-        showVirtualGuiError(
-          core.setView,
+        failVirtualGui(
+          'install-status',
           text(asRecord(record.error).message) || '安装后无法重新检测依赖',
+          core.setView,
+          { response: res },
         )
         core.setBusy(false)
         return
@@ -275,7 +310,7 @@ function finishVirtualGuiInstall(core: VirtualGuiCore, next: InstallState): void
       return syncVirtualGuiPermission(core, record.value, core.pendingEnableRef.current)
     })
     .catch((error: unknown) => {
-      if (core.aliveRef.current) showVirtualGuiError(core.setView, api.errText(error))
+      if (core.aliveRef.current) failVirtualGuiError('install-status', core.setView, error)
       core.setBusy(false)
     })
 }
@@ -308,7 +343,9 @@ export function requestVirtualGuiInstall(
             enableAfter: enableAfter === true,
           })
         } else {
-          showVirtualGuiError(core.setView, text(error.message) || '无法启动安装')
+          failVirtualGui('install', text(error.message) || '无法启动安装', core.setView, {
+            response: res,
+          })
         }
         core.setBusy(false)
         return
@@ -318,7 +355,7 @@ export function requestVirtualGuiInstall(
       core.setBusy(false)
     })
     .catch((error: unknown) => {
-      if (core.aliveRef.current) showVirtualGuiError(core.setView, api.errText(error))
+      if (core.aliveRef.current) failVirtualGuiError('install', core.setView, error)
       core.setBusy(false)
     })
 }
@@ -341,9 +378,10 @@ function applyPermissionProbe(core: VirtualGuiCore, value: unknown): void {
     return
   }
   if (!capability || asRecord(capability).ready !== true) {
-    showVirtualGuiError(
-      core.setView,
+    failVirtualGui(
+      'status',
       'virtual-gui 尚未就绪：' + virtualGuiCapabilityText(capability),
+      core.setView,
     )
     core.setBusy(false)
     return
@@ -355,7 +393,7 @@ function applyPermissionProbe(core: VirtualGuiCore, value: unknown): void {
       core.setBusy(false)
     })
     .catch((error: unknown) => {
-      showVirtualGuiError(core.setView, api.errText(error))
+      failVirtualGuiError('permission-write', core.setView, error)
       core.setBusy(false)
     })
 }
@@ -371,7 +409,7 @@ export function toggleVirtualGuiPermission(core: VirtualGuiCore, next: boolean):
         core.setBusy(false)
       })
       .catch((error: unknown) => {
-        showVirtualGuiError(core.setView, api.errText(error))
+        failVirtualGuiError('permission-write', core.setView, error)
         core.setBusy(false)
       })
     return
@@ -382,14 +420,19 @@ export function toggleVirtualGuiPermission(core: VirtualGuiCore, next: boolean):
       if (!core.aliveRef.current) return
       const record = asRecord(res)
       if (!res || !record.ok || !record.value) {
-        showVirtualGuiError(core.setView, text(asRecord(record.error).message) || '无法检测依赖')
+        failVirtualGui(
+          'status',
+          text(asRecord(record.error).message) || '无法检测依赖',
+          core.setView,
+          { response: res },
+        )
         core.setBusy(false)
         return
       }
       applyPermissionProbe(core, record.value)
     })
     .catch((error: unknown) => {
-      if (core.aliveRef.current) showVirtualGuiError(core.setView, api.errText(error))
+      if (core.aliveRef.current) failVirtualGuiError('status', core.setView, error)
       core.setBusy(false)
     })
 }
@@ -401,9 +444,11 @@ export function recheckVirtualGuiAfterManual(core: VirtualGuiCore): void {
       if (!core.aliveRef.current) return
       const record = asRecord(res)
       if (!res || !record.ok || !record.value) {
-        showVirtualGuiError(
-          core.setView,
+        failVirtualGui(
+          'recheck',
           text(asRecord(record.error).message) || '无法重新检测依赖',
+          core.setView,
+          { response: res },
         )
         core.setBusy(false)
         return
@@ -412,7 +457,7 @@ export function recheckVirtualGuiAfterManual(core: VirtualGuiCore): void {
       return syncVirtualGuiPermission(core, record.value, core.pendingEnableRef.current)
     })
     .catch((error: unknown) => {
-      if (core.aliveRef.current) showVirtualGuiError(core.setView, api.errText(error))
+      if (core.aliveRef.current) failVirtualGuiError('recheck', core.setView, error)
       core.setBusy(false)
     })
 }
@@ -421,11 +466,30 @@ export function useVirtualGuiInstallPolling(core: VirtualGuiCore, installState: 
   react.useEffect(() => {
     if (installState !== 'installing') return
     let alive = true
+    let pollFailed = false
+    const pollError = (message: string, source: { response?: unknown; error?: unknown }): void => {
+      if (!alive || pollFailed) return
+      pollFailed = true
+      showAndReportUiError(api?.uiDiagnostics, {
+        view: 'settings-virtual-gui',
+        action: 'install-status',
+        phase: 'rpc',
+        message,
+        response: source.response,
+        error: source.error,
+        display: (text) => showVirtualGuiError(core.setView, text),
+      })
+    }
     const timer = window.setInterval(() => {
       virtualGuiRpc({ op: 'install-status' })
         .then((res) => {
           const record = asRecord(res)
-          if (!alive || !res || !record.ok || !record.value || !record.install) return
+          if (!alive || !res || !record.ok || !record.value) {
+            pollError(text(asRecord(record.error).message) || '无法读取安装状态', { response: res })
+            return
+          }
+          pollFailed = false
+          if (!record.install) return
           const next = installOf(record.install)
           if (!next) return
           core.setView((prev) => ({ ...prev, install: next }))
@@ -434,8 +498,11 @@ export function useVirtualGuiInstallPolling(core: VirtualGuiCore, installState: 
             finishVirtualGuiInstall(core, next)
           }
         })
-        .catch(() => {
-          /* transient RPC failure: keep polling until the page closes */
+        .catch((error: unknown) => {
+          pollError(
+            api?.errText ? api.errText(error) : String((error as Error)?.message || error),
+            { error },
+          )
         })
     }, 1000)
     return () => {

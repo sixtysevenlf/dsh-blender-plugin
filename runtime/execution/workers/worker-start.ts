@@ -4,8 +4,17 @@ import fs from 'node:fs'
 import { winToWsl, wslToWin } from '../../config/platform.js'
 import { assertBlenderExe, blenderExeSource } from '../exe-guard.js'
 import { errorMessage } from '../../core/json.js'
+import { snapshotObservationContext } from '#shared/observability/context.js'
 import type { WorkerRecord, WorkersCtx } from './api.js'
-import { workerAlive, workerCall, workerSnapshot, workerState, workerKey } from './api.js'
+import {
+  appendWorkerCapture,
+  resetWorkerCapture,
+  workerAlive,
+  workerCall,
+  workerSnapshot,
+  workerState,
+  workerKey,
+} from './api.js'
 import { processChildShim } from '../../capabilities/process-supervisor.js'
 import type { ProcessHandle, ProcessSupervisor } from '../../capabilities/process-supervisor.js'
 
@@ -105,8 +114,7 @@ function startWorkerProcess(
   })
   let settled = false
   let timer: NodeJS.Timeout | null = null
-  let so = '',
-    se = ''
+  let markerBuf = ''
   const settle = (value: WorkerInfo): void => {
     if (settled) return
     settled = true
@@ -120,9 +128,9 @@ function startWorkerProcess(
     timeoutMs: 0, // readiness timeout is owned here; a ready worker must not be killed later
     logCap: 4000,
     onStdout: (text) => {
-      so += text
-      w.stdoutTail = so.slice(-4000)
-      const m = so.match(/DSH_WORKER (\{[\s\S]*?\})\s*(\r?\n|$)/)
+      appendWorkerCapture(w, 'stdout', text)
+      markerBuf = (markerBuf + text).slice(-65536)
+      const m = markerBuf.match(/DSH_WORKER (\{[\s\S]*?\})\s*(\r?\n|$)/)
       if (!m) return
       try {
         settle({ ok: JSON.parse(m[1]) as Record<string, unknown> })
@@ -131,8 +139,7 @@ function startWorkerProcess(
       }
     },
     onStderr: (text) => {
-      se += text
-      w.stderrTail = se.slice(-4000)
+      appendWorkerCapture(w, 'stderr', text)
     },
   })
   w.child = processChildShim(handle)
@@ -166,6 +173,8 @@ function assertWorkerReady(
   if (info.spawnErr) {
     const spawnErr = info.spawnErr as NodeJS.ErrnoException
     const exeMissing = String(spawnErr.code || '') === 'ENOENT'
+    w.state = 'failed'
+    w.lastErrorAt = Date.now()
     const e: Error & {
       hint?: string
       code?: string
@@ -195,14 +204,29 @@ function assertWorkerReady(
         blenderExe: String(ctx.blenderExe || ''),
         spawnError: String(spawnErr.code || ''),
       }
+    } else {
+      e.code = 'job_spawn_failed'
+      e.stage = 'spawn'
+      e.fix =
+        '检查 Blender 可执行权限、路径与启动环境；EACCES/EPERM 需要修正文件权限或改用有执行权限的路径。'
+      e.evidence = {
+        blenderExe: String(ctx.blenderExe || ''),
+        spawnError: String(spawnErr.code || ''),
+        errno: spawnErr.code || null,
+        message: String(spawnErr.message || ''),
+      }
     }
+    w.lastError = e.message
     throw e
   }
   if (!info.ok) {
+    w.state = 'failed'
+    w.lastErrorAt = Date.now()
     const e: Error & { hint?: string } = new Error(
       'worker 未就绪：' + JSON.stringify(info).slice(0, 200),
     )
     e.hint = 'worker stderr 尾部：' + String(w.stderrTail || '').slice(-500)
+    w.lastError = e.message
     void handle.cancel().catch(() => undefined)
     throw e
   }
@@ -219,6 +243,9 @@ function assertWorkerReady(
       'boot stderr 尾部：' +
       String(boot.stderr || '').slice(-500) +
       '；检查 preload 模块名（blender/python/dsh_blender_runtime/<domain>/<name>.py）'
+    w.state = 'failed'
+    w.lastError = e.message
+    w.lastErrorAt = Date.now()
     void handle.cancel().catch(() => undefined)
     throw e
   }
@@ -237,6 +264,59 @@ async function warmupWorker(w: WorkerRecord): Promise<Record<string, unknown>> {
   }
 }
 
+function emitWorkerEvent(
+  ctx: WorkersCtx,
+  level: 'info' | 'warn' | 'error',
+  event: string,
+  fields: Record<string, unknown>,
+): void {
+  const observation = snapshotObservationContext() || {}
+  const trace = Object.fromEntries(
+    Object.entries(observation).filter(([, value]) => typeof value === 'string' && value),
+  )
+  try {
+    ctx.logger?.[level](event, { ...fields, ...trace })
+  } catch {
+    /* logging must not break worker lifecycle */
+  }
+}
+
+function watchWorkerExit(ctx: WorkersCtx, w: WorkerRecord, handle: ProcessHandle): void {
+  void handle.done.then((result) => {
+    const at = Date.now()
+    const expected = w.state === 'stopping'
+    const code = result.code ?? null
+    const signal = result.signal ?? null
+    w.lastExit = { code, signal, at, expected }
+    w.lastErrorAt = at
+    w.ready = false
+    w.state = expected ? 'stopped' : 'failed'
+    if (!expected) {
+      w.lastError =
+        w.lastError ||
+        'worker exited unexpectedly (code=' + String(code) + ', signal=' + String(signal) + ')'
+      ctx.metrics.workerExits = Number(ctx.metrics.workerExits || 0) + 1
+    }
+    try {
+      const reason = expected ? 'stop' : code === 0 && signal === null ? 'exit' : 'error'
+      ctx.gatewayMetrics?.recordWorkerExit(reason)
+      ctx.gatewayMetrics?.recordWorkerStates(ctx.WORKERS)
+    } catch {
+      /* ignore */
+    }
+    emitWorkerEvent(ctx, expected ? 'info' : 'error', 'worker_exited', {
+      name: w.name,
+      workerName: w.name,
+      pid: w.pid ?? handle.pid ?? null,
+      code,
+      signal,
+      at,
+      expected,
+      state: w.state,
+    })
+  })
+}
+
 // BLENDER_EXE 为空时 spawn() 会同步抛 Node 的 TypeError，child.on('error')
 // 与 assertWorkerReady 的 hint 都走不到。启动前预检（实现在 exe-guard.ts），给出可执行的配置指引。
 export async function workerStart(
@@ -246,6 +326,26 @@ export async function workerStart(
 ): Promise<Record<string, unknown>> {
   const w = workerState(ctx, nameArg !== undefined ? nameArg : opts.name)
   if (workerAlive(w) && w.ready) return workerSnapshot(w)
+  try {
+    return await workerStartInner(ctx, w, opts)
+  } catch (e) {
+    try {
+      ctx.gatewayMetrics?.recordWorkerStart('failed')
+      ctx.gatewayMetrics?.recordWorkerExit('spawn_failed')
+      ctx.gatewayMetrics?.recordWorkerStates(ctx.WORKERS)
+    } catch {
+      /* ignore */
+    }
+    throw e
+  }
+}
+
+async function workerStartInner(
+  ctx: WorkersCtx,
+  w: WorkerRecord,
+  opts: Record<string, unknown>,
+  _nameArg?: unknown,
+): Promise<Record<string, unknown>> {
   // 预检必须在 prepareBootFile 写盘与 spawn 之前：exe 为空时不再触发 Node 原始 TypeError。
   assertBlenderExe(ctx.blenderExe, blenderExeSource(ctx.config))
   if (w.child) {
@@ -263,27 +363,41 @@ export async function workerStart(
   const args = buildWorkerArgs(ctx, port, gpuMode, engineMode, bootWin)
   const supervisor = ctx.supervisor
   if (!supervisor) throw new Error('worker start requires the App ProcessSupervisor')
+  const now = Date.now()
   w.port = port
   w.ready = false
-  w.startedAt = Date.now()
+  w.state = 'starting'
+  w.startedAt = now
+  w.startDeadlineAt = now + Math.max(20000, Number(opts.startTimeoutMs) || 90000)
   w.gpu = null
   w.pid = null
   w.lastError = null
-  w.stdoutTail = ''
-  w.stderrTail = ''
+  w.lastErrorAt = null
+  w.lastExit = null
+  w.malformedLines = 0
+  resetWorkerCapture(w, 4000)
   const started = startWorkerProcess(ctx, w, args, buildWorkerEnv(ctx, opts), opts, supervisor)
   const info = await started.info
   const okRec = assertWorkerReady(ctx, w, started.handle, info)
   const okPid = typeof okRec.pid === 'number' ? okRec.pid : null
   w.ready = true
+  w.state = 'ready'
+  w.startDeadlineAt = null
   w.gpu = okRec.gpu || null
   w.pid = okPid || started.handle.pid
   w.boot = (info.ok && info.ok.boot) || null
   w.lastUsed = Date.now()
   ctx.metrics.workerStarts++
+  watchWorkerExit(ctx, w, started.handle)
   // 交互式 headless：首帧 Workbench 渲染有 ~1 s 的渲染器初始化（本机实测 first 1003ms / second 13ms）。
   // 在 start 时做一次极小 warmup（64×36），把这一秒付掉；之后每次 see 才是 10–40ms。
   let warm: Record<string, unknown> | null = null
   if (opts.warmup !== false) warm = await warmupWorker(w)
+  try {
+    ctx.gatewayMetrics?.recordWorkerStart('success')
+    ctx.gatewayMetrics?.recordWorkerStates(ctx.WORKERS)
+  } catch {
+    /* ignore */
+  }
   return Object.assign(workerSnapshot(w), { hello: info.ok, warmup: warm })
 }

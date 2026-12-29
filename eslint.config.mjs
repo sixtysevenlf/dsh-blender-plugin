@@ -370,6 +370,7 @@ export default defineConfig([
         { type: 'runtime-services', pattern: 'runtime/services' },
         { type: 'runtime-capabilities', pattern: 'runtime/capabilities' },
         { type: 'runtime-trio', pattern: 'runtime/tripo' },
+        { type: 'runtime-diagnostics', pattern: 'runtime/diagnostics' },
       ],
       'boundaries/files': [{ pattern: 'runtime/*.ts', category: 'runtime-root' }],
       'boundaries/ignore': ['lib/**'],
@@ -622,6 +623,12 @@ export default defineConfig([
               from: { element: { type: 'runtime-trio' } },
               allow: { to: { file: { categories: 'runtime-root' } } },
             },
+            {
+              // Offline diagnostics CLI reads local files only; its sole runtime
+              // import is runtime/home.ts (plus shared redaction pure helpers).
+              from: { element: { type: 'runtime-diagnostics' } },
+              allow: { to: { file: { categories: 'runtime-root' } } },
+            },
           ],
         },
       ],
@@ -657,6 +664,111 @@ export default defineConfig([
                 '../lib/**',
               ],
               message: 'shared 只能 import node: 内置与 shared 内部模块。',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // Shared observability is the sole shared adapter allowed to load the
+    // approved logging libraries; other shared modules stay pure primitives.
+    files: ['shared/**/*.ts'],
+    ignores: ['shared/observability/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            { name: 'pino', message: 'pino 只允许在 shared/observability 适配器使用' },
+            { name: 'pino-roll', message: 'pino-roll 只允许在 shared/observability 适配器使用' },
+            {
+              name: 'prom-client',
+              message: 'prom-client 只允许在 runtime/core/observability 使用',
+            },
+          ],
+          patterns: [
+            {
+              group: [
+                'src/**',
+                'runtime/**',
+                '../src/**',
+                '../runtime/**',
+                '../../src/**',
+                '../../runtime/**',
+                'lib/**',
+                '../lib/**',
+              ],
+              message: 'shared 只能 import node: 内置与 shared 内部模块。',
+            },
+            {
+              group: ['@opentelemetry/*', '@sentry/*', 'otel-*'],
+              message: '不引入遥测 SDK，只做本地诊断。',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['shared/observability/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: [
+                'src/**',
+                'runtime/**',
+                '../src/**',
+                '../runtime/**',
+                '../../src/**',
+                '../../runtime/**',
+                'lib/**',
+                '../lib/**',
+              ],
+              message: 'shared/observability 只能 import node: 内置、shared 内部与批准的日志库。',
+            },
+            {
+              group: ['@opentelemetry/*', '@sentry/*', 'otel-*'],
+              message: '不引入遥测 SDK，只做本地诊断。',
+            },
+            { group: ['prom-client'], message: 'prom-client 属于 runtime/core/observability。' },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // Offline diagnostics CLI: local file reading only; never open network sockets
+    // or import the shared logger (which would load pino).
+    files: ['runtime/diagnostics/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: [
+                'node:http',
+                'node:https',
+                'node:http2',
+                'node:net',
+                'node:tls',
+                'node:dgram',
+                'http',
+                'https',
+                'net',
+                'tls',
+                'undici',
+                'axios',
+              ],
+              message: '诊断 CLI 只读本地文件，不发起网络请求。',
+            },
+            {
+              group: ['#shared/observability/logger.js', '../shared/observability/logger.js'],
+              message: '诊断 CLI 只使用 shared/observability 的脱敏/截断纯函数，不创建 logger。',
             },
           ],
         },

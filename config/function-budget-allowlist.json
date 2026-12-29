@@ -940,30 +940,12 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "runtime/execution/workers/index.ts",
-      "name": "createWorkersApi",
-      "lines": 101,
-      "classification": "dispatch-table",
-      "reason": "Worker API factory: one handler per worker start/exec/status/stop/restart op.",
-      "owner": "runtime",
-      "reviewBy": "2027-06-30"
-    },
-    {
       "file": "runtime/http/host/scene-items.ts",
       "name": "hostStateView",
       "lines": 111,
       "classification": "formatting",
       "reason": "Host state view: assembles the /host/state payload block by block with conservative defaults.",
       "owner": "host",
-      "reviewBy": "2027-06-30"
-    },
-    {
-      "file": "runtime/http/routes/health.ts",
-      "name": "createHealthRoutes",
-      "lines": 94,
-      "classification": "dispatch-table",
-      "reason": "HTTP route table: one handler per health/status endpoint.",
-      "owner": "runtime",
       "reviewBy": "2027-06-30"
     },
     {
@@ -1219,15 +1201,6 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "src/gateway-client/index.ts",
-      "name": "createGatewayClient",
-      "lines": 109,
-      "classification": "orchestration",
-      "reason": "API factory: four transport entry points share one fetched request context (base URL, fetch, timeout/abort), so splitting would leak mutable state across closures.",
-      "owner": "runtime",
-      "reviewBy": "2027-06-30"
-    },
-    {
       "file": "src/host/port-switch.ts",
       "name": "validatePortSwitchRequest",
       "lines": 83,
@@ -1369,6 +1342,222 @@
       "classification": "formatting",
       "reason": "TUI command-string formatter: one branch per command shape and argument.",
       "owner": "host",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "shared/observability/redact.ts",
+      "name": "walk",
+      "lines": 84,
+      "classification": "parsing",
+      "reason": "Recursive structural sanitizer: one guard/rule per accepted value shape (primitives, Error, arrays, key filtering, cycles, depth limits) in redact-before-truncate order.",
+      "owner": "host",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/http/observation.ts",
+      "name": "createHttpObservation",
+      "lines": 90,
+      "classification": "orchestration",
+      "reason": "HttpObservation single-terminal-owner factory: wraps outcome/stream/abort state transitions and registry updates in one cohesive object.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/core/engine/context.ts",
+      "name": "createEngineContext",
+      "lines": 81,
+      "classification": "orchestration",
+      "reason": "Engine composition root wiring runtime paths, metrics, logger/clock, kernel and injected App services in one explicit context object.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/execution/trajectory/read.ts",
+      "name": "createTrajectoryWrapper",
+      "lines": 86,
+      "classification": "orchestration",
+      "reason": "Trajectory wrapper factory; isolates optional recording around engine surface methods.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/execution/trajectory/read.ts",
+      "name": "withTrajectory",
+      "lines": 83,
+      "classification": "orchestration",
+      "reason": "Recursive surface proxy wiring for bounded trajectory recording.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/execution/trajectory/record.ts",
+      "name": "trajRecord",
+      "lines": 82,
+      "classification": "formatting",
+      "reason": "Single-row trajectory JSONL redaction, bounding and correlation formatting.",
+      "owner": "host",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/gateway/build.ts",
+      "name": "buildGatewayApp",
+      "lines": 81,
+      "classification": "orchestration",
+      "reason": "Gateway composition root wiring addon, engine, sessions, jobs, observability and App.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/services/jobs/queue.ts",
+      "name": "finish",
+      "lines": 104,
+      "classification": "orchestration",
+      "reason": "Job terminal result/promote/complete orchestration across store and render cache.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/execution/headless/receipt.ts",
+      "name": "buildHeadlessReceipt",
+      "lines": 82,
+      "classification": "formatting",
+      "reason": "Receipt formatter: field order is the public headless receipt contract.",
+      "owner": "host",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/execution/workers/api.ts",
+      "name": "workerCall",
+      "lines": 109,
+      "classification": "integration-io",
+      "reason": "Worker RPC adapter: one newline-framed request lifecycle with UTF-8 decoding, EOF handling and bounded evidence.",
+      "owner": "addon",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/execution/workers/api.ts",
+      "name": "<anonymous>",
+      "lines": 103,
+      "classification": "integration-io",
+      "reason": "Promise executor for the single worker RPC request socket lifecycle.",
+      "owner": "addon",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/execution/workers/worker-start.ts",
+      "name": "assertWorkerReady",
+      "lines": 86,
+      "classification": "orchestration",
+      "reason": "Worker startup classification: readiness, spawn ENOENT/EACCES and boot/preload failure conversion.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/execution/headless/run-stages.ts",
+      "name": "collectHeadlessOutcome",
+      "lines": 87,
+      "classification": "orchestration",
+      "reason": "Headless outcome collection: spawn, capture/log fallback, parse and failure classification are one ordered result pipeline.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/execution/workers/index.ts",
+      "name": "createWorkersApi",
+      "lines": 83,
+      "classification": "dispatch-table",
+      "reason": "Worker API factory: one handler per worker start/exec/status/stop/restart op.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/core/engine/lifecycle.ts",
+      "name": "recordAddonSendFailure",
+      "lines": 114,
+      "classification": "orchestration",
+      "reason": "Engine addon failure classification and structured event assembly for one request boundary.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/core/engine/lifecycle.ts",
+      "name": "installAddonSend",
+      "lines": 118,
+      "classification": "orchestration",
+      "reason": "Engine addon send wrapper: render guard, inflight, metrics, evidence and failure classification for one call.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/core/engine/lifecycle.ts",
+      "name": "<anonymous>",
+      "lines": 100,
+      "classification": "orchestration",
+      "reason": "Wrapped addon send: request lifecycle, evidence and failure metrics in one closure.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/core/observability/collectors.ts",
+      "name": "createBpyCollector",
+      "lines": 120,
+      "classification": "orchestration",
+      "reason": "Bpy evidence collector: expected instance, in-flight, stale and failure classification for one health source.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/core/observability/collectors.ts",
+      "name": "collect",
+      "lines": 115,
+      "classification": "orchestration",
+      "reason": "Bpy collector body: cache snapshot and evidence state validation rules.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/core/observability/metrics.ts",
+      "name": "createGatewayMetrics",
+      "lines": 102,
+      "classification": "dispatch-table",
+      "reason": "Gateway metrics factory: one declaration/method per fixed metric family and snapshot API.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/http/host/scene-items.ts",
+      "name": "buildHostStateOutput",
+      "lines": 84,
+      "classification": "formatting",
+      "reason": "Host state response formatter: stable legacy field order plus diagnostics block.",
+      "owner": "host",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "src/host/backend/spawn.ts",
+      "name": "spawnGatewayChild",
+      "lines": 81,
+      "classification": "orchestration",
+      "reason": "Gateway process spawn: bootstrap capture, stdio IPC wiring, failure fallback and child channel binding are one process lifecycle.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/http/router.ts",
+      "name": "handleMatched",
+      "lines": 106,
+      "classification": "linear-pipeline",
+      "reason": "Single-route request pipeline: bounded body read, explicit JSON parse, modeling proof, context creation, gate and handler exception boundary.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/app.ts",
+      "name": "createAppFacade",
+      "lines": 98,
+      "classification": "orchestration",
+      "reason": "App facade lifecycle: start/stop rollback, health monitor and observability close remain one stateful orchestration.",
+      "owner": "runtime",
       "reviewBy": "2027-06-30"
     }
   ]

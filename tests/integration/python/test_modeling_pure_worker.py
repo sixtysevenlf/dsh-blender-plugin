@@ -38,9 +38,9 @@ RECEIPT_KEYS = {
     "failure",
 }
 FAILURE_KEYS = {"code", "scene_changed", "recovery"}
-LOFT_SPEC_HASH = "9c8bbf91fbc0c390b066f194b9e01565e6454b7fb58649664d70b3170edad799"
-SWEEP_SPEC_HASH = "235969e8e3b64d6803f3b2a1b7721cfd282c60cda4698d64908134a90b86fdfb"
-PATCH_SPEC_HASH = "1e588cec7bf60956769b69de3f097a2bda220c8128d90e1319e8d133cb409b72"
+LOFT_SPEC_HASH = "1376eac42c332ed8381faae4e818fdabdf4451acf9c5b0b803615e5d37e561e1"
+SWEEP_SPEC_HASH = "107db9851e1aa21bb2736b5cbb34ad11a363c2cdffe947d4ed5878f063fb39e0"
+PATCH_SPEC_HASH = "02111a9cafdf0a3d6fd279a66ba0bccff2994f08530fc265b618b751d97c3d31"
 SURFACE_GOLDEN = {
     "loft": {
         "hash": LOFT_SPEC_HASH,
@@ -118,14 +118,19 @@ DRAFT_RICH = {
 
 
 def _circle(count, radius):
-    return [[radius * math.cos(2.0 * math.pi * k / count), radius * math.sin(2.0 * math.pi * k / count)] for k in range(count)]
+    return [
+        [round(radius * math.cos(2.0 * math.pi * k / count), 6), round(radius * math.sin(2.0 * math.pi * k / count), 6)]
+        for k in range(count)
+    ]
 
 
 def _loft_spec():
     sections = []
     for k in range(8):
         t = k / 7.0
-        sections.append({"z_mm": 160.0 * t, "points_mm": _circle(24, 30.0 + 8.0 * math.sin(math.pi * t))})
+        sections.append(
+            {"z_mm": round(160.0 * t, 6), "points_mm": _circle(24, round(30.0 + 8.0 * math.sin(math.pi * t), 6))}
+        )
     return {
         "kind": "loft",
         "units": "mm",
@@ -141,7 +146,7 @@ def _sweep_spec():
     profile = []
     for k in range(24):
         angle = math.pi / 2.0 + 2.0 * math.pi * k / 24.0
-        profile.append([30.0 * math.cos(angle), 14.0 * math.sin(angle)])
+        profile.append([round(30.0 * math.cos(angle), 6), round(14.0 * math.sin(angle), 6)])
     return {
         "kind": "sweep",
         "units": "mm",
@@ -163,7 +168,7 @@ def _patch_spec():
         for j in range(4):
             y = -40.0 + 80.0 * j / 3.0
             z = 55.0 - 20.0 * (x / 40.0) ** 2 - 15.0 * (y / 40.0) ** 2
-            row.append([x, y, z])
+            row.append([round(x, 6), round(y, 6), round(z, 6)])
         grid.append(row)
     return {
         "kind": "patch",
@@ -269,9 +274,12 @@ def test_worker_surface_ops_match_real_legacy_formulas_without_bpy():
         assert mesh_result["verts_mm"][0] == pytest.approx(golden["first"], abs=1e-5)
         assert mesh_result["verts_mm"][-1] == pytest.approx(golden["last"], abs=1e-5)
     repeat = _run_worker({"op": surface_adapter.OP_MESH_DATA, "input": {"spec": specs["loft"]}})
-    assert repeat["artifacts"][0]["reference"] == _run_worker(
-        {"op": surface_adapter.OP_MESH_DATA, "input": {"spec": specs["loft"]}}
-    )["artifacts"][0]["reference"]
+    assert (
+        repeat["artifacts"][0]["reference"]
+        == _run_worker({"op": surface_adapter.OP_MESH_DATA, "input": {"spec": specs["loft"]}})["artifacts"][0][
+            "reference"
+        ]
+    )
 
 
 def test_worker_shape_ops_preserve_keys_real_objects_and_match_legacy():
@@ -355,7 +363,9 @@ def test_worker_rejects_malformed_requests_unknown_ops_and_injected_functions():
         result = _run_worker({"op": op, "input": args})
         _assert_pure_receipt(result, op, success=False)
         assert result["failure"]["code"] == "invalid_params"
-    invalid_spec = _run_worker({"op": "modeling_surface_spec_normalize", "input": {"spec": {"kind": "loft", "sections": []}}})
+    invalid_spec = _run_worker(
+        {"op": "modeling_surface_spec_normalize", "input": {"spec": {"kind": "loft", "sections": []}}}
+    )
     _assert_pure_receipt(invalid_spec, "modeling_surface_spec_normalize", success=False)
     assert invalid_spec["failure"]["code"] == "invalid_params" and invalid_spec["errors"]
 
@@ -382,13 +392,17 @@ def test_worker_enforces_input_mesh_and_output_budgets():
     previous = pure_modeling.MAX_OUTPUT_BYTES
     try:
         pure_modeling.MAX_OUTPUT_BYTES = 64
-        output = json.loads(pure_modeling.run(json.dumps({"op": "modeling_shape_help", "input": {}}).encode("utf-8")).decode("utf-8"))
+        output = json.loads(
+            pure_modeling.run(json.dumps({"op": "modeling_shape_help", "input": {}}).encode("utf-8")).decode("utf-8")
+        )
         _assert_pure_receipt(output, "modeling_shape_help", success=False)
         assert output["failure"]["code"] == "invalid_params"
         assert "output" in output["detail"].lower() and "bytes" in output["detail"].lower()
     finally:
         pure_modeling.MAX_OUTPUT_BYTES = previous
-    normal = json.loads(pure_modeling.run(json.dumps({"op": "modeling_shape_help", "input": {}}).encode("utf-8")).decode("utf-8"))
+    normal = json.loads(
+        pure_modeling.run(json.dumps({"op": "modeling_shape_help", "input": {}}).encode("utf-8")).decode("utf-8")
+    )
     _assert_pure_receipt(normal, "modeling_shape_help", success=True)
 
 
@@ -413,7 +427,9 @@ def test_worker_missing_numpy_rejects_surface_but_keeps_shape_available():
             "                  'surface_detail': surface.get('detail', ''), 'bpy_loaded': 'bpy' in sys.modules}))",
         ]
     )
-    done = subprocess.run([sys.executable, "-I", "-B", "-c", code], cwd=str(ROOT), capture_output=True, text=True, encoding="utf-8")
+    done = subprocess.run(
+        [sys.executable, "-I", "-B", "-c", code], cwd=str(ROOT), capture_output=True, text=True, encoding="utf-8"
+    )
     assert done.returncode == 0, done.stderr
     payload = json.loads(done.stdout.strip().splitlines()[-1])
     assert payload["shape_ok"] is True

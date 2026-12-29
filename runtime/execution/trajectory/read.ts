@@ -11,7 +11,8 @@ export function createTrajectoryWrapper(deps: TrajWriteDeps) {
       const v = obj[k]
       if (typeof v === 'function') {
         out[k] = function (this: unknown, ...a: unknown[]): unknown {
-          const t0 = Date.now()
+          const clock = deps.now ?? (() => Date.now())
+          const t0 = clock()
           const rawOp = a.length ? a[0] : null
           const opArg = typeof rawOp === 'string' || typeof rawOp === 'number' ? rawOp : null
           const argsArg = a.length > 1 ? a[1] : a[0]
@@ -28,7 +29,29 @@ export function createTrajectoryWrapper(deps: TrajWriteDeps) {
               (resRec.hint_shown ||
                 (typeof resRec.result === 'string' && resRec.result.indexOf('CMD_HINT') === 0))
             )
-            trajRecord(deps, k, opArg, argsArg, Date.now() - t0, ok, err, { hint_shown: hinted })
+            const jobRec =
+              resRec && resRec.job && typeof resRec.job === 'object'
+                ? (resRec.job as Record<string, unknown>)
+                : null
+            const evidence =
+              resRec && resRec.evidence && typeof resRec.evidence === 'object'
+                ? (resRec.evidence as Record<string, unknown>)
+                : null
+            const extraIds: Record<string, unknown> = { hint_shown: hinted }
+            const jobId =
+              (resRec && typeof resRec.jobId === 'string' && resRec.jobId) ||
+              (jobRec && typeof jobRec.id === 'string' && jobRec.id) ||
+              null
+            const instanceId =
+              (resRec && typeof resRec.instanceId === 'string' && resRec.instanceId) || null
+            const requestId =
+              (resRec && typeof resRec.requestId === 'string' && resRec.requestId) ||
+              (evidence && typeof evidence.requestId === 'string' && evidence.requestId) ||
+              null
+            if (jobId) extraIds.jobId = jobId
+            if (instanceId) extraIds.instanceId = instanceId
+            if (requestId) extraIds.requestId = requestId
+            trajRecord(deps, k, opArg, argsArg, clock() - t0, ok, err, extraIds)
           }
           let r: unknown
           try {

@@ -85,6 +85,9 @@ function resultFromOutcome(outcome: HeadlessOutcome, runId: string): HeadlessJob
     artifacts: outcome.artifacts.artifacts.map((a) => a.name),
     parsed: outcome.parsed,
     ...(error ? { error } : {}),
+    stdoutCapture: outcome.stdoutCapture,
+    stderrCapture: outcome.stderrCapture,
+    logCaptureFailures: outcome.logCaptureFailures,
   }
 }
 
@@ -174,13 +177,20 @@ async function runQueued(
     } catch {
       /* best effort */
     }
-    const err = e as Error & { code?: string }
+    const err = e as Error & {
+      code?: string
+      stage?: string
+      fix?: string
+      evidence?: Record<string, unknown>
+    }
     const code =
       err?.code === 'invalid_params'
         ? 'invalid_params'
         : err?.code === 'blender_exe_missing'
           ? 'blender_exe_missing'
-          : 'job_execution_failed'
+          : err?.code === 'job_spawn_failed'
+            ? 'job_spawn_failed'
+            : 'job_execution_failed'
     return {
       exitCode: null,
       signal: null,
@@ -189,7 +199,8 @@ async function runQueued(
       error: jobFailure(
         code,
         err instanceof Error ? err.message : String(e),
-        '修正输入或执行环境后重试',
+        err?.fix || '修正输入或执行环境后重试',
+        err?.evidence,
       ),
     }
   }

@@ -24,6 +24,9 @@ export interface HeadlessJobResult {
   artifacts?: string[]
   parsed?: unknown
   error?: AvailabilityFailure
+  stdoutCapture?: import('../capture.js').CaptureSummary
+  stderrCapture?: import('../capture.js').CaptureSummary
+  logCaptureFailures?: LogCaptureFailure[]
 }
 
 export interface HeadlessJobHandle {
@@ -43,6 +46,13 @@ export interface SpawnedHandle {
   cancel: () => Promise<void>
 }
 
+export interface LogCaptureFailure {
+  stream: 'stdout' | 'stderr' | 'logs'
+  code: 'log_capture_failed'
+  message: string
+  at: number
+}
+
 export interface SpawnResult {
   so: string
   se: string
@@ -51,6 +61,9 @@ export interface SpawnResult {
   spawnErr: Error | null
   timedOut: boolean
   canceled?: boolean
+  stdoutCapture?: import('../capture.js').CaptureSummary
+  stderrCapture?: import('../capture.js').CaptureSummary
+  logCaptureFailures?: LogCaptureFailure[]
 }
 
 export interface HeadlessRunRec extends StageRecord {
@@ -61,6 +74,7 @@ export interface HeadlessRunRec extends StageRecord {
   scriptStaging: StagingInfo | null
   child: ChildProcess | null
   pid: number | null | undefined
+  logCaptureFailures?: LogCaptureFailure[]
 }
 
 export interface HeadlessDeps {

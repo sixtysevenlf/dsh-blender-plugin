@@ -17,7 +17,6 @@ import {
   visionStatePath,
   type VisionInstallerOptions,
 } from '../../../runtime/vision/installer.js'
-import { selfProcessStartedAt } from '../../../src/host/process-start.js'
 import {
   PYTHON_PROBE_SCRIPT,
   venvPythonPath,
@@ -42,10 +41,18 @@ function tempHome(): string {
 
 // These tests pass the shared root as `homeDir`; keep the profile home distinct
 // so a regression that still writes shared assets below the profile fails.
+const TEST_PROCESS_STARTED_AT = 1_700_000_000_000
+
 function createVisionInstaller(options: VisionInstallerOptions) {
   const sharedRoot = options.sharedRoot ?? options.homeDir
   const profileHome = options.sharedRoot ? options.homeDir : profileHomeOf(sharedRoot)
-  return rawCreateVisionInstaller({ ...options, homeDir: profileHome, sharedRoot })
+  return rawCreateVisionInstaller({
+    ...options,
+    selfProcessStartedAt: options.selfProcessStartedAt ?? (() => TEST_PROCESS_STARTED_AT),
+    readProcessStartedAt: options.readProcessStartedAt ?? (() => TEST_PROCESS_STARTED_AT),
+    homeDir: profileHome,
+    sharedRoot,
+  })
 }
 
 afterEach(() => {
@@ -370,7 +377,7 @@ describe('managed install', () => {
       JSON.stringify({
         version: 1,
         pid: process.pid,
-        processStartedAt: selfProcessStartedAt(),
+        processStartedAt: TEST_PROCESS_STARTED_AT,
         hostId: 'test-host',
         acquiredAt: Date.now(),
       }),
