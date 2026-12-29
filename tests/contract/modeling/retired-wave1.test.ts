@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   MODELING_ACTION_DESCRIPTORS,
@@ -66,6 +67,15 @@ type Audit = {
     unwired_declared_count: number
     wired_public_actions: string[]
     unwired_declared_actions: string[]
+    production_gaps: {
+      recipe_adapter_present: boolean
+      recipe_tests_present: boolean
+      recipe_production_caller_binding_present: boolean
+      recipe_production_caller_binding_missing: boolean
+      catalog_usability_test_present: boolean
+      catalog_help_smoke_present: boolean
+      help_actual_smoke_missing: boolean
+    }
   }
   new_action_catalog: Array<{
     op: string
@@ -186,6 +196,67 @@ function dispatchImplemented(): Set<string> {
   const match = /IMPLEMENTED_ACTIONS\s*=\s*\(([\s\S]*?)\)/.exec(dispatchPy)
   if (!match) return new Set()
   return new Set([...match[1].matchAll(/"([^"]+)"/g)].map((row) => row[1]))
+}
+
+function taskHandlerKeys(): Set<string> {
+  const text = readText('src/modeling/tasks/actions.ts')
+  return new Set([...text.matchAll(/^\s{2}(modeling_task_[a-z]+)\s*:/gm)].map((row) => row[1]))
+}
+
+function pureHostWired(): boolean {
+  const transport = readText('src/modeling/operators/pure-transport.ts')
+  const compute = readText('src/host/modeling-compute.ts')
+  return (
+    transport.includes(
+      "descriptor.owner === 'C' && descriptor.tier === 'pure-compute' && descriptor.effect === 'read'",
+    ) && compute.includes('export async function runPureCompute')
+  )
+}
+
+function productionRecipeBindingPresent(): boolean {
+  const root = pkgPath('blender/python/dsh_blender_runtime')
+  const skip = path.join(root, 'modeling', 'recipes')
+  const walk = (dir: string): boolean => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name)
+      if (entry.isDirectory()) {
+        if (full === skip) continue
+        if (walk(full)) return true
+      } else if (entry.name.endsWith('.py')) {
+        if (/\bbound_recipe_call\s*\(/.test(readFileSync(full, 'utf8'))) return true
+      }
+    }
+    return false
+  }
+  return walk(root)
+}
+
+function expectedProductionGaps() {
+  const recipesInit = readText('blender/python/dsh_blender_runtime/modeling/recipes/__init__.py')
+  const recipeAdapterPresent =
+    recipesInit.includes('OP_BLOCKOUT') &&
+    recipesInit.includes('OP_REVOLVE') &&
+    recipesInit.includes('OP_PLAN_BUILD')
+  const recipeTestsPresent =
+    existsSync(pkgPath('tests/integration/blender/modeling/first_party_recipes.py')) &&
+    existsSync(pkgPath('tests/unit/python/test_modeling_no_private_bypass.py'))
+  const recipeProductionBindingPresent = productionRecipeBindingPresent()
+  const catalogUsabilityTestPresent = existsSync(
+    pkgPath('tests/contract/modeling/catalog-usability.test.ts'),
+  )
+  const catalogHelpSmokePresent = existsSync(
+    pkgPath('tests/integration/blender/modeling/catalog_help_smoke.py'),
+  )
+  return {
+    recipe_adapter_present: recipeAdapterPresent,
+    recipe_tests_present: recipeTestsPresent,
+    recipe_production_caller_binding_present: recipeProductionBindingPresent,
+    recipe_production_caller_binding_missing:
+      recipeAdapterPresent && recipeTestsPresent && !recipeProductionBindingPresent,
+    catalog_usability_test_present: catalogUsabilityTestPresent,
+    catalog_help_smoke_present: catalogHelpSmokePresent,
+    help_actual_smoke_missing: catalogUsabilityTestPresent && !catalogHelpSmokePresent,
+  }
 }
 
 function parsePlanFamilies(): Map<string, Set<string>> {
@@ -345,35 +416,13 @@ describe('8.10 retired wave1 gate — approval is empty, so no old name may be r
       blender_session: 48,
       pure_compute: 6,
     })
-    expect(audit.baseline.wired_public_count).toBe(30)
-    expect(audit.baseline.unwired_declared_count).toBe(32)
     const implemented = dispatchImplemented()
-    expect([...implemented].sort()).toEqual(
-      [
-        'modeling_observe',
-        'modeling_modifier_list',
-        'modeling_bevel_add',
-        'modeling_bevel_set',
-        'modeling_modifier_move',
-        'modeling_modifier_enable',
-        'modeling_modifier_remove',
-        'modeling_modifier_bake',
-        'modeling_boolean_add',
-        'modeling_gn_catalog',
-        'modeling_gn_inspect',
-        'modeling_gn_sample',
-        'modeling_gn_create',
-        'modeling_gn_add',
-        'modeling_gn_property',
-        'modeling_gn_default',
-        'modeling_gn_connect',
-        'modeling_gn_expose',
-        'modeling_gn_attach',
-        'modeling_gn_value',
-        'modeling_evaluate',
-        'modeling_box_create',
-      ].sort(),
-    )
+    const taskHandlers = taskHandlerKeys()
+    const pureWired = pureHostWired()
+    const pOps = modeling.actions
+      .filter((action) => action.owner === 'P')
+      .map((action) => action.op)
+    for (const op of implemented) expect(pOps, 'unexpected dispatch op ' + op).toContain(op)
     expect(audit.new_action_catalog.map((item) => item.op)).toEqual(
       modeling.actions.map((action) => action.op),
     )
@@ -396,15 +445,34 @@ describe('8.10 retired wave1 gate — approval is empty, so no old name may be r
       const item = audit.new_action_catalog.find((entry) => entry.op === action.op)
       expect(item, action.op).toBeDefined()
       const expectedWired =
-        action.owner === 'H' ? true : action.owner === 'P' ? implemented.has(action.op) : false
+        action.owner === 'H'
+          ? taskHandlers.has(action.op)
+          : action.owner === 'P'
+            ? implemented.has(action.op)
+            : pureWired
       expect(item?.wired_public, action.op).toBe(expectedWired)
+      const expectedWiring =
+        action.owner === 'H'
+          ? expectedWired
+            ? 'public_host_action'
+            : 'host_action_unregistered'
+          : action.owner === 'P'
+            ? expectedWired
+              ? 'public_kernel_dispatch'
+              : 'isolated_kernel_unwired'
+            : expectedWired
+              ? 'public_pure_compute_host'
+              : 'pure_compute_adapter_unwired'
+      expect(item?.wiring, action.op).toBe(expectedWiring)
       if (expectedWired) wired.push(action.op)
       else unwired.push(action.op)
     }
-    expect(wired).toHaveLength(30)
-    expect(unwired).toHaveLength(32)
+    expect(audit.baseline.wired_public_count).toBe(wired.length)
+    expect(audit.baseline.unwired_declared_count).toBe(unwired.length)
+    expect(wired.length + unwired.length).toBe(62)
     expect([...audit.baseline.wired_public_actions].sort()).toEqual([...wired].sort())
     expect([...audit.baseline.unwired_declared_actions].sort()).toEqual([...unwired].sort())
+    expect(audit.baseline.production_gaps).toEqual(expectedProductionGaps())
     expect(MODELING_CATALOG).toHaveLength(62)
     for (const action of modeling.actions) {
       expect(

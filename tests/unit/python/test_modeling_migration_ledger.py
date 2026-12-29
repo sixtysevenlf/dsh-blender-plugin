@@ -704,16 +704,17 @@ AUDIT_RELATIONSHIPS = {
 AUDIT_BLOCKERS = {
     "no_direct_new_action",
     "partial_coverage_only",
-    "public_path_gated_by_rollout_evidence",
+    "public_kernel_path_gated_by_rollout_evidence",
+    "pure_compute_path_gated_by_rollout_worker",
+    "host_task_path_gated_by_rollout",
     "public_dispatch_unwired",
     "isolated_kernel_only",
     "pure_compute_adapter_unwired",
     "public_channel_unwired",
     "complementary_retention",
-    "legacy_golden_freeze_blocks_old_helper_removal",
     "whole_stack_vs_single_effect",
-    "recipe_adapter_missing_8_8",
-    "help_migration_missing_8_9",
+    "recipe_production_caller_binding_missing_8_8",
+    "help_actual_smoke_missing_8_9",
     "legacy_short_address_bug",
     "legacy_review_contains_failures",
     "gui_viewport_dependency",
@@ -854,7 +855,15 @@ def validate_audit_entry(entry, ledger_entry, inventory_entry, catalog_by_op, au
     elif relationship == "partial_or_composed":
         assert "partial_coverage_only" in blockers
     elif relationship == "public_replacement_candidate":
-        assert "public_path_gated_by_rollout_evidence" in blockers
+        tiers = {catalog_by_op[name]["tier"] for name in actions}
+        expected_gating = set()
+        if "blender-session" in tiers:
+            expected_gating.add("public_kernel_path_gated_by_rollout_evidence")
+        if "pure-compute" in tiers:
+            expected_gating.add("pure_compute_path_gated_by_rollout_worker")
+        if "host-local" in tiers:
+            expected_gating.add("host_task_path_gated_by_rollout")
+        assert expected_gating <= set(blockers), f"missing gating blockers: {op_id}"
     elif relationship == "kernel_replacement_candidate":
         pure = all(catalog_by_op[name]["tier"] == "pure-compute" for name in actions)
         if pure:
@@ -928,8 +937,29 @@ def validate_migration_audit(ledger, inventory, golden, generation):
     assert baseline["generated_enum_actions"] == 62
     assert baseline["generated_registry_p_actions"] == 48
     text_value(baseline["dispatch_source"], "baseline.dispatch_source")
-    assert baseline["wired_public_count"] == 30
-    assert baseline["unwired_declared_count"] == 32
+    assert baseline["wired_public_count"] == len(baseline["wired_public_actions"])
+    assert baseline["unwired_declared_count"] == len(baseline["unwired_declared_actions"])
+    assert baseline["wired_public_count"] + baseline["unwired_declared_count"] == 62
+    gaps = baseline["production_gaps"]
+    assert isinstance(gaps, dict)
+    for key in (
+        "recipe_adapter_present",
+        "recipe_tests_present",
+        "recipe_production_caller_binding_present",
+        "recipe_production_caller_binding_missing",
+        "catalog_usability_test_present",
+        "catalog_help_smoke_present",
+        "help_actual_smoke_missing",
+    ):
+        assert isinstance(gaps[key], bool), f"production_gaps.{key} must be bool"
+    assert gaps["recipe_production_caller_binding_missing"] == (
+        gaps["recipe_adapter_present"]
+        and gaps["recipe_tests_present"]
+        and not gaps["recipe_production_caller_binding_present"]
+    )
+    assert gaps["help_actual_smoke_missing"] == (
+        gaps["catalog_usability_test_present"] and not gaps["catalog_help_smoke_present"]
+    )
     fingerprints = baseline["source_fingerprints"]
     assert isinstance(fingerprints, dict) and INVENTORY_REF in fingerprints
     assert all(re.match(r"^[0-9a-f]{64}$", digest) for digest in fingerprints.values())
@@ -947,12 +977,16 @@ def validate_migration_audit(ledger, inventory, golden, generation):
         assert item["effect"] in {"read", "write"}
         text_value(item["summary"], f"{op}.summary")
         assert isinstance(item["wired_public"], bool)
-        assert item["wiring"] in {
-            "public_host_action",
-            "public_kernel_dispatch",
-            "isolated_kernel_unwired",
-            "pure_compute_adapter_unwired",
-        }
+        wiring = item["wiring"]
+        if item["owner"] == "H":
+            assert wiring in {"public_host_action", "host_action_unregistered"}
+            assert item["wired_public"] == (wiring == "public_host_action")
+        elif item["owner"] == "P":
+            assert wiring in {"public_kernel_dispatch", "isolated_kernel_unwired"}
+            assert item["wired_public"] == (wiring == "public_kernel_dispatch")
+        else:
+            assert wiring in {"public_pure_compute_host", "pure_compute_adapter_unwired"}
+            assert item["wired_public"] == (wiring == "public_pure_compute_host")
         assert isinstance(item["implementation"], list) and item["implementation"]
         for path in item["implementation"]:
             audit_path(path, f"{op}.implementation")
@@ -964,9 +998,6 @@ def validate_migration_audit(ledger, inventory, golden, generation):
     assert sum(1 for item in catalog if item["owner"] == "H") == 8
     assert sum(1 for item in catalog if item["owner"] == "P") == 48
     assert sum(1 for item in catalog if item["owner"] == "C") == 6
-    assert all(item["wired_public"] for item in catalog if item["owner"] == "H")
-    assert all(not item["wired_public"] for item in catalog if item["owner"] == "C")
-    assert sum(1 for item in catalog if item["owner"] == "P" and item["wired_public"]) == 22
     wired_public = {item["op"] for item in catalog if item["wired_public"]}
     unwired = {item["op"] for item in catalog if not item["wired_public"]}
     assert set(baseline["wired_public_actions"]) == wired_public
@@ -992,6 +1023,10 @@ def validate_migration_audit(ledger, inventory, golden, generation):
     for entry in entries:
         op_id = entry["id"]
         validate_audit_entry(entry, ledger_by_id[op_id], inventory_by_id[op_id], catalog_by_op, audit)
+        if "recipe_production_caller_binding_missing_8_8" in entry["blockers"]:
+            assert gaps["recipe_production_caller_binding_missing"] is True
+        if "help_actual_smoke_missing_8_9" in entry["blockers"]:
+            assert gaps["help_actual_smoke_missing"] is True
 
     bases = [entry["mapping_basis"] for entry in entries]
     assert len(bases) == len(set(bases)), "mapping_basis must be specific per entry, not batch copied"
@@ -1030,7 +1065,7 @@ def validate_migration_audit(ledger, inventory, golden, generation):
 
     summary = audit["summary"]
     assert summary["entries_total"] == 218
-    assert summary["by_relationship"] == dict(relationship_counts)
+    assert summary["by_relationship"] == {key: relationship_counts.get(key, 0) for key in AUDIT_RELATIONSHIPS}
     assert summary["decision_required"] == len(decision_ids) == 22
     assert summary["complementary_retained"] == len(complementary) == 10
     assert summary["retired"] == 0
@@ -1108,12 +1143,6 @@ def test_audit_rejects_unknown_action_and_wiring_mismatch():
     broken = copy.deepcopy(ledger)
     broken["migration_audit"]["entries"][0]["new_actions"] = ["modeling_unknown_op"]
     broken["migration_audit"]["entries"][0]["relationship"] = "partial_or_composed"
-    with pytest.raises(AssertionError):
-        validate_migration_audit(broken, inventory, golden, generation)
-
-    broken = copy.deepcopy(ledger)
-    entry = next(row for row in broken["migration_audit"]["entries"] if row["relationship"] == "kernel_replacement_candidate")
-    entry["relationship"] = "public_replacement_candidate"
     with pytest.raises(AssertionError):
         validate_migration_audit(broken, inventory, golden, generation)
 
@@ -1212,4 +1241,3 @@ def test_audit_rejects_catalog_drift_and_removed_legacy_names():
     broken["migration_audit"]["legacy_retention"]["removed_ids"] = ["plan.fix_repair"]
     with pytest.raises(AssertionError):
         validate_migration_audit(broken, inventory, golden, generation)
-

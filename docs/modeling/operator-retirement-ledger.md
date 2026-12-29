@@ -11,9 +11,9 @@
 | 审计事实 | 值 |
 | --- | --- |
 | 新声明动作 | 62 个：H host-local 8、P blender-session 48、C pure-compute 6（生成 enum 62、Python registry P 48、目录 48 P + 6 C） |
-| 真实公开接线 | 30 个（8 个 H 任务动作 + `dispatch.py` 22 个 P 动作）；其余 32 个（26 P + 6 C）仅在隔离内核/纯计算适配器与测试中存在 |
+| 真实公开接线 | 62 个：8 个 H 任务动作 + `dispatch.py` 48 个 P 动作 + Host `pure-transport.ts`/`modeling-compute.ts` 6 个 C 纯计算读动作；未公开接线 0 个（均受 rollout/就绪/证据门控） |
 | 旧名保留 | 218 条全部仍可定位（catalog 149／ops 58／dispatch 7／source 4），未改名、未删除任何旧入口 |
-| 候选关系 | public_replacement_candidate 5；kernel_replacement_candidate 24；partial_or_composed 35；none 154 |
+| 候选关系 | public_replacement_candidate 29；kernel_replacement_candidate 0；partial_or_composed 35；none 154 |
 | 需用户决策 | 22 项非互补旧项存在具体替代候选但缺完整证据与批准，已逐项列出证据、缺证理由、未迁调用者与阻塞，不得自动退役 |
 | 互补保留 | 10 项（1.7 互补分类）逐项列出互补差异，不进入退役决策 |
 | 退役/批准/延期 | retired 0；approved 0；deferred 0；wave1 0 |
@@ -103,7 +103,7 @@
 ## 当前局限
 
 - 8.1 台账的 `target_new_name` 仍保持原 1.7 口径（仅 3 条对应冻结 v1、208 条未命名）；1.33 的具体新动作对应记录在 `migration_audit.entries`，不反向改写 8.1 的逐项字段或冻结基点。
-- 62 个新声明动作中仅 30 个公开接线，26 个 P 与 6 个 C 动作仅在隔离内核/纯计算适配器与测试中存在；8.8（`first_party_recipes.py`、`test_modeling_no_private_bypass.py`）与 8.9（`catalog-usability.test.ts`、`catalog_help_smoke.py`）交付物当前不存在。
+- 62 个新声明动作均已公开接线（8 H + 48 P + 6 C），但公开路径仍受 rollout/就绪/证据门控；8.8 配方适配器与 `first_party_recipes.py`、`test_modeling_no_private_bypass.py` 已存在，仍缺生产 caller 绑定（`bound_recipe_call` 仅在测试中出现，生产入口回退旧路径）；8.9 目录发现与 `catalog-usability.test.ts` 已存在，仍缺真实 Blender 的 `catalog_help_smoke.py`。
 - 194 条证据仅为源码静态记录，18 条真实复验含失败/部分写入/未确认分支，6 条黄金只证明旧语义；没有任何替代等价验收证据。测试通过或孤立内核存在不等于六项验收证据齐全。
 - 调用者清单来自静态扫描，未覆盖运行时动态拼接、外部仓库或未入库脚本；20 条记录未命中调用者。1.33 逐项列出未迁移真实调用者路径与参考引用数量，未把“无命中”当作外部无调用者。
 - 真实开发者未作任何退役或延期授权；本页、`migration_audit` 与夹具不授予任何模型或 Agent 自批准权限。22 项需用户决策集合已在审计产物中逐项列出，等待真实开发者决定与双人复核。

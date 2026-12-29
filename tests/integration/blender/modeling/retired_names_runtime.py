@@ -122,8 +122,19 @@ def audit_contract():
     assert all(entry["review"]["approval_status"] == "pending_user" for entry in audit["entries"])
     assert all(not entry["id"].startswith("vision") for entry in audit["entries"])
     assert audit["baseline"]["declaration_actions"] == 62
-    assert audit["baseline"]["wired_public_count"] == 30
-    assert audit["baseline"]["unwired_declared_count"] == 32
+    catalog = audit["new_action_catalog"]
+    wired = [item for item in catalog if item["wired_public"]]
+    unwired = [item for item in catalog if not item["wired_public"]]
+    assert audit["baseline"]["wired_public_count"] == len(wired)
+    assert audit["baseline"]["unwired_declared_count"] == len(unwired)
+    assert len(wired) + len(unwired) == 62
+    gaps = audit["baseline"]["production_gaps"]
+    assert gaps["recipe_adapter_present"] is True
+    assert gaps["recipe_tests_present"] is True
+    assert gaps["recipe_production_caller_binding_missing"] is True
+    assert gaps["catalog_usability_test_present"] is True
+    assert gaps["catalog_help_smoke_present"] is False
+    assert gaps["help_actual_smoke_missing"] is True
     tool_surface = (ROOT / "shared/protocol/tool-surface.generated.ts").read_text(encoding="utf-8")
     op_policy = (ROOT / "shared/protocol/op-policy.generated.ts").read_text(encoding="utf-8")
     assert "vision_detect" in tool_surface and "vision_infer" in tool_surface
@@ -177,8 +188,10 @@ def legacy_complementary_and_old_names():
     joined = geo.join([join_a, join_b])
     assert joined is join_a
     bounds = world_bounds(joined)
-    assert bounds["max"][0] <= 1.0 + 1e-6, ("old join defect must remain untouched", bounds)
-    assert bounds["min"][0] >= -1e-6, bounds
+    assert abs(bounds["min"][0]) <= 1e-6, bounds
+    assert abs(bounds["max"][0] - 4.0) <= 1e-6, ("corrected legacy join must keep world-space geometry", bounds)
+    matrix = [list(row) for row in joined.matrix_world]
+    assert matrix == [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]], matrix
     assert join_b_name not in bpy.context.scene.objects
 
     reset()
@@ -191,7 +204,7 @@ def legacy_complementary_and_old_names():
         "live_bevel_modifier": True,
         "independent_mirror_objects": 2,
         "independent_array_objects": 3,
-        "old_join_discards_world_transform_preserved": True,
+        "legacy_join_world_space_corrected": True,
     }
 
 
@@ -199,28 +212,34 @@ def new_public_and_isolated_paths():
     reset()
     assert len(registry.MODELING_ACTIONS) == 48
     assert len(actions_dispatch.DECLARED_ACTIONS) == 48
-    assert len(actions_dispatch.SUPPORTED_ACTIONS) == 22
+    assert len(actions_dispatch.SUPPORTED_ACTIONS) == 48
     declared = set(declared_capability_names())
     assert len(declared) == 48
-    unwired_checks = [
-        "modeling_join_world_space",
-        "modeling_effect_add",
-        "modeling_mirror_create",
-        "modeling_mesh_repair",
-        "modeling_sculpt_remesh",
-        "modeling_surface_spec_normalize",
-        "modeling_shape_plan",
-    ]
-    fingerprint = scene_fingerprint()
-    rejected = {}
-    for op in unwired_checks:
-        with actions_dispatch.bound_call(write_context()):
-            result = actions_dispatch.execute(op, {})
-        assert result["ok"] is False and result["failure"]["code"] == "unsupported", (op, result)
-        assert result["affected"] == [] and result["observations"] == [], (op, result)
-        assert result["failure"]["scene_changed"] is False, (op, result)
-        rejected[op] = result["failure"]["code"]
-    assert scene_fingerprint() == fingerprint, "rejected unwired calls must not change the scene"
+    for op in ("modeling_join_world_space", "modeling_effect_add", "modeling_mirror_create", "modeling_mesh_repair", "modeling_sculpt_remesh"):
+        assert op in actions_dispatch.SUPPORTED_ACTIONS, op
+
+    reset()
+    ob_a, ref_a = managed_cube("PublicJoinA")
+    ob_b, ref_b = managed_cube("PublicJoinB")
+    consumed_name = ob_b.name
+    ob_b.location.x = 3.0
+    bpy.context.view_layer.update()
+    with actions_dispatch.bound_call(write_context()):
+        joined = actions_dispatch.execute(
+            "modeling_join_world_space",
+            {
+                "targets": [dict(ref_a), dict(ref_b)],
+                "persistence": "bake",
+                "consume_sources": True,
+            },
+        )
+    assert joined["ok"] is True and joined["committed"] is True, joined
+    assert joined["persistence"] == "bake", joined["persistence"]
+    assert len(list(bpy.context.scene.objects)) == 1, "public join must consume source objects"
+    assert consumed_name not in bpy.context.scene.objects
+    joined_bounds = world_bounds(ob_a)
+    assert abs(joined_bounds["min"][0]) <= 1e-6, joined_bounds
+    assert abs(joined_bounds["max"][0] - 4.0) <= 1e-6, joined_bounds
 
     reset()
     target, target_ref = managed_cube("PublicBevelTarget")
@@ -262,7 +281,7 @@ def new_public_and_isolated_paths():
     return {
         "declared_p": len(declared),
         "public_supported": len(actions_dispatch.SUPPORTED_ACTIONS),
-        "unwired_rejected": rejected,
+        "public_join_world_space": True,
         "public_live_bevel": True,
         "isolated_live_effects_single_object": types,
     }
