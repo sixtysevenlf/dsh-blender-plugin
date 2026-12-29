@@ -3,9 +3,10 @@
 
 Exports a real evaluated scene (material + Array modifier + hidden exclusion) through
 the product deliver API, then re-reads the delivered files through deliver_verify:
-complete receipts verify, while missing, replaced, out-of-bounds, undeclared or
-externally failed checks never pass cleanly. Format consistency is not modeling quality
-and verification never grants an authorization.
+complete receipts verify, while missing, replaced, out-of-bounds (including symlink /
+junction escapes), manifest boundary violations, undeclared files or blocked external
+diagnostic states never pass cleanly. Verification never launches external commands,
+never grants an authorization and never claims modeling quality.
 """
 import hashlib
 import json
@@ -88,10 +89,17 @@ def save_manifest(path, manifest):
     path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-def exit_cmd(code):
-    if os.name == "nt":
-        return ["cmd", "/c", "exit", str(code)]
-    return ["sh", "-c", "exit %d" % code]
+def dir_link(target, link):
+    try:
+        os.symlink(str(target), str(link), target_is_directory=True)
+        return "symlink"
+    except (OSError, NotImplementedError):
+        if os.name != "nt":
+            raise
+        import _winapi
+
+        _winapi.CreateJunction(str(target), str(link))
+        return "junction"
 
 
 def export(directory, name, **extra):
@@ -134,9 +142,9 @@ ok("consistency due equals delivered",
    and V1["consistency"]["delivered"] == ["part.mtl", "part.obj", "part_manifest.json"]
    and V1["consistency"]["missing"] == [] and V1["rejected"] == [], V1["consistency"])
 ok("uncovered boundaries are explicit",
-   any("建模质量" in item for item in V1["uncovered"]) and any("外部检查" in item for item in V1["uncovered"]),
+   any("建模质量" in item for item in V1["uncovered"]) and any("外部诊断状态" in item for item in V1["uncovered"]),
    V1["uncovered"])
-ok("no external checks declared -> external_checks empty", V1["external_checks"] == [], V1["external_checks"])
+ok("no external state declared -> external_checks empty", V1["external_checks"] == [], V1["external_checks"])
 
 # ---------------------------------------------------------------- single-file compatibility
 VF = _dispatch("verify", path_or_dir=EX1["files"]["obj"]["path"])
@@ -144,21 +152,46 @@ ok("verify(single obj file) stays compatible", VF.get("ok") is True and VF.get("
 VM = _dispatch("verify", path_or_dir=str(MAN1_PATH))
 ok("verify(manifest file path) stays compatible", VM.get("ok") is True, VM.get("failed_checks"))
 
-# ---------------------------------------------------------------- read-only + external checks
+# ---------------------------------------------------------------- read-only
 BEFORE = snapshot(D1)
-VEXT = _dispatch("verify", path_or_dir=str(D1), external_checks=[{"name": "exit-ok", "cmd": exit_cmd(0)}])
-ok("declared passing external check passes", VEXT.get("ok") is True and VEXT["external_checks"][0]["ok"] is True
-   and VEXT["external_checks"][0]["exit_code"] == 0, VEXT.get("external_checks"))
 ok("verify is read-only (files, bytes, manifest unchanged)", snapshot(D1) == BEFORE, "directory changed")
-VBAD = _dispatch("verify", path_or_dir=str(D1), external_checks=[{"name": "exit-3", "cmd": exit_cmd(3)}])
-ok("declared non-zero exit check fails", VBAD.get("ok") is False and "external_check:exit-3" in failed(VBAD)
-   and VBAD["external_checks"][0]["exit_code"] == 3, VBAD.get("failed_checks"))
-VMISS = _dispatch("verify", path_or_dir=str(D1), external_checks=[{"name": "ghost", "cmd": ["dsh-no-such-command-xyz"]}])
-ok("missing external command fails", VMISS.get("ok") is False and "external_check:ghost" in failed(VMISS)
-   and VMISS["external_checks"][0]["exit_code"] is None, VMISS.get("external_checks"))
-VINV = _dispatch("verify", path_or_dir=str(D1), external_checks=[{"name": "opt", "cmd": exit_cmd(0), "optional": True}])
-ok("invalid external declaration rejected", VINV.get("ok") is False
-   and any(item["kind"] == "external_check_invalid" for item in VINV["rejected"]), VINV.get("rejected"))
+
+# ---------------------------------------------------------------- no process execution / diagnostics only
+SECRET = TMP / "secret.txt"
+TOKEN = "TOP-SECRET-BLENDER-TOKEN-2f55"
+SECRET.write_text(TOKEN, encoding="utf-8")
+SENTINEL = TMP / "sentinel.txt"
+script = (
+    "import pathlib;"
+    "p=pathlib.Path(r'%s');"
+    "p.write_text(pathlib.Path(r'%s').read_text(encoding='utf-8'), encoding='utf-8');"
+    "print(p.read_text(encoding='utf-8'))" % (SENTINEL, SECRET)
+)
+VCMD = _dispatch("verify", path_or_dir=str(D1), external_checks=[
+    {"name": "runner", "cmd": [bpy.app.binary_path, "--background", "--factory-startup", "--python-expr", script], "timeout_s": 30},
+    {"name": "argv-runner", "argv": [bpy.app.binary_path, "--background", "--factory-startup", "--python-expr", script]},
+    {"name": "shell-runner", "command": "echo ran"},
+    {"name": "script-runner", "script": script},
+])
+ok("command declarations rejected without launching or reading secrets", VCMD.get("ok") is False
+   and SENTINEL.exists() is False and TOKEN not in json.dumps(VCMD, ensure_ascii=False)
+   and all(rec["executed"] is False and rec["trusted"] is False for rec in VCMD["external_checks"])
+   and all("external_check:" + n in failed(VCMD) for n in ("runner", "argv-runner", "shell-runner", "script-runner"))
+   and any(item["kind"] == "external_check_invalid" for item in VCMD["rejected"]), VCMD.get("rejected"))
+
+VSTATE = _dispatch("verify", path_or_dir=str(D1), external_checks=[
+    {"name": "manual-pass", "status": "pass", "exit_code": 0},
+    {"name": "nonzero", "status": "fail", "exit_code": 3},
+    {"name": "missing-status", "exit_code": 0},
+    {"name": "timeout", "status": "pass", "timed_out": True},
+    {"name": "incomplete", "status": "pass", "complete": False},
+])
+ok("external state is diagnostic-only and never elevates to pass", VSTATE.get("ok") is False
+   and all(not c["ok"] for c in VSTATE["checks"] if c["name"].startswith("external_check:"))
+   and all(rec["executed"] is False and rec["trusted"] is False for rec in VSTATE["external_checks"])
+   and {"external_check_untrusted", "external_check_blocked"} <= {item["kind"] for item in VSTATE["rejected"]},
+   VSTATE.get("rejected"))
+ok("diagnostic state leaves delivery files untouched", snapshot(D1) == BEFORE, "directory changed")
 
 # ---------------------------------------------------------------- missing file
 D2 = TMP / "missing"
@@ -168,6 +201,9 @@ V2 = _dispatch("verify", path_or_dir=str(D2))
 ok("missing file fails whole delivery", V2.get("ok") is False and "file_exists:part.mtl" in failed(V2)
    and [m["name"] for m in V2["consistency"]["missing"]] == ["part.mtl"]
    and any(item["kind"] == "missing" for item in V2["rejected"]) and V2.get("passed", 0) > 0, V2.get("failed_checks"))
+V2S = _dispatch("verify", path_or_dir=str(D2), external_checks=[{"name": "hand", "status": "pass", "exit_code": 0}])
+ok("hand-filled success cannot repair a failing delivery", V2S.get("ok") is False and "file_exists:part.mtl" in failed(V2S)
+   and any(item["kind"] == "external_check_untrusted" for item in V2S["rejected"]), V2S.get("rejected"))
 
 # ---------------------------------------------------------------- replaced file / stale hash
 D3 = TMP / "replaced"
@@ -209,6 +245,47 @@ ok("absolute out-of-bounds path rejected and not read", V4B.get("ok") is False
    and "part.obj" not in V4B["consistency"]["delivered"]
    and "escape.obj" not in (V4B.get("observed", {}).get("files") or {}), V4B.get("rejected"))
 save_manifest(MAN4_PATH, MAN4)
+
+# ---------------------------------------------------------------- symlink / junction escape
+D9 = TMP / "linked"
+export(D9, "part")
+OUT9 = TMP / "outside_link"
+OUT9.mkdir()
+(OUT9 / "part.obj").write_bytes((D9 / "part.obj").read_bytes())
+LINK_KIND = dir_link(OUT9, D9 / "esc")
+MAN9_PATH, MAN9 = load_manifest(D9)
+link_manifest = json.loads(json.dumps(MAN9))
+for entry in link_manifest["files"]:
+    if entry["role"] == "obj":
+        entry["path"] = "esc/part.obj"
+save_manifest(MAN9_PATH, link_manifest)
+V9 = _dispatch("verify", path_or_dir=str(D9))
+ok("link escape (%s) rejected and not read" % LINK_KIND, V9.get("ok") is False and "file_within_root:part.obj" in failed(V9)
+   and [o["name"] for o in V9["consistency"]["out_of_bounds"]] == ["part.obj"]
+   and any(item["kind"] == "out_of_bounds" for item in V9["rejected"])
+   and "part.obj" not in V9["consistency"]["delivered"]
+   and "part.obj" not in (V9.get("observed", {}).get("files") or {}), V9.get("rejected"))
+
+# ---------------------------------------------------------------- manifest boundary
+D10 = TMP / "manifest_boundary"
+export(D10, "part")
+OUTMAN = TMP / "outside_manifest"
+OUTMAN.mkdir()
+MAN_TOKEN = "TOP-SECRET-MANIFEST-BLENDER-9a55"
+OUT_DATA = json.loads((D10 / "part_manifest.json").read_text(encoding="utf-8"))
+OUT_DATA["name"] = MAN_TOKEN
+(OUTMAN / "part_manifest.json").write_text(json.dumps(OUT_DATA, ensure_ascii=False, indent=2), encoding="utf-8")
+VMAN = _dispatch("verify", path_or_dir=str(D10), manifest=str(OUTMAN / "part_manifest.json"))
+ok("explicit manifest outside delivery root rejected without reading", VMAN.get("ok") is False
+   and "manifest_within_root" in failed(VMAN)
+   and any(item["kind"] == "out_of_bounds" for item in VMAN["rejected"])
+   and MAN_TOKEN not in json.dumps(VMAN, ensure_ascii=False), VMAN.get("failed_checks"))
+MLINK_KIND = dir_link(OUTMAN, D10 / "mlink")
+VMANL = _dispatch("verify", path_or_dir=str(D10), manifest=str(D10 / "mlink" / "part_manifest.json"))
+ok("manifest through %s rejected without reading" % MLINK_KIND, VMANL.get("ok") is False
+   and "manifest_within_root" in failed(VMANL)
+   and any(item["kind"] == "out_of_bounds" for item in VMANL["rejected"])
+   and MAN_TOKEN not in json.dumps(VMANL, ensure_ascii=False), VMANL.get("failed_checks"))
 
 # ---------------------------------------------------------------- partial manifest statements
 D5 = TMP / "partial"
