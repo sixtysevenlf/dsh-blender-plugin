@@ -16,8 +16,8 @@ function ag(ms: unknown): string {
   return s < 60 ? String(s) + 's ago' : String(Math.round(s / 60)) + 'm ago'
 }
 
-function clip(s: string, n = 3000): string {
-  return s.length > n ? s.slice(0, n) + ' …' : s
+function logTail(s: string): string {
+  return s.length > 65536 ? '… ' + s.slice(-65536) : s
 }
 
 /**
@@ -328,6 +328,7 @@ export function summarizeWaitLogs(
 
 export interface FormatJobOptions {
   artifactLimit?: number
+  parsedLimit?: number
   /** false：仅打印进行中的状态行，不展示尚不成立的结果/产物/错误。 */
   terminal?: boolean
 }
@@ -387,7 +388,9 @@ export function formatJob(job: Record<string, unknown>, options: FormatJobOption
   if (!terminal) return lines
   const passLines = job.result ? passesReceipt(result.parsed) : null
   const parsedSummary =
-    job.result && result.parsed !== undefined && !passLines ? compactParsed(result.parsed) : null
+    job.result && result.parsed !== undefined && !passLines
+      ? compactParsed(result.parsed, options.parsedLimit)
+      : null
   if (job.result)
     lines.push(
       'result  exit=' +
@@ -462,18 +465,18 @@ export function formatWait(
     lines.push(
       'next    blender_run action=collect id=' +
         text(job.id) +
-        ' 取完整日志/产物清单/完整 parsed（本次 wait 摘要已按上限截取）',
+        ' 可取更多日志尾部、产物和 parsed 细节（仍有上限，日志用 tail 指定字符数）',
     )
   return lines.join(LF)
 }
 
 export function formatCollect(job: Record<string, unknown>): string {
   const logs = asRecord(job.logs)
-  const lines = formatJob(job, { artifactLimit: COLLECT_ARTIFACT_LIMIT })
+  const lines = formatJob(job, { artifactLimit: COLLECT_ARTIFACT_LIMIT, parsedLimit: 16384 })
   if (logs.stdout && String(logs.stdout).trim())
-    lines.push('--- stdout ---' + LF + clip(redactSummaryText(String(logs.stdout))))
+    lines.push('--- stdout ---' + LF + logTail(redactSummaryText(String(logs.stdout))))
   if (logs.stderr && String(logs.stderr).trim())
-    lines.push('--- stderr ---' + LF + clip(redactSummaryText(String(logs.stderr))))
+    lines.push('--- stderr ---' + LF + logTail(redactSummaryText(String(logs.stderr))))
   if (!logs.stdout && !logs.stderr) lines.push('logs 空（作业还没产出输出）')
   return lines.join(LF)
 }
