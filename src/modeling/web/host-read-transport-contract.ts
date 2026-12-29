@@ -179,6 +179,7 @@ export interface ModelingReadNode {
     seq: number
   } | null
   reopened: { seq: number; at: number; actor: ModelingReadActor; reason: string } | null
+  delivery?: Record<string, unknown>
   children: ModelingReadNode[]
 }
 export interface ModelingReadEvent {
@@ -190,6 +191,15 @@ export interface ModelingReadEvent {
   taskId: string | null
   [detail: string]: unknown
 }
+export interface ModelingReadDeliveryGateSummary {
+  status: 'blocked' | 'deferred' | 'released'
+  clean: boolean
+  taskCount: number
+  releasedCount: number
+  blockedCount: number
+  deferredCount: number
+  reasons: string[]
+}
 export interface ModelingReadSnapshot {
   schemaVersion: number
   scope: { taskId: string | null }
@@ -199,6 +209,7 @@ export interface ModelingReadSnapshot {
   events: ModelingReadEvent[]
   resourceRevisions: Record<string, number>
   summary: Record<string, number>
+  deliveryGate?: ModelingReadDeliveryGateSummary
 }
 export interface ModelingReadOpenValue {
   protocol: typeof MODELING_READ_PROTOCOL

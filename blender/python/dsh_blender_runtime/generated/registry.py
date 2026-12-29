@@ -298,22 +298,9 @@ MODELING_ACTIONS = {
         "owner": "P",
         "tier": "blender-session",
         "effect": "read",
-        "roles": [
-            "main",
-            "sub"
-        ],
+        "roles": ["main","sub"],
         "summary": "观察基础数据或完整求值产物与覆盖",
-        "errors": [
-            "invalid_params",
-            "caller_identity_required",
-            "scope_forbidden",
-            "session_required",
-            "session_not_ready",
-            "unsupported",
-            "modeling_resource_missing",
-            "modeling_revision_conflict",
-            "modeling_coverage_incomplete"
-        ],
+        "errors": ["invalid_params","caller_identity_required","scope_forbidden","session_required","session_not_ready","unsupported","modeling_resource_missing","modeling_revision_conflict","modeling_coverage_incomplete"],
         "status": "declaration-only"
     },
     "modeling_modifier_list": {
@@ -321,21 +308,9 @@ MODELING_ACTIONS = {
         "owner": "P",
         "tier": "blender-session",
         "effect": "read",
-        "roles": [
-            "main",
-            "sub"
-        ],
+        "roles": ["main","sub"],
         "summary": "查询稳定引用对应的有序修改器栈",
-        "errors": [
-            "invalid_params",
-            "caller_identity_required",
-            "scope_forbidden",
-            "session_required",
-            "session_not_ready",
-            "unsupported",
-            "modeling_resource_missing",
-            "modeling_revision_conflict"
-        ],
+        "errors": ["invalid_params","caller_identity_required","scope_forbidden","session_required","session_not_ready","unsupported","modeling_resource_missing","modeling_revision_conflict"],
         "status": "declaration-only"
     },
     "modeling_bevel_add": {
@@ -343,23 +318,9 @@ MODELING_ACTIONS = {
         "owner": "P",
         "tier": "blender-session",
         "effect": "write",
-        "roles": [
-            "main",
-            "sub"
-        ],
+        "roles": ["main","sub"],
         "summary": "给目标添加可调倒角",
-        "errors": [
-            "invalid_params",
-            "caller_identity_required",
-            "scope_forbidden",
-            "session_required",
-            "session_not_ready",
-            "unsupported",
-            "scope_conflict",
-            "modeling_recovery_required",
-            "modeling_resource_missing",
-            "modeling_revision_conflict"
-        ],
+        "errors": ["invalid_params","caller_identity_required","scope_forbidden","session_required","session_not_ready","unsupported","scope_conflict","modeling_recovery_required","modeling_resource_missing","modeling_revision_conflict"],
         "status": "declaration-only"
     },
     "modeling_bevel_set": {
@@ -367,23 +328,9 @@ MODELING_ACTIONS = {
         "owner": "P",
         "tier": "blender-session",
         "effect": "write",
-        "roles": [
-            "main",
-            "sub"
-        ],
+        "roles": ["main","sub"],
         "summary": "设置倒角参数，至少显式改变一项",
-        "errors": [
-            "invalid_params",
-            "caller_identity_required",
-            "scope_forbidden",
-            "session_required",
-            "session_not_ready",
-            "unsupported",
-            "scope_conflict",
-            "modeling_recovery_required",
-            "modeling_resource_missing",
-            "modeling_revision_conflict"
-        ],
+        "errors": ["invalid_params","caller_identity_required","scope_forbidden","session_required","session_not_ready","unsupported","scope_conflict","modeling_recovery_required","modeling_resource_missing","modeling_revision_conflict"],
         "status": "declaration-only"
     },
     "modeling_modifier_move": {
@@ -391,24 +338,9 @@ MODELING_ACTIONS = {
         "owner": "P",
         "tier": "blender-session",
         "effect": "write",
-        "roles": [
-            "main",
-            "sub"
-        ],
+        "roles": ["main","sub"],
         "summary": "移动到零起点的目标栈位置",
-        "errors": [
-            "invalid_params",
-            "caller_identity_required",
-            "scope_forbidden",
-            "session_required",
-            "session_not_ready",
-            "unsupported",
-            "scope_conflict",
-            "modeling_recovery_required",
-            "modeling_resource_missing",
-            "modeling_revision_conflict",
-            "modeling_invalid_order"
-        ],
+        "errors": ["invalid_params","caller_identity_required","scope_forbidden","session_required","session_not_ready","unsupported","scope_conflict","modeling_recovery_required","modeling_resource_missing","modeling_revision_conflict","modeling_invalid_order"],
         "status": "declaration-only"
     },
     "modeling_modifier_enable": {
@@ -416,23 +348,9 @@ MODELING_ACTIONS = {
         "owner": "P",
         "tier": "blender-session",
         "effect": "write",
-        "roles": [
-            "main",
-            "sub"
-        ],
+        "roles": ["main","sub"],
         "summary": "停用或启用指定修改器",
-        "errors": [
-            "invalid_params",
-            "caller_identity_required",
-            "scope_forbidden",
-            "session_required",
-            "session_not_ready",
-            "unsupported",
-            "scope_conflict",
-            "modeling_recovery_required",
-            "modeling_resource_missing",
-            "modeling_revision_conflict"
-        ],
+        "errors": ["invalid_params","caller_identity_required","scope_forbidden","session_required","session_not_ready","unsupported","scope_conflict","modeling_recovery_required","modeling_resource_missing","modeling_revision_conflict"],
         "status": "declaration-only"
     },
     "modeling_modifier_remove": {
@@ -440,23 +358,9 @@ MODELING_ACTIONS = {
         "owner": "P",
         "tier": "blender-session",
         "effect": "write",
-        "roles": [
-            "main",
-            "sub"
-        ],
+        "roles": ["main","sub"],
         "summary": "显式移除单条效果，不消费引用数据",
-        "errors": [
-            "invalid_params",
-            "caller_identity_required",
-            "scope_forbidden",
-            "session_required",
-            "session_not_ready",
-            "unsupported",
-            "scope_conflict",
-            "modeling_recovery_required",
-            "modeling_resource_missing",
-            "modeling_revision_conflict"
-        ],
+        "errors": ["invalid_params","caller_identity_required","scope_forbidden","session_required","session_not_ready","unsupported","scope_conflict","modeling_recovery_required","modeling_resource_missing","modeling_revision_conflict"],
         "status": "declaration-only"
     },
     "modeling_modifier_bake": {
@@ -464,24 +368,9 @@ MODELING_ACTIONS = {
         "owner": "P",
         "tier": "blender-session",
         "effect": "write",
-        "roles": [
-            "main",
-            "sub"
-        ],
+        "roles": ["main","sub"],
         "summary": "仅固化指定效果，保留无关栈项",
-        "errors": [
-            "invalid_params",
-            "caller_identity_required",
-            "scope_forbidden",
-            "session_required",
-            "session_not_ready",
-            "unsupported",
-            "scope_conflict",
-            "modeling_recovery_required",
-            "modeling_resource_missing",
-            "modeling_revision_conflict",
-            "modeling_invalid_order"
-        ],
+        "errors": ["invalid_params","caller_identity_required","scope_forbidden","session_required","session_not_ready","unsupported","scope_conflict","modeling_recovery_required","modeling_resource_missing","modeling_revision_conflict","modeling_invalid_order"],
         "status": "declaration-only"
     },
     "modeling_boolean_add": {
@@ -489,24 +378,9 @@ MODELING_ACTIONS = {
         "owner": "P",
         "tier": "blender-session",
         "effect": "write",
-        "roles": [
-            "main",
-            "sub"
-        ],
+        "roles": ["main","sub"],
         "summary": "声明引用切割体的布尔效果，默认保留输入",
-        "errors": [
-            "invalid_params",
-            "caller_identity_required",
-            "scope_forbidden",
-            "session_required",
-            "session_not_ready",
-            "unsupported",
-            "scope_conflict",
-            "modeling_recovery_required",
-            "modeling_resource_missing",
-            "modeling_revision_conflict",
-            "modeling_invalid_order"
-        ],
+        "errors": ["invalid_params","caller_identity_required","scope_forbidden","session_required","session_not_ready","unsupported","scope_conflict","modeling_recovery_required","modeling_resource_missing","modeling_revision_conflict","modeling_invalid_order"],
         "status": "declaration-only"
     },
     "modeling_gn_catalog": {
@@ -514,21 +388,9 @@ MODELING_ACTIONS = {
         "owner": "P",
         "tier": "blender-session",
         "effect": "read",
-        "roles": [
-            "main",
-            "sub"
-        ],
+        "roles": ["main","sub"],
         "summary": "按关键词查当前 Blender 可用节点类型",
-        "errors": [
-            "invalid_params",
-            "caller_identity_required",
-            "scope_forbidden",
-            "session_required",
-            "session_not_ready",
-            "unsupported",
-            "modeling_resource_missing",
-            "modeling_revision_conflict"
-        ],
+        "errors": ["invalid_params","caller_identity_required","scope_forbidden","session_required","session_not_ready","unsupported","modeling_resource_missing","modeling_revision_conflict"],
         "status": "declaration-only"
     },
     "modeling_gn_inspect": {
@@ -536,21 +398,9 @@ MODELING_ACTIONS = {
         "owner": "P",
         "tier": "blender-session",
         "effect": "read",
-        "roles": [
-            "main",
-            "sub"
-        ],
+        "roles": ["main","sub"],
         "summary": "查询节点树或指定节点的端口句柄",
-        "errors": [
-            "invalid_params",
-            "caller_identity_required",
-            "scope_forbidden",
-            "session_required",
-            "session_not_ready",
-            "unsupported",
-            "modeling_resource_missing",
-            "modeling_revision_conflict"
-        ],
+        "errors": ["invalid_params","caller_identity_required","scope_forbidden","session_required","session_not_ready","unsupported","modeling_resource_missing","modeling_revision_conflict"],
         "status": "declaration-only"
     },
     "modeling_gn_sample": {
@@ -558,22 +408,9 @@ MODELING_ACTIONS = {
         "owner": "P",
         "tier": "blender-session",
         "effect": "read",
-        "roles": [
-            "main",
-            "sub"
-        ],
+        "roles": ["main","sub"],
         "summary": "读取对象在指定节点树下的求值结果",
-        "errors": [
-            "invalid_params",
-            "caller_identity_required",
-            "scope_forbidden",
-            "session_required",
-            "session_not_ready",
-            "unsupported",
-            "modeling_resource_missing",
-            "modeling_revision_conflict",
-            "modeling_coverage_incomplete"
-        ],
+        "errors": ["invalid_params","caller_identity_required","scope_forbidden","session_required","session_not_ready","unsupported","modeling_resource_missing","modeling_revision_conflict","modeling_coverage_incomplete"],
         "status": "declaration-only"
     },
     "modeling_gn_create": {
@@ -581,23 +418,9 @@ MODELING_ACTIONS = {
         "owner": "P",
         "tier": "blender-session",
         "effect": "write",
-        "roles": [
-            "main",
-            "sub"
-        ],
+        "roles": ["main","sub"],
         "summary": "为已登记对象创建私有几何节点树",
-        "errors": [
-            "invalid_params",
-            "caller_identity_required",
-            "scope_forbidden",
-            "session_required",
-            "session_not_ready",
-            "unsupported",
-            "scope_conflict",
-            "modeling_recovery_required",
-            "modeling_resource_missing",
-            "modeling_revision_conflict"
-        ],
+        "errors": ["invalid_params","caller_identity_required","scope_forbidden","session_required","session_not_ready","unsupported","scope_conflict","modeling_recovery_required","modeling_resource_missing","modeling_revision_conflict"],
         "status": "declaration-only"
     },
     "modeling_gn_add": {
@@ -605,23 +428,9 @@ MODELING_ACTIONS = {
         "owner": "P",
         "tier": "blender-session",
         "effect": "write",
-        "roles": [
-            "main",
-            "sub"
-        ],
+        "roles": ["main","sub"],
         "summary": "按目录类型向节点树添加一个节点",
-        "errors": [
-            "invalid_params",
-            "caller_identity_required",
-            "scope_forbidden",
-            "session_required",
-            "session_not_ready",
-            "unsupported",
-            "scope_conflict",
-            "modeling_recovery_required",
-            "modeling_resource_missing",
-            "modeling_revision_conflict"
-        ],
+        "errors": ["invalid_params","caller_identity_required","scope_forbidden","session_required","session_not_ready","unsupported","scope_conflict","modeling_recovery_required","modeling_resource_missing","modeling_revision_conflict"],
         "status": "declaration-only"
     },
     "modeling_gn_property": {
@@ -629,23 +438,9 @@ MODELING_ACTIONS = {
         "owner": "P",
         "tier": "blender-session",
         "effect": "write",
-        "roles": [
-            "main",
-            "sub"
-        ],
+        "roles": ["main","sub"],
         "summary": "选择节点已支持的枚举属性值",
-        "errors": [
-            "invalid_params",
-            "caller_identity_required",
-            "scope_forbidden",
-            "session_required",
-            "session_not_ready",
-            "unsupported",
-            "scope_conflict",
-            "modeling_recovery_required",
-            "modeling_resource_missing",
-            "modeling_revision_conflict"
-        ],
+        "errors": ["invalid_params","caller_identity_required","scope_forbidden","session_required","session_not_ready","unsupported","scope_conflict","modeling_recovery_required","modeling_resource_missing","modeling_revision_conflict"],
         "status": "declaration-only"
     },
     "modeling_gn_default": {
@@ -653,25 +448,9 @@ MODELING_ACTIONS = {
         "owner": "P",
         "tier": "blender-session",
         "effect": "write",
-        "roles": [
-            "main",
-            "sub"
-        ],
+        "roles": ["main","sub"],
         "summary": "设置未连线输入端口的数值",
-        "errors": [
-            "invalid_params",
-            "caller_identity_required",
-            "scope_forbidden",
-            "session_required",
-            "session_not_ready",
-            "unsupported",
-            "scope_conflict",
-            "modeling_recovery_required",
-            "modeling_resource_missing",
-            "modeling_revision_conflict",
-            "input_is_linked",
-            "out_of_range"
-        ],
+        "errors": ["invalid_params","caller_identity_required","scope_forbidden","session_required","session_not_ready","unsupported","scope_conflict","modeling_recovery_required","modeling_resource_missing","modeling_revision_conflict","input_is_linked","out_of_range"],
         "status": "declaration-only"
     },
     "modeling_gn_connect": {
@@ -679,23 +458,9 @@ MODELING_ACTIONS = {
         "owner": "P",
         "tier": "blender-session",
         "effect": "write",
-        "roles": [
-            "main",
-            "sub"
-        ],
+        "roles": ["main","sub"],
         "summary": "用输出与输入端口的句柄建立连接",
-        "errors": [
-            "invalid_params",
-            "caller_identity_required",
-            "scope_forbidden",
-            "session_required",
-            "session_not_ready",
-            "unsupported",
-            "scope_conflict",
-            "modeling_recovery_required",
-            "modeling_resource_missing",
-            "modeling_revision_conflict"
-        ],
+        "errors": ["invalid_params","caller_identity_required","scope_forbidden","session_required","session_not_ready","unsupported","scope_conflict","modeling_recovery_required","modeling_resource_missing","modeling_revision_conflict"],
         "status": "declaration-only"
     },
     "modeling_gn_expose": {
@@ -703,24 +468,9 @@ MODELING_ACTIONS = {
         "owner": "P",
         "tier": "blender-session",
         "effect": "write",
-        "roles": [
-            "main",
-            "sub"
-        ],
+        "roles": ["main","sub"],
         "summary": "创建几何接口或带范围的数值控制",
-        "errors": [
-            "invalid_params",
-            "caller_identity_required",
-            "scope_forbidden",
-            "session_required",
-            "session_not_ready",
-            "unsupported",
-            "scope_conflict",
-            "modeling_recovery_required",
-            "modeling_resource_missing",
-            "modeling_revision_conflict",
-            "out_of_range"
-        ],
+        "errors": ["invalid_params","caller_identity_required","scope_forbidden","session_required","session_not_ready","unsupported","scope_conflict","modeling_recovery_required","modeling_resource_missing","modeling_revision_conflict","out_of_range"],
         "status": "declaration-only"
     },
     "modeling_gn_attach": {
@@ -728,23 +478,9 @@ MODELING_ACTIONS = {
         "owner": "P",
         "tier": "blender-session",
         "effect": "write",
-        "roles": [
-            "main",
-            "sub"
-        ],
+        "roles": ["main","sub"],
         "summary": "将已有节点树挂接到另一对象",
-        "errors": [
-            "invalid_params",
-            "caller_identity_required",
-            "scope_forbidden",
-            "session_required",
-            "session_not_ready",
-            "unsupported",
-            "scope_conflict",
-            "modeling_recovery_required",
-            "modeling_resource_missing",
-            "modeling_revision_conflict"
-        ],
+        "errors": ["invalid_params","caller_identity_required","scope_forbidden","session_required","session_not_ready","unsupported","scope_conflict","modeling_recovery_required","modeling_resource_missing","modeling_revision_conflict"],
         "status": "declaration-only"
     },
     "modeling_gn_value": {
@@ -752,24 +488,9 @@ MODELING_ACTIONS = {
         "owner": "P",
         "tier": "blender-session",
         "effect": "write",
-        "roles": [
-            "main",
-            "sub"
-        ],
+        "roles": ["main","sub"],
         "summary": "为指定对象单独设置节点组实例控制值",
-        "errors": [
-            "invalid_params",
-            "caller_identity_required",
-            "scope_forbidden",
-            "session_required",
-            "session_not_ready",
-            "unsupported",
-            "scope_conflict",
-            "modeling_recovery_required",
-            "modeling_resource_missing",
-            "modeling_revision_conflict",
-            "out_of_range"
-        ],
+        "errors": ["invalid_params","caller_identity_required","scope_forbidden","session_required","session_not_ready","unsupported","scope_conflict","modeling_recovery_required","modeling_resource_missing","modeling_revision_conflict","out_of_range"],
         "status": "declaration-only"
     },
     "modeling_evaluate": {
@@ -777,22 +498,9 @@ MODELING_ACTIONS = {
         "owner": "P",
         "tier": "blender-session",
         "effect": "read",
-        "roles": [
-            "main",
-            "sub"
-        ],
+        "roles": ["main","sub"],
         "summary": "为指定任务与验收版本记录当前对象的几何观察及独立质量判定",
-        "errors": [
-            "invalid_params",
-            "caller_identity_required",
-            "scope_forbidden",
-            "session_required",
-            "session_not_ready",
-            "unsupported",
-            "modeling_resource_missing",
-            "modeling_revision_conflict",
-            "modeling_coverage_incomplete"
-        ],
+        "errors": ["invalid_params","caller_identity_required","scope_forbidden","session_required","session_not_ready","unsupported","modeling_resource_missing","modeling_revision_conflict","modeling_coverage_incomplete"],
         "status": "declaration-only"
     },
     "modeling_box_create": {
@@ -800,23 +508,9 @@ MODELING_ACTIONS = {
         "owner": "P",
         "tier": "blender-session",
         "effect": "write",
-        "roles": [
-            "main",
-            "sub"
-        ],
+        "roles": ["main","sub"],
         "summary": "按毫米尺寸与中心位置新建长方体，返回独立的对象和网格引用",
-        "errors": [
-            "invalid_params",
-            "caller_identity_required",
-            "scope_forbidden",
-            "session_required",
-            "session_not_ready",
-            "unsupported",
-            "scope_conflict",
-            "modeling_recovery_required",
-            "modeling_resource_missing",
-            "modeling_revision_conflict"
-        ],
+        "errors": ["invalid_params","caller_identity_required","scope_forbidden","session_required","session_not_ready","unsupported","scope_conflict","modeling_recovery_required","modeling_resource_missing","modeling_revision_conflict"],
         "status": "declaration-only"
     },
     "modeling_effect_list": {
@@ -824,21 +518,9 @@ MODELING_ACTIONS = {
         "owner": "P",
         "tier": "blender-session",
         "effect": "read",
-        "roles": [
-            "main",
-            "sub"
-        ],
+        "roles": ["main","sub"],
         "summary": "查看对象的可调效果、栈顺序与修改器引用",
-        "errors": [
-            "invalid_params",
-            "caller_identity_required",
-            "scope_forbidden",
-            "session_required",
-            "session_not_ready",
-            "unsupported",
-            "modeling_resource_missing",
-            "modeling_revision_conflict"
-        ],
+        "errors": ["invalid_params","caller_identity_required","scope_forbidden","session_required","session_not_ready","unsupported","modeling_resource_missing","modeling_revision_conflict"],
         "status": "declaration-only"
     },
     "modeling_effect_add": {
@@ -846,24 +528,9 @@ MODELING_ACTIONS = {
         "owner": "P",
         "tier": "blender-session",
         "effect": "write",
-        "roles": [
-            "main",
-            "sub"
-        ],
+        "roles": ["main","sub"],
         "summary": "添加倒角、布尔、细分、实体化、镜像或阵列，显式选择保留或固化。布尔保留切割体",
-        "errors": [
-            "invalid_params",
-            "caller_identity_required",
-            "scope_forbidden",
-            "session_required",
-            "session_not_ready",
-            "unsupported",
-            "scope_conflict",
-            "modeling_recovery_required",
-            "modeling_resource_missing",
-            "modeling_revision_conflict",
-            "modeling_invalid_order"
-        ],
+        "errors": ["invalid_params","caller_identity_required","scope_forbidden","session_required","session_not_ready","unsupported","scope_conflict","modeling_recovery_required","modeling_resource_missing","modeling_revision_conflict","modeling_invalid_order"],
         "status": "declaration-only"
     },
     "modeling_effect_set": {
@@ -871,23 +538,9 @@ MODELING_ACTIONS = {
         "owner": "P",
         "tier": "blender-session",
         "effect": "write",
-        "roles": [
-            "main",
-            "sub"
-        ],
+        "roles": ["main","sub"],
         "summary": "按修改器引用修改非空参数子集，保持其他栈项",
-        "errors": [
-            "invalid_params",
-            "caller_identity_required",
-            "scope_forbidden",
-            "session_required",
-            "session_not_ready",
-            "unsupported",
-            "scope_conflict",
-            "modeling_recovery_required",
-            "modeling_resource_missing",
-            "modeling_revision_conflict"
-        ],
+        "errors": ["invalid_params","caller_identity_required","scope_forbidden","session_required","session_not_ready","unsupported","scope_conflict","modeling_recovery_required","modeling_resource_missing","modeling_revision_conflict"],
         "status": "declaration-only"
     },
     "modeling_effect_move": {
@@ -895,24 +548,9 @@ MODELING_ACTIONS = {
         "owner": "P",
         "tier": "blender-session",
         "effect": "write",
-        "roles": [
-            "main",
-            "sub"
-        ],
+        "roles": ["main","sub"],
         "summary": "把效果移到指定的从零开始的栈位置",
-        "errors": [
-            "invalid_params",
-            "caller_identity_required",
-            "scope_forbidden",
-            "session_required",
-            "session_not_ready",
-            "unsupported",
-            "scope_conflict",
-            "modeling_recovery_required",
-            "modeling_resource_missing",
-            "modeling_revision_conflict",
-            "modeling_invalid_order"
-        ],
+        "errors": ["invalid_params","caller_identity_required","scope_forbidden","session_required","session_not_ready","unsupported","scope_conflict","modeling_recovery_required","modeling_resource_missing","modeling_revision_conflict","modeling_invalid_order"],
         "status": "declaration-only"
     },
     "modeling_effect_enable": {
@@ -920,23 +558,9 @@ MODELING_ACTIONS = {
         "owner": "P",
         "tier": "blender-session",
         "effect": "write",
-        "roles": [
-            "main",
-            "sub"
-        ],
+        "roles": ["main","sub"],
         "summary": "启用或停用指定修改器的求值",
-        "errors": [
-            "invalid_params",
-            "caller_identity_required",
-            "scope_forbidden",
-            "session_required",
-            "session_not_ready",
-            "unsupported",
-            "scope_conflict",
-            "modeling_recovery_required",
-            "modeling_resource_missing",
-            "modeling_revision_conflict"
-        ],
+        "errors": ["invalid_params","caller_identity_required","scope_forbidden","session_required","session_not_ready","unsupported","scope_conflict","modeling_recovery_required","modeling_resource_missing","modeling_revision_conflict"],
         "status": "declaration-only"
     },
     "modeling_effect_remove": {
@@ -944,23 +568,9 @@ MODELING_ACTIONS = {
         "owner": "P",
         "tier": "blender-session",
         "effect": "write",
-        "roles": [
-            "main",
-            "sub"
-        ],
+        "roles": ["main","sub"],
         "summary": "移除指定效果，保留对象和其他修改器",
-        "errors": [
-            "invalid_params",
-            "caller_identity_required",
-            "scope_forbidden",
-            "session_required",
-            "session_not_ready",
-            "unsupported",
-            "scope_conflict",
-            "modeling_recovery_required",
-            "modeling_resource_missing",
-            "modeling_revision_conflict"
-        ],
+        "errors": ["invalid_params","caller_identity_required","scope_forbidden","session_required","session_not_ready","unsupported","scope_conflict","modeling_recovery_required","modeling_resource_missing","modeling_revision_conflict"],
         "status": "declaration-only"
     },
     "modeling_effect_bake": {
@@ -968,24 +578,9 @@ MODELING_ACTIONS = {
         "owner": "P",
         "tier": "blender-session",
         "effect": "write",
-        "roles": [
-            "main",
-            "sub"
-        ],
+        "roles": ["main","sub"],
         "summary": "只固化指定效果并取得新基础几何",
-        "errors": [
-            "invalid_params",
-            "caller_identity_required",
-            "scope_forbidden",
-            "session_required",
-            "session_not_ready",
-            "unsupported",
-            "scope_conflict",
-            "modeling_recovery_required",
-            "modeling_resource_missing",
-            "modeling_revision_conflict",
-            "modeling_invalid_order"
-        ],
+        "errors": ["invalid_params","caller_identity_required","scope_forbidden","session_required","session_not_ready","unsupported","scope_conflict","modeling_recovery_required","modeling_resource_missing","modeling_revision_conflict","modeling_invalid_order"],
         "status": "declaration-only"
     },
     "modeling_cylinder_create": {
@@ -993,23 +588,9 @@ MODELING_ACTIONS = {
         "owner": "P",
         "tier": "blender-session",
         "effect": "write",
-        "roles": [
-            "main",
-            "sub"
-        ],
+        "roles": ["main","sub"],
         "summary": "按两个端点和半径创建圆柱或圆台，长度为毫米",
-        "errors": [
-            "invalid_params",
-            "caller_identity_required",
-            "scope_forbidden",
-            "session_required",
-            "session_not_ready",
-            "unsupported",
-            "scope_conflict",
-            "modeling_recovery_required",
-            "modeling_resource_missing",
-            "modeling_revision_conflict"
-        ],
+        "errors": ["invalid_params","caller_identity_required","scope_forbidden","session_required","session_not_ready","unsupported","scope_conflict","modeling_recovery_required","modeling_resource_missing","modeling_revision_conflict"],
         "status": "declaration-only"
     },
     "modeling_prism_create": {
@@ -1017,23 +598,9 @@ MODELING_ACTIONS = {
         "owner": "P",
         "tier": "blender-session",
         "effect": "write",
-        "roles": [
-            "main",
-            "sub"
-        ],
+        "roles": ["main","sub"],
         "summary": "沿轴在两个位置之间拉伸二维轮廓，坐标为毫米",
-        "errors": [
-            "invalid_params",
-            "caller_identity_required",
-            "scope_forbidden",
-            "session_required",
-            "session_not_ready",
-            "unsupported",
-            "scope_conflict",
-            "modeling_recovery_required",
-            "modeling_resource_missing",
-            "modeling_revision_conflict"
-        ],
+        "errors": ["invalid_params","caller_identity_required","scope_forbidden","session_required","session_not_ready","unsupported","scope_conflict","modeling_recovery_required","modeling_resource_missing","modeling_revision_conflict"],
         "status": "declaration-only"
     },
     "modeling_loft_create": {
@@ -1041,23 +608,9 @@ MODELING_ACTIONS = {
         "owner": "P",
         "tier": "blender-session",
         "effect": "write",
-        "roles": [
-            "main",
-            "sub"
-        ],
+        "roles": ["main","sub"],
         "summary": "在等点数的三维截面之间放样，坐标为毫米",
-        "errors": [
-            "invalid_params",
-            "caller_identity_required",
-            "scope_forbidden",
-            "session_required",
-            "session_not_ready",
-            "unsupported",
-            "scope_conflict",
-            "modeling_recovery_required",
-            "modeling_resource_missing",
-            "modeling_revision_conflict"
-        ],
+        "errors": ["invalid_params","caller_identity_required","scope_forbidden","session_required","session_not_ready","unsupported","scope_conflict","modeling_recovery_required","modeling_resource_missing","modeling_revision_conflict"],
         "status": "declaration-only"
     },
     "modeling_stack_create": {
@@ -1065,23 +618,9 @@ MODELING_ACTIONS = {
         "owner": "P",
         "tier": "blender-session",
         "effect": "write",
-        "roles": [
-            "main",
-            "sub"
-        ],
+        "roles": ["main","sub"],
         "summary": "沿轴叠放多个位置和等点数轮廓，坐标为毫米",
-        "errors": [
-            "invalid_params",
-            "caller_identity_required",
-            "scope_forbidden",
-            "session_required",
-            "session_not_ready",
-            "unsupported",
-            "scope_conflict",
-            "modeling_recovery_required",
-            "modeling_resource_missing",
-            "modeling_revision_conflict"
-        ],
+        "errors": ["invalid_params","caller_identity_required","scope_forbidden","session_required","session_not_ready","unsupported","scope_conflict","modeling_recovery_required","modeling_resource_missing","modeling_revision_conflict"],
         "status": "declaration-only"
     },
     "modeling_boolean_cut": {
@@ -1089,23 +628,9 @@ MODELING_ACTIONS = {
         "owner": "P",
         "tier": "blender-session",
         "effect": "write",
-        "roles": [
-            "main",
-            "sub"
-        ],
+        "roles": ["main","sub"],
         "summary": "立即执行布尔并保留切割对象",
-        "errors": [
-            "invalid_params",
-            "caller_identity_required",
-            "scope_forbidden",
-            "session_required",
-            "session_not_ready",
-            "unsupported",
-            "scope_conflict",
-            "modeling_recovery_required",
-            "modeling_resource_missing",
-            "modeling_revision_conflict"
-        ],
+        "errors": ["invalid_params","caller_identity_required","scope_forbidden","session_required","session_not_ready","unsupported","scope_conflict","modeling_recovery_required","modeling_resource_missing","modeling_revision_conflict"],
         "status": "declaration-only"
     },
     "modeling_hole_cut": {
@@ -1113,23 +638,9 @@ MODELING_ACTIONS = {
         "owner": "P",
         "tier": "blender-session",
         "effect": "write",
-        "roles": [
-            "main",
-            "sub"
-        ],
+        "roles": ["main","sub"],
         "summary": "按中心、轴、半径和长度切孔，长度为毫米",
-        "errors": [
-            "invalid_params",
-            "caller_identity_required",
-            "scope_forbidden",
-            "session_required",
-            "session_not_ready",
-            "unsupported",
-            "scope_conflict",
-            "modeling_recovery_required",
-            "modeling_resource_missing",
-            "modeling_revision_conflict"
-        ],
+        "errors": ["invalid_params","caller_identity_required","scope_forbidden","session_required","session_not_ready","unsupported","scope_conflict","modeling_recovery_required","modeling_resource_missing","modeling_revision_conflict"],
         "status": "declaration-only"
     },
     "modeling_slots_cut": {
@@ -1137,23 +648,9 @@ MODELING_ACTIONS = {
         "owner": "P",
         "tier": "blender-session",
         "effect": "write",
-        "roles": [
-            "main",
-            "sub"
-        ],
+        "roles": ["main","sub"],
         "summary": "按每个槽的 XYZ 三对毫米范围切槽",
-        "errors": [
-            "invalid_params",
-            "caller_identity_required",
-            "scope_forbidden",
-            "session_required",
-            "session_not_ready",
-            "unsupported",
-            "scope_conflict",
-            "modeling_recovery_required",
-            "modeling_resource_missing",
-            "modeling_revision_conflict"
-        ],
+        "errors": ["invalid_params","caller_identity_required","scope_forbidden","session_required","session_not_ready","unsupported","scope_conflict","modeling_recovery_required","modeling_resource_missing","modeling_revision_conflict"],
         "status": "declaration-only"
     },
     "modeling_bevel_bake": {
@@ -1161,23 +658,9 @@ MODELING_ACTIONS = {
         "owner": "P",
         "tier": "blender-session",
         "effect": "write",
-        "roles": [
-            "main",
-            "sub"
-        ],
+        "roles": ["main","sub"],
         "summary": "直接对基础几何倒角，宽度为毫米，不添加可调栈项",
-        "errors": [
-            "invalid_params",
-            "caller_identity_required",
-            "scope_forbidden",
-            "session_required",
-            "session_not_ready",
-            "unsupported",
-            "scope_conflict",
-            "modeling_recovery_required",
-            "modeling_resource_missing",
-            "modeling_revision_conflict"
-        ],
+        "errors": ["invalid_params","caller_identity_required","scope_forbidden","session_required","session_not_ready","unsupported","scope_conflict","modeling_recovery_required","modeling_resource_missing","modeling_revision_conflict"],
         "status": "declaration-only"
     },
     "modeling_shade_auto": {
@@ -1185,23 +668,9 @@ MODELING_ACTIONS = {
         "owner": "P",
         "tier": "blender-session",
         "effect": "write",
-        "roles": [
-            "main",
-            "sub"
-        ],
+        "roles": ["main","sub"],
         "summary": "按角度标锐边并设置平滑着色",
-        "errors": [
-            "invalid_params",
-            "caller_identity_required",
-            "scope_forbidden",
-            "session_required",
-            "session_not_ready",
-            "unsupported",
-            "scope_conflict",
-            "modeling_recovery_required",
-            "modeling_resource_missing",
-            "modeling_revision_conflict"
-        ],
+        "errors": ["invalid_params","caller_identity_required","scope_forbidden","session_required","session_not_ready","unsupported","scope_conflict","modeling_recovery_required","modeling_resource_missing","modeling_revision_conflict"],
         "status": "declaration-only"
     },
     "modeling_shade_flat": {
@@ -1209,23 +678,9 @@ MODELING_ACTIONS = {
         "owner": "P",
         "tier": "blender-session",
         "effect": "write",
-        "roles": [
-            "main",
-            "sub"
-        ],
+        "roles": ["main","sub"],
         "summary": "设置平面着色并复查求值结果",
-        "errors": [
-            "invalid_params",
-            "caller_identity_required",
-            "scope_forbidden",
-            "session_required",
-            "session_not_ready",
-            "unsupported",
-            "scope_conflict",
-            "modeling_recovery_required",
-            "modeling_resource_missing",
-            "modeling_revision_conflict"
-        ],
+        "errors": ["invalid_params","caller_identity_required","scope_forbidden","session_required","session_not_ready","unsupported","scope_conflict","modeling_recovery_required","modeling_resource_missing","modeling_revision_conflict"],
         "status": "declaration-only"
     },
     "modeling_normals_recalc": {
@@ -1233,23 +688,9 @@ MODELING_ACTIONS = {
         "owner": "P",
         "tier": "blender-session",
         "effect": "write",
-        "roles": [
-            "main",
-            "sub"
-        ],
+        "roles": ["main","sub"],
         "summary": "统一基础网格法线方向",
-        "errors": [
-            "invalid_params",
-            "caller_identity_required",
-            "scope_forbidden",
-            "session_required",
-            "session_not_ready",
-            "unsupported",
-            "scope_conflict",
-            "modeling_recovery_required",
-            "modeling_resource_missing",
-            "modeling_revision_conflict"
-        ],
+        "errors": ["invalid_params","caller_identity_required","scope_forbidden","session_required","session_not_ready","unsupported","scope_conflict","modeling_recovery_required","modeling_resource_missing","modeling_revision_conflict"],
         "status": "declaration-only"
     },
     "modeling_mirror_create": {
@@ -1257,23 +698,9 @@ MODELING_ACTIONS = {
         "owner": "P",
         "tier": "blender-session",
         "effect": "write",
-        "roles": [
-            "main",
-            "sub"
-        ],
+        "roles": ["main","sub"],
         "summary": "沿指定轴生成独立镜像对象，保留原对象",
-        "errors": [
-            "invalid_params",
-            "caller_identity_required",
-            "scope_forbidden",
-            "session_required",
-            "session_not_ready",
-            "unsupported",
-            "scope_conflict",
-            "modeling_recovery_required",
-            "modeling_resource_missing",
-            "modeling_revision_conflict"
-        ],
+        "errors": ["invalid_params","caller_identity_required","scope_forbidden","session_required","session_not_ready","unsupported","scope_conflict","modeling_recovery_required","modeling_resource_missing","modeling_revision_conflict"],
         "status": "declaration-only"
     },
     "modeling_array_create": {
@@ -1281,23 +708,9 @@ MODELING_ACTIONS = {
         "owner": "P",
         "tier": "blender-session",
         "effect": "write",
-        "roles": [
-            "main",
-            "sub"
-        ],
+        "roles": ["main","sub"],
         "summary": "按毫米偏移生成独立阵列对象，保留原对象",
-        "errors": [
-            "invalid_params",
-            "caller_identity_required",
-            "scope_forbidden",
-            "session_required",
-            "session_not_ready",
-            "unsupported",
-            "scope_conflict",
-            "modeling_recovery_required",
-            "modeling_resource_missing",
-            "modeling_revision_conflict"
-        ],
+        "errors": ["invalid_params","caller_identity_required","scope_forbidden","session_required","session_not_ready","unsupported","scope_conflict","modeling_recovery_required","modeling_resource_missing","modeling_revision_conflict"],
         "status": "declaration-only"
     },
     "modeling_join_world_space": {
@@ -1305,23 +718,9 @@ MODELING_ACTIONS = {
         "owner": "P",
         "tier": "blender-session",
         "effect": "write",
-        "roles": [
-            "main",
-            "sub"
-        ],
+        "roles": ["main","sub"],
         "summary": "保留世界变换，把后续对象合入首项；须明确消耗来源对象",
-        "errors": [
-            "invalid_params",
-            "caller_identity_required",
-            "scope_forbidden",
-            "session_required",
-            "session_not_ready",
-            "unsupported",
-            "scope_conflict",
-            "modeling_recovery_required",
-            "modeling_resource_missing",
-            "modeling_revision_conflict"
-        ],
+        "errors": ["invalid_params","caller_identity_required","scope_forbidden","session_required","session_not_ready","unsupported","scope_conflict","modeling_recovery_required","modeling_resource_missing","modeling_revision_conflict"],
         "status": "declaration-only"
     },
     "modeling_mesh_repair": {
@@ -1329,23 +728,9 @@ MODELING_ACTIONS = {
         "owner": "P",
         "tier": "blender-session",
         "effect": "write",
-        "roles": [
-            "main",
-            "sub"
-        ],
+        "roles": ["main","sub"],
         "summary": "在检查点保护下修复网格，合并距离和面积按场景单位",
-        "errors": [
-            "invalid_params",
-            "caller_identity_required",
-            "scope_forbidden",
-            "session_required",
-            "session_not_ready",
-            "unsupported",
-            "scope_conflict",
-            "modeling_recovery_required",
-            "modeling_resource_missing",
-            "modeling_revision_conflict"
-        ],
+        "errors": ["invalid_params","caller_identity_required","scope_forbidden","session_required","session_not_ready","unsupported","scope_conflict","modeling_recovery_required","modeling_resource_missing","modeling_revision_conflict"],
         "status": "declaration-only"
     },
     "modeling_mesh_decimate": {
@@ -1353,23 +738,9 @@ MODELING_ACTIONS = {
         "owner": "P",
         "tier": "blender-session",
         "effect": "write",
-        "roles": [
-            "main",
-            "sub"
-        ],
+        "roles": ["main","sub"],
         "summary": "按比例或目标三角面数减面并复核拓扑",
-        "errors": [
-            "invalid_params",
-            "caller_identity_required",
-            "scope_forbidden",
-            "session_required",
-            "session_not_ready",
-            "unsupported",
-            "scope_conflict",
-            "modeling_recovery_required",
-            "modeling_resource_missing",
-            "modeling_revision_conflict"
-        ],
+        "errors": ["invalid_params","caller_identity_required","scope_forbidden","session_required","session_not_ready","unsupported","scope_conflict","modeling_recovery_required","modeling_resource_missing","modeling_revision_conflict"],
         "status": "declaration-only"
     },
     "modeling_sculpt_remesh": {
@@ -1377,23 +748,9 @@ MODELING_ACTIONS = {
         "owner": "P",
         "tier": "blender-session",
         "effect": "write",
-        "roles": [
-            "main",
-            "sub"
-        ],
+        "roles": ["main","sub"],
         "summary": "重建拓扑，体素边长为场景单位，省略时自动选择",
-        "errors": [
-            "invalid_params",
-            "caller_identity_required",
-            "scope_forbidden",
-            "session_required",
-            "session_not_ready",
-            "unsupported",
-            "scope_conflict",
-            "modeling_recovery_required",
-            "modeling_resource_missing",
-            "modeling_revision_conflict"
-        ],
+        "errors": ["invalid_params","caller_identity_required","scope_forbidden","session_required","session_not_ready","unsupported","scope_conflict","modeling_recovery_required","modeling_resource_missing","modeling_revision_conflict"],
         "status": "declaration-only"
     },
     "modeling_sculpt_multires": {
@@ -1401,23 +758,9 @@ MODELING_ACTIONS = {
         "owner": "P",
         "tier": "blender-session",
         "effect": "write",
-        "roles": [
-            "main",
-            "sub"
-        ],
+        "roles": ["main","sub"],
         "summary": "添加多级细分并保留可调修改器",
-        "errors": [
-            "invalid_params",
-            "caller_identity_required",
-            "scope_forbidden",
-            "session_required",
-            "session_not_ready",
-            "unsupported",
-            "scope_conflict",
-            "modeling_recovery_required",
-            "modeling_resource_missing",
-            "modeling_revision_conflict"
-        ],
+        "errors": ["invalid_params","caller_identity_required","scope_forbidden","session_required","session_not_ready","unsupported","scope_conflict","modeling_recovery_required","modeling_resource_missing","modeling_revision_conflict"],
         "status": "declaration-only"
     },
     "modeling_sculpt_displace": {
@@ -1425,23 +768,9 @@ MODELING_ACTIONS = {
         "owner": "P",
         "tier": "blender-session",
         "effect": "write",
-        "roles": [
-            "main",
-            "sub"
-        ],
+        "roles": ["main","sub"],
         "summary": "按有限笔划变形基础网格，位置与半径按场景单位",
-        "errors": [
-            "invalid_params",
-            "caller_identity_required",
-            "scope_forbidden",
-            "session_required",
-            "session_not_ready",
-            "unsupported",
-            "scope_conflict",
-            "modeling_recovery_required",
-            "modeling_resource_missing",
-            "modeling_revision_conflict"
-        ],
+        "errors": ["invalid_params","caller_identity_required","scope_forbidden","session_required","session_not_ready","unsupported","scope_conflict","modeling_recovery_required","modeling_resource_missing","modeling_revision_conflict"],
         "status": "declaration-only"
     }
 }

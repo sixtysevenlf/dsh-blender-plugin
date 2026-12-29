@@ -81,6 +81,12 @@ export interface OperatorWriteRequest {
   taskId: string | null
   acceptanceVersion: number | null
   revises: boolean
+  /** 合并等有序动作的完整目标列表（保持请求顺序）。 */
+  orderedTargets: OperatorResourceRef[]
+  /** join_world_space 的显式 consume_sources 事实。 */
+  consumesSources: boolean
+  /** 独立复制动作的源对象（仅被读取，不推进）。 */
+  copySource: OperatorResourceRef | null
 }
 
 /** Invoker 从已校验参数提取的读请求事实。 */
