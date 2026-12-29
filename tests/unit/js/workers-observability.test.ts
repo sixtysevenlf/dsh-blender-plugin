@@ -123,8 +123,9 @@ describe('worker RPC observability', () => {
 
   it('fails on abrupt close and timeout without waiting full default timeout', async () => {
     const { worker } = await listen((socket) => {
-      socket.once('data', () => socket.write('{"partial":'))
-      setTimeout(() => socket.destroy(), 5)
+      socket.once('data', () => {
+        socket.resetAndDestroy()
+      })
     })
     const started = Date.now()
     const closed = (await workerCall(worker, { op: 'exec', code: '1' }, 5000).catch(
