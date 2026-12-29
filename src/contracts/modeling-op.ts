@@ -7,7 +7,7 @@ import type { ParameterSchemaSpec, ValueSchemaSpec } from '@deepseek-ai/dsh-tool
 import { branchGroups } from './modeling-op-branches.js'
 import {
   isFrozenKernelAction,
-  isLegalHostOrPureReadOp,
+  isLegalHostLocalOp,
   isPureComputeReadDescriptor,
   orderModelingOps,
   registeredModelingDescriptor,
@@ -57,7 +57,7 @@ const PERSISTENCE = ['keep_live', 'bake']
 const RECOVERIES = ['rejected_before_write', 'compensated', 'needs_recovery']
 const MODELING_DESCRIPTION = '建模算子参数：顶层 op 唯一标识动作，按生成表逐动作闭合校验。'
 
-/** 与生成 H host-local / C pure-compute read 声明求交：未知、P 类与重复名不扩大集合。 */
+/** 与生成 H host-local 声明求交：C 只能经注册内核面进入，未知/P 类与重复名不扩大集合。 */
 export function legalModelingOps(ops: readonly string[]): string[] {
   const requested = new Set<string>(
     Array.isArray(ops) ? ops.filter((name): name is string => typeof name === 'string') : [],
@@ -65,7 +65,7 @@ export function legalModelingOps(ops: readonly string[]): string[] {
   const legal: string[] = []
   for (const op of ACTION_ORDER) {
     if (!requested.has(op)) continue
-    if (isLegalHostOrPureReadOp(op, DESCRIPTORS, SCHEMAS, ACTION_ORDER)) legal.push(op)
+    if (isLegalHostLocalOp(op, DESCRIPTORS, SCHEMAS, ACTION_ORDER)) legal.push(op)
   }
   return legal
 }
@@ -306,8 +306,16 @@ const GRAPH_KERNEL_PREFIX = 'modeling_gn_'
 export function isGraphModelingOp(op: string): boolean {
   return op.startsWith(GRAPH_KERNEL_PREFIX) && isFrozenKernelDescriptor(op) !== undefined
 }
-const FROZEN_KERNEL_OPS = Object.freeze(
-  ACTION_ORDER.filter((op) => isFrozenKernelDescriptor(op) !== undefined),
+function pureComputeDescriptor(op: string): ModelingActionDescriptor | undefined {
+  const descriptor = registeredModelingDescriptor(op, DESCRIPTORS, SCHEMAS, ACTION_ORDER)
+  return descriptor !== undefined && isPureComputeReadDescriptor(descriptor)
+    ? descriptor
+    : undefined
+}
+const SURFACE_KERNEL_OPS = Object.freeze(
+  ACTION_ORDER.filter(
+    (op) => isFrozenKernelDescriptor(op) !== undefined || pureComputeDescriptor(op) !== undefined,
+  ),
 )
 function resolveFacts(source: KernelFactsSource): KernelRuntimeFacts | undefined {
   return typeof source === 'function' ? source() : source
@@ -351,7 +359,19 @@ function kernelOpAuthorized(
     policyMatches(descriptor, registration)
   )
 }
-/** 惰性闭包：每次调用重算证据、运行时注册与 v1 对照，支持动态撤销。 */
+function pureComputeOpAuthorized(
+  op: string,
+  descriptor: ModelingActionDescriptor,
+  facts: KernelRuntimeFacts | undefined,
+): boolean {
+  const registration = facts?.registered(op)
+  return (
+    registration !== undefined &&
+    registration.schemaVersion === 1 &&
+    policyMatches(descriptor, registration)
+  )
+}
+/** 惰性闭包：P 每次重算证据、运行时注册与 v1 对照；C 仅凭真实 pure 注册事实，支持动态撤销。 */
 export function createKernelModelingSurface(
   evidence: KernelEvidenceSource,
   facts: KernelFactsSource,
@@ -359,9 +379,13 @@ export function createKernelModelingSurface(
   const legalOps = (): string[] => {
     const list = resolveEvidence(evidence)
     const current = resolveFacts(facts)
-    return FROZEN_KERNEL_OPS.filter((op) => {
-      const descriptor = isFrozenKernelDescriptor(op)
-      return descriptor !== undefined && kernelOpAuthorized(op, descriptor, list, current)
+    return SURFACE_KERNEL_OPS.filter((op) => {
+      const descriptor = DESCRIPTORS.get(op)
+      if (!descriptor) return false
+      if (isPureComputeReadDescriptor(descriptor)) {
+        return pureComputeOpAuthorized(op, descriptor, current)
+      }
+      return kernelOpAuthorized(op, descriptor, list, current)
     })
   }
   return Object.freeze({
