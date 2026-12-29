@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { executeOp } from '../../../../src/tools/op/execute.js'
 import { pkgPath } from '../../../helpers/pkg.js'
 import { createGatewayBinding } from '../../../../src/host/gateway-binding.js'
@@ -13,25 +13,54 @@ import { closedPort, startFakeBackend } from '../../../helpers/fake-backend.mjs'
 
 const ctx = {} as HostContext
 
-function json(body: unknown): { status: number; headers: Record<string, string>; body: Buffer } {
+const PURE_HELP_OPS = [
+  'audit_help',
+  'blockout_help',
+  'material_help',
+  'deliver_help',
+  'asm_help',
+  'qc_render_help',
+  'gate_help',
+  'uv_help',
+  'img_help',
+] as const
+
+function json(
+  body: unknown,
+  status = 200,
+): { status: number; headers: Record<string, string>; body: Buffer } {
   return {
-    status: 200,
+    status,
     headers: { 'content-type': 'application/json' },
     body: Buffer.from(JSON.stringify(body)),
   }
 }
 
-function bindingFor(port: number, ready: boolean): GatewayBinding {
+// Mirrors the real GET /health payload: healthy Gateway is non-null with ok=true.
+function healthyHealth(port: number): Record<string, unknown> {
+  return {
+    ok: true,
+    stats: {},
+    lease: { active: false },
+    gateway: { gatewayId: 'gw-http-test', hostId: 'host-http-test', pid: 1, port },
+  }
+}
+
+function bindingFor(port: number, ready = true) {
+  const ensureReady = vi.fn(async () =>
+    ready ? { ok: true as const, adopted: false } : { ok: false as const },
+  )
   const supervisor = {
-    ensureReady: async () => (ready ? { ok: true, adopted: false } : { ok: false }),
+    ensureReady,
     endpoint: () => ({ port, baseUrl: 'http://127.0.0.1:' + String(port) }),
     lastFailure: () => null,
     stop: async () => {},
   } as unknown as HostSupervisor
-  return createGatewayBinding(
+  const binding: GatewayBinding = createGatewayBinding(
     supervisor,
     createGatewayClient({ baseUrl: 'http://127.0.0.1:' + String(port) }),
   )
+  return { binding, ensureReady }
 }
 
 function resultText(value: unknown): string {
@@ -56,19 +85,10 @@ afterEach(async () => {
 
 describe('offline help over the Gateway HTTP boundary', () => {
   it('returns static help without POST /plan when /lease has zero GUI sessions', async () => {
+    backend.setHandler('GET /health', () => json(healthyHealth(backend.port)))
     backend.setHandler('POST /lease', () => json({ ok: true, sessions: [] }))
-    const binding = bindingFor(backend.port, true)
-    for (const op of [
-      'audit_help',
-      'blockout_help',
-      'material_help',
-      'deliver_help',
-      'asm_help',
-      'qc_render_help',
-      'gate_help',
-      'uv_help',
-      'img_help',
-    ]) {
+    const { binding } = bindingFor(backend.port)
+    for (const op of PURE_HELP_OPS) {
       const value = await executeOp(ctx, binding, { op })
       const text = resultText(value)
       expect(envelopeCode(value), op).toBeUndefined()
@@ -76,45 +96,74 @@ describe('offline help over the Gateway HTTP boundary', () => {
       expect(text, op).toContain('不是 Gateway /plan 实时结果')
       expect(text, op).toContain('可执行条件')
     }
+    expect(backend.requests.filter((row: { path: string }) => row.path === '/health')).toHaveLength(
+      9,
+    )
     expect(backend.requests.filter((row: { path: string }) => row.path === '/lease')).toHaveLength(
       9,
     )
     expect(backend.requests.some((row: { path: string }) => row.path === '/plan')).toBe(false)
   })
 
+  it('probes only GET /health and never calls ensureReady when pure help has no Gateway', async () => {
+    backend.setHandler('GET /health', () => json({ ok: false, error: 'unavailable' }, 503))
+    const { binding, ensureReady } = bindingFor(backend.port)
+    for (const op of PURE_HELP_OPS) {
+      const value = await executeOp(ctx, binding, { op })
+      const text = resultText(value)
+      expect(envelopeCode(value), op).toBeUndefined()
+      expect(text, op).toContain('静态离线帮助')
+      expect(text, op).toContain('不是 Gateway /plan 实时结果')
+      expect(text, op).toContain('可执行条件')
+    }
+    expect(ensureReady).not.toHaveBeenCalled()
+    const paths = backend.requests.map((row: { path: string }) => row.path)
+    expect(paths).not.toContain('/plan')
+    expect(paths).not.toContain('/lease')
+    expect(paths).toEqual(Array.from({ length: 9 }, () => '/health'))
+  })
+
   it('keeps the original /plan response when a ready GUI session is available', async () => {
+    backend.setHandler('GET /health', () => json(healthyHealth(backend.port)))
     backend.setHandler('POST /plan', (body: { op?: string }) =>
       json({ ok: true, op: body.op, result: { marker: 'LIVE_HTTP_GATEWAY_HELP' } }),
     )
-    const binding = bindingFor(backend.port, true)
+    const { binding } = bindingFor(backend.port)
     const value = await executeOp(ctx, binding, { op: 'img_help' })
     const text = resultText(value)
     expect(text).toContain('LIVE_HTTP_GATEWAY_HELP')
     expect(text).toContain('OP img_help ok')
     expect(text).not.toContain('静态离线帮助')
+    expect(backend.requests.filter((row: { path: string }) => row.path === '/health')).toHaveLength(
+      1,
+    )
     const plans = backend.requests.filter((row: { path: string }) => row.path === '/plan')
     expect(plans).toHaveLength(1)
     expect(plans[0]?.body).toMatchObject({ op: 'img_help', sessionId: 'sess-1' })
   })
 
   it('keeps real scene ops gated when zero GUI sessions exist', async () => {
+    backend.setHandler('GET /health', () => json(healthyHealth(backend.port)))
     backend.setHandler('POST /lease', () => json({ ok: true, sessions: [] }))
-    const binding = bindingFor(backend.port, true)
+    const { binding, ensureReady } = bindingFor(backend.port)
     const value = await executeOp(ctx, binding, { op: 'img_digest', args: { path: 'a.png' } })
     expect(envelopeCode(value)).toBe('session_required')
     expect(resultText(value)).not.toContain('静态离线帮助')
     expect(backend.requests.some((row: { path: string }) => row.path === '/plan')).toBe(false)
+    expect(backend.requests.some((row: { path: string }) => row.path === '/health')).toBe(false)
+    expect(ensureReady).toHaveBeenCalledTimes(1)
   })
 
-  it('falls back locally when the Gateway endpoint is unreachable', async () => {
+  it('falls back locally without ensureReady when the Gateway endpoint is unreachable', async () => {
     const port = await closedPort()
-    const binding = bindingFor(port, true)
+    const { binding, ensureReady } = bindingFor(port)
     const value = await executeOp(ctx, binding, { op: 'gate_help' })
     const text = resultText(value)
     expect(envelopeCode(value)).toBeUndefined()
     expect(text).toContain('静态离线帮助')
     expect(text).toContain('gate_run')
     expect(text).toContain('不是 Gateway /plan 实时结果')
+    expect(ensureReady).not.toHaveBeenCalled()
   })
 })
 
