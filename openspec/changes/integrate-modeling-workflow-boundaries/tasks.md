@@ -304,6 +304,11 @@
   - Out: 只由既有生成器同步审计引用，不改旧证据、知识正文批准、迁移结论与发布渠道，不联网、不操作用户日常配置或工程。
   - Verify: node scripts/modeling-migration-audit.mjs --check、node scripts/gen.mjs --check、node scripts/check-doc-paths.mjs --enforce、node scripts/gate.mjs 退出 0。隔离实装后以公开工具进行后台建模、异常、帮助与复查，报告实测结果及未覆盖项。
 
+- [ ] 1.61 合流后清理过期预算登记、显式依赖和安装边界验证
+  - Scope: config/function-budget-allowlist.json（仅移除 buildHeadlessScript 的过期条目）、blender/python/dsh_blender_runtime/export/deliver/{verify,consistency}.py、blender/python/dsh_blender_runtime/workflow/gate/**、blender/python/dsh_blender_runtime/render/visualreport/**、blender/python/dsh_blender_runtime/modeling/actions/batch*.py、tests/integration/blender/modeling/{visual_review,gate_scope,delivery_consistency,headless_batch}.py、tests/unit/python/test_{gate_scope,visualreport_review,delivery_consistency,modeling_batch}.py、src/modeling/operators/headless-batch.ts、src/tools/run/{execute,presenter}.ts、tests/integration/js/modeling/headless-batch.test.ts、tests/e2e/headless-script-failure.mjs
+  - Out: 不增加预算白名单、静态豁免、跳过项或测试重试，不改无关日志系统与非建模能力，不改变历史证据。
+  - Verify: node scripts/check-function-budget.mjs、node scripts/check-structure.mjs、node scripts/check-python-imports.mjs、npm run check:python-static、node tests/e2e/headless-script-failure.mjs 退出 0。新提交与基线相比无新增静态豁免，改动的执行路径由安装包实测。
+
 ## Workflow follow-up
 
 - 原变更 `rebuild-agent-modeling-workflow` 的 4.0、4.3 任务描述保持有效；原 4.0 此次仅由集成 owner 扩展 `scripts/gen/python-registry.mjs`、`tests/contract/modeling/contract-generation.test.ts`、`tests/fixtures/modeling/contract-generation.json`，严格验证 `contracts/source/python.json` 新的 `target.internalDomains=['modeling']`，不增加旧可寻址域，单独登记生成的 `INTERNAL_DOMAINS`，保留旧基线摘要 `06ae144` 并独立复算开发后完整空集摘要，禁止删掉任何原对照，只有此次内容影响的 Python registry 变化；原 4.3 写现有范围内的 `contracts/source/python.json`、注册表和 Python 包、测试、`pyproject.toml`，仍由集成 owner 统一生成。
