@@ -995,6 +995,7 @@ const DISPLACE_ARGS = {
 }
 function meshDomain(op: string, persistence: OperatorPersistence): OperatorDomainResult {
   const mesh = ref(ID5, 'mesh', 2, 0)
+  const previous = ref(ID5, 'mesh', 1, 0)
   const obs = observation(TARGET, { revisions: { [ID1]: TARGET.revision, [ID5]: mesh.revision } })
   return {
     ok: true,
@@ -1006,6 +1007,17 @@ function meshDomain(op: string, persistence: OperatorPersistence): OperatorDomai
     observations: [obs],
     artifacts: [artifact(TARGET)],
     failure: null,
+    mesh: { ref: mesh, previous, revision: mesh.revision, baked: true },
+    plan: {
+      verb: op,
+      writes: [ID5],
+      reads: [ID1, ID5],
+      affected: [ID1, ID5],
+      consumes: [],
+      deletes: [],
+      scope: { kind: 'exclusive' },
+      intent: { verb: op, targets: [TARGET], persistence: 'bake' },
+    },
   }
 }
 function sculptDomain(op: string, persistence: OperatorPersistence): OperatorDomainResult {
@@ -1139,7 +1151,28 @@ describe('migrated mesh and sculpt receipts', () => {
       (d: OperatorDomainResult) => (d.persistence = 'keep_live'),
       (d: OperatorDomainResult) => (d.observations = []),
       (d: OperatorDomainResult) => (d.observations![0].target = NEW_MESH),
+      (d: OperatorDomainResult) => (d.observations![0].revisions[ID5] = 1),
       (d: OperatorDomainResult) => (d.artifacts![0].reference = SHA2),
+      (d: OperatorDomainResult) => (d.affected = [ref(ID5, 'mesh', 1, 0), TARGET]),
+      (d: OperatorDomainResult) => delete (d as JsonObject).mesh,
+      (d: OperatorDomainResult) => delete (d as JsonObject).plan,
+      (d: OperatorDomainResult) => ((d.mesh as JsonObject).previous = ref(ID5, 'mesh', 2, 0)),
+      (d: OperatorDomainResult) => ((d.mesh as JsonObject).ref = ref(ID5, 'mesh', 3, 0)),
+      (d: OperatorDomainResult) => ((d.mesh as JsonObject).revision = 1),
+      (d: OperatorDomainResult) => ((d.mesh as JsonObject).baked = false),
+      (d: OperatorDomainResult) => ((d.plan as JsonObject).verb = MESH_DECIMATE),
+      (d: OperatorDomainResult) => ((d.plan as JsonObject).writes = [ID1]),
+      (d: OperatorDomainResult) => ((d.plan as JsonObject).affected = [ID1]),
+      (d: OperatorDomainResult) => ((d.plan as JsonObject).consumes = [ID5]),
+      (d: OperatorDomainResult) => ((d.plan as JsonObject).deletes = [ID1]),
+      (d: OperatorDomainResult) =>
+        ((d.plan as JsonObject).scope = { kind: 'resources', resources: [ID1] }),
+      (d: OperatorDomainResult) =>
+        (((d.plan as JsonObject).intent as JsonObject).targets = [advanced(TARGET)]),
+      (d: OperatorDomainResult) =>
+        (((d.plan as JsonObject).intent as JsonObject).verb = MESH_DECIMATE),
+      (d: OperatorDomainResult) =>
+        (((d.plan as JsonObject).intent as JsonObject).persistence = 'keep_live'),
     ]) {
       const domain = clone(repairBase)
       mutate(domain)
