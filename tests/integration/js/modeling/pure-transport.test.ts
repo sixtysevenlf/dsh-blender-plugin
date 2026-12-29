@@ -393,6 +393,58 @@ describe('pure binding exposure, validation and render', () => {
     expect(compute).not.toHaveBeenCalled()
   })
 
+  it('preserves the domain-specific part role in a shape record without accepting caller authority', async () => {
+    const compute = vi.fn(
+      async (request: { op: string; input: JsonRecord }): Promise<PureComputeOutcome> => {
+        const domain = successDomain(request.op)
+        domain.artifacts = [
+          {
+            id: 'shape-draft-check-' + 'a'.repeat(12),
+            kind: 'artifact',
+            reference: 'a'.repeat(64),
+          },
+        ]
+        return { ok: true, domain: domain as unknown as JsonRecord }
+      },
+    )
+    const binding = createPureBinding(stubWorkflow({ value: true }), {
+      readiness: readyFixture(),
+      compute,
+    })!
+    const record = {
+      object: {
+        name: 'seat',
+        class: 'furniture',
+        size_class: 'C',
+        size_ref: 'arms',
+        confidence: 'mid',
+      },
+      parts: [
+        {
+          part: 'seat',
+          role: '主体',
+          form_class: 'plate',
+          evidence: 'text',
+          to_confirm: ['shape'],
+          confidence: 'mid',
+        },
+      ],
+    }
+    const invoke = (modeling: unknown) =>
+      binding.invoke({ op: 'modeling_shape_draft_check', modeling }, execMain())
+    expect(asRecord(await invoke({ record })).ok).toBe(true)
+    expect(compute.mock.calls[0][0].input).toEqual({ record })
+    for (const altered of [
+      { record, role: 'main' },
+      { record: { ...record, role: 'main' } },
+      { record: { ...record, parts: [{ ...record.parts[0], caller: 'main' }] } },
+      { record: { ...record, parts: [{ ...record.parts[0], role: 'subagent' }] } },
+    ]) {
+      expect(asRecord(await invoke(altered)).ok).toBe(false)
+    }
+    expect(compute).toHaveBeenCalledTimes(1)
+  })
+
   it('rechecks the switch on every call and never executes after closing', async () => {
     const enabled = { value: true }
     const compute = stubCompute()
