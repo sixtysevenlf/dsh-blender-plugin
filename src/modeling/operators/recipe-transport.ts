@@ -106,6 +106,12 @@ function requiredRecipeFiles(): string[] {
     'recipes/blockout.py',
     'recipes/revolve.py',
     'recipes/plan_build.py',
+    '../geometry/blockout/ops.py',
+    '../geometry/blockout/api.py',
+    '../geometry/shapegen.py',
+    '../workflow/plan.py',
+    '../workflow/pipeline.py',
+    '../kernel/kit.py',
     'actions/protected_effects.py',
     'immediate/common.py',
     'immediate/primitives.py',
@@ -122,7 +128,13 @@ function recipeDispatcherPath(): string {
 
 /** Require the real packaged Gateway recipe dispatcher, kernel and Python entry. */
 export function resolveRecipeReadiness(): boolean {
-  if (!resolveKernelReadiness().ready) return false
+  const kernel = resolveKernelReadiness()
+  if (
+    !kernel.ready ||
+    !kernel.ops.includes('modeling_box_create') ||
+    !kernel.ops.includes('modeling_effect_add')
+  )
+    return false
   if (!existsSync(recipeEntryPath())) return false
   if (!requiredRecipeFiles().every((file) => existsSync(file))) return false
   const dispatcher = recipeDispatcherPath()
@@ -220,13 +232,18 @@ function buildRecipeBinding(
     recipes: [...RECIPE_NAMES],
     availableRecipes: () => [...RECIPE_NAMES],
     async invoke(rawArgs, exec) {
+      // Capability loss takes precedence over per-recipe validation, including batch cleanup.
+      const op = typeof rawArgs.op === 'string' ? rawArgs.op : ''
+      if (
+        !isRecipeName(op) ||
+        workflow.recipeActions(recipeDisabled, recipeEnabled) !== true ||
+        !resolveRecipeReadiness()
+      ) {
+        return rejected(op, 'unsupported')
+      }
       const parsed = validateInvocation(rawArgs)
       if (!parsed.ok) return parsed.value
       const { recipe, input, sessionId } = parsed
-      if (workflow.recipeActions(recipeDisabled, recipeEnabled) !== true) {
-        return rejected(recipe, 'unsupported')
-      }
-      if (!resolveRecipeReadiness()) return rejected(recipe, 'unsupported')
       const resolved = resolveCaller(exec)
       if (!resolved) return rejected(recipe, 'caller_identity_required')
       const session = await resolveSession(binding, sessionId)
