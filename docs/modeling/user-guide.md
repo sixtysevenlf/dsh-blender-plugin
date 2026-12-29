@@ -210,7 +210,7 @@ const preview = await tools.blender_op({
 })
 ```
 
-只有 `plan_build` 和 `pipe_run` 支持 `dry_run:true`。受保护的 `pipe_run` 只允许明确列入清单的查询步骤，不能转发任意模块或自动固化几何。白模批量生成需要在场景中保留对象时应显式使用 `cleanup:false`。出现 `needs_recovery` 时先停写，核对现场和资源修订后再操作。
+只有 `plan_build` 和 `pipe_run` 支持 `dry_run:true`。受保护的 `pipe_run` 只允许明确列入清单的查询步骤，不能转发任意模块或自动固化几何。受保护的 `blockout_batch` 必须显式传入 `cleanup:false`，确保回执引用的对象保留在场景中。省略该字段或传入 `true` 会在创建第一个对象之前被拒绝。出现 `needs_recovery` 时先停写，核对现场和资源修订后再操作。
 
 ## 6. 评估证据、任务联测与恢复
 
