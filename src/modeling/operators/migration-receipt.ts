@@ -1,7 +1,4 @@
-/**
- * 迁移动作回执核验：纯计算单 artifact、新建/复制/合并回执与写回执的真实观察与修订。
- * 不改变原 box 与既有 22 个 P 动作的回执断言。
- */
+/** 迁移动作回执核验：纯计算单 artifact、新建/复制/合并回执与写回执的真实观察与修订；不改变原 box 与既有 22 个 P 动作的回执断言。 */
 import { isPlainRecord as isRecord, legalPersistence } from './registry.js'
 import {
   isCopyOp,
@@ -10,6 +7,7 @@ import {
   isImmediateEditOp,
   isJoinOp,
   isMeshFixOp,
+  isPureComputeOp,
   isSculptOp,
   requiresExclusiveScope,
 } from './migration-input.js'
@@ -25,7 +23,6 @@ import type {
   OperatorTargetRef,
   OperatorWriteRequest,
 } from './types.js'
-
 export interface MigrationReceiptArrays {
   targets: OperatorTargetRef[]
   affected: OperatorTargetRef[]
@@ -47,23 +44,64 @@ export interface PureReceiptInput {
   readonly arrays: MigrationReceiptArrays
   readonly domain: OperatorDomainResult
 }
-
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const HEX64 = /^[0-9a-f]{64}$/
-const RESOURCE_KINDS = new Set(['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'])
-const PURE_PREFIX: Record<string, string> = {
-  modeling_surface_spec_normalize: 'surface-spec',
-  modeling_surface_mesh_data: 'surface-mesh',
-  modeling_shape_plan: 'shape-plan',
-  modeling_shape_draft: 'shape-draft',
-  modeling_shape_draft_check: 'shape-draft-check',
-  modeling_shape_help: 'shape-help',
-}
-
+const RESOURCE_KINDS = new Set('object mesh material modifier node_tree scene_setting'.split(' '))
+const COUNT_KEYS = [
+  'vertices',
+  'edges',
+  'faces',
+  'triangles',
+  'boundary_edges',
+  'loose_edges',
+  'objects',
+  'instances',
+]
+const zeroCounts = { boundary_edges: 0, loose_edges: 0, objects: 1, instances: 0 }
+const nonBlank = (value: unknown): boolean => typeof value === 'string' && value.trim().length > 0
+const sameRef = (left: OperatorResourceRef, right: OperatorResourceRef): boolean =>
+  left.id === right.id &&
+  left.kind === right.kind &&
+  left.revision === right.revision &&
+  left.generation === right.generation
+const sameRefFields = (value: unknown, ref: OperatorResourceRef): boolean =>
+  isResourceRef(value) && sameRef(value, ref)
+const sameIdentity = (left: OperatorResourceRef, right: OperatorResourceRef): boolean =>
+  left.id === right.id && left.kind === right.kind && left.generation === right.generation
+const advancedRef = (ref: OperatorResourceRef): OperatorResourceRef => ({
+  ...ref,
+  revision: ref.revision + 1,
+})
+const sameRefList = (left: OperatorResourceRef[], right: OperatorResourceRef[]): boolean =>
+  left.length === right.length && left.every((entry, index) => sameRef(entry, right[index]))
+const validSession = (session: OperatorSessionFact | null): boolean =>
+  session !== null && session.active === true && session.authorized === true
+const scopeCovers = (scope: OperatorScopeFact | null, entries: OperatorResourceRef[]): boolean =>
+  scope !== null &&
+  (scope.kind === 'exclusive' || entries.every((entry) => scope.resources.includes(entry.id)))
+const observationCovers = (
+  observation: OperatorObservation,
+  target: OperatorResourceRef,
+): boolean =>
+  observation.view === 'evaluated' &&
+  observation.coverage === 'complete' &&
+  sameRef(observation.target, target) &&
+  observation.revisions[target.id] === target.revision
+const artifactMatches = (
+  artifact: OperatorArtifact,
+  target: OperatorResourceRef,
+  observation: OperatorObservation,
+): boolean =>
+  artifact.id === 'obs-' + target.id &&
+  artifact.kind === 'observation' &&
+  artifact.reference === observation.digest
 function isResourceRef(value: unknown): value is OperatorResourceRef {
   if (!isRecord(value)) return false
   const keys = Object.keys(value)
-  if (keys.length !== 4 || !keys.every((key) => ['id', 'kind', 'revision', 'generation'].includes(key))) {
+  if (
+    keys.length !== 4 ||
+    !['id', 'kind', 'revision', 'generation'].every((key) => Object.hasOwn(value, key))
+  ) {
     return false
   }
   return (
@@ -87,63 +125,15 @@ function resourceList(entries: OperatorTargetRef[]): OperatorResourceRef[] | nul
   }
   return out
 }
-function sameRef(left: OperatorResourceRef, right: OperatorResourceRef): boolean {
-  return (
-    left.id === right.id &&
-    left.kind === right.kind &&
-    left.revision === right.revision &&
-    left.generation === right.generation
-  )
-}
-function sameRefFields(value: unknown, ref: OperatorResourceRef): boolean {
-  return isResourceRef(value) && sameRef(value, ref)
-}
-function sameIdentity(left: OperatorResourceRef, right: OperatorResourceRef): boolean {
-  return left.id === right.id && left.kind === right.kind && left.generation === right.generation
-}
-function advancedRef(ref: OperatorResourceRef): OperatorResourceRef {
-  return { ...ref, revision: ref.revision + 1 }
-}
-function sameRefList(left: OperatorResourceRef[], right: OperatorResourceRef[]): boolean {
-  return left.length === right.length && left.every((entry, index) => sameRef(entry, right[index]))
-}
-function validSession(session: OperatorSessionFact | null): boolean {
-  return session !== null && session.active === true && session.authorized === true
-}
-function scopeCovers(scope: OperatorScopeFact | null, entries: OperatorResourceRef[]): boolean {
-  if (!scope) return false
-  if (scope.kind === 'exclusive') return true
-  return entries.every((entry) => scope.resources.includes(entry.id))
-}
-function observationCovers(observation: OperatorObservation, target: OperatorResourceRef): boolean {
-  return (
-    observation.view === 'evaluated' &&
-    observation.coverage === 'complete' &&
-    sameRef(observation.target, target) &&
-    observation.revisions[target.id] === target.revision
-  )
-}
-function artifactMatches(
-  artifact: OperatorArtifact,
-  target: OperatorResourceRef,
-  observation: OperatorObservation,
-): boolean {
-  return (
-    artifact.id === 'obs-' + target.id &&
-    artifact.kind === 'observation' &&
-    artifact.reference === observation.digest
-  )
-}
-
-function near(actual: number, expected: number, tolerance = 1e-5): boolean {
-  return Math.abs(actual - expected) <= tolerance * Math.max(1, Math.abs(expected))
-}
+const near = (actual: number, expected: number, tolerance = 1e-5): boolean =>
+  Math.abs(actual - expected) <= tolerance * Math.max(1, Math.abs(expected))
 type Vec3 = [number, number, number]
-function readVec3(value: unknown): Vec3 | null {
-  if (!Array.isArray(value) || value.length !== 3) return null
-  if (!value.every((entry) => typeof entry === 'number' && Number.isFinite(entry))) return null
-  return [value[0], value[1], value[2]]
-}
+const readVec3 = (value: unknown): Vec3 | null =>
+  Array.isArray(value) &&
+  value.length === 3 &&
+  value.every((entry) => typeof entry === 'number' && Number.isFinite(entry))
+    ? [value[0], value[1], value[2]]
+    : null
 interface Bounds {
   min: Vec3
   max: Vec3
@@ -161,14 +151,13 @@ function readBounds(data: Record<string, unknown>): Bounds | null {
   }
   return { min, max, size }
 }
-function boundsClose(actual: Bounds, expected: Bounds, tolerance: number): boolean {
-  for (let axis = 0; axis < 3; axis += 1) {
-    if (!near(actual.min[axis], expected.min[axis], tolerance)) return false
-    if (!near(actual.max[axis], expected.max[axis], tolerance)) return false
-    if (!near(actual.size[axis], expected.size[axis], tolerance)) return false
-  }
-  return true
-}
+const boundsClose = (actual: Bounds, expected: Bounds, tolerance: number): boolean =>
+  [0, 1, 2].every(
+    (axis) =>
+      near(actual.min[axis], expected.min[axis], tolerance) &&
+      near(actual.max[axis], expected.max[axis], tolerance) &&
+      near(actual.size[axis], expected.size[axis], tolerance),
+  )
 interface ExpectedGeometry {
   bounds: Bounds
   counts: Record<string, number>
@@ -180,19 +169,7 @@ function geometryMatches(data: unknown, expected: ExpectedGeometry): boolean {
   if (!bounds || !boundsClose(bounds, expected.bounds, expected.tolerance)) return false
   const counts = isRecord(data.counts) ? data.counts : null
   if (!counts) return false
-  for (const [key, value] of Object.entries(expected.counts)) {
-    if (counts[key] !== value) return false
-  }
-  const optional: Array<[string, number]> = [
-    ['boundary_edges', 0],
-    ['loose_edges', 0],
-    ['objects', 1],
-    ['instances', 0],
-  ]
-  for (const [key, value] of optional) {
-    if (counts[key] !== undefined && counts[key] !== value) return false
-  }
-  return true
+  return COUNT_KEYS.every((key) => counts[key] === expected.counts[key])
 }
 function boundsOf(points: Vec3[]): Bounds {
   const min: Vec3 = [0, 0, 0]
@@ -203,14 +180,23 @@ function boundsOf(points: Vec3[]): Bounds {
   }
   return { min, max, size: [max[0] - min[0], max[1] - min[1], max[2] - min[2]] }
 }
-function axisIndex(axis: string): number {
-  return axis === 'X' ? 0 : axis === 'Y' ? 1 : 2
-}
-function perpAxes(axis: string): [number, number] {
-  if (axis === 'X') return [1, 2]
-  if (axis === 'Y') return [0, 2]
-  return [0, 1]
-}
+const axisIndex = (axis: string): number => (axis === 'X' ? 0 : axis === 'Y' ? 1 : 2)
+const perpAxes = (axis: string): [number, number] =>
+  axis === 'X' ? [1, 2] : axis === 'Y' ? [0, 2] : [0, 1]
+const solidCounts = (
+  vertices: number,
+  edges: number,
+  faces: number,
+  triangles: number,
+): Record<string, number> => ({ vertices, edges, faces, triangles, ...zeroCounts })
+const tubeCounts = (count: number, points: number, cap: boolean): Record<string, number> => ({
+  vertices: count * points,
+  edges: (2 * count - 1) * points,
+  faces: (count - 1) * points + (cap ? 2 : 0),
+  triangles: (count - 1) * points * 2 + (cap ? 2 * (points - 2) : 0),
+  ...zeroCounts,
+  boundary_edges: cap ? 0 : 2 * points,
+})
 function cylinderExpected(facts: PrimitiveCreationFacts): ExpectedGeometry {
   const p0 = facts.p0 as Vec3
   const p1 = facts.p1 as Vec3
@@ -229,12 +215,7 @@ function cylinderExpected(facts: PrimitiveCreationFacts): ExpectedGeometry {
   }
   return {
     bounds: { min, max, size: [max[0] - min[0], max[1] - min[1], max[2] - min[2]] },
-    counts: {
-      vertices: 2 * segments,
-      edges: 3 * segments,
-      faces: segments + 2,
-      triangles: 4 * segments - 4,
-    },
+    counts: solidCounts(2 * segments, 3 * segments, segments + 2, 4 * segments - 4),
     tolerance: Math.max(radius, radius2) * (1 - Math.cos(Math.PI / segments)) + 1e-5,
   }
 }
@@ -255,28 +236,16 @@ function prismExpected(facts: PrimitiveCreationFacts): ExpectedGeometry {
   const count = profile.length
   return {
     bounds: { min, max, size: [max[0] - min[0], max[1] - min[1], max[2] - min[2]] },
-    counts: {
-      vertices: 2 * count,
-      edges: 3 * count,
-      faces: count + 2,
-      triangles: 4 * count - 4,
-    },
+    counts: solidCounts(2 * count, 3 * count, count + 2, 4 * count - 4),
     tolerance: 1e-5,
   }
 }
 function loftExpected(facts: PrimitiveCreationFacts): ExpectedGeometry {
   const rings = facts.rings as Array<Vec3[]>
-  const ringCount = rings.length
-  const pointCount = rings[0].length
   const cap = facts.cap === true
   return {
     bounds: boundsOf(rings.flat()),
-    counts: {
-      vertices: ringCount * pointCount,
-      edges: (2 * ringCount - 1) * pointCount,
-      faces: (ringCount - 1) * pointCount + (cap ? 2 : 0),
-      triangles: (ringCount - 1) * pointCount * 2 + (cap ? 2 * (pointCount - 2) : 0),
-    },
+    counts: tubeCounts(rings.length, rings[0].length, cap),
     tolerance: 1e-5,
   }
 }
@@ -293,17 +262,11 @@ function stackExpected(facts: PrimitiveCreationFacts): ExpectedGeometry {
   max[uAxis] = Math.max(...points.map((point) => point[0]))
   min[vAxis] = Math.min(...points.map((point) => point[1]))
   max[vAxis] = Math.max(...points.map((point) => point[1]))
-  const count = sections.length
   const pointCount = sections[0].points.length
   const cap = facts.cap === true
   return {
     bounds: { min, max, size: [max[0] - min[0], max[1] - min[1], max[2] - min[2]] },
-    counts: {
-      vertices: count * pointCount,
-      edges: (2 * count - 1) * pointCount,
-      faces: (count - 1) * pointCount + (cap ? 2 : 0),
-      triangles: (count - 1) * pointCount * 2 + (cap ? 2 * (pointCount - 2) : 0),
-    },
+    counts: tubeCounts(sections.length, pointCount, cap),
     tolerance: 1e-5,
   }
 }
@@ -313,10 +276,19 @@ function creationDataMatches(facts: PrimitiveCreationFacts, data: unknown): bool
   if (facts.kind === 'loft') return geometryMatches(data, loftExpected(facts))
   return geometryMatches(data, stackExpected(facts))
 }
-
+function pureArtifactPrefix(op: string): string | null {
+  if (op === 'modeling_surface_spec_normalize') return 'surface-spec'
+  if (op === 'modeling_surface_mesh_data') return 'surface-mesh'
+  if (op === 'modeling_shape_plan') return 'shape-plan'
+  if (op === 'modeling_shape_draft') return 'shape-draft'
+  if (op === 'modeling_shape_draft_check') return 'shape-draft-check'
+  if (op === 'modeling_shape_help') return 'shape-help'
+  return null
+}
 export function pureComputeReceiptCovered(input: PureReceiptInput): boolean {
   const { op, arrays, domain } = input
-  const prefix = PURE_PREFIX[op]
+  if (!isPureComputeOp(op)) return false
+  const prefix = pureArtifactPrefix(op)
   if (!prefix) return false
   if (domain.ok !== true || domain.complete !== true) return false
   if (domain.failure !== undefined && domain.failure !== null) return false
@@ -328,19 +300,24 @@ export function pureComputeReceiptCovered(input: PureReceiptInput): boolean {
   if (artifact.kind !== 'artifact' || !HEX64.test(artifact.reference)) return false
   return artifact.id === prefix + '-' + artifact.reference.slice(0, 12)
 }
-
 export function primitiveCreationReceiptCovered(input: MigrationReceiptInput): boolean {
   const { op, request, arrays, domain, scope, session, persistence, primitiveCreation } = input
   if (!isExtendedCreationOp(op) || !primitiveCreation) return false
   if (!validSession(session) || !scope || scope.kind !== 'exclusive') return false
-  if (persistence !== 'bake' || request.persistence !== 'bake' || domain.complete !== true) return false
+  if (persistence !== 'bake' || request.persistence !== 'bake' || domain.complete !== true)
+    return false
   if (request.primary || request.modifier || request.cutter || request.consuming) return false
   if (arrays.targets.length !== 0 || arrays.affected.length !== 2) return false
   const refs = resourceList(arrays.affected)
   if (!refs) return false
   const [object, mesh] = refs
   if (object.kind !== 'object' || mesh.kind !== 'mesh' || object.id === mesh.id) return false
-  if (object.revision !== 1 || object.generation !== 0 || mesh.revision !== 1 || mesh.generation !== 0) {
+  if (
+    object.revision !== 1 ||
+    object.generation !== 0 ||
+    mesh.revision !== 1 ||
+    mesh.generation !== 0
+  ) {
     return false
   }
   const created = isRecord(domain.created) ? domain.created : null
@@ -348,17 +325,22 @@ export function primitiveCreationReceiptCovered(input: MigrationReceiptInput): b
     return false
   }
   if (created.kind !== primitiveCreation.kind) return false
+  if (created.owner !== undefined && created.owner !== null) return false
+  if (created.name !== undefined && !nonBlank(created.name)) return false
   if (arrays.observations.length !== 1 || arrays.artifacts.length !== 1) return false
   const observation = arrays.observations[0]
   if (!observationCovers(observation, object)) return false
   const revisions = observation.revisions
-  if (Object.keys(revisions).length !== 2 || revisions[object.id] !== 1 || revisions[mesh.id] !== 1) {
+  if (
+    Object.keys(revisions).length !== 2 ||
+    revisions[object.id] !== 1 ||
+    revisions[mesh.id] !== 1
+  ) {
     return false
   }
   if (!creationDataMatches(primitiveCreation, observation.data)) return false
   return artifactMatches(arrays.artifacts[0], object, observation)
 }
-
 function mirrorCovered(
   source: OperatorResourceRef,
   affected: OperatorResourceRef[],
@@ -372,10 +354,17 @@ function mirrorCovered(
   if (!observationCovers(observation, object)) return false
   if (!artifactMatches(arrays.artifacts[0], object, observation)) return false
   const mirror = isRecord(domain.mirror) ? domain.mirror : null
-  if (!mirror) return Object.keys(observation.revisions).length >= 2
+  if (!mirror) return false
+  if (mirror.axis !== 'X' && mirror.axis !== 'Y' && mirror.axis !== 'Z') return false
+  if (!nonBlank(mirror.name)) return false
   if (!sameRefFields(mirror.source, source) || !sameRefFields(mirror.object, object)) return false
   const mesh = mirror.mesh
-  if (!isResourceRef(mesh) || mesh.kind !== 'mesh' || mesh.revision !== 1 || mesh.generation !== 0) {
+  if (
+    !isResourceRef(mesh) ||
+    mesh.kind !== 'mesh' ||
+    mesh.revision !== 1 ||
+    mesh.generation !== 0
+  ) {
     return false
   }
   if (mesh.id === object.id || mesh.id === source.id) return false
@@ -387,7 +376,10 @@ function arrayCovered(
   arrays: MigrationReceiptArrays,
   domain: OperatorDomainResult,
 ): boolean {
-  if (arrays.observations.length !== affected.length || arrays.artifacts.length !== affected.length) {
+  if (
+    arrays.observations.length !== affected.length ||
+    arrays.artifacts.length !== affected.length
+  ) {
     return false
   }
   for (let index = 0; index < affected.length; index += 1) {
@@ -396,17 +388,23 @@ function arrayCovered(
     if (!artifactMatches(arrays.artifacts[index], affected[index], observation)) return false
   }
   const array = isRecord(domain.array) ? domain.array : null
-  if (!array) {
-    return arrays.observations.every((observation) => Object.keys(observation.revisions).length >= 2)
-  }
+  if (!array) return false
   if (array.count !== affected.length + 1) return false
   if (!sameRefFields(array.source, source)) return false
+  if (!readVec3(array.offset)) return false
   if (!Array.isArray(array.created) || array.created.length !== affected.length) return false
   for (let index = 0; index < affected.length; index += 1) {
     const item = array.created[index]
-    if (!isRecord(item) || !sameRefFields(item.object, affected[index])) return false
+    if (!isRecord(item) || !nonBlank(item.name) || !sameRefFields(item.object, affected[index])) {
+      return false
+    }
     const mesh = item.mesh
-    if (!isResourceRef(mesh) || mesh.kind !== 'mesh' || mesh.revision !== 1 || mesh.generation !== 0) {
+    if (
+      !isResourceRef(mesh) ||
+      mesh.kind !== 'mesh' ||
+      mesh.revision !== 1 ||
+      mesh.generation !== 0
+    ) {
       return false
     }
     if (mesh.id === affected[index].id || mesh.id === source.id) return false
@@ -418,17 +416,23 @@ export function copyReceiptCovered(input: MigrationReceiptInput): boolean {
   const { op, request, arrays, domain, scope, session, persistence } = input
   if (!isCopyOp(op)) return false
   const source = request.copySource ?? request.primary
-  if (!source || source.kind !== 'object' || !request.primary || !sameRef(source, request.primary)) {
+  if (
+    !source ||
+    source.kind !== 'object' ||
+    !request.primary ||
+    !sameRef(source, request.primary)
+  ) {
     return false
   }
   if (!validSession(session) || !scope || scope.kind !== 'exclusive') return false
-  if (persistence !== 'bake' || request.persistence !== 'bake' || domain.complete !== true) return false
+  if (persistence !== 'bake' || request.persistence !== 'bake' || domain.complete !== true)
+    return false
   if (request.modifier || request.cutter || request.consuming) return false
   if (arrays.targets.length !== 1) return false
   const targets = resourceList(arrays.targets)
   if (!targets || !sameRef(targets[0], source)) return false
   const affected = resourceList(arrays.affected)
-  if (!affected || affected.length === 0) return false
+  if (!affected) return false
   for (const entry of affected) {
     if (entry.kind !== 'object' || entry.revision !== 1 || entry.generation !== 0) return false
     if (entry.id === source.id) return false
@@ -437,19 +441,20 @@ export function copyReceiptCovered(input: MigrationReceiptInput): boolean {
     ? mirrorCovered(source, affected, arrays, domain)
     : arrayCovered(source, affected, arrays, domain)
 }
-
 export function joinReceiptCovered(input: MigrationReceiptInput): boolean {
   const { op, request, arrays, domain, scope, session, persistence } = input
   if (!isJoinOp(op)) return false
   const targets = request.orderedTargets
   if (!request.consumesSources || targets.length < 2) return false
   if (!validSession(session) || !scope || scope.kind !== 'exclusive') return false
-  if (persistence !== 'bake' || request.persistence !== 'bake' || domain.complete !== true) return false
+  if (persistence !== 'bake' || request.persistence !== 'bake' || domain.complete !== true)
+    return false
   if (request.modifier || request.cutter || request.consuming) return false
   const receiptTargets = resourceList(arrays.targets)
   if (!receiptTargets || receiptTargets.length !== targets.length) return false
   for (let index = 0; index < targets.length; index += 1) {
-    if (targets[index].kind !== 'object' || !sameRef(receiptTargets[index], targets[index])) return false
+    if (targets[index].kind !== 'object' || !sameRef(receiptTargets[index], targets[index]))
+      return false
   }
   const affected = resourceList(arrays.affected)
   if (!affected || affected.length !== targets.length) return false
@@ -463,7 +468,7 @@ export function joinReceiptCovered(input: MigrationReceiptInput): boolean {
   if (!observationCovers(observation, base)) return false
   if (!artifactMatches(arrays.artifacts[0], base, observation)) return false
   const joined = isRecord(domain.joined) ? domain.joined : null
-  if (!joined) return true
+  if (!joined || joined.world_space !== true) return false
   if (!sameRefFields(joined.base, base)) return false
   if (!Array.isArray(joined.consumed) || joined.consumed.length !== targets.length - 1) return false
   for (let index = 1; index < targets.length; index += 1) {
@@ -472,7 +477,6 @@ export function joinReceiptCovered(input: MigrationReceiptInput): boolean {
   const mesh = joined.mesh
   return isResourceRef(mesh) && mesh.kind === 'mesh' && mesh.revision === 1 && mesh.generation === 0
 }
-
 function migrationTargetsMatch(
   op: string,
   request: OperatorWriteRequest,
@@ -504,7 +508,11 @@ function migrationAffectedMatch(
 ): boolean {
   const modifier = request.modifier
   if (op === 'modeling_effect_add') return affected.length === 1 && sameRef(affected[0], advanced)
-  if (op === 'modeling_effect_set' || op === 'modeling_effect_move' || op === 'modeling_effect_enable') {
+  if (
+    op === 'modeling_effect_set' ||
+    op === 'modeling_effect_move' ||
+    op === 'modeling_effect_enable'
+  ) {
     if (!modifier || affected.length !== 2) return false
     return (
       sameRef(affected[0], advanced) &&
@@ -518,15 +526,18 @@ function migrationAffectedMatch(
   }
   if (isImmediateEditOp(op)) return affected.length === 1 && sameRef(affected[0], advanced)
   if (isMeshFixOp(op)) {
-    if (!affected.some((entry) => sameRef(entry, advanced))) return false
-    return affected.some((entry) => entry.kind === 'mesh' && entry.id !== advanced.id)
+    const primary = request.primary as OperatorResourceRef
+    if (affected.length !== 2) return false
+    const mesh = affected[0]
+    if (mesh.kind !== 'mesh' || mesh.id === primary.id || mesh.revision < 2) return false
+    return sameRef(affected[1], primary)
   }
   if (isSculptOp(op)) {
-    if (!affected.some((entry) => sameRef(entry, advanced))) return false
-    if (op === 'modeling_sculpt_multires') {
-      return affected.some((entry) => entry.kind === 'modifier')
-    }
-    return affected.some((entry) => entry.kind === 'mesh')
+    if (affected.length !== 2 || !sameRef(affected[0], advanced)) return false
+    const created = affected[1]
+    if (created.id === advanced.id || created.generation !== advanced.generation) return false
+    if (op === 'modeling_sculpt_multires') return created.kind === 'modifier'
+    return created.kind === 'mesh'
   }
   return false
 }
@@ -536,15 +547,9 @@ export function migratedSceneWriteCovered(input: MigrationReceiptInput): boolean
   if (isJoinOp(input.op)) return joinReceiptCovered(input)
   return migrationWriteReceiptCovered(input)
 }
-
 export function migrationWriteReceiptCovered(input: MigrationReceiptInput): boolean {
   const { op, request, arrays, domain, scope, session } = input
-  if (
-    !isEffectOp(op) &&
-    !isImmediateEditOp(op) &&
-    !isMeshFixOp(op) &&
-    !isSculptOp(op)
-  ) {
+  if (!isEffectOp(op) && !isImmediateEditOp(op) && !isMeshFixOp(op) && !isSculptOp(op)) {
     return false
   }
   if (!validSession(session) || domain.complete !== true) return false
@@ -569,7 +574,10 @@ export function migrationWriteReceiptCovered(input: MigrationReceiptInput): bool
       if (!scope.resources.includes(request.cutter.id)) return false
     }
   }
-  if (request.cutter && affected.some((entry) => sameIdentity(entry, request.cutter as OperatorResourceRef))) {
+  if (
+    request.cutter &&
+    affected.some((entry) => sameIdentity(entry, request.cutter as OperatorResourceRef))
+  ) {
     return false
   }
   const targets = resourceList(arrays.targets)
@@ -578,6 +586,12 @@ export function migrationWriteReceiptCovered(input: MigrationReceiptInput): bool
   if (!migrationAffectedMatch(op, request, affected, advanced)) return false
   if (arrays.observations.length !== 1 || arrays.artifacts.length !== 1) return false
   const observation = arrays.observations[0]
+  if (isMeshFixOp(op)) {
+    const mesh = affected[0]
+    if (observation.revisions[mesh.id] !== mesh.revision) return false
+    if (!observationCovers(observation, primary)) return false
+    return artifactMatches(arrays.artifacts[0], primary, observation)
+  }
   if (!observationCovers(observation, advanced)) return false
   return artifactMatches(arrays.artifacts[0], advanced, observation)
 }
