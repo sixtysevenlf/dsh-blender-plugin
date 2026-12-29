@@ -26,7 +26,7 @@ export interface CapturedTool {
 export function createFakeContext() {
   const tools: CapturedTool[] = []
   const guards: Array<(exec: { name?: unknown }) => string | undefined> = []
-  const disposers: Array<() => void> = []
+  const disposers: Array<() => unknown> = []
   const logs: string[] = []
   /** Ordered effect keys and tool names, for registration-order contracts. */
   const events: string[] = []
@@ -50,7 +50,7 @@ export function createFakeContext() {
     effect(fn: () => unknown, key?: string) {
       events.push('effect:' + String(key || ''))
       const dispose = fn()
-      if (typeof dispose === 'function') disposers.push(dispose as () => void)
+      if (typeof dispose === 'function') disposers.push(dispose as () => unknown)
       return dispose
     },
     inject() {
@@ -80,9 +80,22 @@ export function createFakeContext() {
       while (disposers.length) {
         const fn = disposers.pop()
         try {
-          fn?.()
+          const result = fn?.()
+          if (result && typeof (result as PromiseLike<unknown>).then === 'function') {
+            void Promise.resolve(result).catch(() => {})
+          }
         } catch {
           // disposal must never mask the assertion that follows
+        }
+      }
+    },
+    async disposeAsync(): Promise<void> {
+      while (disposers.length) {
+        const fn = disposers.pop()
+        try {
+          await fn?.()
+        } catch {
+          // disposal must never mask the assertion that follows or block later cleanup
         }
       }
     },
