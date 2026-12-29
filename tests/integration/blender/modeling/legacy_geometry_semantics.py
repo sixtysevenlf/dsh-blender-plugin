@@ -178,8 +178,8 @@ def join():
     # Corrected join keeps both world-space cubes and bakes the transform.
     corrected = check_boxes([joined], [UNIT, (3, 4)])
     assert points(joined) == physical
-    matrix = [row[:] for row in joined.matrix_world]
-    assert matrix == [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]]
+    matrix = [list(row) for row in joined.matrix_world]
+    assert matrix == [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]], matrix
     golden = json.loads(GOLDEN.read_text(encoding="utf-8"))["join"]
     assert golden["known_defect"] == "legacy_join_discards_world_transform"
     assert golden["legacy"]["world_x"] == [0, 1]
