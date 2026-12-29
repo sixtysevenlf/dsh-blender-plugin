@@ -184,6 +184,11 @@
   - Out: 不用桩替代真实 Blender 输出，不假借旧会话重验，不允许旧缓存直接放行，未安装的能力保持关闭，不修改角色、审批和旧测试范围。
   - Verify: node scripts/modeling-probes/migration-roundtrip.mjs、node node_modules/vitest/vitest.mjs run tests/integration/js/modeling/migration-roundtrip.test.ts tests/integration/js/modeling/delivery-runtime.test.ts tests/integration/js/modeling/catalog-discovery.test.ts 退出 0。实际输入能走唯一路径、实际回执能被正式解析、篡改会被拒绝，未确认状态不作为有效交付。
 
+- [ ] 1.37 在现有只读任务侧栏呈现交付判定和可核验的阻断原因
+  - Scope: src/modeling/web/view/{component,state}.ts、tests/unit/js/modeling/web-task-view.test.ts、tests/integration/js/modeling/tasks-host-view.test.ts、docs/modeling/tasks-guide.md
+  - Out: 不引入可写 UI，不从状态反推授权，不以缓存冒充当前放行，不显示未经筛选的服务端字段，不改变旧协议版本或生成物归属。
+  - Verify: node node_modules/vitest/vitest.mjs run tests/unit/js/modeling/web-task-view.test.ts tests/integration/js/modeling/tasks-host-view.test.ts 退出 0；同一只读客户端显示阻断原因和验收状态，离线时不能以历史快照宣称当前可交付，未携带该字段的旧快照仍安全渲染。
+
 ## Workflow follow-up
 
 - 原变更 `rebuild-agent-modeling-workflow` 的 4.0、4.3 任务描述保持有效；原 4.0 此次仅由集成 owner 扩展 `scripts/gen/python-registry.mjs`、`tests/contract/modeling/contract-generation.test.ts`、`tests/fixtures/modeling/contract-generation.json`，严格验证 `contracts/source/python.json` 新的 `target.internalDomains=['modeling']`，不增加旧可寻址域，单独登记生成的 `INTERNAL_DOMAINS`，保留旧基线摘要 `06ae144` 并独立复算开发后完整空集摘要，禁止删掉任何原对照，只有此次内容影响的 Python registry 变化；原 4.3 写现有范围内的 `contracts/source/python.json`、注册表和 Python 包、测试、`pyproject.toml`，仍由集成 owner 统一生成。
