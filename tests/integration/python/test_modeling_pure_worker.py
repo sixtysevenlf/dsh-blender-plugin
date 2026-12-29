@@ -375,7 +375,7 @@ def test_worker_enforces_input_mesh_and_output_budgets():
     assert mesh_rejected["failure"]["code"] == "invalid_params"
     assert "budget" in mesh_rejected["detail"].lower()
     too_big = _loft_spec()
-    too_big["tessellation"] = {"u": 9999, "v": 99}
+    too_big["tessellation"] = {"u": 600, "v": 8}
     tess_rejected = _run_worker({"op": "modeling_surface_mesh_data", "input": {"spec": too_big}})
     _assert_pure_receipt(tess_rejected, "modeling_surface_mesh_data", success=False)
     assert tess_rejected["failure"]["code"] == "invalid_params" and tess_rejected["errors"]
