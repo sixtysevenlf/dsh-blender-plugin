@@ -204,6 +204,16 @@
   - Out: 不新设工具、回调或权限，不改关闭时旧目录和旧签名，不让装配缺件降级为旧写路径，不把测试替身当作正式用户回放。
   - Verify: node node_modules/vitest/vitest.mjs run tests/integration/js/modeling/catalog-discovery.test.ts tests/integration/js/modeling/kernel-transport.test.ts tests/contract/modeling/catalog-usability.test.ts 退出 0；两端通过实际 plugin.apply 发现注册且在用的能力，计算单独可用，配方在受控路径转发，撤销与缺件均拒绝写入。
 
+- [ ] 1.41 同步既有跨语言治理测试与 1.34 的精确五层声明
+  - Scope: tests/integration/js/contract/boundary-governance.test.ts、tests/integration/python/test_python_layers.py、docs/modeling/architecture.md
+  - Out: 不放宽 1.1 的原四层相对顺序和五个应用域之间的隔离，不新增地址、豁免或忽略项，不改生产源码及属性通道。
+  - Verify: node node_modules/vitest/vitest.mjs run tests/integration/js/contract/boundary-governance.test.ts tests/contract/modeling/python-boundary.test.ts、npm run test:python -- tests/integration/python/test_python_layers.py 及 node scripts/check-python-imports.mjs 退出 0。只有固定 pure_modeling 装配程序可居原四层上方，三个契约继续整体执行。
+
+- [ ] 1.42 按本次实际注册补齐模型可见的目录指路与受保护配方说明
+  - Scope: src/tools/op/{index,execute,schema}.ts、src/contracts/modeling-discovery.ts、tests/integration/js/modeling/{catalog-discovery,kernel-transport}.test.ts、docs/modeling/operator-retirement-ledger.md
+  - Out: 不改旧注册工具和无参帮助，不公开未签发的能力，不改已经批准的知识正文或迁移批准记录，不以说明替代授权。
+  - Verify: node node_modules/vitest/vitest.mjs run tests/integration/js/modeling/catalog-discovery.test.ts tests/integration/js/modeling/kernel-transport.test.ts tests/integration/js/modeling/op-activation.test.ts、node scripts/check-modeling-knowledge.mjs 退出 0。启用后可直接发现目录查询及分层参数，配方的预览与清理约束清晰，关闭时原工具描述不变。
+
 ## Workflow follow-up
 
 - 原变更 `rebuild-agent-modeling-workflow` 的 4.0、4.3 任务描述保持有效；原 4.0 此次仅由集成 owner 扩展 `scripts/gen/python-registry.mjs`、`tests/contract/modeling/contract-generation.test.ts`、`tests/fixtures/modeling/contract-generation.json`，严格验证 `contracts/source/python.json` 新的 `target.internalDomains=['modeling']`，不增加旧可寻址域，单独登记生成的 `INTERNAL_DOMAINS`，保留旧基线摘要 `06ae144` 并独立复算开发后完整空集摘要，禁止删掉任何原对照，只有此次内容影响的 Python registry 变化；原 4.3 写现有范围内的 `contracts/source/python.json`、注册表和 Python 包、测试、`pyproject.toml`，仍由集成 owner 统一生成。
