@@ -138,6 +138,9 @@ const countsOf = (actions: Action[]) => ({
   total: actions.length,
   hostLocal: actions.filter((a) => a.owner === 'H' && a.tier === 'host-local').length,
   blenderSession: actions.filter((a) => a.owner === 'P' && a.tier === 'blender-session').length,
+  ...(actions.some((a) => a.owner === 'C')
+    ? { pureCompute: actions.filter((a) => a.owner === 'C' && a.tier === 'pure-compute').length }
+    : {}),
 })
 const words = (text: string) => text.split(' ')
 const pairs = (text: string) => text.split(' ').map((entry) => entry.split(':'))
