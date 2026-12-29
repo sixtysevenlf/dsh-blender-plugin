@@ -8,12 +8,14 @@ _DV_VERIFY_SCOPE = "delivery_file_consistency"
 _DV_ROLE_EXT = {"obj": "obj", "mtl": "mtl", "stl": "stl"}
 _DV_FMT_ROLES = {"obj": ("obj", "mtl"), "stl": ("stl",)}
 _DV_REQUIRED_ROLE = {"obj": "obj", "stl": "stl"}
-_DV_EXT_KEYS = ("name", "cmd", "timeout_s")
+_DV_EXT_KEYS = ("name", "status", "exit_code", "timed_out", "complete")
+_DV_EXT_FORBIDDEN = ("cmd", "argv", "command", "commands", "shell", "exec", "script", "executable", "program", "args")
 _DV_QUALITY_NOTE = "本核对只验证交付文件与清单的一致性（文件身份/摘要/尺寸/格式结构），不评估建模质量、可打印性或造型复现"
 _DV_AUTH_NOTE = "deliver_verify 只核对文件与清单一致性，不签发交付授权、审批或质量通过，不改变 gate/权限；通过不等于获准交付"
 _DV_UNCOVERED_BASE = (
     "建模质量未评估：文件存在、摘要一致和格式结构通过不等同于模型造型、拓扑、可打印性或还原度通过",
     "不重新导入 Blender，也不核对清单之外未声明的文件、贴图或下游格式",
+    "本插件只读复查，不执行任何外部进程或脚本；外部状态只是诊断输入，不能冒充可信执行或提升为通过",
 )
 
 
@@ -252,73 +254,89 @@ def _deliver_verify_consistency(_state):
 
 def _dv_external_problem(item):
     if not isinstance(item, dict):
-        return "检查声明必须是对象"
+        return "invalid", "外部状态必须是对象（不含命令）"
+    forbidden = sorted(set(item) & set(_DV_EXT_FORBIDDEN))
+    if forbidden:
+        return "invalid", "不接受命令/脚本字段 %s：本插件只读复查，不执行任何外部进程或脚本" % forbidden
     extra = sorted(set(item) - set(_DV_EXT_KEYS))
     if extra:
-        return "不支持的字段 %s（可选字段仅 name/cmd/timeout_s；不允许 optional/skip/authorize 等）" % extra
-    cmd = item.get("cmd")
-    if not isinstance(cmd, (list, tuple)) or not cmd or not all(isinstance(x, str) and x.strip() for x in cmd):
-        return "cmd 必须是非空 argv 字符串列表（不接受 shell 字符串）"
-    timeout = item.get("timeout_s", 60)
-    if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not (0 < timeout <= 300):
-        return "timeout_s 必须在 (0, 300] 秒内"
+        return "invalid", "不支持的字段 %s（允许字段仅 name/status/exit_code/timed_out/complete；不接受 trusted/ok/authorize 等）" % extra
     name = item.get("name")
     if name is not None and (not isinstance(name, str) or not name.strip()):
-        return "name 必须是非空字符串"
-    return ""
+        return "invalid", "name 必须是非空字符串"
+    status = item.get("status")
+    if status is not None and not isinstance(status, str):
+        return "invalid", "status 必须是字符串"
+    code = item.get("exit_code")
+    if code is not None and (isinstance(code, bool) or not isinstance(code, int)):
+        return "invalid", "exit_code 必须是整数或 null"
+    for key in ("timed_out", "complete"):
+        val = item.get(key)
+        if val is not None and not isinstance(val, bool):
+            return "invalid", "%s 必须是布尔值或 null" % key
+    return "", ""
 
 
-def _dv_external_one(item, index, root):
+def _dv_external_outcome(item):
+    category, detail = _dv_external_problem(item)
+    if category:
+        return category, "invalid", detail
+    status = item.get("status")
+    text = status.strip().lower() if isinstance(status, str) else ""
+    code = item.get("exit_code")
+    if item.get("timed_out") is True or text in ("timeout", "timed_out", "timed-out"):
+        return "blocked", "timeout", "外部状态报告超时：阻断（外部状态仅作诊断，不能提升为通过）"
+    if item.get("complete") is False or text in ("incomplete", "partial"):
+        return "blocked", "incomplete", "外部状态不完整：阻断（外部状态仅作诊断，不能提升为通过）"
+    if isinstance(code, int) and code != 0:
+        return "blocked", "nonzero_exit", "外部状态报告非零退出码 %d：阻断" % code
+    if not text:
+        return "blocked", "missing_status", "缺少外部状态 status：缺失状态阻断"
+    if text in ("fail", "failed", "error", "nonzero", "non_zero"):
+        return "blocked", "failed", "外部状态报告失败：阻断"
+    if text in ("missing", "unavailable", "not_run", "notrun", "unknown"):
+        return "blocked", "missing_status", "外部状态缺失/未运行：阻断"
+    if text in ("pass", "passed", "ok", "success", "succeeded", "exit_zero", "zero"):
+        return "untrusted", "hand_filled_success", "手填成功不可冒充可信执行：本插件不执行外部命令，外部状态仅作诊断，不能作为通过依据"
+    return "blocked", "unknown_status", "未知外部状态 %r：按不完整阻断" % status
+
+
+def _dv_external_one(item, index):
     raw_name = item.get("name") if isinstance(item, dict) else None
     name = raw_name if isinstance(raw_name, str) and raw_name.strip() else "check_%d" % (index + 1)
-    problem = _dv_external_problem(item)
-    if problem:
-        record = {"name": name, "cmd": None, "ok": False, "exit_code": None, "stdout": "", "stderr": "", "error": problem}
-        verdict = {"name": "external_check:" + name, "ok": False, "detail": "声明的外部检查被拒绝: " + problem,
-                   "exit_code": None, "kind": "external_check"}
-        return record, verdict, {"kind": "external_check_invalid", "name": name, "detail": problem}
-    cmd = [str(x) for x in item["cmd"]]
-    timeout = float(item.get("timeout_s", 60))
-    code, stdout, stderr, error = None, "", "", ""
-    try:
-        import subprocess
-        cp = subprocess.run(cmd, cwd=str(root) if root else None, capture_output=True, text=True,
-                            encoding="utf-8", errors="replace", timeout=timeout, shell=False)
-        code = int(cp.returncode)
-        stdout = (cp.stdout or "")[-400:]
-        stderr = (cp.stderr or "")[-400:]
-        if code != 0:
-            error = "退出码非零: %d" % code
-    except FileNotFoundError as exc:
-        error = "命令不存在或无法启动: %s" % str(exc)[:160]
-    except Exception as exc:
-        error = "外部检查异常（%s）: %s" % (type(exc).__name__, str(exc)[:160])
-    ok = code == 0 and not error
-    detail = "退出码 0（仅代表该声明命令通过，不代表建模质量或授权）" if ok else (error or "外部检查失败")
-    record = {"name": name, "cmd": cmd, "ok": ok, "exit_code": code, "stdout": stdout, "stderr": stderr, "error": error}
-    verdict = {"name": "external_check:" + name, "ok": ok, "detail": detail, "exit_code": code, "kind": "external_check"}
-    return record, verdict, None
+    category, reason, detail = _dv_external_outcome(item)
+    entry = item if isinstance(item, dict) else {}
+    record = {
+        "name": name, "ok": False, "executed": False, "trusted": False,
+        "status": entry.get("status"), "exit_code": entry.get("exit_code"),
+        "timed_out": entry.get("timed_out"), "complete": entry.get("complete"),
+        "category": category, "reason": reason, "detail": detail,
+    }
+    verdict = {"name": "external_check:" + name, "ok": False, "detail": detail, "kind": "external_check",
+               "executed": False, "trusted": False, "reason": reason}
+    kinds = {"invalid": "external_check_invalid", "blocked": "external_check_blocked", "untrusted": "external_check_untrusted"}
+    reject = {"kind": kinds.get(category, "external_check_blocked"), "name": name, "detail": detail, "reason": reason}
+    return record, verdict, reject
 
 
-def _dv_run_external(declared, root):
+def _dv_run_external(declared):
     records, verdicts, rejected, notes = [], [], [], []
     if declared is None or declared == [] or declared == ():
-        notes.append("未声明外部检查命令（external_checks 为空）：未运行任何外部校验器或下游格式检查")
+        notes.append("未提供外部诊断状态（external_checks 为空）：本插件不执行外部命令，外部/下游状态未覆盖")
         return records, verdicts, rejected, notes
     if not isinstance(declared, (list, tuple)):
-        detail = "external_checks 必须是检查声明列表（每项 {name, cmd, timeout_s?}）"
+        detail = "external_checks 只能是外部诊断状态列表（{name?, status, exit_code?, timed_out?, complete?}）；本插件不执行任何外部进程或脚本"
         rejected.append({"kind": "external_check_invalid", "name": "external_checks", "detail": detail})
         verdicts.append({"name": "external_check:declaration", "ok": False, "detail": detail,
-                         "exit_code": None, "kind": "external_check"})
-        notes.append("声明的外部检查无法解析，未执行任何外部命令")
+                         "executed": False, "trusted": False, "kind": "external_check"})
+        notes.append("外部诊断状态无法解析，未采用任何外部状态")
         return records, verdicts, rejected, notes
     for index, item in enumerate(declared):
-        record, verdict, reject = _dv_external_one(item, index, root)
+        record, verdict, reject = _dv_external_one(item, index)
         records.append(record)
         verdicts.append(verdict)
-        if reject:
-            rejected.append(reject)
-    notes.append("外部检查仅运行了 %d 条声明命令；未声明的下游/质量检查未覆盖" % len(declared))
+        rejected.append(reject)
+    notes.append("外部状态仅作诊断输入（共 %d 条）：本插件不执行任何外部进程或脚本，外部状态永远不会使交付提升为通过" % len(declared))
     return records, verdicts, rejected, notes
 
 
@@ -338,11 +356,12 @@ def _dv_finalize_verify(raw, state):
         detail = str(note.get("detail") or "")
         if "内存" in detail or "memory" in detail.lower():
             uncovered.append("清单来源为内存记录（较弱）：未核对磁盘清单文件")
-        elif "交付目录之外" in detail:
-            uncovered.append("显式清单文件在交付目录之外：未把清单本身计入应交交付物")
     if not state.get("consistency_done"):
         rejected.append({"kind": "not_verified", "detail": "清单或路径不可用，未完成逐文件一致性核对"})
-    ext_records, ext_verdicts, ext_rejected, ext_notes = _dv_run_external(state.get("external_checks"), state.get("d") or "")
+    failed_before = [c.get("name") for c in checks if isinstance(c, dict) and not c.get("ok")]
+    if "manifest_within_root" in failed_before and not any(item.get("kind") == "out_of_bounds" for item in rejected):
+        rejected.append({"kind": "out_of_bounds", "name": "manifest", "detail": "清单文件不在交付目录内（含链接逃逸），未读取"})
+    ext_records, ext_verdicts, ext_rejected, ext_notes = _dv_run_external(state.get("external_checks"))
     checks.extend(ext_verdicts)
     rejected.extend(ext_rejected)
     uncovered.extend(ext_notes)
