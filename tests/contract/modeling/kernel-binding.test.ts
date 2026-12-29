@@ -1635,7 +1635,16 @@ describe('kernel P action SDK binding contract', () => {
                     max: [0.001, 0.001, 0.001],
                     size: [0.001, 0.001, 0.001],
                   },
-                  counts: { vertices: 6, edges: 9, faces: 5, triangles: 8 },
+                  counts: {
+                    vertices: 6,
+                    edges: 9,
+                    faces: 5,
+                    triangles: 8,
+                    boundary_edges: 0,
+                    loose_edges: 0,
+                    objects: 1,
+                    instances: 0,
+                  },
                 },
               },
             ],
@@ -1658,7 +1667,7 @@ describe('kernel P action SDK binding contract', () => {
             artifacts: [artifactFor(base)],
             failure: null,
             persistence: 'bake',
-            joined: { base, consumed: [targets[1]], mesh: joinMesh },
+            joined: { base, consumed: [targets[1]], mesh: joinMesh, world_space: true },
           }
         }
         throw new Error('unexpected handler op: ' + op)
