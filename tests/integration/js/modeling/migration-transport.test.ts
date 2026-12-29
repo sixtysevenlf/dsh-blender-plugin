@@ -442,8 +442,7 @@ function creationData(op: string, input: JsonRecord): JsonRecord {
       vertices: ringCount * pointCount,
       edges: (2 * ringCount - 1) * pointCount,
       faces: (ringCount - 1) * pointCount + (cap ? 2 : 0),
-      triangles:
-        (ringCount - 1) * pointCount * 2 + (cap ? 2 * (pointCount - 2) : 0),
+      triangles: (ringCount - 1) * pointCount * 2 + (cap ? 2 * (pointCount - 2) : 0),
     })
   }
   const sections = input.sections_mm as Array<{ at: number; points: number[][] }>
@@ -451,9 +450,7 @@ function creationData(op: string, input: JsonRecord): JsonRecord {
   const [uAxis, vAxis] = axis === 0 ? [1, 2] : axis === 1 ? [0, 2] : [0, 1]
   const cap = input.cap === undefined || input.cap === true
   const ats = sections.map((section) => toMeters(section.at))
-  const points = sections.flatMap((section) =>
-    section.points.map((point) => point.map(toMeters)),
-  )
+  const points = sections.flatMap((section) => section.points.map((point) => point.map(toMeters)))
   const min = [0, 0, 0]
   const max = [0, 0, 0]
   min[axis] = Math.min(...ats)
@@ -1215,8 +1212,7 @@ describe('migrated scene readiness', () => {
       expect(missingAdapters.ops, op).toContain(op)
     }
     const missingCompensation = resolveKernelReadiness({
-      exists: (file) =>
-        existsSync(file) && !normalized(file).endsWith('immediate/compensation.py'),
+      exists: (file) => existsSync(file) && !normalized(file).endsWith('immediate/compensation.py'),
     })
     for (const op of IMMEDIATE_OPS) expect(missingCompensation.ops, op).not.toContain(op)
     for (const op of [...EFFECT_OPS, ...JOIN_OPS, ...MESH_OPS, ...SCULPT_OPS]) {
@@ -1225,7 +1221,10 @@ describe('migrated scene readiness', () => {
     const commentedRoute = resolveKernelReadiness({
       readText: (file) =>
         normalized(file).endsWith('actions/dispatch.py')
-          ? readFileSync(file, 'utf8').replace('from . import migration', '# from . import migration')
+          ? readFileSync(file, 'utf8').replace(
+              'from . import migration',
+              '# from . import migration',
+            )
           : readFileSync(file, 'utf8'),
     })
     for (const op of NEW_SCENE_OPS) expect(commentedRoute.ops, op).not.toContain(op)
@@ -1464,11 +1463,7 @@ describe('migrated scene kernel transport wiring', () => {
           caller: { hostId: 'host-a', dshSessionId: 'root', agentId: 'root', role: 'main' },
           signal: new AbortController().signal,
         },
-        () =>
-          binding!.invoke(
-            { op, modeling: sampleArgsFor(op), session_id: SESSION_ID },
-            exec,
-          ),
+        () => binding!.invoke({ op, modeling: sampleArgsFor(op), session_id: SESSION_ID }, exec),
       )
     for (const op of NEW_SCENE_OPS) {
       const expectedDomain = domainFor(op, sampleArgsFor(op))
@@ -1500,8 +1495,7 @@ describe('migrated scene kernel transport wiring', () => {
       workflow: workflowSelectors('web', env),
       readiness: {
         exists: (file) =>
-          existsSync(file) &&
-          !file.replace(/\\/g, '/').endsWith('actions/protected_adapters.py'),
+          existsSync(file) && !file.replace(/\\/g, '/').endsWith('actions/protected_adapters.py'),
       },
     })
     expect(partial?.ops).not.toContain('modeling_mesh_repair')
