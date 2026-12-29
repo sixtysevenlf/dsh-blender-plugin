@@ -5,7 +5,13 @@
  * 具体实现按层拆在 contracts/ host/ tools/ plan/ headless/ utils/ ui/。
  */
 import { PLUGIN_VERSION } from './constants.js'
-import { modelingSelectors, operatorSelectors, workflowSelectors } from './modeling/rollout.js'
+import {
+  modelingSelectors,
+  operatorSelectors,
+  workflowSelectors,
+  trialPolicy,
+} from './modeling/rollout.js'
+import { workflowDiagnostic, type Activation } from './modeling/activation.js'
 import { createTaskInvokerBridge } from './modeling/tasks/invoker-bridge.js'
 import { createPureBinding } from './modeling/operators/pure-transport.js'
 import { createRecipeTransport } from './modeling/operators/recipe-transport.js'
@@ -90,6 +96,8 @@ export interface Config {
   tui: boolean
   /** 3.1：默认是否允许 agent 启动 virtual-gui；运行时可在 DSH 设置 → Blender（或 Plugins → 已安装 → dsh-blender-plugin → 配置）或 Presence 面板开关 */
   allowVirtualGui?: boolean
+  /** Explicit trial target for this profile. Empty keeps the compatibility path. */
+  modelingTrialVersion?: string
   /** 3.2：实验性 DNN（默认关闭）；打开后 vision_detect 才可用 */
   features?: { dnn?: boolean }
   /** 3.2：render pass 缓存上限（条目数 / 字节数 / 保留天数） */
@@ -117,6 +125,12 @@ export const Config = z
       autoStart: z.boolean().default(true),
       tui: z.boolean().default(true),
       allowVirtualGui: z.boolean().default(false),
+      modelingTrialVersion: z
+        .string()
+        .default('')
+        .description(
+          '新版建模工作流试用。仅当本端 DSH 为 0.4.0-alpha.2 时填写该版本号，留空关闭。重启后新建 Blender 建模会话。',
+        ),
       features: z.object({
         dnn: dnnFeatureField(z),
       }),
@@ -249,6 +263,7 @@ function resolveModelingOp(
   binding: GatewayBinding,
   hostProfile: HostProfileResolution,
   homeLayout: HostHomeLayoutResult,
+  env: NodeJS.ProcessEnv,
 ): { binding?: ModelingOpBinding; resolver?: EvaluationProviderResolver } | undefined {
   const profileName = ctx.profileContext?.name
   if (
@@ -259,8 +274,8 @@ function resolveModelingOp(
   ) {
     return undefined
   }
-  const selectors = operatorSelectors(profileName)
-  const workflow = workflowSelectors(profileName)
+  const selectors = operatorSelectors(profileName, env)
+  const workflow = workflowSelectors(profileName, env)
   const kernel = createKernelTransportBinding({ binding, selectors, workflow })
   const runtime =
     kernel &&
@@ -291,6 +306,7 @@ function resolveToolSelectors(
   ctx: HostContext,
   hostProfile: HostProfileResolution,
   homeLayout: HostHomeLayoutResult,
+  env: NodeJS.ProcessEnv,
 ): ToolSurfaceSelectors | undefined {
   const profileName = ctx.profileContext?.name
   if (
@@ -301,7 +317,7 @@ function resolveToolSelectors(
   ) {
     return undefined
   }
-  const workflow = workflowSelectors(profileName)
+  const workflow = workflowSelectors(profileName, env)
   return { externalFence: workflow.externalFence, viewEvidence: workflow.viewEvidence }
 }
 
@@ -310,17 +326,17 @@ function registerModelingToolSurface(
   binding: GatewayBinding,
   hostProfile: HostProfileResolution,
   homeLayout: HostHomeLayoutResult,
+  activation: Activation,
 ): void {
   // 1.4：仅有效 profileMode、profile 一致且 home 可用时才建立受控建模接入点。
   // 1.11：同一有效条件才向工具链注入脚本栅栏与视图证据惰性选择器。
-  const modeling = resolveModelingOp(ctx, binding, hostProfile, homeLayout)
-  registerToolSurface(
-    ctx,
-    binding,
-    modeling?.binding,
-    resolveToolSelectors(ctx, hostProfile, homeLayout),
-  )
-  registerModelingReadSurface(ctx, hostProfile, homeLayout, modeling?.resolver)
+  const env = activation.policy.env
+  const modeling = resolveModelingOp(ctx, binding, hostProfile, homeLayout, env)
+  registerToolSurface(ctx, binding, modeling?.binding, {
+    ...resolveToolSelectors(ctx, hostProfile, homeLayout, env),
+    workflowStatus: workflowDiagnostic(ctx, activation, modeling?.binding),
+  })
+  registerModelingReadSurface(ctx, hostProfile, homeLayout, env, modeling?.resolver)
 }
 
 export function apply(ctx: HostContext, config: Config): void {
@@ -351,9 +367,10 @@ export function apply(ctx: HostContext, config: Config): void {
   resetDnnHomeCache()
   // v2.2.0：随包 skill 自动注册（可选能力；失败不影响工具面）。
   // 放在 degraded 分支之前 —— 即使 schemastery 解析失败、工具降级，技能内容也仍然可用。
-  const modeling = modelingSelectors(ctx.profileContext?.name)
+  const policy = trialPolicy(ctx.profileContext?.name, config?.modelingTrialVersion)
+  const modeling = modelingSelectors(ctx.profileContext?.name, policy.env)
   const knowledge = registerModelingKnowledge(ctx, modeling)
-  registerModelingPreset(ctx, modeling)
+  const preset = registerModelingPreset(ctx, modeling)
   registerGuidance(ctx, modeling, knowledge)
   // 3.2：即使 schemastery 不可用也要把用户设置交给网关子进程。
   applyPluginSettings(config)
@@ -440,13 +457,14 @@ export function apply(ctx: HostContext, config: Config): void {
   }
   registerLifecycle(ctx, binding, autoStart, endpointRegistration, disposeRuntimeRpc)
   // 1.4／1.11：有效 profile 与可用 home 上建立受控建模接入点并注入工具选择器。
-  registerModelingToolSurface(ctx, binding, hostProfile, homeLayout)
+  registerModelingToolSurface(ctx, binding, hostProfile, homeLayout, { policy, knowledge, preset })
 }
 
 function registerModelingReadSurface(
   ctx: HostContext,
   hostProfile: HostProfileResolution,
   homeLayout: HostHomeLayoutResult,
+  env: NodeJS.ProcessEnv,
   resolver?: EvaluationProviderResolver,
 ): void {
   const profileName = ctx.profileContext?.name
@@ -458,7 +476,7 @@ function registerModelingReadSurface(
   ) {
     return
   }
-  const workflow = workflowSelectors(profileName)
+  const workflow = workflowSelectors(profileName, env)
   workflow.taskTransport(
     () => undefined,
     () =>

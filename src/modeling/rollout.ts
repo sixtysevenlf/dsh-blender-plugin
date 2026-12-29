@@ -162,6 +162,46 @@ function decide(target: Target, id: string, raw: string | undefined): Decision {
   return { ...disabled, version: requested, enabled: values.includes(id) }
 }
 
+/** Local settings select an explicit trial for this profile only. A supplied environment
+ * always wins, including malformed or explicitly empty plans. Never mutate process.env. */
+export function trialPolicy(
+  profile: string | null | undefined,
+  selectedVersion: unknown,
+  source: NodeJS.ProcessEnv = process.env,
+) {
+  const target = profile === 'desktop' || profile === 'web' ? profile : undefined
+  const configured = selectedVersion !== undefined && selectedVersion !== ''
+  const version = selectedVersion === workflowVersion ? selectedVersion : 'unsupported'
+  const fromSettings =
+    target && configured
+      ? JSON.stringify({ [target]: { version, enable: [...alpha2OptIns] } })
+      : undefined
+  const env: NodeJS.ProcessEnv = {
+    get DSH_BLENDER_MODELING_ROLLOUT() {
+      return source.DSH_BLENDER_MODELING_ROLLOUT ?? fromSettings
+    },
+  }
+  function inspect() {
+    const raw = env.DSH_BLENDER_MODELING_ROLLOUT
+    const origin =
+      source.DSH_BLENDER_MODELING_ROLLOUT !== undefined
+        ? 'environment'
+        : configured
+          ? 'settings'
+          : 'default'
+    if (!target) return { origin, state: 'unknown_profile' }
+    if (raw === undefined) return { origin, state: 'off' }
+    const decision = decide(target, '4.1', raw)
+    if (!decision.ok) return { origin, state: decision.code }
+    const plans: unknown = JSON.parse(raw)
+    if (!record(plans) || !Object.hasOwn(plans, target)) return { origin, state: 'other_profile' }
+    const plan = plans[target]
+    if (!record(plan) || !Array.isArray(plan.enable)) return { origin, state: 'invalid_plan' }
+    return { origin, state: plan.enable.length ? 'enabled' : 'off', version: decision.version }
+  }
+  return { env, inspect, target: target ?? 'unknown' }
+}
+
 /** Binds two call paths, never persists a flag in a task or retries a failed side effect. */
 export class ModelingRollout {
   constructor(private readonly env: NodeJS.ProcessEnv = process.env) {}
