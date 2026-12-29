@@ -112,16 +112,17 @@ def test_module_imports_without_bpy_side_effects():
 
 
 def repair_args(target, **extra):
-    args = {"target": target}
+    args = {"target": target, "persistence": "bake"}
     args.update(extra)
     return args
 
 
 def test_repair_schema_normalizes_defaults_and_explicit_subset():
     ref = object_ref()
-    defaults = mesh_fix.validate_args(mesh_fix.MESH_REPAIR, {"target": ref})
+    defaults = mesh_fix.validate_args(mesh_fix.MESH_REPAIR, {"target": ref, "persistence": "bake"})
     assert defaults == {
         "target": ref,
+        "persistence": "bake",
         "actions": list(mesh_fix.DEFAULT_REPAIR_ACTIONS),
         "merge_threshold": 1e-4,
         "eps_area": 1e-9,
@@ -131,12 +132,14 @@ def test_repair_schema_normalizes_defaults_and_explicit_subset():
         mesh_fix.MESH_REPAIR,
         {
             "target": ref,
+            "persistence": "bake",
             "actions": ["fill_holes", "delete_loose"],
             "merge_threshold": 1e-6,
             "eps_area": 0.0,
             "max_hole_edges": 8,
         },
     )
+    assert explicit["persistence"] == "bake"
     assert explicit["actions"] == ["fill_holes", "delete_loose"]
     assert explicit["merge_threshold"] == 1e-6
     assert explicit["eps_area"] == 0.0
@@ -149,6 +152,8 @@ def test_repair_schema_rejects_non_declared_or_unsafe_inputs():
     mesh_ref = resources.make_ref(resources.new_resource_id(), "mesh", 1, 0)
     cases = [
         {"actions": ["delete_loose"]},
+        {"target": ref},
+        repair_args(ref, persistence=None),
         repair_args(None),
         repair_args(mesh_ref),
         repair_args({"id": ref["id"]}),
@@ -184,19 +189,30 @@ def test_repair_schema_rejects_non_declared_or_unsafe_inputs():
 
 def test_decimate_schema_normalizes_ratio_target_and_mode():
     ref = object_ref()
-    ratio = mesh_fix.validate_args(mesh_fix.MESH_DECIMATE, {"target": ref, "ratio": 0.25})
-    assert ratio == {"target": ref, "mode": "COLLAPSE", "ratio": 0.25}
-    edge_low = mesh_fix.validate_args(mesh_fix.MESH_DECIMATE, {"target": ref, "ratio": 0.01})
+    ratio = mesh_fix.validate_args(
+        mesh_fix.MESH_DECIMATE, {"target": ref, "ratio": 0.25, "persistence": "bake"}
+    )
+    assert ratio == {"target": ref, "persistence": "bake", "mode": "COLLAPSE", "ratio": 0.25}
+    edge_low = mesh_fix.validate_args(
+        mesh_fix.MESH_DECIMATE, {"target": ref, "ratio": 0.01, "persistence": "bake"}
+    )
     assert edge_low["ratio"] == 0.01
-    edge_high = mesh_fix.validate_args(mesh_fix.MESH_DECIMATE, {"target": ref, "ratio": 1.0})
+    edge_high = mesh_fix.validate_args(
+        mesh_fix.MESH_DECIMATE, {"target": ref, "ratio": 1.0, "persistence": "bake"}
+    )
     assert edge_high["ratio"] == 1.0
     target = mesh_fix.validate_args(
-        mesh_fix.MESH_DECIMATE, {"target": ref, "target_tris": 200, "mode": "dissolve"}
+        mesh_fix.MESH_DECIMATE,
+        {"target": ref, "target_tris": 200, "mode": "dissolve", "persistence": "bake"},
     )
-    assert target == {"target": ref, "mode": "DISSOLVE", "target_tris": 200.0}
-    minimum = mesh_fix.validate_args(mesh_fix.MESH_DECIMATE, {"target": ref, "target_tris": 1})
+    assert target == {"target": ref, "persistence": "bake", "mode": "DISSOLVE", "target_tris": 200.0}
+    minimum = mesh_fix.validate_args(
+        mesh_fix.MESH_DECIMATE, {"target": ref, "target_tris": 1, "persistence": "bake"}
+    )
     assert minimum["target_tris"] == 1.0
-    maximum = mesh_fix.validate_args(mesh_fix.MESH_DECIMATE, {"target": ref, "target_tris": 1e9})
+    maximum = mesh_fix.validate_args(
+        mesh_fix.MESH_DECIMATE, {"target": ref, "target_tris": 1e9, "persistence": "bake"}
+    )
     assert maximum["target_tris"] == 1e9
 
 
@@ -205,8 +221,11 @@ def test_decimate_schema_rejects_ambiguous_or_out_of_range_inputs():
     mesh_ref = resources.make_ref(resources.new_resource_id(), "mesh", 1, 0)
     cases = [
         {"target": ref},
-        {"target": ref, "ratio": 0.5, "target_tris": 100},
-        {"target": ref, "ratio": 0.009},
+        {"target": ref, "ratio": 0.5},
+        {"target": ref, "ratio": 0.5, "persistence": "keep_live"},
+        {"target": ref, "ratio": 0.5, "persistence": None},
+        {"target": ref, "ratio": 0.5, "persistence": "bake", "target_tris": 100},
+        {"target": ref, "ratio": 0.009, "persistence": "bake"},
         {"target": ref, "ratio": 1.001},
         {"target": ref, "ratio": float("nan")},
         {"target": ref, "ratio": True},
@@ -221,9 +240,8 @@ def test_decimate_schema_rejects_ambiguous_or_out_of_range_inputs():
         {"target": ref, "ratio": 0.5, "mode": "PLANAR"},
         {"target": ref, "ratio": 0.5, "mode": None},
         {"target": mesh_ref, "ratio": 0.5},
-        {"target": ref, "ratio": 0.5, "persistence": "keep_live"},
-        {"target": ref, "ratio": 0.5, "actions": ["delete_loose"]},
-        {"target": ref, "ratio": 0.5, "apply": "not-a-callback"},
+        {"target": ref, "ratio": 0.5, "persistence": "bake", "actions": ["delete_loose"]},
+        {"target": ref, "ratio": 0.5, "persistence": "bake", "apply": "not-a-callback"},
     ]
     for args in cases:
         expect_error("invalid_params", lambda args=args: mesh_fix.validate_args(mesh_fix.MESH_DECIMATE, args))
@@ -232,7 +250,9 @@ def test_decimate_schema_rejects_ambiguous_or_out_of_range_inputs():
 
 def test_edit_intent_is_bake_only_and_declares_topology_effects():
     ref = object_ref()
-    repair = mesh_fix.build_edit_intent(mesh_fix.MESH_REPAIR, {"target": ref, "actions": ["fill_holes"]})
+    repair = mesh_fix.build_edit_intent(
+        mesh_fix.MESH_REPAIR, {"target": ref, "persistence": "bake", "actions": ["fill_holes"]}
+    )
     assert repair["verb"] == mesh_fix.MESH_REPAIR
     assert repair["targets"] == [ref]
     assert repair["persistence"] == "bake"
@@ -240,7 +260,9 @@ def test_edit_intent_is_bake_only_and_declares_topology_effects():
     assert repair["parameters"]["actions"] == ["fill_holes"]
     assert "modify_topology" in repair["effects"] and "bake_mesh_data" in repair["effects"]
     assert "unbounded" not in repair
-    decimate = mesh_fix.build_edit_intent(mesh_fix.MESH_DECIMATE, {"target": ref, "target_tris": 50})
+    decimate = mesh_fix.build_edit_intent(
+        mesh_fix.MESH_DECIMATE, {"target": ref, "target_tris": 50, "persistence": "bake"}
+    )
     assert decimate["verb"] == mesh_fix.MESH_DECIMATE
     assert decimate["targets"] == [ref]
     assert decimate["persistence"] == "bake"
@@ -294,7 +316,9 @@ def _check_untrusted_or_incomplete_context_rejects_before_callback_or_scene():
     for context, code in contexts:
         repair_result = mesh_fix.handle_repair(repair, context, apply=spy)
         expect_failure(repair_result, code, mesh_fix.MESH_REPAIR)
-        decimate_result = mesh_fix.handle_decimate({"target": ref, "ratio": 0.5}, context, apply=spy)
+        decimate_result = mesh_fix.handle_decimate(
+            {"target": ref, "ratio": 0.5, "persistence": "bake"}, context, apply=spy
+        )
         expect_failure(decimate_result, code, mesh_fix.MESH_DECIMATE)
     assert calls == []
     assert "bpy" not in sys.modules
@@ -324,7 +348,9 @@ def _check_invalid_arguments_and_missing_callback_fail_closed_without_bpy():
         mesh_fix.MESH_DECIMATE,
     )
     expect_failure(
-        mesh_fix.handle_decimate({"target": ref, "ratio": 0.5, "apply": spy}, trusted(), apply=spy),
+        mesh_fix.handle_decimate(
+            {"target": ref, "ratio": 0.5, "persistence": "bake", "apply": spy}, trusted(), apply=spy
+        ),
         "invalid_params",
         mesh_fix.MESH_DECIMATE,
     )
@@ -338,11 +364,13 @@ def _check_invalid_arguments_and_missing_callback_fail_closed_without_bpy():
         "invalid_params",
         mesh_fix.MESH_REPAIR,
     )
+    missing_persistence = mesh_fix.handle_decimate({"target": ref, "ratio": 0.5}, trusted(), apply=spy)
+    expect_failure(missing_persistence, "invalid_params", mesh_fix.MESH_DECIMATE)
     missing_repair = mesh_fix.handle_repair(repair_args(ref), trusted(), apply=None)
     expect_failure(missing_repair, "unsupported", mesh_fix.MESH_REPAIR)
     assert "callback" in missing_repair["detail"]
     missing_decimate = mesh_fix.dispatch(
-        mesh_fix.MESH_DECIMATE, {"target": ref, "ratio": 0.5}, trusted(), scene=None
+        mesh_fix.MESH_DECIMATE, {"target": ref, "ratio": 0.5, "persistence": "bake"}, trusted(), scene=None
     )
     expect_failure(missing_decimate, "unsupported", mesh_fix.MESH_DECIMATE)
     unknown = mesh_fix.dispatch(

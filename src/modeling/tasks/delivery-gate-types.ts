@@ -154,6 +154,7 @@ export interface DeliveryGateInput {
   ledgerEvidence?: readonly LedgerEvidence[]
   decisions?: DecisionTrust
   stage?: DeliveryStage
+  evaluationBlockers?: readonly string[]
   optionalEvidence?: { images?: number | readonly unknown[] }
   sanitizeText?: (value: string, max?: number) => string
 }
@@ -250,6 +251,7 @@ export interface DeliveryProjectionContext {
   stage?: DeliveryStage
   requirementsByTask?: Readonly<Record<string, Partial<Requirements>>>
   currentResources?: Readonly<Record<string, number | ResourceStamp>>
+  evaluationBlockersByTask?: Readonly<Record<string, readonly string[]>>
 }
 
 export interface DeliveryTreeNode {

@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import vm from 'node:vm'
+import { pathToFileURL } from 'node:url'
 import ts from 'typescript'
 import { assertSupportedJsonSchema, validateJsonSchemaValue } from '@deepseek-ai/dsh-tools'
 import type { JsonSchemaNode } from '@deepseek-ai/dsh-tools'
@@ -362,6 +363,46 @@ const extraRejections: ExtraRejection[] = [
 ]
 
 describe('modeling contract generation', () => {
+  it('limits optional field records and nested vector data and rejects unauthorised mutation of the compute tier', async () => {
+    const { parseModeling } = await import(
+      pathToFileURL(path.join(DEFAULT_ROOT, 'scripts', 'gen', 'modeling.mjs')).href
+    )
+    const src = structuredClone(realSource)
+    const parse = (s: typeof src) => parseModeling(JSON.stringify(s), new Set(src.errors.existing))
+    const model = parse(src)
+    expect(model.counts).toEqual({ total: 62, hostLocal: 8, blenderSession: 48, pureCompute: 6 })
+    expect(Object.keys(model.pythonActions)).toHaveLength(fixture.python.counts.modelingActions)
+    expect(model.validation.modeling_effect_add.properties.parameters).toMatchObject({
+      additionalProperties: false,
+      required: [],
+    })
+    expect(model.validation.modeling_loft_create.properties.rings_mm.items.items).toMatchObject({
+      minItems: 3,
+      maxItems: 3,
+      items: { type: 'number' },
+    })
+    for (const patch of [
+      { effect: 'write' },
+      { owner: 'H', tier: 'host-local' },
+      { owner: 'P', tier: 'blender-session' },
+    ]) {
+      const bad = structuredClone(src)
+      Object.assign(bad.actions.at(-1)!, patch)
+      expect(() => parse(bad)).toThrow()
+    }
+    for (const desc of [
+      { $array: 'gn_number', minItems: 3, maxItems: 1 },
+      { $array: 'missing', minItems: 1 },
+      { $fields: { axis: 'text' }, required: ['owner'] },
+      { $fields: { constructor: 'text' }, required: [] },
+      { $array: 'gn_number', minItems: 2, open: true },
+    ]) {
+      const bad = structuredClone(src)
+      bad.types.bad_descriptor = desc
+      expect(() => parse(bad)).toThrow()
+    }
+  })
+
   it('projects signed finite GN values and only the named native graph failures', async () => {
     const render = await loadRender()
     const source = structuredClone(realSource)
@@ -509,6 +550,7 @@ describe('modeling contract generation', () => {
 
     const pyContent = contentOf(files, P.pythonRegistry)
     eq(/^def\s/m.test(pyContent), false)
+    expect(pyContent.trimEnd().split('\n').length).toBeLessThanOrEqual(1000)
     const pyActions = obj(trailingJsonAssignment(pyContent, E.pythonActions), 'python')
     const pActions = actions.filter((action) => action.owner === 'P')
     eq(

@@ -169,6 +169,11 @@
   - Out: 不授予审批、不越权删除旧名、不伪造延期或用户验收，不隐式激活替代项。
   - Verify: npm run test:python -- tests/unit/python/test_modeling_migration_ledger.py、node scripts/modeling-migration-audit.mjs --check 和 node node_modules/vitest/vitest.mjs run tests/contract/modeling/retired-wave1.test.ts 退出 0；原清单逐项对应，未具备退役条件的名称逐项保留理由，审批为空时退役集合为空。
 
+- [ ] 1.34 登记无场景执行器、可信算法装配及真实模块版本变化
+  - Scope: pyproject.toml、tests/integration/python/test_python_layers.py、config/py-versions.json（仅通过 node scripts/gen-py-versions.mjs）、tests/integration/python/test_runtime_layout.py、测试中的既有 Python 模块版本映射
+  - Out: 不扩大 exhaustive_ignores、不允许建模反向导入应用域、不添加豁免、不变更公开模块目录、不手改模块摘要。
+  - Verify: npm run check:python-imports、node scripts/gen-py-versions.mjs --check、npm run test:python -- tests/integration/python/test_python_layers.py 均退出 0。顶层装配允许依赖实现层，各应用域依然相互隔离，原有公开名不变。
+
 ## Workflow follow-up
 
 - 原变更 `rebuild-agent-modeling-workflow` 的 4.0、4.3 任务描述保持有效；原 4.0 此次仅由集成 owner 扩展 `scripts/gen/python-registry.mjs`、`tests/contract/modeling/contract-generation.test.ts`、`tests/fixtures/modeling/contract-generation.json`，严格验证 `contracts/source/python.json` 新的 `target.internalDomains=['modeling']`，不增加旧可寻址域，单独登记生成的 `INTERNAL_DOMAINS`，保留旧基线摘要 `06ae144` 并独立复算开发后完整空集摘要，禁止删掉任何原对照，只有此次内容影响的 Python registry 变化；原 4.3 写现有范围内的 `contracts/source/python.json`、注册表和 Python 包、测试、`pyproject.toml`，仍由集成 owner 统一生成。
