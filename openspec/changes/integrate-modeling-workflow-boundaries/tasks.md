@@ -265,7 +265,7 @@
   - Verify: python -m pytest -q tests/unit/python/test_gate_scope.py 与 node scripts/modeling-bpy-fixture.mjs tests/integration/blender/modeling/gate_scope.py 退出 0。覆盖 50 件筛至 40 件、缺件、作用域变更、例外、完整复查及正常全量路径。
 
 - [ ] 1.53 未连接 GUI 时提供只读的本地帮助与发现
-  - Scope: scripts/gen-offline-help.mjs、src/tools/op/{execute,plan,session-read,offline-help,offline-help-data,schema}.ts、tests/unit/js/modeling/offline-help.test.ts、tests/integration/js/modeling/offline-help.test.ts
+  - Scope: scripts/gen-offline-help.mjs、src/contracts/{offline-help,offline-help-data}.ts、src/tools/op/{execute,plan,session-read,offline-help,offline-help-data,schema}.ts、tests/unit/js/modeling/offline-help.test.ts、tests/integration/js/modeling/offline-help.test.ts
   - Out: 不注册额外工具、op 或路由，不伪造 GUI，不放行场景读写，不改 62 项实际可见性、DNN 及资产模块。
   - Verify: node node_modules/vitest/vitest.mjs run tests/unit/js/modeling/offline-help.test.ts 退出 0。无 GUI 仍能读可用帮助及限制。非法名称不执行，带副作用的计划不得走帮助分支。
 
