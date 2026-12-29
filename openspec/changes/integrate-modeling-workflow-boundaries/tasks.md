@@ -224,6 +224,16 @@
   - Out: 仅同步建模和既有文档预算，不改安装动作、版本、资产库、DNN、已批准知识正文和生成的计数块；不放宽现有预算、版本断言、路由与权限约束。
   - Verify: node node_modules/vitest/vitest.mjs run tests/unit/js/contract/agents-doc.test.ts tests/integration/js/contract/release-consistency.test.ts、node scripts/check-doc-paths.mjs --enforce、node scripts/gen.mjs --check 退出 0。中英文声明区分任务、真实场景与仅计算三类动作，真实运行证据与正式宿主验收分列，AGENTS 正文不超过 120 行、测试指南不超过 140 行。
 
+- [ ] 1.45 保留受监督建模的整条回执，避免真实倒角评估被诊断日志截断
+  - Scope: runtime/http/routes/{plan,act}.ts、runtime/core/engine/index.ts、runtime/core/engine-api/act.ts、runtime/kernel/python-source.ts、blender/python/dsh_blender_runtime/kernel/act.py、tests/integration/js/modeling/kernel-gateway.test.ts、tests/unit/js/kernel-source-characterization.test.ts、tests/unit/python/test_modeling_act_output.py
+  - Out: 不改公开工具、请求格式、权限、调用者、固定分派指令或普通 Python 的尾部输出上限。禁止从用户代码、请求值或 stdout 标记推断受监督模式。禁止截去超额回执的前缀后继续当作成功，不重新执行已提交的写入。
+  - Verify: python -m pytest -q tests/unit/python/test_modeling_act_output.py、node node_modules/vitest/vitest.mjs run tests/integration/js/modeling/kernel-gateway.test.ts tests/unit/js/kernel-source-characterization.test.ts tests/unit/js/py-file-mode.test.ts 和 npm run typecheck 均退出 0。仅受监督读写分支可整条保留至 1 MiB 的 UTF-8 输出，超过限额失败关闭。先提交红例，内核源码摘要由 1.46 单独生成后完成复验。使用 9.2 的双端隔离流程复测实际产生额外面的倒角，按端记录结果。
+
+- [ ] 1.46 刷新 1.45 变动的内核源码摘要
+  - Scope: shared/protocol/boot.generated.ts
+  - Out: 只经既有生成器同步 act.py 的摘要，不改生成器、boot.py 摘要、协议版本或任何已批准证据。
+  - Verify: node scripts/gen.mjs 后仅该文件的 act 摘要发生变化，node scripts/gen.mjs --check 与 node node_modules/vitest/vitest.mjs run tests/unit/js/kernel-source-characterization.test.ts 退出 0。
+
 ## Workflow follow-up
 
 - 原变更 `rebuild-agent-modeling-workflow` 的 4.0、4.3 任务描述保持有效；原 4.0 此次仅由集成 owner 扩展 `scripts/gen/python-registry.mjs`、`tests/contract/modeling/contract-generation.test.ts`、`tests/fixtures/modeling/contract-generation.json`，严格验证 `contracts/source/python.json` 新的 `target.internalDomains=['modeling']`，不增加旧可寻址域，单独登记生成的 `INTERNAL_DOMAINS`，保留旧基线摘要 `06ae144` 并独立复算开发后完整空集摘要，禁止删掉任何原对照，只有此次内容影响的 Python registry 变化；原 4.3 写现有范围内的 `contracts/source/python.json`、注册表和 Python 包、测试、`pyproject.toml`，仍由集成 owner 统一生成。
