@@ -38,7 +38,8 @@ function baseEnv(overrides: Record<string, string> = {}): NodeJS.ProcessEnv {
     if (key.startsWith('DSH_BLENDER_') || key === 'DSH_HOME') continue
     env[key] = value
   }
-  return { ...env, ...overrides }
+  // Never read the developer's real ~/.dsh shared addon logs from a unit test.
+  return { ...env, DSH_BLENDER_SHARED_HOME: tempDir('dsh-diag-cli-shared-'), ...overrides }
 }
 
 function writeFile(file: string, content: string): void {
