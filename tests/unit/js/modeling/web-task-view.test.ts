@@ -15,11 +15,13 @@ import {
   type TaskReact,
 } from '../../../../src/modeling/web/view/component.js'
 import {
+  deliveryGateRow,
   evidenceRows,
   flattenTaskTree,
   formatTaskTime,
   nodeAcceptanceText,
   nodeBlockerText,
+  nodeDeliveryGapText,
   nodeGoalText,
   nodeReopenText,
   reopenEventRows,
@@ -546,6 +548,65 @@ describe('modeling task view display helpers', () => {
     const reopenRows = reopenEventRows(events)
     expect(reopenRows.map((row) => row.seq)).toEqual([4, 5])
     expect(reopenRows[0].reason).toBe('第一次')
+  })
+
+  it('formats delivery gate summaries and node delivery gaps without echoing untrusted fields', () => {
+    const snapshot = {
+      ...makeSnapshot([]),
+      deliveryGate: {
+        status: 'blocked',
+        clean: false,
+        taskCount: 2,
+        releasedCount: 0,
+        blockedCount: 1,
+        deferredCount: 1,
+        reasons: [
+          'coverage-incomplete',
+          'coverage-degraded',
+          '<img src=x onerror=alert(1)>',
+          'coverage-incomplete',
+        ],
+        evil: 'leak-me',
+      },
+    } as unknown as ModelingReadSnapshot
+    const gate = deliveryGateRow(snapshot)
+    expect(gate).toMatchObject({ status: 'blocked', statusLabel: '阻断', clean: false })
+    expect(gate?.counts).toContain('任务 2')
+    expect(gate?.counts).toContain('阻断 1')
+    expect(gate?.counts).toContain('暂缓 1')
+    expect(gate?.reasons).toContain('覆盖不完整')
+    expect(gate?.reasons).toContain('覆盖降级')
+    expect(gate?.reasons).not.toContain('<img')
+    expect(gate?.reasons).not.toContain('leak-me')
+    expect(deliveryGateRow(makeSnapshot([]))).toBeNull()
+    expect(deliveryGateRow({ deliveryGate: { status: '<script>x</script>' } })).toBeNull()
+    const node = makeNode({
+      delivery: {
+        status: 'blocked',
+        clean: false,
+        verdictState: 'degraded',
+        reasons: ['coverage-incomplete', '<script>alert(1)</script>'],
+        missingRules: ['budget-rule', '<b>bad</b>'],
+        missingCoverage: ['evaluated-topology'],
+        coverageGaps: [
+          { domain: 'budget', reason: 'budget-requirement-missing', detail: '<script>x</script>' },
+          { domain: '<img src=x>', reason: '<b>', detail: 'ignored' },
+        ],
+        evil: 'leak-me',
+      },
+    })
+    const text = nodeDeliveryGapText(node)
+    expect(text).toContain('交付：阻断')
+    expect(text).toContain('判定 降级')
+    expect(text).toContain('budget-rule')
+    expect(text).toContain('evaluated-topology')
+    expect(text).toContain('budget（budget-requirement-missing）')
+    expect(text).toContain('覆盖不完整')
+    expect(text).not.toContain('<script')
+    expect(text).not.toContain('<img')
+    expect(text).not.toContain('<b>')
+    expect(text).not.toContain('leak-me')
+    expect(nodeDeliveryGapText(makeNode())).toBe('')
   })
 })
 
@@ -1123,6 +1184,227 @@ describe('modeling task panel component and registration', () => {
     expect(mounted2.getText()).toContain('暂不可用')
     expect(mounted2.getText()).not.toContain('只读 · 实时')
     mounted2.unmount()
+  })
+
+  it('renders delivery gate summary and node delivery gaps without conflating completion with final pass', async () => {
+    const { connection, handlers } = makeConnection()
+    const root = makeNode({
+      id: 'car',
+      title: '已完成的整车任务',
+      status: 'done',
+      done: true,
+      delivery: {
+        status: 'blocked',
+        clean: false,
+        verdictState: 'degraded',
+        reasons: ['coverage-incomplete', 'coverage-degraded', '<img src=x onerror=alert(1)>'],
+        missingRules: ['budget-rule', '<b>bad</b>'],
+        missingCoverage: ['evaluated-topology'],
+        coverageGaps: [
+          { domain: 'budget', reason: 'budget-requirement-missing', detail: '<script>x</script>' },
+        ],
+        evil: 'leak-me',
+      },
+    })
+    const snapshot = {
+      ...makeSnapshot([root], 1),
+      deliveryGate: {
+        status: 'blocked',
+        clean: false,
+        taskCount: 1,
+        releasedCount: 0,
+        blockedCount: 1,
+        deferredCount: 0,
+        reasons: ['coverage-incomplete', 'coverage-degraded', '<img src=x onerror=alert(1)>'],
+        evil: 'gate-leak',
+      },
+    } as unknown as ModelingReadSnapshot
+    handlers.open = () => ok({ protocol: 1, token: 'tok', expiresAt: 2_000_000, snapshot })
+    handlers.changes = (_payload, signal) =>
+      new Promise((resolve) => {
+        signal?.addEventListener('abort', () => resolve(fail('unavailable', 'aborted')), {
+          once: true,
+        })
+      })
+    const hook = createHookReact()
+    const view = createModelingTaskPanel(hook.react, {
+      connection,
+      profileOf: () => 'web',
+      pollWaitMs: 50,
+      reconnectBaseMs: 20,
+    })
+    const mounted = hook.mount(view.Panel, { sessionId: 'session-a' })
+    await flushAsync()
+    const text = mounted.getText()
+    expect(text).toContain('已完成')
+    expect(text).toContain('交付门')
+    expect(text).toContain('阻断')
+    expect(text).toContain('上次真实核验记录')
+    expect(text).toContain('任务完成不等于最终通过')
+    expect(text).toContain('任务 1')
+    expect(text).toContain('覆盖不完整')
+    expect(text).toContain('覆盖降级')
+    expect(text).toContain('交付：阻断')
+    expect(text).toContain('判定 降级')
+    expect(text).toContain('budget-rule')
+    expect(text).toContain('evaluated-topology')
+    expect(text).toContain('budget（budget-requirement-missing）')
+    expect(text).not.toContain('<img')
+    expect(text).not.toContain('<b>')
+    expect(text).not.toContain('<script')
+    expect(text).not.toContain('leak-me')
+    expect(text).not.toContain('gate-leak')
+    expect(text).not.toContain('已放行')
+    const nodes = elementNodes(mounted.getTree())
+    const tags = nodes.map((node) => String(node.type))
+    for (const forbidden of [
+      'button',
+      'input',
+      'textarea',
+      'select',
+      'form',
+      'img',
+      'script',
+      'b',
+    ]) {
+      expect(tags).not.toContain(forbidden)
+    }
+    mounted.unmount()
+  })
+
+  it('shows a clean released gate as the last real verification record while live', async () => {
+    const { connection, handlers } = makeConnection()
+    const snapshot = {
+      ...makeSnapshot(
+        [
+          makeNode({
+            status: 'done',
+            done: true,
+            delivery: {
+              status: 'released',
+              clean: true,
+              verdictState: 'pass',
+              reasons: [],
+              missingRules: [],
+              missingCoverage: [],
+              coverageGaps: [],
+            },
+          }),
+        ],
+        1,
+      ),
+      deliveryGate: {
+        status: 'released',
+        clean: true,
+        taskCount: 1,
+        releasedCount: 1,
+        blockedCount: 0,
+        deferredCount: 0,
+        reasons: [],
+      },
+    } as unknown as ModelingReadSnapshot
+    handlers.open = () => ok({ protocol: 1, token: 'tok', expiresAt: 2_000_000, snapshot })
+    handlers.changes = (_payload, signal) =>
+      new Promise((resolve) => {
+        signal?.addEventListener('abort', () => resolve(fail('unavailable', 'aborted')), {
+          once: true,
+        })
+      })
+    const hook = createHookReact()
+    const view = createModelingTaskPanel(hook.react, {
+      connection,
+      profileOf: () => 'web',
+      pollWaitMs: 50,
+      reconnectBaseMs: 20,
+    })
+    const mounted = hook.mount(view.Panel, { sessionId: 'session-a' })
+    await flushAsync()
+    const text = mounted.getText()
+    expect(text).toContain('交付门')
+    expect(text).toContain('已放行')
+    expect(text).toContain('上次真实核验记录')
+    expect(text).toContain('放行 1')
+    expect(text).toContain('只读 · 实时')
+    expect(text).not.toContain('暂不可用')
+    expect(text).not.toContain('不代表当前放行')
+    mounted.unmount()
+  })
+
+  it('never presents an offline snapshot as a current release', async () => {
+    const { connection, handlers } = makeConnection()
+    const snapshot = {
+      ...makeSnapshot(
+        [
+          makeNode({
+            status: 'done',
+            done: true,
+            delivery: {
+              status: 'released',
+              clean: true,
+              verdictState: 'pass',
+              reasons: [],
+            },
+          }),
+        ],
+        1,
+      ),
+      deliveryGate: {
+        status: 'released',
+        clean: true,
+        taskCount: 1,
+        releasedCount: 1,
+        blockedCount: 0,
+        deferredCount: 0,
+        reasons: [],
+      },
+    } as unknown as ModelingReadSnapshot
+    handlers.open = () => ok({ protocol: 1, token: 'tok', expiresAt: 2_000_000, snapshot })
+    handlers.changes = () => fail('unavailable', 'connection lost')
+    const hook = createHookReact()
+    const view = createModelingTaskPanel(hook.react, {
+      connection,
+      profileOf: () => 'web',
+      pollWaitMs: 50,
+      reconnectBaseMs: 1000,
+    })
+    const mounted = hook.mount(view.Panel, { sessionId: 'session-a' })
+    await waitFor(() => mounted.getText().includes('暂不可用'))
+    const text = mounted.getText()
+    expect(text).toContain('上次真实核验记录')
+    expect(text).toContain('离线快照')
+    expect(text).toContain('不代表当前放行')
+    expect(text).toContain('上次记录 · 已放行')
+    expect(text).not.toContain('只读 · 实时')
+    expect(text).not.toContain('当前可交付')
+    mounted.unmount()
+  })
+
+  it('renders legacy snapshots without delivery fields safely', async () => {
+    const { connection, handlers } = makeConnection()
+    const snapshot = makeSnapshot([makeNode({ title: '旧版快照任务' })], 1)
+    handlers.open = () => ok({ protocol: 1, token: 'tok', expiresAt: 2_000_000, snapshot })
+    handlers.changes = (_payload, signal) =>
+      new Promise((resolve) => {
+        signal?.addEventListener('abort', () => resolve(fail('unavailable', 'aborted')), {
+          once: true,
+        })
+      })
+    const hook = createHookReact()
+    const view = createModelingTaskPanel(hook.react, {
+      connection,
+      profileOf: () => 'web',
+      pollWaitMs: 50,
+      reconnectBaseMs: 20,
+    })
+    const mounted = hook.mount(view.Panel, { sessionId: 'session-a' })
+    await flushAsync()
+    const text = mounted.getText()
+    expect(text).toContain('旧版快照任务')
+    expect(text).not.toContain('交付门')
+    expect(text).not.toContain('交付：')
+    expect(text).not.toContain('已放行')
+    expect(text).not.toContain('当前可交付')
+    mounted.unmount()
   })
 
   it('renders with a guarded Cordis context when the optional profile service is absent', () => {
