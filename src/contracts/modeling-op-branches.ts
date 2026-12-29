@@ -1,32 +1,20 @@
 /**
- * Kernel modeling SDK oneOf branch grouping.
+ * Modeling SDK oneOf branch grouping.
  *
- * Non-overlapping branches keep the legacy compact shape. When closed object
- * branches overlap (for example two actions that both accept only a target),
- * the overlapping branches expand into exact key-set branches so every valid
- * modeling payload matches exactly one SDK branch; post-validation still checks
- * the exact per-action generated schema.
+ * Identical shapes merge, strict subsets attach to a maximal superset, and
+ * remaining overlapping branches merge into one closed union branch (required
+ * keys intersected, properties unioned) instead of expanding every optional
+ * subset exponentially. Every payload matches exactly one branch; strict
+ * per-action rechecks stay in the runtime argument validator.
  */
-export type BranchRawSchema = Record<string, unknown>
+import { canonicalJson, isRecord, mergeBranchSchemas, type RawSchema } from './modeling-schemas.js'
+
+export type BranchRawSchema = RawSchema
 
 export interface KernelBranchGroup {
   readonly shape: string
   readonly schema: BranchRawSchema
   readonly ops: string[]
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function canonicalJson(value: unknown): string {
-  if (Array.isArray(value)) return '[' + value.map(canonicalJson).join(',') + ']'
-  if (isRecord(value)) {
-    const keys = Object.keys(value).sort()
-    const body = keys.map((key) => JSON.stringify(key) + ':' + canonicalJson(value[key])).join(',')
-    return '{' + body + '}'
-  }
-  return JSON.stringify(value)
 }
 
 function rawProperties(schema: BranchRawSchema): Record<string, BranchRawSchema> {
@@ -57,36 +45,6 @@ function isStrictSubsetSchema(sub: BranchRawSchema, sup: BranchRawSchema): boole
   )
 }
 
-function legacyKernelGroups(
-  ops: readonly string[],
-  schemas: Readonly<Record<string, BranchRawSchema>>,
-  actionOrder: readonly string[],
-): KernelBranchGroup[] {
-  const groups: KernelBranchGroup[] = []
-  const index = new Map<string, number>()
-  for (const op of ops) {
-    const schema = schemas[op]
-    if (!schema) continue
-    const shape = canonicalJson(schema)
-    const at = index.get(shape)
-    if (at === undefined) {
-      index.set(shape, groups.length)
-      groups.push({ shape, schema, ops: [op] })
-    } else groups[at].ops.push(op)
-  }
-  const merged: KernelBranchGroup[] = []
-  for (const group of groups) {
-    if (groups.some((other) => other !== group && isStrictSubsetSchema(group.schema, other.schema)))
-      continue
-    const combined = groups
-      .filter((other) => other === group || isStrictSubsetSchema(other.schema, group.schema))
-      .flatMap((other) => other.ops)
-    combined.sort((left, right) => actionOrder.indexOf(left) - actionOrder.indexOf(right))
-    merged.push({ ...group, ops: combined })
-  }
-  return merged
-}
-
 function branchesOverlap(left: BranchRawSchema, right: BranchRawSchema): boolean {
   if (left.type !== 'object' || right.type !== 'object') return false
   if (left.additionalProperties !== false || right.additionalProperties !== false) return false
@@ -100,110 +58,93 @@ function branchesOverlap(left: BranchRawSchema, right: BranchRawSchema): boolean
   return true
 }
 
-function exactSchemaKey(properties: Record<string, BranchRawSchema>): string {
-  return JSON.stringify(
-    Object.keys(properties)
-      .sort()
-      .map((key) => [key, canonicalJson(properties[key])]),
+function uniqueShapeGroups(
+  ops: readonly string[],
+  schemas: Readonly<Record<string, BranchRawSchema>>,
+): KernelBranchGroup[] {
+  const groups: KernelBranchGroup[] = []
+  const index = new Map<string, number>()
+  for (const op of ops) {
+    const schema = schemas[op]
+    if (!schema) continue
+    const shape = canonicalJson(schema)
+    const at = index.get(shape)
+    if (at === undefined) {
+      index.set(shape, groups.length)
+      groups.push({ shape, schema, ops: [op] })
+    } else groups[at].ops.push(op)
+  }
+  return groups
+}
+
+function assignStrictSubsets(groups: KernelBranchGroup[]): KernelBranchGroup[] {
+  const maximal = groups.filter(
+    (group) =>
+      !groups.some((other) => other !== group && isStrictSubsetSchema(group.schema, other.schema)),
   )
-}
-
-function exactBranchSchema(schema: BranchRawSchema, keys: readonly string[]): BranchRawSchema {
-  const props = rawProperties(schema)
-  const chosen: Record<string, BranchRawSchema> = {}
-  for (const key of Object.keys(props)) if (keys.includes(key)) chosen[key] = props[key]
-  return {
-    type: 'object',
-    properties: chosen,
-    required: [...keys].sort(),
-    additionalProperties: false,
-  }
-}
-
-function exactSubsets(schema: BranchRawSchema): string[][] {
-  const propKeys = Object.keys(rawProperties(schema))
-  const required = new Set(rawRequired(schema))
-  const optional = propKeys.filter((key) => !required.has(key))
-  const out: string[][] = []
-  for (let mask = 0; mask < 1 << Math.min(optional.length, 10); mask += 1) {
-    const selected = new Set(required)
-    for (let index = 0; index < optional.length && index < 10; index += 1) {
-      if (mask & (1 << index)) selected.add(optional[index])
+  const assigned = maximal.map((group) => ({
+    shape: group.shape,
+    schema: group.schema,
+    ops: [...group.ops],
+  }))
+  for (const group of groups) {
+    if (maximal.includes(group)) continue
+    const target = maximal.find((candidate) => isStrictSubsetSchema(group.schema, candidate.schema))
+    if (!target) {
+      assigned.push({ shape: group.shape, schema: group.schema, ops: [...group.ops] })
+      continue
     }
-    out.push(propKeys.filter((key) => selected.has(key)))
+    const entry = assigned[maximal.indexOf(target)]
+    for (const op of group.ops) if (!entry.ops.includes(op)) entry.ops.push(op)
   }
-  return out
+  return assigned
 }
 
-interface ExpandedBranch {
-  readonly branch: KernelBranchGroup
-  readonly ops: Set<string>
+function mergeOverlappingGroups(groups: KernelBranchGroup[]): KernelBranchGroup[] {
+  const merged = groups.map((group) => ({
+    shape: group.shape,
+    schema: group.schema,
+    ops: [...group.ops],
+  }))
+  let changed = true
+  while (changed) {
+    changed = false
+    for (let left = 0; left < merged.length && !changed; left += 1) {
+      for (let right = left + 1; right < merged.length; right += 1) {
+        if (!branchesOverlap(merged[left].schema, merged[right].schema)) continue
+        const schema = mergeBranchSchemas([merged[left].schema, merged[right].schema])
+        const ops = [...merged[left].ops]
+        for (const op of merged[right].ops) if (!ops.includes(op)) ops.push(op)
+        merged[left] = { shape: canonicalJson(schema), schema, ops }
+        merged.splice(right, 1)
+        changed = true
+        break
+      }
+    }
+  }
+  return merged
 }
 
+export function branchGroups(
+  ops: readonly string[],
+  schemas: Readonly<Record<string, BranchRawSchema>>,
+  actionOrder: readonly string[],
+): KernelBranchGroup[] {
+  const unique = uniqueShapeGroups(ops, schemas)
+  const grouped = mergeOverlappingGroups(assignStrictSubsets(unique))
+  return grouped.map((group) => ({
+    ...group,
+    ops: [...group.ops].sort(
+      (left, right) => actionOrder.indexOf(left) - actionOrder.indexOf(right),
+    ),
+  }))
+}
+
+/** Backward-compatible alias used by the kernel SDK surface. */
 export function kernelGroups(
   ops: readonly string[],
   schemas: Readonly<Record<string, BranchRawSchema>>,
   actionOrder: readonly string[],
 ): KernelBranchGroup[] {
-  const legacy = legacyKernelGroups(ops, schemas, actionOrder)
-  const overlapping = new Set(
-    legacy.filter((group, index) =>
-      legacy.some(
-        (other, otherIndex) => otherIndex !== index && branchesOverlap(group.schema, other.schema),
-      ),
-    ),
-  )
-  if (overlapping.size === 0) return legacy
-  const compactOps = new Set<string>()
-  for (const group of legacy) {
-    if (!overlapping.has(group)) for (const op of group.ops) compactOps.add(op)
-  }
-  const expanded: ExpandedBranch[] = []
-  const byShape = new Map<string, ExpandedBranch>()
-  const addBranch = (schema: BranchRawSchema): ExpandedBranch => {
-    const shape = canonicalJson(schema)
-    let entry = byShape.get(shape)
-    if (!entry) {
-      entry = { branch: { shape, schema, ops: [] }, ops: new Set() }
-      byShape.set(shape, entry)
-      expanded.push(entry)
-    }
-    return entry
-  }
-  for (const group of legacy) {
-    if (!overlapping.has(group)) continue
-    for (const keys of exactSubsets(group.schema)) addBranch(exactBranchSchema(group.schema, keys))
-  }
-  const assign = (op: string): void => {
-    if (compactOps.has(op)) return
-    const schema = schemas[op]
-    if (!schema) return
-    const key = exactSchemaKey(rawProperties(schema))
-    const match = expanded.find(
-      (entry) => exactSchemaKey(rawProperties(entry.branch.schema)) === key,
-    )
-    if (match) match.ops.add(op)
-  }
-  for (const group of legacy) {
-    if (!overlapping.has(group)) continue
-    for (const op of group.ops) assign(op)
-  }
-  const result: KernelBranchGroup[] = []
-  const pushed = new Set<ExpandedBranch>()
-  for (const group of legacy) {
-    if (!overlapping.has(group)) {
-      result.push(group)
-      continue
-    }
-    for (const keys of exactSubsets(group.schema)) {
-      const entry = byShape.get(canonicalJson(exactBranchSchema(group.schema, keys)))
-      if (!entry || pushed.has(entry)) continue
-      pushed.add(entry)
-      const ordered = [...entry.ops].sort(
-        (left, right) => actionOrder.indexOf(left) - actionOrder.indexOf(right),
-      )
-      result.push({ ...entry.branch, ops: ordered })
-    }
-  }
-  return result
+  return branchGroups(ops, schemas, actionOrder)
 }
