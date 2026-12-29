@@ -7,7 +7,9 @@
 - 同步 DSH 插件、包清单和 Windows 辅助程序的版本。Blender 侧使用随包 Bridge `2.2.0`，协议 `13`。测试包文件名为 `dsh-blender-plugin-3.1.0-alpha.3.tgz`。
 - 保留新版建模预设的显式启用方式，宿主验证范围仍为 DSH `0.4.0-alpha.2`。旧版验收报告、回放基线及摘要继续指向原始归档。
 
-- `rebuild-agent-modeling-workflow` 在六个现有工具中增加可选的建模工作流。`blender-modeling` 预设接入原生知识目录、按需阅读和可选预载。Web 和 Desktop 通过各自的 `DSH_BLENDER_MODELING_ROLLOUT` 显式启用，默认关闭。
+- `rebuild-agent-modeling-workflow` 在六个现有工具中增加可选的建模工作流。`blender-modeling` 预设接入原生知识目录、按需阅读和可选预载。Web 和 Desktop 可分别通过 `modelingTrialVersion` 显式试用，默认关闭。`DSH_BLENDER_MODELING_ROLLOUT` 优先。`blender_session` 会报告实际注册和可用动作数。
+- 无 GUI 时可读取九类本地帮助。`blender_run` 新增显式 `modeling_batch` 后台批次，在独立空场景生成工程和逐步回执。未捕获的 Python 异常会使作业失败，终态 `wait` 包含精简结果。
+- `gate_plan` 可冻结验收范围。复核时报告缺件和未批准例外。`visualreport_report` 支持有界平移、前后版误差和保留视角自检。`deliver_verify` 可按 `required_files` 重读多格式交付物，保留外部校验失败。
 - `blender_op` 支持 62 个受控动作（8 H + 48 P + 6 C），分别用于任务账本、场景建模和无会话计算。8.3 已接入 `modeling_box_create`。`op=catalog` 配合 `args={"family":"modeling"}` 可查当前可用能力。可调效果、直接几何、网格修复、减面、雕刻、重拓扑与几何节点共用版本 1 回执。8.8 的五个首方计划使用受监督的独占通道，批量白模显式指定 `cleanup:false`。
 - 任务账本、验收与证据使用版本 1。`contracts/source/modeling.json` 由集成负责人通过 `node scripts/gen.mjs` 生成投影。写入使用 WritePlan、共享协调与范围检查点，失败时保留 `compensated` 或 `needs_recovery` 状态。只读面板区分任务完成和交付判定，覆盖不足、证据失效或缺少可信人工决定时继续阻断。两端人工授权来源仍不可用。正式回放、可见 Desktop 界面验收和旧名退役审批仍待完成。详见 `docs/modeling/architecture.md`、`docs/architecture.md` 和 `tests/README.md`。
 

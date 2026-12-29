@@ -205,7 +205,9 @@ Windows 与 Linux 上 Gateway 可以为 agent 拉起一个隔离的 Blender GUI�
 
 ## 建模工作流（实验性，显式开启）
 
-新建模工作流（`blender-modeling` 预设与原生知识目录、任务账本与只读进度视图、最小内核与几何节点动作、评估证据）**默认关闭**，**尚未成为正式推荐入口**（9.11 未执行）。只能由操作者在**该端进程**的环境变量 `DSH_BLENDER_MODELING_ROLLOUT` 中显式开启；DSH Web 与 DSH Desktop 各自按 profile 独立判定，`version` 必须精确等于 `0.4.0-alpha.2`——`0.4.0-alpha.1`、非法 JSON、未知切片或把一端计划写给另一端都会失败关闭并回到旧路径。模型和页面没有开启入口。
+新建模工作流包括 `blender-modeling` 预设、原生知识目录、任务账本、只读进度视图、建模内核与评估。它**默认关闭**，9.11 的推荐入口切换仍待验收。分别核实 DSH Web 和 Desktop 的版本。仅在 `0.4.0-alpha.2` 上，将该端插件配置 `modelingTrialVersion` 填为这个精确版本，重启宿主后新建「Blender 建模」会话。进程环境变量 `DSH_BLENDER_MODELING_ROLLOUT` 优先，即使为空或格式错误也不会改用插件设置。回退时同时清空设置并移除环境变量。模型不能自行开启试用。
+
+离线调用 `blender_session(action="help")` 即可查看 `WORKFLOW` 中的目标版本、注册的技能入口、可识别的当前预设和可用动作数。还要核对模型实际读取的技能。若要在后台新建工程，先从 `blender_run(action="help")` 查询 `modeling_batch` 可用子集。用 `wait` 看终态摘要，缺细节时再 `collect`。交付前用原始 `scope_lock` 复核范围并核对最终文件。
 
 - **安装与启动：** 按上文安装（DSH Web：`dsh plugin --profile <profile> add dsh-blender-plugin@3.1.0-alpha.3` 后重启；DSH Desktop：Plugins 页面安装 bundle，无需重启），重新加载插件后**新建**会话并选择预设 `blender-modeling`（需切片 `2.1`；知识目录与短入口用 `2.2`／`2.3`，可选预载 `2.8` 可能不可用、继续主动读取即可，软指引 `2.9`）。账本动作与只读视图是 Host-local，不要求 Blender 连接；内核与几何节点动作需要 `doctor` 为 `ok` 的 ready GUI 会话。
 - **参数形状与恢复：** 建模动作都是 `blender_op` 的 op，带顶层闭合 `modeling` 对象：任务树 `modeling_task_*`（`modeling_task_create` 的 `requirements {goal, constraints, delivery, acceptance, parameters, budgets}`）、内核 `modeling_observe`／`modeling_bevel_*`／`modeling_boolean_add`、几何节点 `modeling_gn_*`（共享树写入需显式 `shared: true`）、只读评估 `modeling_evaluate`（证据经 `modeling_task_evidence` 登记后再 `modeling_task_complete`）。失败时检查 `failure {code, scene_changed, recovery}`。遇到 `needs_recovery` 先停写并核查现场。旧证据过期时，用 `modeling_task_reopen` 重开、重新评估并用当前 `acceptance_version` 完成。数值预算未标 `hard` 时是可覆盖的 `planned` 计划；截图是软规范，既不阻断也不产生 `pass`。

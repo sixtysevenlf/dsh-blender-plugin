@@ -1,12 +1,12 @@
 # 建模工作流用户指南（实验性，默认关闭）
 
-本指南对应[主变更任务 9.9](../../openspec/changes/rebuild-agent-modeling-workflow/tasks.md) 与 8.9/1.32 的发现整理，说明怎样在 **DSH Web** 与 **DSH Desktop** 上试用新建模工作流：`blender-modeling` 预设与原生知识目录、任务账本与只读进度视图、最小内核与几何节点动作、8.2–8.7 的建模能力、评估证据与恢复。全部能力**默认关闭**，只能由操作者按端（`web` / `desktop` 各自独立 profile）通过进程环境变量显式开启，且要求版本**精确等于** `0.4.0-alpha.2`；当前**不是**正式推荐入口（9.11 未执行）。
+本指南对应[主变更任务 9.9](../../openspec/changes/rebuild-agent-modeling-workflow/tasks.md) 与 8.9/1.32 的发现整理，说明怎样在 **DSH Web** 与 **DSH Desktop** 上试用新建模工作流：`blender-modeling` 预设与原生知识目录、任务账本与只读进度视图、最小内核与几何节点动作、8.2–8.7 的建模能力、评估证据与恢复。完整试用**默认关闭**。操作者分别核实 `web` 和 `desktop` 宿主版本后，可在各自插件设置中启用，也可以用环境变量选择部分能力。完整试用要求 DSH **精确等于** `0.4.0-alpha.2`，9.11 的推荐入口切换尚未执行。
 
 细节与边界以已有指南为准，本文只给用户路径和可执行参数形状：[启用与回退](rollout-and-rollback.md) · [内核调用说明](kernel-guide.md) · [评估与交付门说明](evaluation-guide.md) · [只读视图双端安装与打开](tasks-guide.md) · [早期宿主探针](early-host-probes.md) · [操作教程](../操作教程.md)。
 
 ## 1. 当前状态与证据边界
 
-- **默认关、分 profile、精确版本。** 策略矩阵（[rollout.ts](../../src/modeling/rollout.ts)）中所有切片 `defaultEnabled:false`；`web` 与 `desktop` 各自判定，另一端的计划不会生效；`version` 必须精确为 `0.4.0-alpha.2`，写成 `0.4.0-alpha.1`、`0.4.0-alpha.3`、非法 JSON、未知切片或把一端计划写给另一端都会失败关闭并回到旧路径。模型与页面没有开启入口。
+- **默认关、分 profile、精确版本。** 策略矩阵（[rollout.ts](../../src/modeling/rollout.ts)）中所有切片 `defaultEnabled:false`；`web` 与 `desktop` 各自判定，另一端的计划不会生效；`version` 必须精确为 `0.4.0-alpha.2`，写成 `0.4.0-alpha.1`、`0.4.0-alpha.3`、非法 JSON、未知切片或把一端计划写给另一端都会失败关闭并回到旧路径。模型和任务只读页均不能自行启用。
 - **双端成功凭据（受控联测，无模型推理）。** 同一打包插件在 DSH Web 与 DSH Desktop `0.4.0-alpha.2` 上的真实会话中，两端各完成 **45 次**几何节点 `blender_op` 动作与 **1 次**初始化 `blender_py`（只做基体登记）；评估与任务联测各产生 **19 条**账本事件。Desktop 侧为不可见窗口（`visibleWindow=false`）与隔离凭据下运行。
 - **质量裁定不等于通过。** 上述评估证据的质量裁定为 `degraded`、交付门为 `blocked`；它只证明评估与任务联测链路可走通，**不代表** `pass`、`released` 或成片交付。
 - **界面实际验收仍待办。** 当前可见的 Desktop 干净 profile 启动后停在欢迎／登录页（需本人登录），因此**没有记录**正式的双端可见界面通过，包括右侧栏“建模任务”视图的完整双端真机验收；受控联测与离线夹具都不能替代它。
@@ -15,7 +15,11 @@
 
 ## 2. 启用、切片前置与回退
 
-在**本次宿主进程**启动前设置环境变量 `DSH_BLENDER_MODELING_ROLLOUT`（模型和页面都不能改它）。示例只写一端：
+**完整试用。** 确认实际运行的是 DSH `0.4.0-alpha.2`，在对应端的插件配置中填写 `modelingTrialVersion` 为 `0.4.0-alpha.2`，重启这一端并新建「Blender 建模」会话。插件版本 `3.1.0-alpha.3` 和 DSH 版本要分别核对。其他版本请留空，不能用填入旧版本的方式证明兼容。
+
+**先查实际状态。** 调用 `blender_session(action="help")`，无需连接 Blender。先读 `WORKFLOW` 的 `profile`、`plan`、`source` 和 `target`。再看 `preset=registered`、`current=blender-modeling` 和 `skill=routed`。`current=ptc` 表示仍在原预设，`compat` 表示插件注册了兼容入口，`unknown` 表示无法确认。`target` 来自配置，`skill` 来自插件注册，仍须独立核对宿主版本与当前同名技能正文。完整依赖可用时，`actions=62/62` 由 8 个账本动作、48 个场景动作和 6 个纯计算动作组成。此计数不证明已连接 GUI。
+
+**只试一部分。** 需要精确选择时，在本次宿主进程启动前设置 `DSH_BLENDER_MODELING_ROLLOUT`。设置后它优先于插件配置，空值、格式错误或仅含另一端时均不会自动启用本端。以下每个示例只设置一端。
 
 ```powershell
 # DSH Web 进程：只让 web 选择（4.10 实测使用的计划，不含 8.2–8.7）
@@ -61,7 +65,7 @@ $env:DSH_BLENDER_MODELING_ROLLOUT = '{"web":{"version":"0.4.0-alpha.2","enable":
 | 纯计算曲面／形状（8.7） | `4.1`、`4.2`、`8.7` |
 | 受保护的第一方配方（8.8） | `4.1`、`4.2`、`4.9`、`4.10`、`8.2`、`8.3`、`8.8` |
 
-**回退：** 删去该端 `enable` 中对应切片（或整个环境变量），重启该端进程或新建隔离进程即可回到旧路径；不要删除账本、工程、证据或未知的后续字段，也不要在失败写入后重放旧调用。已写入数据向前兼容。详见[启用与回退](rollout-and-rollback.md)。
+**回退。** 清空 `modelingTrialVersion` 并移除该端进程的 `DSH_BLENDER_MODELING_ROLLOUT`，重启后查看 `WORKFLOW`。只想停用部分功能时，保留环境计划并删去相应切片。保留账本、工程、证据和未知字段。写入失败后先检查现场，避免用旧入口重复写入。详见[启用与回退](rollout-and-rollback.md)。
 
 ## 3. 两端安装与新建会话
 
@@ -85,6 +89,32 @@ await tools.blender_op({ action: 'plan', op: 'catalog', args: { family: 'modelin
 ```
 
 **读取知识（2.2／2.3／2.8／2.9）：** 在会话里让模型经宿主原生 Skill 主动读取入口 `blender-modeling`，再按问题读取相关分册（入口见 [SKILL.md](../../skills/blender-modeling/SKILL.md)）。短入口（2.3）按现象给阅读顺序；可选预载（2.8）在真实宿主上可能返回 `unavailable`（按端降级），此时继续主动读取即可，不要假定知识已预载；软指引（2.9）只把“先自建任务树、主动读分册、关键改形后用 `blender_see` 复核”写进角色与入口，不增加审批、截图或任务树拦截条件。
+
+### 3.1 没有 GUI 时先查帮助，再新建后台工程
+
+`blender_op(op="catalog")` 可查目录。没有 Gateway 或没有就绪会话时，单独查询 `audit_help`、`blockout_help`、`material_help`、`deliver_help`、`asm_help`、`qc_render_help`、`gate_help`、`uv_help` 或 `img_help` 会返回标注来源的本地说明。查询时省略 `args`、`session_id` 和写入选项。`img_digest` 等实际操作仍需要原执行条件。未知名称先查目录。
+
+`blender_run(action="help")` 列出本端允许的后台动作。仅主 Agent 可以提交。以下是 `blender_run` 的一次调用参数，请把 `outdir` 改为本机允许写入的绝对目录。
+
+```json
+{
+  "action": "submit",
+  "kind": "headless",
+  "op": "modeling_batch",
+  "outdir": "D:/Blender/trial",
+  "args": {
+    "steps": [
+      {"id":"body","op":"modeling_box_create","input":{"length_mm":80,"width_mm":40,"height_mm":25,"persistence":"bake"}},
+      {"id":"edge","op":"modeling_bevel_add","input":{"target":{"$ref":"body.affected.0"},"width_mm":2,"segments":3,"angle_deg":30,"persistence":"keep_live"}},
+      {"id":"inspect","op":"modeling_observe","input":{"targets":[{"$ref":"edge.affected.0"}],"view":"evaluated"}}
+    ]
+  }
+}
+```
+
+每批 1 至 32 步，计划最多 16 KiB。可用子集包括长方体、圆柱、棱柱、叠层基体、添加与调整倒角、列出和固化修改器、观察。引用必须来自前面的步骤，改形后要使用新回执中的引用。批次在工厂空场景内顺序执行，不载入现有工程，也不接受脚本、环境或调用者身份。普通 `headless` 脚本仍可独立使用。
+
+保存提交返回的作业 ID，调用 `blender_run(action="wait",id=作业ID)`。等待超时后沿用原 ID，避免重复提交。终态摘要够用时无需再查询，缺少日志或路径时调用 `collect`。成功后在本次新建的 `modeling-<UUID>/result/` 下核对 `model.blend` 和 `receipts.json`，重开工程检查求值几何。步骤失败时独立进程中的中间改动会随进程丢弃。不能把提交成功、退出码或旧目录中的文件当成本次完整产物。
 
 ## 4. 建任务树、登记证据与完成
 
