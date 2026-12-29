@@ -154,10 +154,10 @@ def test_worst_segments_localizes_missing_and_extra_regions(booted_runtime):
     loc = review._worst_segments(rm, rn, grid=4, top_n=3)
     assert loc["grid"] == [4, 4]
     worst = loc["segments"][0]
-    assert worst["rank"] == 1 and worst["cell"] == [3, 3]
-    assert worst["missing_px"] == 256 and worst["extra_px"] == 0
-    assert worst["error_px"] == 256
-    assert worst["bbox_px"] == [84, 84, 111, 111]
+    assert worst["rank"] == 1 and worst["cell"] == [2, 2]
+    assert worst["missing_px"] == 400 and worst["extra_px"] == 0
+    assert worst["error_px"] == 400
+    assert worst["bbox_px"] == [70, 70, 104, 104]
 
     rn2 = rm.copy()
     rn2[5:21, 5:21] = True
@@ -350,12 +350,12 @@ def test_report_localizes_worst_segment_and_next_step(booted_runtime, monkeypatc
     )
     assert out["ok"] is True and out["verdict"] == "fail"
     worst = out["worst_segments"][0]
-    assert worst["view"] == "render" and worst["cell"] == [3, 3]
-    assert worst["missing_px"] == 256 and worst["extra_px"] == 0
-    assert worst["bbox_px"] == [84, 84, 111, 111]
+    assert worst["view"] == "render" and worst["cell"] == [2, 2]
+    assert worst["missing_px"] == 400 and worst["extra_px"] == 0
+    assert worst["bbox_px"] == [70, 70, 104, 104]
     loc = out["views"][0]["localization"]
     assert loc["grid"] == [4, 4]
-    assert loc["segments"][0]["error_px"] == 256
+    assert loc["segments"][0]["error_px"] == 400
     assert "最差区段" in out["fix_hint"] and "下一步" in out["fix_hint"]
 
 

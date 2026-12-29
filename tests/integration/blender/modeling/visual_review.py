@@ -25,7 +25,7 @@ sys.path.insert(0, str(ROOT / "blender" / "python"))
 from dsh_blender_runtime.kernel import offline_bootstrap  # noqa: E402
 
 H, W = 150, 180
-CHECKS, FAILS = [], []
+CHECKS, FAILS, NUM = [], [], {}
 SEQ = [0]
 
 
@@ -246,7 +246,10 @@ def main():
           same_it.get("ok") is True
           and same_it["iteration"]["views"][0]["identical"] is True
           and same_it["iteration"]["views"][0]["status"] == "unchanged"
-          and any("相同" in w for w in (same_it.get("warnings") or [])))
+          and any("相同" in w for w in (same_it.get("warnings") or [])),
+          {"identical": same_it["iteration"]["views"][0]["identical"],
+           "status": same_it["iteration"]["views"][0]["status"],
+           "warnings": same_it.get("warnings")})
     bad_it = api("report", {**base, "render": front, "before": small, "label": "bad_iter"})
     check("D3 incompatible before size degrades and is not a clean pass",
           bad_it.get("ok") is True and bad_it.get("verdict") == "degraded"
