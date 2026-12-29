@@ -230,8 +230,7 @@ describe('blender_run wait terminal feedback (1.56)', () => {
       },
       artifacts: ['/home/alice/out/a.png'],
       logs: {
-        stdout:
-          'Authorization: Bearer abcdefghijklmnop\nAPI_KEY=supersecret123\nnote alice\n',
+        stdout: 'Authorization: Bearer abcdefghijklmnop\nAPI_KEY=supersecret123\nnote alice\n',
         stderr: '',
       },
     })
@@ -351,7 +350,12 @@ describe('blender_run wait/collect runtime feedback (1.56)', () => {
 
   it('unknown job wait and collect return queue_unknown_job without claiming a state', async () => {
     backend.setHandler('POST /job', (body: any) =>
-      response({ ok: false, op: body.op, code: 'queue_unknown_job', error: 'No job has id missing' }),
+      response({
+        ok: false,
+        op: body.op,
+        code: 'queue_unknown_job',
+        error: 'No job has id missing',
+      }),
     )
     for (const action of ['wait', 'collect']) {
       const mark = backend.requests.length

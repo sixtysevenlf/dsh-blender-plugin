@@ -1,5 +1,15 @@
 /** blender_run 的呈现层：作业记录、等待/收集、队列指标、tune 回执。 */
 import { asRecord, text } from '../../contracts/dynamic.js'
+import {
+  COLLECT_ARTIFACT_LIMIT,
+  WAIT_ARTIFACT_LIMIT,
+  compactParsed,
+  isTerminalJobState,
+  redactSummaryText,
+  sizeLabel,
+  summarizeArtifacts,
+  summarizeWaitLogs,
+} from './summary.js'
 
 const LF = String.fromCharCode(10)
 
@@ -19,15 +29,6 @@ function clip(s: string, n = 3000): string {
   return s.length > n ? s.slice(0, n) + ' …' : s
 }
 
-function sizeText(bytes: unknown): string {
-  const n = Number(bytes)
-  if (!(n >= 0)) return '?'
-  if (n < 1024) return String(n) + 'B'
-  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KiB'
-  if (n < 1024 * 1024 * 1024) return (n / 1024 / 1024).toFixed(1) + ' MiB'
-  return (n / 1024 / 1024 / 1024).toFixed(2) + ' GiB'
-}
-
 /**
  * Pass receipts carry manifest paths plus per-pass size/digest metadata only —
  * never pixels. Returns null for a headless summary so the legacy line survives.
@@ -41,7 +42,7 @@ function passesReceipt(parsed: unknown): string[] | null {
   for (const frame of frames.slice(0, 8)) {
     const files = asRecord(frame.passes)
     const parts = Object.keys(files).map(
-      (name) => name + ' ' + sizeText(asRecord(files[name]).bytes),
+      (name) => name + ' ' + sizeLabel(asRecord(files[name]).bytes),
     )
     lines.push(
       '  frame ' +
@@ -65,7 +66,15 @@ function passesReceipt(parsed: unknown): string[] | null {
   return lines
 }
 
-export function formatJob(job: Record<string, unknown>): string[] {
+export interface FormatJobOptions {
+  artifactLimit?: number
+  /** false：仅打印进行中的状态行，不展示尚不成立的结果/产物/错误。 */
+  terminal?: boolean
+}
+
+export function formatJob(job: Record<string, unknown>, options: FormatJobOptions = {}): string[] {
+  const terminal = options.terminal !== false
+  const artifactLimit = options.artifactLimit ?? WAIT_ARTIFACT_LIMIT
   const result = asRecord(job.result)
   const decision = asRecord(job.decision)
   const err = asRecord(job.error)
@@ -97,7 +106,10 @@ export function formatJob(job: Record<string, unknown>): string[] {
         text(decision.reason) +
         (decision.detail ? ' · ' + text(decision.detail) : ''),
     )
+  if (!terminal) return lines
   const passLines = job.result ? passesReceipt(result.parsed) : null
+  const parsedSummary =
+    job.result && result.parsed !== undefined && !passLines ? compactParsed(result.parsed) : null
   if (job.result)
     lines.push(
       'result  exit=' +
@@ -105,9 +117,7 @@ export function formatJob(job: Record<string, unknown>): string[] {
           result.exitCode === null || result.exitCode === undefined ? 'signal' : result.exitCode,
         ) +
         (result.signal ? ' · signal=' + text(result.signal) : '') +
-        (result.parsed !== undefined && !passLines
-          ? ' · parsed=' + clip(JSON.stringify(result.parsed), 1200)
-          : ''),
+        (parsedSummary ? ' · parsed=' + parsedSummary.text : ''),
     )
   if (passLines) lines.push(...passLines)
   const cache = asRecord(result.cache)
@@ -126,16 +136,21 @@ export function formatJob(job: Record<string, unknown>): string[] {
           (cache.corrupt ? ' · corrupt（已删除损坏 entry，按 miss 重渲染）' : ''),
       )
   }
-  const artifacts = Array.isArray(job.artifacts) ? job.artifacts : []
-  if (artifacts.length) {
-    lines.push('artifacts ' + String(artifacts.length) + ' 个')
-    for (const a of artifacts.slice(0, 8)) lines.push('  · ' + text(a))
-    if (artifacts.length > 8) lines.push('  · …另有 ' + String(artifacts.length - 8) + ' 个')
+  const artifacts = summarizeArtifacts(job.artifacts, artifactLimit)
+  if (artifacts.total) {
+    lines.push('artifacts ' + String(artifacts.total) + ' 个')
+    for (const a of artifacts.shown) lines.push('  · ' + a)
+    if (artifacts.omitted > 0) lines.push('  · …另有 ' + String(artifacts.omitted) + ' 个')
   }
   if (job.error)
     lines.push(
-      'error   ' + text(err.code) + ' · stage=' + text(err.stage) + ' · ' + text(err.root_cause),
-      'fix     ' + text(err.fix || '-'),
+      'error   ' +
+        redactSummaryText(err.code, 80) +
+        ' · stage=' +
+        redactSummaryText(err.stage, 80) +
+        ' · ' +
+        redactSummaryText(err.root_cause, 600),
+      'fix     ' + redactSummaryText(err.fix || '-', 600),
     )
   return lines
 }
@@ -155,27 +170,47 @@ export function formatWait(
   waitedMs: unknown,
   timedOut: unknown,
 ): string {
-  const lines = formatJob(job)
-  lines.push(
-    'wait ' +
-      String(waitedMs) +
-      'ms · ' +
-      (timedOut === true
-        ? '仍在 ' +
-          text(job.state) +
-          '（等待超时不取消作业；稍后 action=status 或再加长 action=wait）'
-        : '到达终态 ' + text(job.state)),
-  )
+  const state = text(job.state)
+  const terminal = isTerminalJobState(state)
+  const lines = formatJob(job, { terminal, artifactLimit: WAIT_ARTIFACT_LIMIT })
+  if (!terminal) {
+    lines.push(
+      'wait ' +
+        String(waitedMs) +
+        'ms · 仍在 ' +
+        state +
+        '（未到终态；' +
+        (timedOut === true ? '等待超时不取消作业；' : '') +
+        '稍后 action=status 或再加长 action=wait）',
+    )
+    return lines.join(LF)
+  }
+  const logs = summarizeWaitLogs(job)
+  lines.push(...logs.lines)
+  lines.push('wait ' + String(waitedMs) + 'ms · 到达终态 ' + state)
+  const artifacts = summarizeArtifacts(job.artifacts, WAIT_ARTIFACT_LIMIT)
+  const result = asRecord(job.result)
+  const passLines = job.result ? passesReceipt(result.parsed) : null
+  const parsedTruncated =
+    job.result && result.parsed !== undefined && !passLines
+      ? compactParsed(result.parsed).truncated
+      : false
+  if (logs.truncated || artifacts.omitted > 0 || parsedTruncated)
+    lines.push(
+      'next    blender_run action=collect id=' +
+        text(job.id) +
+        ' 取完整日志/产物清单/完整 parsed（本次 wait 摘要已按上限截取）',
+    )
   return lines.join(LF)
 }
 
 export function formatCollect(job: Record<string, unknown>): string {
   const logs = asRecord(job.logs)
-  const lines = formatJob(job)
+  const lines = formatJob(job, { artifactLimit: COLLECT_ARTIFACT_LIMIT })
   if (logs.stdout && String(logs.stdout).trim())
-    lines.push('--- stdout ---' + LF + clip(String(logs.stdout)))
+    lines.push('--- stdout ---' + LF + clip(redactSummaryText(String(logs.stdout))))
   if (logs.stderr && String(logs.stderr).trim())
-    lines.push('--- stderr ---' + LF + clip(String(logs.stderr)))
+    lines.push('--- stderr ---' + LF + clip(redactSummaryText(String(logs.stderr))))
   if (!logs.stdout && !logs.stderr) lines.push('logs 空（作业还没产出输出）')
   return lines.join(LF)
 }
@@ -242,6 +277,7 @@ export function runHelp(): string {
     '      passes：beauty/depth/normal/object_index/alpha 的非空子集；给出时每帧写 manifest.json，可交给 vision_pass 解码',
     '    headless（跑脚本）：script/script_file/file/outdir/timeout_ms/engine/preload/factory_startup/bootstrap/workdir/include_noise/out_json/args/env/priority',
     '  action=status|wait|collect|cancel id=<jobId>；wait 默认 120s、上限 600s，超时不取消',
+    '  wait 终态含输出件/有效 parsed/受限日志摘要；需要完整日志时用 action=collect（可加 tail=）按需取',
     '  action=list [state=kind=owner=] | action=perf（队列容量与槽位）',
     '  action=tune op=status|analyze|apply|revert|help（旧 blender_run 的 Cycles 分析）',
     '旧工具迁移：blender_rt_headless / blender_rt_job → blender_run action=submit（kind=headless / render）；blender_rt_perf → blender_run action=tune。',
