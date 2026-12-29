@@ -1,13 +1,14 @@
 /**
  * Modeling SDK oneOf branch grouping.
  *
- * Identical shapes merge, strict subsets attach to a maximal superset, and
- * remaining overlapping branches merge into one closed union branch (required
- * keys intersected, properties unioned) instead of expanding every optional
- * subset exponentially. Every payload matches exactly one branch; strict
- * per-action rechecks stay in the runtime argument validator.
+ * Identical shapes merge, strict subsets attach to one maximal superset (legacy
+ * compact shape), and remaining overlapping components partition into exact
+ * key-set closed branches. Exact key sets make every legal payload match
+ * exactly one branch and reject cross-operation mixes such as gn_inspect's
+ * node mixed with gn_create's name. Per-action strict validation still runs in
+ * the runtime argument validator.
  */
-import { canonicalJson, isRecord, mergeBranchSchemas, type RawSchema } from './modeling-schemas.js'
+import { canonicalJson, isRecord, mergeSchemaValue, type RawSchema } from './modeling-schemas.js'
 
 export type BranchRawSchema = RawSchema
 
@@ -16,6 +17,9 @@ export interface KernelBranchGroup {
   readonly schema: BranchRawSchema
   readonly ops: string[]
 }
+
+const MAX_EXACT_OPTIONAL = 10
+const MAX_DISJOINT_BRANCHES = 256
 
 function rawProperties(schema: BranchRawSchema): Record<string, BranchRawSchema> {
   const raw = schema.properties
@@ -100,29 +104,98 @@ function assignStrictSubsets(groups: KernelBranchGroup[]): KernelBranchGroup[] {
   return assigned
 }
 
-function mergeOverlappingGroups(groups: KernelBranchGroup[]): KernelBranchGroup[] {
-  const merged = groups.map((group) => ({
-    shape: group.shape,
-    schema: group.schema,
-    ops: [...group.ops],
-  }))
-  let changed = true
-  while (changed) {
-    changed = false
-    for (let left = 0; left < merged.length && !changed; left += 1) {
-      for (let right = left + 1; right < merged.length; right += 1) {
-        if (!branchesOverlap(merged[left].schema, merged[right].schema)) continue
-        const schema = mergeBranchSchemas([merged[left].schema, merged[right].schema])
-        const ops = [...merged[left].ops]
-        for (const op of merged[right].ops) if (!ops.includes(op)) ops.push(op)
-        merged[left] = { shape: canonicalJson(schema), schema, ops }
-        merged.splice(right, 1)
-        changed = true
-        break
+function overlapComponents(groups: KernelBranchGroup[]): KernelBranchGroup[][] {
+  const seen = new Set<number>()
+  const components: KernelBranchGroup[][] = []
+  for (let start = 0; start < groups.length; start += 1) {
+    if (seen.has(start)) continue
+    const stack = [start]
+    seen.add(start)
+    const component: KernelBranchGroup[] = []
+    while (stack.length > 0) {
+      const current = stack.pop() as number
+      component.push(groups[current])
+      for (let next = 0; next < groups.length; next += 1) {
+        if (seen.has(next)) continue
+        if (!branchesOverlap(groups[current].schema, groups[next].schema)) continue
+        seen.add(next)
+        stack.push(next)
       }
     }
+    components.push(component)
   }
-  return merged
+  return components
+}
+
+function exactKeySets(schema: BranchRawSchema): string[][] {
+  const keys = Object.keys(rawProperties(schema)).sort()
+  const required = new Set(rawRequired(schema))
+  const optional = keys.filter((key) => !required.has(key))
+  if (optional.length > MAX_EXACT_OPTIONAL) {
+    throw new Error('modeling branch exact partition exceeds optional field limit')
+  }
+  const sets: string[][] = []
+  for (let mask = 0; mask < 1 << optional.length; mask += 1) {
+    const chosen = new Set(required)
+    for (let index = 0; index < optional.length; index += 1) {
+      if (mask & (1 << index)) chosen.add(optional[index])
+    }
+    sets.push(keys.filter((key) => chosen.has(key)))
+  }
+  return sets
+}
+
+function exactBranchSchema(
+  keys: readonly string[],
+  properties: Record<string, BranchRawSchema>,
+): BranchRawSchema {
+  const selected: Record<string, BranchRawSchema> = {}
+  for (const key of keys) selected[key] = properties[key]
+  const schema: BranchRawSchema = { type: 'object', additionalProperties: false }
+  if (keys.length > 0) {
+    schema.properties = selected
+    schema.required = [...keys]
+  }
+  return schema
+}
+
+function exactComponentBranches(
+  component: KernelBranchGroup[],
+  schemas: Readonly<Record<string, BranchRawSchema>>,
+  actionOrder: readonly string[],
+): KernelBranchGroup[] {
+  const keyed = new Map<string, { keys: string[]; properties: Record<string, BranchRawSchema> }>()
+  for (const group of component) {
+    const groupProps = rawProperties(group.schema)
+    for (const keys of exactKeySets(group.schema)) {
+      const key = JSON.stringify(keys)
+      const entry = keyed.get(key) ?? { keys, properties: {} }
+      for (const field of keys) {
+        const prop = groupProps[field]
+        entry.properties[field] = Object.hasOwn(entry.properties, field)
+          ? mergeSchemaValue(entry.properties[field], prop)
+          : prop
+      }
+      keyed.set(key, entry)
+    }
+  }
+  const componentOps = component.flatMap((group) => group.ops)
+  const branches: KernelBranchGroup[] = []
+  for (const entry of keyed.values()) {
+    const schema = exactBranchSchema(entry.keys, entry.properties)
+    const ops = componentOps.filter((op) => {
+      const source = schemas[op]
+      if (!source) return false
+      const fullKeys = Object.keys(rawProperties(source)).sort()
+      return JSON.stringify(fullKeys) === JSON.stringify(entry.keys)
+    })
+    branches.push({
+      shape: canonicalJson(schema),
+      schema,
+      ops: [...ops].sort((left, right) => actionOrder.indexOf(left) - actionOrder.indexOf(right)),
+    })
+  }
+  return branches
 }
 
 export function branchGroups(
@@ -130,14 +203,26 @@ export function branchGroups(
   schemas: Readonly<Record<string, BranchRawSchema>>,
   actionOrder: readonly string[],
 ): KernelBranchGroup[] {
-  const unique = uniqueShapeGroups(ops, schemas)
-  const grouped = mergeOverlappingGroups(assignStrictSubsets(unique))
-  return grouped.map((group) => ({
-    ...group,
-    ops: [...group.ops].sort(
-      (left, right) => actionOrder.indexOf(left) - actionOrder.indexOf(right),
-    ),
-  }))
+  const assigned = assignStrictSubsets(uniqueShapeGroups(ops, schemas))
+  const result: KernelBranchGroup[] = []
+  for (const component of overlapComponents(assigned)) {
+    if (component.length === 1) {
+      const group = component[0]
+      result.push({
+        shape: canonicalJson(group.schema),
+        schema: group.schema,
+        ops: [...group.ops].sort(
+          (left, right) => actionOrder.indexOf(left) - actionOrder.indexOf(right),
+        ),
+      })
+      continue
+    }
+    result.push(...exactComponentBranches(component, schemas, actionOrder))
+  }
+  if (result.length > MAX_DISJOINT_BRANCHES) {
+    throw new Error('modeling branch partition exceeds bounded branch limit')
+  }
+  return result
 }
 
 /** Backward-compatible alias used by the kernel SDK surface. */
