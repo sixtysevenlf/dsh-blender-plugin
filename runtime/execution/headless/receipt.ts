@@ -117,11 +117,13 @@ export function buildHeadlessReceipt(r: HeadlessReceiptInput): Record<string, un
     noiseFiltered: r.noiseFiltered,
     reason: r.res.timedOut
       ? 'killed after timeout ' + r.timeoutMs + 'ms'
-      : r.status === 'gpu_required_missing'
-        ? 'gpu required but unavailable'
-        : r.res.exitCode === 0
-          ? null
-          : 'exit code ' + String(r.res.exitCode),
+      : r.res.canceled
+        ? 'canceled'
+        : r.status === 'gpu_required_missing'
+          ? 'gpu required but unavailable'
+          : r.res.exitCode === 0
+            ? null
+            : 'exit code ' + String(r.res.exitCode),
     result: r.result,
     stdout: clipMiddle(r.stdout, 4000, 4000),
     stderr: clipMiddle(r.stderr, 2000, 2000),

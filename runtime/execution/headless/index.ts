@@ -51,6 +51,36 @@ function outcomeFailure(outcome: HeadlessOutcome, runId: string): AvailabilityFa
       '改用 gpu=false/可用设备后重试',
       { runId },
     )
+  if (outcome.failureClass === 'script_error')
+    return jobFailure(
+      'script_error',
+      outcome.failure.lastException ||
+        outcome.failureHint ||
+        'headless script raised an uncaught exception',
+      '查看 stderr、traceback 与失败分类；修复脚本后重试',
+      {
+        runId,
+        failureClass: outcome.failureClass,
+        exitCode: outcome.res.exitCode,
+        signal: outcome.res.signal,
+      },
+    )
+  if (outcome.failureClass === 'blender_error')
+    return jobFailure(
+      'blender_error',
+      outcome.res.exitCode !== null && outcome.res.exitCode !== undefined
+        ? 'Blender exited with code ' + String(outcome.res.exitCode)
+        : outcome.res.signal
+          ? 'Blender terminated by signal ' + outcome.res.signal
+          : outcome.failureHint || 'Blender exited abnormally',
+      '查看 stderr 尾巴与日志路径，修复后重试',
+      {
+        runId,
+        failureClass: outcome.failureClass,
+        exitCode: outcome.res.exitCode,
+        signal: outcome.res.signal,
+      },
+    )
   if (outcome.expectEval && !outcome.expectEval.ok)
     return jobFailure(
       'script_error',
@@ -116,6 +146,7 @@ function completionRecord(
     resultTruncated: outcome.resultTruncated,
     pathWarnings: outcome.pathWarnings,
     shotsSummary: outcome.shotsSummary,
+    runOk: outcome.runOk,
     ledgerAppend: deps.ledgerAppend,
     jobStore: deps.jobStore,
   })
