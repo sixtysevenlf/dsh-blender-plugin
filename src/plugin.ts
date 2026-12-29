@@ -341,6 +341,16 @@ function registerModelingToolSurface(
   registerModelingReadSurface(ctx, hostProfile, homeLayout, env, modeling?.resolver)
 }
 
+function registerProfileGuidance(ctx: HostContext, config: Config): Activation {
+  const profile = ctx.profileContext?.name
+  const policy = trialPolicy(profile, config?.modelingTrialVersion)
+  const modeling = modelingSelectors(profile, policy.env)
+  const knowledge = registerModelingKnowledge(ctx, modeling)
+  const preset = registerModelingPreset(ctx, modeling, workflowSelectors(profile, policy.env))
+  registerGuidance(ctx, modeling, knowledge)
+  return { policy, knowledge, preset }
+}
+
 export function apply(ctx: HostContext, config: Config): void {
   // 3.2：先从宿主 profile 上下文解析私有 home / 共享 root，并注入子进程环境。
   const hostProfile = resolveHostProfile({
@@ -369,11 +379,7 @@ export function apply(ctx: HostContext, config: Config): void {
   resetDnnHomeCache()
   // v2.2.0：随包 skill 自动注册（可选能力；失败不影响工具面）。
   // 放在 degraded 分支之前 —— 即使 schemastery 解析失败、工具降级，技能内容也仍然可用。
-  const policy = trialPolicy(ctx.profileContext?.name, config?.modelingTrialVersion)
-  const modeling = modelingSelectors(ctx.profileContext?.name, policy.env)
-  const knowledge = registerModelingKnowledge(ctx, modeling)
-  const preset = registerModelingPreset(ctx, modeling)
-  registerGuidance(ctx, modeling, knowledge)
+  const activation = registerProfileGuidance(ctx, config)
   // 3.2：即使 schemastery 不可用也要把用户设置交给网关子进程。
   applyPluginSettings(config)
   // home 是唯一持久数据根：先在 apply() 里幂等创建。失败时带结构化
@@ -459,7 +465,7 @@ export function apply(ctx: HostContext, config: Config): void {
   }
   registerLifecycle(ctx, binding, autoStart, endpointRegistration, disposeRuntimeRpc)
   // 1.4／1.11：有效 profile 与可用 home 上建立受控建模接入点并注入工具选择器。
-  registerModelingToolSurface(ctx, binding, hostProfile, homeLayout, { policy, knowledge, preset })
+  registerModelingToolSurface(ctx, binding, hostProfile, homeLayout, activation)
 }
 
 function registerModelingReadSurface(

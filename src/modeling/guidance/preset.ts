@@ -1,5 +1,5 @@
 import type { HostContext } from '../../host/context.js'
-import type { ModelingSelectors } from '../rollout.js'
+import type { ModelingSelectors, WorkflowSelectors } from '../rollout.js'
 
 interface PresetRow {
   id: string
@@ -9,23 +9,21 @@ interface PresetRow {
   isolate?: Record<string, boolean>
 }
 
-function persona(policy: ModelingSelectors) {
+function persona(policy: ModelingSelectors, workflow?: WorkflowSelectors) {
+  const regularJobs = () => [
+    'Use blender_py only for an authorized, bounded gap. Use blender_run for background jobs and renders, then collect the result. Do not bypass the bridge, access checks, checkpoints or delivery gates with shell commands.',
+  ]
   return {
     prefix: 'You are the Blender modeling agent for DSH, running on {{model}}.',
     suffix: [
       'Work toward the requested use, scale, silhouette, editability and delivery format. State consequential assumptions. Inspect the existing scene and agree on the writable scope before touching user work.',
       'Use run_code to check the native skill listing. When the blender-modeling description offers problem-based reading, load that short router first and read only relevant references from its resource directory. Skip the legacy handbook during startup. If the short entry is absent or unreadable, continue with the runtime catalog and report the gap. Never assume knowledge was preloaded.',
       'Check blender_session for the intended instance and permissions. Use blender_inspect for read-only facts. Discover names, inputs and side effects with the blender_op catalog. Prefer supported operations and keep important controls editable unless the task calls for baking.',
-      ...policy.batchGuidance(
-        () => [
-          'Use blender_py only for an authorized, bounded gap. Use blender_run for background jobs and renders, then collect the result. Do not bypass the bridge, access checks, checkpoints or delivery gates with shell commands.',
-        ],
-        () => [
-          'Start with blender_session action=help. Check the WORKFLOW profile, registered skill entry, current preset and available actions. Confirm the actual skill before use. Keep disabled features off. For a new isolated project without a GUI, check blender_run action=help for the available modeling_batch steps and submit with kind=headless. Use wait on the returned job ID. Use collect only for missing details. Check the final state, outputs and failures.',
-          'Before grading, save the original gate_plan scope_lock and reuse it in gate_run and gate_deliver. Report missing objects and declared exceptions. Never narrow the scope to passing objects. For reference work, compare the same camera before and after with visualreport_report and check held-out views separately. Report this as a single-agent check.',
-          'Use deliver_verify with the exact export manifest or pinned required_files for other formats. Check real command exit states and reopen the saved model. Keep file consistency, quality and release decisions separate. Use blender_py only for an authorized, bounded gap. Do not bypass the bridge, access checks, checkpoints or delivery gates with shell commands.',
-        ],
-      ),
+      ...(workflow?.primitiveActions(regularJobs, () => [
+        'Start with blender_session action=help. Check the WORKFLOW profile, registered skill entry, current preset and available actions. Confirm the actual skill before use. Keep disabled features off. For a new isolated project without a GUI, check blender_run action=help for the available modeling_batch steps and submit with kind=headless. Use wait on the returned job ID. Use collect only for missing details. Check the final state, outputs and failures.',
+        'Before grading, save the original gate_plan scope_lock and reuse it in gate_run and gate_deliver. Report missing objects and declared exceptions. Never narrow the scope to passing objects. For reference work, compare the same camera before and after with visualreport_report and check held-out views separately. Report this as a single-agent check.',
+        'Use deliver_verify with the exact export manifest or pinned required_files for other formats. Check real command exit states and reopen the saved model. Keep file consistency, quality and release decisions separate. Use blender_py only for an authorized, bounded gap. Do not bypass the bridge, access checks, checkpoints or delivery gates with shell commands.',
+      ]) ?? regularJobs()),
       'Stop writes on pause, conflicts or uncertain ownership. Before destructive edits preserve a recovery point. Check evaluated geometry against the request and use blender_see for visual questions. Distinguish evidence from estimates. Report coverage, unresolved failures, degraded results and saved artifacts honestly.',
       ...policy.softNorms(
         () => [],
@@ -49,9 +47,10 @@ function tool(name: string, config?: Record<string, unknown>): PresetRow {
 export function modelingPreset(
   selectors: ModelingSelectors,
   platform: NodeJS.Platform = process.platform,
+  workflow?: WorkflowSelectors,
 ) {
   const plugins: PresetRow[] = [
-    { id: 'persona', name: '@deepseek-ai/dsh-persona', config: persona(selectors) },
+    { id: 'persona', name: '@deepseek-ai/dsh-persona', config: persona(selectors, workflow) },
     tool('registry-ptc'),
     tool('skill'),
     tool(platform === 'win32' ? 'pwsh' : 'bash'),
@@ -90,7 +89,11 @@ type PresetService = {
 
 export type PresetState = 'disabled' | 'pending' | 'registered' | 'unavailable'
 
-export function registerModelingPreset(ctx: HostContext, selectors: ModelingSelectors) {
+export function registerModelingPreset(
+  ctx: HostContext,
+  selectors: ModelingSelectors,
+  workflow?: WorkflowSelectors,
+) {
   let status: PresetState = 'disabled'
   let generation = 0
   selectors.preset(
@@ -121,10 +124,12 @@ export function registerModelingPreset(ctx: HostContext, selectors: ModelingSele
             }
             try {
               scope.effect(() => {
-                registered = registry.register(modelingPreset(selectors)).catch(() => {
-                  warn()
-                  return undefined
-                })
+                registered = registry
+                  .register(modelingPreset(selectors, process.platform, workflow))
+                  .catch(() => {
+                    warn()
+                    return undefined
+                  })
                 return release
               }, 'blender-modeling preset')
               const remove = await registered
