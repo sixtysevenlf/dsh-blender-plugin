@@ -349,8 +349,13 @@ export async function executeOp(
       ? offlineHelpResult(planOp)
       : null
   if (offlineHelp) {
-    const ready = await binding.ensureReady()
-    if (!ready.ok) return offlineHelp
+    // ensureReady may start the supervisor. A reference lookup must never launch a process.
+    try {
+      const health = await binding.client.health()
+      if (health?.ok !== true) return offlineHelp
+    } catch {
+      return offlineHelp
+    }
   } else {
     const unavailable = await ensureGateway(binding, 'gateway_unreachable')
     if (unavailable) return unavailable
