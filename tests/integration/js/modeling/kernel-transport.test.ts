@@ -635,6 +635,159 @@ afterAll(async () => {
   }
 })
 
+const FULL = [
+  '4.1',
+  '4.2',
+  '3.6',
+  '3.7',
+  '4.9',
+  '4.10',
+  '5.10',
+  '6.9',
+  '8.2',
+  '8.3',
+  '8.4',
+  '8.5',
+  '8.6',
+  '8.7',
+  '8.8',
+]
+const COMPUTE = ['4.1', '4.2', '8.7']
+const RECIPES = ['4.1', '4.2', '4.9', '4.10', '8.2', '8.3', '8.8']
+const C_OPS = MODELING_ACTION_DESCRIPTORS.filter((row) => row.owner === 'C').map((row) => row.op)
+const DIRECTORY = { op: 'catalog', args: { family: 'modeling' } }
+const PREVIEW = { op: 'plan_build', session_id: SESSION_ID, args: { dry_run: true } }
+
+async function directoryOps(surface: Surface) {
+  const result = await surface.run('blender_op', DIRECTORY, execMain())
+  const body = asRecord(JSON.parse(String(result.text)))
+  expect(body.family).toBe('modeling')
+  return (body.actions as unknown[]).map((action) => asRecord(action).op)
+}
+
+function previewReply() {
+  return markerReply('plan_build', {
+    op: 'plan_build',
+    ok: true,
+    committed: false,
+    complete: true,
+    failure: null,
+    persistence: null,
+    targets: [],
+    affected: [],
+    observations: [],
+    artifacts: [],
+    domain: { ok: true, dry_run: true },
+  })
+}
+
+describe.each(['web', 'desktop'] as const)(
+  'installed modeling composition via plugin.apply (%s)',
+  (profile) => {
+    it('matches the generated H/P/C surface and removes disabled actions from both directory and execution', async () => {
+      const gateway = await startGateway()
+      const surface = createSurface(gateway, profile, rolloutEnv(profile, FULL))
+      expect(surface.fake.tools.map((tool) => tool.name).sort()).toEqual([...SIX_TOOLS].sort())
+      const expected = MODELING_ACTION_DESCRIPTORS.map((row) => row.op)
+      expect([H_OPS.length, P_OPS.length, C_OPS.length]).toEqual([8, 48, 6])
+      const tool = surface.tool('blender_op')
+      expect(opEnumOf(tool).filter((op) => op.startsWith('modeling_'))).toEqual(expected)
+      expect(await directoryOps(surface)).toEqual(expected)
+      const help = await surface.run(
+        'blender_op',
+        { action: 'help', args: DIRECTORY.args },
+        execMain(),
+      )
+      for (const op of expected) expect(help.text).toContain(op)
+      process.env[KEY] = rolloutEnv(profile, COMPUTE)
+      expect(await directoryOps(surface)).toEqual(C_OPS)
+      for (const args of [readArgs(), { op: 'modeling_task_read', modeling: {} }]) {
+        const result = await surface.run('blender_op', args, execMain())
+        expect(result).toMatchObject({ ok: false, failure: { code: 'unsupported' } })
+      }
+      process.env[KEY] = rolloutEnv(profile, [])
+      expect(await directoryOps(surface)).toEqual([])
+      const closed = await surface.run(
+        'blender_op',
+        { op: 'modeling_shape_help', modeling: {} },
+        execMain(),
+      )
+      expect(closed).toMatchObject({ ok: false, failure: { code: 'unsupported' } })
+      expect(gateway.actCalls).toHaveLength(0)
+    })
+
+    it('executes the fixed compute worker with no kernel or ledger slices', async () => {
+      const gateway = await startGateway()
+      process.env.DSH_BLENDER_GATEWAY_ENTRY = path.join(ARTIFACT_ROOT, 'missing-gateway.js')
+      const surface = createSurface(gateway, profile, rolloutEnv(profile, COMPUTE))
+      expect(await directoryOps(surface)).toEqual(C_OPS)
+      const request = { op: 'modeling_shape_help', modeling: {} }
+      const result = await surface.run('blender_op', request, execMain())
+      const tool = surface.tool('blender_op')
+      expect(violations(tool.output.schema, result)).toEqual([])
+      expect(result).toMatchObject({ ok: true, op: request.op, persistence: null, affected: [] })
+      const blocks = tool.output.render(request, result) as Array<{ text: string }>
+      expect(JSON.parse(blocks[0].text)).toMatchObject({
+        op: request.op,
+        pure: { module: 'shapegen.py' },
+      })
+      expect(gateway.actCalls).toHaveLength(0)
+    })
+
+    it('routes a locked recipe through exclusive proof, then rejects the same name after revocation', async () => {
+      const gateway = await startGateway()
+      const surface = createSurface(gateway, profile, rolloutEnv(profile, RECIPES))
+      gateway.setActImpl(previewReply)
+      const result = await surface.run('blender_op', PREVIEW, execMain())
+      expect(gateway.actCalls).toHaveLength(1)
+      expect(gateway.actCalls[0].code).toContain('_dsh_recipe_entry.execute(')
+      expect(gateway.sessions.getSession(SESSION_ID)?.activePy).toBeFalsy()
+      expect(JSON.parse(String(result.text))).toMatchObject({
+        ok: true,
+        committed: false,
+        op: PREVIEW.op,
+      })
+      expect(violations(surface.tool('blender_op').output.schema, result)).toEqual([])
+      process.env[KEY] = rolloutEnv(
+        profile,
+        RECIPES.filter((id) => id !== '8.8'),
+      )
+      const closed = await surface.run('blender_op', PREVIEW, execMain())
+      expect(JSON.parse(String(closed.text))).toMatchObject({
+        ok: false,
+        failure: { code: 'unsupported' },
+      })
+      expect(gateway.actCalls).toHaveLength(1)
+    })
+
+    it('reserves all five names even when no P binding can be built at registration time', async () => {
+      const gateway = await startGateway()
+      process.env.DSH_BLENDER_GATEWAY_ENTRY = path.join(ARTIFACT_ROOT, 'missing-gateway.js')
+      const surface = createSurface(gateway, profile, rolloutEnv(profile, RECIPES))
+      expect(opEnumOf(surface.tool('blender_op'))).not.toContain('modeling_observe')
+      for (const op of [
+        'blockout_base',
+        'blockout_batch',
+        'shape_revolve',
+        'plan_build',
+        'pipe_run',
+      ]) {
+        const result = await surface.run(
+          'blender_op',
+          { op, args: {}, session_id: SESSION_ID },
+          execMain(),
+        )
+        expect(result.envelope, op).toMatchObject({ op, verdict: 'fail' })
+        expect(JSON.parse(String(result.text))).toMatchObject({
+          ok: false,
+          failure: { code: 'unsupported' },
+        })
+      }
+      expect(gateway.actCalls).toHaveLength(0)
+    })
+  },
+)
+
 describe('kernel transport readiness and registration', () => {
   it('requires the real packaged runtime and kernel implementation before exposing P actions', () => {
     const real = resolveKernelReadiness()
