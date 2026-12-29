@@ -82,7 +82,23 @@ def _scope_target(g, snapshot):
 
 
 def _scope_targets(sp, snapshot):
-    return {g["id"]: _scope_target(g, snapshot) for g in sp.get("gates") or []}
+    """Match the default audit picker while preserving explicitly required objects."""
+    targets = {}
+    hidden = set((snapshot or {}).get("hidden_meshes") or [])
+    for gate in sp.get("gates") or []:
+        target = _scope_target(gate, snapshot)
+        args = gate.get("args") or {}
+        wrapper = args.get("objects") if isinstance(args.get("objects"), dict) else {}
+        include_hidden = wrapper.get("include_hidden", args.get("include_hidden", False))
+        if (hidden and not include_hidden and target["kind"] in ("scene_default", "collection")
+                and target["requested"] is not None
+                and gate.get("op") in ("audit_measure", "audit_connectivity", "audit_gate")):
+            excluded = sorted(set(target["requested"]) & hidden)
+            if excluded:
+                target["requested"] = sorted(set(target["requested"]) - hidden)
+                target["filtered_hidden"] = excluded
+        targets[gate["id"]] = target
+    return targets
 
 
 def _scope_receipt_coverage(op, receipt):
@@ -202,7 +218,7 @@ def _scope_build_acceptance(sp, targets, effective_map, snapshot):
         "scope": scope_decl,
         "objects": sorted(objects) if objects is not None else None,
         "count": len(objects) if objects is not None else None,
-        "digest": (_scope_sha256({"scope": scope_decl, "objects": sorted(objects)})
+        "digest": (_scope_sha256({"scope": scope_decl, "objects": sorted(objects) if objects is not None else None})
                    if (scope_decl is not None or objects is not None) else None),
     }
     if resolution is not None:

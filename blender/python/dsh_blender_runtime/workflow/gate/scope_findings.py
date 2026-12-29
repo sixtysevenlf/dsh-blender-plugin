@@ -25,6 +25,10 @@ def _scope_nested_findings(targets, effective_map, phase):
         for gj, sj in comparable:
             if gi == gj or not si or not sj:
                 continue
+            # An implicit visibility filter is a documented difference between audit operators.
+            # An explicit acceptance set still checks these names separately.
+            if si < sj and (sj - si) <= set(targets[gi].get("filtered_hidden") or []):
+                continue
             if si < sj and (best is None or len(sj) > len(best[1])):
                 best = (gj, sj)
         if best:
