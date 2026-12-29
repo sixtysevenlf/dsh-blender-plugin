@@ -5,6 +5,7 @@ import {
   type KernelModelingSurface,
 } from '../../contracts/modeling-op.js'
 import { isPlainRecord } from './registry.js'
+import { rejectedReceipt } from './receipt.js'
 import type { OperatorSelectors } from '../rollout.js'
 
 /** Keep separate route authority for tasks, scene operators and fixed compute handlers. */
@@ -12,8 +13,10 @@ export function composeOperatorSurface(
   base: ModelingOpBinding | undefined,
   pure: ModelingOpBinding | undefined,
   selectors: OperatorSelectors,
+  recipe?: ModelingOpBinding['recipe'],
 ): ModelingOpBinding | undefined {
-  if (!base && !pure) return undefined
+  // Reserve configured recipes even if the scene kernel is absent at startup.
+  if (!base && !pure && !recipe) return undefined
   const computed = new Set(pure?.ops ?? [])
   const scene = base?.kernel
   const compute = pure?.kernel
@@ -26,6 +29,7 @@ export function composeOperatorSurface(
   return {
     ops: [...new Set([...(base?.ops ?? []), ...computed])],
     ...(scene || compute ? { kernel: surface } : {}),
+    ...(recipe ? { recipe } : {}),
     availableOps: () => [
       ...selectors.taskInvocation(
         () => [],
@@ -36,12 +40,14 @@ export function composeOperatorSurface(
     invoke(args, exec) {
       const target = typeof args.op === 'string' && computed.has(args.op) ? pure : base
       if (target) return target.invoke(args, exec)
-      return pure!.invoke(args, exec)
+      return Promise.resolve(
+        rejectedReceipt(typeof args.op === 'string' ? args.op : '', 'unsupported'),
+      )
     },
     render(value) {
       const target =
         isPlainRecord(value) && typeof value.op === 'string' && computed.has(value.op) ? pure : base
-      return (target ?? pure!).render(value)
+      return (target ?? pure)?.render(value) ?? []
     },
   }
 }

@@ -25,10 +25,12 @@ function legacyOpTool(ctx: HostContext, binding: GatewayBinding) {
 function buildOpTool(ctx: HostContext, binding: GatewayBinding, modeling?: ModelingOpBinding) {
   const legal = modeling ? legalModelingOps(modeling.ops) : []
   const kernel = modeling?.kernel
-  if (!modeling || (!kernel && legal.length === 0)) return legacyOpTool(ctx, binding)
+  if (!modeling || (!kernel && legal.length === 0 && !modeling.recipe))
+    return legacyOpTool(ctx, binding)
   if (kernel) {
     const legalKernel = kernel.legalOps()
-    if (legal.length === 0 && legalKernel.length === 0) return legacyOpTool(ctx, binding)
+    if (legal.length === 0 && legalKernel.length === 0 && !modeling.recipe)
+      return legacyOpTool(ctx, binding)
     const allLegal = [...legal, ...legalKernel]
     return vKernelModelingOpTool(legal, kernel, {
       description: DESCRIPTION,

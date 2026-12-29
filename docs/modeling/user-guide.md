@@ -32,7 +32,13 @@ $env:DSH_BLENDER_MODELING_ROLLOUT = '{"web":{"version":"0.4.0-alpha.2","enable":
 $env:DSH_BLENDER_MODELING_ROLLOUT = '{"desktop":{"version":"0.4.0-alpha.2","enable":["2.1","2.2","2.3","2.8","2.9","4.1","4.2","3.6","3.7","3.8","3.9","3.10","4.9","4.10","5.10","6.9"]}}'
 ```
 
-上面是实测使用的完整计划（含全部已接入切片），**不是默认值**。各能力按累计前置开启，缺少前置只关闭依赖它的能力，不会报错也不会隐式打开上游：
+前两段 Web 示例分别展示基础联测配置和迁移能力配置。要在对应端同时启用 62 个建模动作及受保护配方，可使用下面的配置。这里以 Web 为例，Desktop 需单独设置 `desktop`。实际可用动作还取决于安装内容和本机依赖。
+
+```powershell
+$env:DSH_BLENDER_MODELING_ROLLOUT = '{"web":{"version":"0.4.0-alpha.2","enable":["4.1","4.2","3.6","3.7","3.8","3.9","3.10","4.9","4.10","5.10","6.9","8.2","8.3","8.4","8.5","8.6","8.7","8.8"]}}'
+```
+
+各能力按下表中的累计前置开启，缺少前置不会隐式打开上游。
 
 | 能力 | 需要在该端 `enable` 中同时包含 |
 | --- | --- |
@@ -53,6 +59,7 @@ $env:DSH_BLENDER_MODELING_ROLLOUT = '{"desktop":{"version":"0.4.0-alpha.2","enab
 | 网格修复／减面（8.5） | `4.1`、`4.2`、`4.9`、`4.10`、`8.5` |
 | 雕刻／重拓扑（8.6） | `4.1`、`4.2`、`4.9`、`4.10`、`8.6` |
 | 纯计算曲面／形状（8.7） | `4.1`、`4.2`、`8.7` |
+| 受保护的第一方配方（8.8） | `4.1`、`4.2`、`4.9`、`4.10`、`8.2`、`8.3`、`8.8` |
 
 **回退：** 删去该端 `enable` 中对应切片（或整个环境变量），重启该端进程或新建隔离进程即可回到旧路径；不要删除账本、工程、证据或未知的后续字段，也不要在失败写入后重放旧调用。已写入数据向前兼容。详见[启用与回退](rollout-and-rollback.md)。
 
@@ -192,6 +199,19 @@ const after = await call('modeling_observe', { targets: [target4], view: 'evalua
 - **共享节点树写入必须显式 `shared: true`：** 默认每对象私有树；对多个对象共用的树做结构写时省略 `shared` 会被拒 `scope_forbidden`（`rejected_before_write`）；加 `shared: true` 才放行。不同对象各自的实例控制值用 `modeling_gn_value` 单独设置，互不影响。
 - **常见拒绝（不产生半写）：** `input_is_linked`（给已连线输入端口设默认值）、`out_of_range`（超出暴露控制声明的范围）、`modeling_revision_conflict`（用了旧修订，详情给 `expected_revision`／`current_revision`）、`modeling_resource_missing`（引用已删除或已被消费）、`scope_forbidden`／`scope_conflict`（写范围或共享范围不满足）、`modeling_invalid_order`（非栈首固化或非空栈直接 bake add）、`modeling_recovery_required`（状态不明，停止后续写入）。失败统一带 `failure:{code, scene_changed, recovery}`；`scene_changed` 为 `false`／`true`／`"unknown"`，`recovery` 为 `rejected_before_write`／`compensated`／`needs_recovery`。
 
+### 受保护的第一方配方
+
+启用 8.8 后，`blockout_base`、`blockout_batch`、`shape_revolve`、`plan_build`、`pipe_run` 仍用原有计划名和 `args`。这五个名称独立于 62 个 `modeling_*` 动作。每次调用都要明确提供 `session_id`，由宿主核验调用者、会话和独占写授权。已绑定的配方如遇运行时缺件或开关撤销，会明确拒绝，不会改走旧计划写入。启动时从未启用该分片的用户继续使用原有计划。
+
+```js
+// 在已加载计划的会话中预览，核对回执中的 committed 为 false。
+const preview = await tools.blender_op({
+  op: 'plan_build', session_id: SESSION, args: { dry_run: true },
+})
+```
+
+只有 `plan_build` 和 `pipe_run` 支持 `dry_run:true`。受保护的 `pipe_run` 只允许明确列入清单的查询步骤，不能转发任意模块或自动固化几何。白模批量生成需要在场景中保留对象时应显式使用 `cleanup:false`。出现 `needs_recovery` 时先停写，核对现场和资源修订后再操作。
+
 ## 6. 评估证据、任务联测与恢复
 
 `modeling_evaluate` 是只读评估动作（需启用 6.9 前置），为指定任务与验收版本记录当前对象的几何观察与独立质量判定：
@@ -235,7 +255,7 @@ await tools.blender_op({ action: 'plan', op: 'modeling_task_complete', modeling:
 | 现象 | 检查与处理 |
 | --- | --- |
 | 预设列表没有 `blender-modeling` | 确认该端进程的 `DSH_BLENDER_MODELING_ROLLOUT` 含 `2.1` 且 `version` 精确为 `0.4.0-alpha.2`；重新加载插件后**新建**会话 |
-| `blender_op` 看不到 `modeling` 动作 | 先用 `action=help` 或 `op=catalog, args:{family:'modeling'}` 看当前实际启用能力；再检查该端计划是否同时含 `4.1`、`4.2`（内核/效果/立即几何/join/网格/雕刻还需 `4.9`、`4.10` 与对应 `8.2`–`8.6`；纯计算需 `8.7`；GN 需 `5.10`；评估需 `3.6`、`3.7`、`6.9`）；版本或格式不符会失败关闭 |
+| `blender_op` 看不到 `modeling` 动作 | 先用 `action=help, args:{family:'modeling'}` 或 `op=catalog, args:{family:'modeling'}` 看当前实际启用能力；再检查该端计划是否同时含 `4.1`、`4.2`（内核/效果/立即几何/join/网格/雕刻还需 `4.9`、`4.10` 与对应 `8.2`–`8.6`；纯计算需 `8.7`；GN 需 `5.10`；评估需 `3.6`、`3.7`、`6.9`）；版本或格式不符会失败关闭 |
 | `modeling_box_create`／`modeling_effect_*` 被拒 `unsupported` | 确认已启用对应分片（`8.3`／`8.2`）及内核前置，且运行时实现就绪；关闭分片后不会从替代路径继续提供 |
 | 调用被拒 `modeling_invalid_order` | 只对栈首效果调用 `modeling_effect_bake`；`modeling_effect_add` 的 `persistence:'bake'` 只在空栈允许；先读取栈再调整 |
 | 调用被拒 `modeling_task_stale` | 用 `modeling_task_read` 取当前 `acceptance_version` 后再写，不要复用旧版本 |
