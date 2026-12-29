@@ -105,7 +105,7 @@ def test_layers_declare_kernel_and_workflow():
     text = PYPROJECT.read_text(encoding="utf-8")
     assert 'name = "runtime app domains depend on workflow, never on each other"' in text
     assert (
-        'layers = ["pure_modeling | modeling_providers", "animation | assembly | export | geometry | render", '
+        'layers = ["pure_modeling", "animation | assembly | export | geometry | render", '
         '"modeling", "workflow", "kernel"]'
         in text
     )
