@@ -137,6 +137,7 @@ interface HostFixture {
   channel: string
   handler: Handler | null
   addMain(id: string): FixtureAgent
+  emitTool(name: string, args: Record<string, unknown>, agent: FixtureAgent): Promise<void>
   call(
     endpoint: string,
     payload: unknown,
@@ -226,6 +227,14 @@ function createHostFixture(profile: Profile): HostFixture {
       agents.set(id, agent)
       rootMap.set(agent, agent)
       return agent
+    },
+    async emitTool(name, args, agent) {
+      for (const listener of listeners.get('tools/post-execute') ?? [])
+        await listener(
+          { name, arguments: args, agent },
+          { isError: false, value: { ok: true } },
+          async () => ({ kind: 'accept' }),
+        )
     },
     async call(endpoint, payload, peer = ownerPeer(), signal) {
       if (!handler) throw new Error('handler was not registered')
@@ -1114,6 +1123,57 @@ describe('evaluation delivery runtime wiring (local fixture, not formal product 
         expect.objectContaining({ findingId: 'finding-1', accepted: false, blocked: true }),
       ]),
     )
+  })
+
+  it.each([
+    ['blender_py', {}],
+    ['blender_session', { action: 'detach' }],
+    ['blender_op', { op: 'blockout_base' }],
+  ] as const)(
+    'invalidates visible delivery on %s without borrowing a new exec',
+    async (tool, args) => {
+      const fixture = createHostFixture('web')
+      const root = fixture.addMain(ROOT_ID)
+      const home = tempHome()
+      const actual = createStack(fixture, home, 'pass')
+      registerRead(fixture, home, actual)
+      const task = await createRootTask(actual.tool, root, '外部改形失效')
+      const domain = expectOk(await evaluateTask(actual, task, root), 'modeling_evaluate')
+      const ids = await submitEvaluation(actual.tool, task, asRecord(domain.evaluation), root)
+      const scope = scopeFor('web')
+      const view = actual.runtime.resolver.providerFor(scope)
+      expect(view?.currentResource(RID_OBJ)?.revision).toBe(1)
+      const calls = actual.state.calls.length
+      await fixture.emitTool(tool, args, root)
+      expect(actual.state.calls).toHaveLength(calls)
+      expect(view?.currentResource(RID_OBJ)).toBeUndefined()
+      expect(actual.runtime.resolver.deliveryFor(scope)?.currentResources).toEqual({})
+      expect(view?.resolveEvidence(task, ids.observationId)?.id).toBe(ids.observationId)
+    },
+  )
+  it('never revives previously invalidated task evidence by evaluating a different task', async () => {
+    const fixture = createHostFixture('desktop')
+    const root = fixture.addMain(ROOT_ID)
+    const home = tempHome()
+    const stack = createStack(fixture, home, 'pass')
+    const first = await createRootTask(stack.tool, root, '第一项')
+    const second = await createRootTask(stack.tool, root, '第二项')
+    const old = asRecord(
+      expectOk(await evaluateTask(stack, first, root), 'modeling_evaluate').evaluation,
+    )
+    const ids = await submitEvaluation(stack.tool, first, old, root)
+    await stack.runtime.kernel.invoke(
+      { op: 'modeling_observe', session_id: SESSION, modeling: {} },
+      { agent: root },
+    )
+    const scope = scopeFor('desktop')
+    expect(
+      stack.runtime.resolver.providerFor(scope)?.currentRuleVersion(first, 'observation'),
+    ).toBeUndefined()
+    expectOk(await evaluateTask(stack, second, root), 'modeling_evaluate')
+    const provider = stack.runtime.resolver.providerFor(scope)
+    expect(provider?.currentRuleVersion(first, 'observation')).toBeUndefined()
+    expect(provider?.resolveEvidence(first, ids.observationId)?.id).toBe(ids.observationId)
   })
 
   it('marks view evidence stale or unverified without borrowing an exec and rejects source swap, revocation and cross-root reads', async () => {
