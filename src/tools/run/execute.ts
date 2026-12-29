@@ -5,6 +5,7 @@
  * 没有同步模式、没有第二个作业工具。tune 保留旧 Cycles 分析（/perf）。
  */
 import { BACKEND_HINT, T } from '../../constants.js'
+import type { ToolFailure } from '../errors.js'
 import type { AvailabilityStage } from '../../contracts/availability.js'
 import { text } from '../../contracts/dynamic.js'
 import { ensureGateway } from '../shared/gateway.js'
@@ -22,6 +23,29 @@ import {
 } from './presenter.js'
 import { TOOL_ACTION_SETS } from '../action-sets.js'
 import type { GatewayBinding } from '../../host/gateway-binding.js'
+
+/** Only the host composition root can provide a batch compiler. */
+export interface PreparedBatch {
+  request: Record<string, unknown>
+  resultDir: string
+  stillAllowed: () => boolean
+}
+export interface HeadlessBatchBinding {
+  names(): readonly string[]
+  prepare(request: Record<string, unknown>, exec: unknown): PreparedBatch | ToolFailure
+}
+
+export function batchHelp(batch?: HeadlessBatchBinding) {
+  const current = batch?.names() ?? []
+  if (!current.length) return '后台建模批次未启用。用 blender_session(action="help") 核对工作流。'
+  return [
+    '后台建模批次 · 仅主 Agent，在独立空场景中依次执行 1–32 步，不写当前 GUI 或已有工程。',
+    'action=submit kind=headless op=modeling_batch，outdir 为绝对目录，args 为 {steps:[{id,op,input}]}。',
+    '例：{"steps":[{"id":"body","op":"modeling_box_create","input":{"length_mm":80,"width_mm":40,"height_mm":25,"persistence":"bake"}},{"id":"inspect","op":"modeling_observe","input":{"targets":[{"$ref":"body.affected.0"}],"view":"evaluated"}}]}',
+    '引用前一步的 affected.0、modifier 或 stack.0.modifier。用 wait 核实终态，成功后在独立 result 目录读取 model.blend 和 receipts.json。',
+    '当前允许：' + current.join(', '),
+  ].join('\n')
+}
 
 const RENDER_KEYS = [
   'file',
@@ -229,12 +253,51 @@ async function tune(binding: GatewayBinding, args: Record<string, unknown>): Pro
   return { text: 'RUN tune ' + op + ' ' + JSON.stringify(r.result ?? r) }
 }
 
+async function submitBatch(
+  binding: GatewayBinding,
+  args: Record<string, unknown>,
+  exec: unknown,
+  batch?: HeadlessBatchBinding,
+) {
+  if (!batch)
+    return toolError('unsupported', {
+      message: '后台建模批次不可用，未运行脚本。',
+      next_action: '用 blender_session(action="help") 核验本端配置及已注册动作。',
+    })
+  const spec = batch.prepare(args, exec)
+  if ('envelope' in spec) return spec
+  const payload = submitPayload(spec.request)
+  if (typeof payload === 'string')
+    return toolError('invalid_params', {
+      message: payload,
+      next_action: '用 action=help 核对批次参数。',
+    })
+  const unavailable = await ensureGateway(binding, 'gateway_unreachable')
+  if (unavailable) return unavailable
+  if (!spec.stillAllowed())
+    return toolError('scope_forbidden', {
+      message: '等待期间授权或可用动作已变化，未提交。',
+      next_action: '请重新检查配置和会话。',
+    })
+  const body = await postQueue(binding, payload, 60000)
+  if (body.ok !== true) return failureOf(body, 'submit')
+  return {
+    text:
+      formatSubmit(body.job as Record<string, unknown>) +
+      '\n成功后查看 outdir 下的 ' +
+      spec.resultDir,
+  }
+}
+
 export async function executeRun(
   binding: GatewayBinding,
   args: Record<string, unknown>,
+  exec?: unknown,
+  batch?: HeadlessBatchBinding,
 ): Promise<unknown> {
   const action = text(args.action).trim() || (present(args.kind) ? 'submit' : 'list')
-  if (action === 'help') return { text: runHelp() }
+  if (action === 'help') return { text: runHelp() + '\n' + batchHelp(batch) }
+  if (text(args.op).trim() === 'modeling_batch') return submitBatch(binding, args, exec, batch)
   if (!TOOL_ACTION_SETS.blender_run.includes(action))
     return toolError('invalid_params', {
       message: '未知 blender_run action：' + action,
