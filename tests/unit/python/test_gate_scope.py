@@ -6,10 +6,12 @@ uv / material handlers echo the requested objects. They pin the pre-lock and
 automatic scope-alignment behavior that catches post-hoc 50 -> 40 screening.
 """
 import importlib
+import inspect
 import json
 import os
 import sys
 import types
+from pathlib import Path
 
 import pytest
 
@@ -46,23 +48,26 @@ def _names(value):
 
 
 def _install_kernel(monkeypatch, *, all_names=(), mesh_covered=None, mesh_missing=(),
-                    uv_covered=None, measure_covered=None, interference=True):
+                    uv_covered=None, measure_covered=None, interference=True, deliver=None,
+                    hidden_names=()):
     """Fake K.api(addr) with handlers that echo the requested object set.
 
-    ``all_names`` is the fallback when a handler is called with scope=ALL.
-    Optional overrides let tests simulate dropped objects in receipts.
+    ``all_names`` is the default scene universe for unnamed/scene=ALL checks.
+    Optional overrides let tests simulate dropped or hide-filtered objects in receipts.
     """
     calls = []
     all_names = _names(all_names)
+    hidden_names = set(_names(hidden_names))
 
-    def requested(args):
+    def requested(args, *, filter_hidden=False):
         names = _names(args.get("objects"))
-        if names:
-            return names
-        scope = str(args.get("scope") or "").upper()
-        if scope == "ALL":
-            return list(all_names)
-        return []
+        if not names:
+            scope = str(args.get("scope") or "").upper()
+            if scope == "ALL" or all_names:
+                names = list(all_names)
+        if filter_hidden and hidden_names and not args.get("include_hidden"):
+            names = [name for name in names if name not in hidden_names]
+        return names
 
     def audit(sub, args):
         if sub == "mesh":
@@ -71,9 +76,15 @@ def _install_kernel(monkeypatch, *, all_names=(), mesh_covered=None, mesh_missin
                     "count": len(names), "objects": [{"name": n, "state": "pass"} for n in names],
                     "missing": list(mesh_missing or [])}
         if sub == "measure":
-            names = _names(measure_covered) if measure_covered is not None else requested(args)
+            names = (_names(measure_covered) if measure_covered is not None
+                     else requested(args, filter_hidden=True))
             return {"ok": True, "count": len(names), "items": [{"name": n} for n in names],
                     "object_names": names}
+        if sub == "connectivity":
+            names = requested(args, filter_hidden=True)
+            return {"ok": True, "analyzed": True, "object_names": names,
+                    "objects": [{"name": n} for n in names],
+                    "gate": {"ok": True, "state": "pass", "verdict": "pass"}}
         if sub == "scene":
             names = list(all_names) if all_names else requested(args)
             return {"ok": True, "clean": True, "state": "pass", "verdict": "pass", "count": len(names),
@@ -94,6 +105,8 @@ def _install_kernel(monkeypatch, *, all_names=(), mesh_covered=None, mesh_missin
         return {"ok": True, "count": 1, "materials": [{"name": "M", "use_nodes": False}]}
 
     apis = {"workflow.audit": audit, "geometry.uv_tools": uv, "render.material": material}
+    if deliver is not None:
+        apis["export.deliver"] = deliver
 
     def api(addr):
         calls.append(addr)
@@ -521,3 +534,374 @@ def test_explicit_exclusion_report_never_green(gate_module, monkeypatch):
     assert sorted(result["unverified_objects"]) == sorted(BAD10)
     assert any(v["gate"] == "structure" and v["disposition"] == "declared_exception"
                for v in result["scope_audit"]["violations"])
+
+
+class _DeliverStub:
+    """Fake K.api("export.deliver") table recording export / verify subcalls."""
+
+    def __init__(self, export=None, verify=None):
+        self.export = export
+        self.verify = verify
+        self.calls = []
+
+    def _dispatch(self, sub, args=None, **kw):
+        if isinstance(args, str):
+            payload = json.loads(args) if args.strip() else {}
+        else:
+            payload = dict(args or {})
+        payload.update(kw)
+        self.calls.append((sub, payload))
+        if sub == "export":
+            fn = self.export
+        elif sub == "verify":
+            fn = self.verify
+        else:
+            raise LookupError(sub)
+        if fn is None:
+            return {"ok": True}
+        return fn(payload)
+
+    def __call__(self, sub, args=None, **kw):
+        return self._dispatch(sub, args, **kw)
+
+    def __getitem__(self, sub):
+        return lambda args=None, **kw: self._dispatch(sub, args, **kw)
+
+    def call(self, sub, args=None, **kw):
+        return self._dispatch(sub, args, **kw)
+
+
+def _deliver(gate, *args, **kw):
+    return json.loads(gate.gate_deliver(*args, **kw))
+
+
+def _write_receipt(args, *, omit_ok=False, drop=(), ok=True):
+    out_dir = Path(args["dir"])
+    out_dir.mkdir(parents=True, exist_ok=True)
+    name = str(args.get("name") or "model")
+    dropped = set(drop)
+    names = _names(args.get("objects"))
+    objects = [{"name": n, "triangles": 12} for n in names if n not in dropped]
+    manifest = out_dir / (name + "_manifest.json")
+    manifest.write_text(json.dumps({"objects": objects}), encoding="utf-8")
+    (out_dir / (name + ".obj")).write_text("# stub\n", encoding="utf-8")
+    receipt = {"dir": str(out_dir), "objects": objects, "manifest": {"path": str(manifest)}}
+    if not omit_ok:
+        receipt["ok"] = bool(ok)
+    if dropped:
+        receipt["missing_objects"] = sorted(dropped)
+    return receipt
+
+
+def _subs(stub):
+    return [sub for sub, _ in stub.calls]
+
+
+def test_gate_deliver_keeps_legacy_positional_order_and_non_scope_force(gate_module, monkeypatch, tmp_path):
+    params = list(inspect.signature(gate_module.gate_deliver).parameters)
+    assert params[:13] == [
+        "dir", "objects", "scope", "name", "fmt", "spec", "spec_path", "preset", "overrides",
+        "allow_degraded", "force", "reason", "verify",
+    ]
+    stub = _DeliverStub(export=lambda args: _write_receipt(args),
+                        verify=lambda args: {"ok": True})
+    _install_kernel(monkeypatch, all_names=ALL50, deliver=stub)
+
+    # Ordinary (non-scope) failure: historical positional force + reason still allow delivery.
+    fail_spec = {"name": "ordinary", "gates": [
+        {"id": "structure", "op": "audit_mesh", "args": {"objects": ["Part_001"]},
+         "pass_if": "clean == False"}]}
+    forced = _deliver(gate_module, str(tmp_path / "forced"), ["Part_001"], None, "model", "obj",
+                      fail_spec, None, None, None, False, True, "legacy force", False)
+    assert forced["ok"] is True
+    assert forced["verdict"] == "fail"
+    assert forced["forced"] is True
+    assert forced["export_allowed"] is True
+    assert "verification" not in forced
+    assert _subs(stub) == ["export"]
+
+    # Old 10th positional slot is allow_degraded: ordinary skipped gate may deliver degraded.
+    stub.calls.clear()
+    degraded_spec = {"name": "degraded", "gates": [
+        {"id": "structure", "op": "audit_mesh", "args": {"objects": ["Part_001"]},
+         "pass_if": "clean == True", "skip_if_missing": [["missing_key"]]}]}
+    degraded = _deliver(gate_module, str(tmp_path / "degraded"), ["Part_001"], None, "model", "obj",
+                        degraded_spec, None, None, None, True, False, "", False)
+    assert degraded["ok"] is True
+    assert degraded["verdict"] == "degraded"
+    assert degraded["allow_degraded"] is True
+    assert degraded["forced"] is False
+    assert degraded["export_allowed"] is True
+    assert "verification" not in degraded
+    assert _subs(stub) == ["export"]
+
+
+def test_gate_deliver_normal_kernel_export_and_verify(gate_module, monkeypatch, tmp_path):
+    objects = ["Part_001", "Part_002"]
+    out_dir = tmp_path / "deliver"
+    stub = _DeliverStub(
+        export=lambda args: _write_receipt(args),
+        verify=lambda args: {"ok": True},
+    )
+    calls = _install_kernel(monkeypatch, all_names=ALL50, deliver=stub)
+    result = _deliver(gate_module, dir=str(out_dir), objects=list(objects), scope=None,
+                      name="scope_model", fmt="obj", spec=_full_spec(objects), verify=True)
+    assert result["ok"] is True
+    assert result["verdict"] == "pass"
+    assert result["export_allowed"] is True
+    assert result["forced"] is False
+    assert result["verification"]["ok"] is True
+    delivery = result["delivery"]
+    assert Path(delivery["dir"]).resolve() == out_dir.resolve()
+    assert [row["name"] for row in delivery["objects"]] == objects
+    assert Path(delivery["manifest"]["path"]).is_file()
+    assert "export.deliver" in calls
+    assert _subs(stub) == ["export", "verify"]
+    export_args = stub.calls[0][1]
+    assert Path(export_args["dir"]).resolve() == out_dir.resolve()
+    assert sorted(export_args["objects"]) == objects
+    assert export_args["name"] == "scope_model"
+    assert export_args["fmt"] == "obj"
+    assert export_args["require_gate"] is False
+    assert Path(stub.calls[1][1]["path_or_dir"]).resolve() == out_dir.resolve()
+
+
+def test_gate_deliver_blocks_scope_bypasses_before_export(gate_module, monkeypatch, tmp_path):
+    out_dir = tmp_path / "blocked"
+    full_spec = _full_spec(ALL50)
+    full_plan = _plan(gate_module, full_spec)
+    wrong_lock = _plan(gate_module, _full_spec(GOOD40))["scope_lock"]
+    reduced = _broken_spec(GOOD40, BAD10)
+    reduced_with_exception = _broken_spec(GOOD40, BAD10)
+    reduced_with_exception["exceptions"] = [_exception(BAD10)]
+    stub = _DeliverStub(
+        export=lambda args: _write_receipt(args),
+        verify=lambda args: {"ok": True},
+    )
+    _install_kernel(monkeypatch, all_names=ALL50, deliver=stub)
+
+    def assert_blocked(case, **kw):
+        stub.calls.clear()
+        result = _deliver(gate_module, dir=str(out_dir), **kw)
+        assert result.get("ok") is False, (case, result)
+        assert result.get("blocked") is True, (case, result)
+        assert result.get("export_allowed") is not True, (case, result)
+        assert "delivery" not in result, (case, result)
+        assert stub.calls == [], (case, stub.calls)
+        files = sorted(out_dir.rglob("*")) if out_dir.exists() else []
+        assert files == [], (case, files)
+
+    assert_blocked("scope_lock mismatch force", objects=list(ALL50), spec=full_spec,
+                   scope_lock=wrong_lock, force=True, reason="override lock")
+    assert_blocked("scope_lock mismatch allow_degraded", objects=list(ALL50), spec=full_spec,
+                   scope_lock=wrong_lock, allow_degraded=True)
+    assert_blocked("50-to-40 force", objects=list(ALL50), spec=reduced,
+                   force=True, reason="override reduction")
+    assert_blocked("50-to-40 allow_degraded", objects=list(ALL50), spec=reduced_with_exception,
+                   allow_degraded=True)
+    assert_blocked("verify A export B force", objects=["Part_999"], spec=full_spec,
+                   scope_lock=full_plan["scope_lock"], force=True, reason="ship other part")
+
+
+def _receipt_case(gate_module, monkeypatch, tmp_path, spec, export_fn, verify_fn):
+    out_dir = tmp_path / "deliver"
+    stub = _DeliverStub(export=export_fn, verify=verify_fn)
+    _install_kernel(monkeypatch, all_names=ALL50, deliver=stub)
+    result = _deliver(gate_module, dir=str(out_dir), objects=["Part_001", "Part_002"],
+                      scope=None, name="model", fmt="obj", spec=spec, verify=True)
+    return result, stub
+
+
+def test_gate_deliver_rejects_incomplete_export_receipts(gate_module, monkeypatch, tmp_path):
+    spec = _full_spec(["Part_001", "Part_002"])
+    verify_ok = lambda args: {"ok": True}
+
+    missing_ok, stub = _receipt_case(gate_module, monkeypatch, tmp_path, spec,
+                                     lambda args: _write_receipt(args, omit_ok=True), verify_ok)
+    assert "export" in _subs(stub)
+    assert missing_ok.get("ok") is False
+    assert missing_ok.get("export_allowed") is not True
+
+    dropped, stub = _receipt_case(gate_module, monkeypatch, tmp_path, spec,
+                                  lambda args: _write_receipt(args, drop=["Part_002"]), verify_ok)
+    assert "export" in _subs(stub)
+    assert dropped.get("ok") is False
+    assert dropped.get("export_allowed") is not True
+
+    failed, stub = _receipt_case(gate_module, monkeypatch, tmp_path, spec,
+                                 lambda args: _write_receipt(args, ok=False), verify_ok)
+    assert "export" in _subs(stub)
+    assert failed.get("ok") is False
+    assert failed.get("export_allowed") is not True
+
+
+def test_gate_deliver_rejects_unverified_or_raising_verify(gate_module, monkeypatch, tmp_path):
+    spec = _full_spec(["Part_001", "Part_002"])
+    export_ok = lambda args: _write_receipt(args)
+
+    no_ok, stub = _receipt_case(gate_module, monkeypatch, tmp_path, spec,
+                                export_ok, lambda args: {})
+    assert _subs(stub) == ["export", "verify"]
+    assert no_ok.get("ok") is False
+    assert no_ok.get("export_allowed") is not True
+
+    def raising_verify(args):
+        raise RuntimeError("verify exploded")
+
+    raised, stub = _receipt_case(gate_module, monkeypatch, tmp_path, spec, export_ok, raising_verify)
+    assert _subs(stub) == ["export", "verify"]
+    assert raised.get("ok") is False
+    assert raised.get("export_allowed") is not True
+    assert (raised.get("verification") or {}).get("ok") is False
+
+
+class _SnapshotObject:
+    def __init__(self, name, *, visible=True, hide_render=False, hide_viewport=False, selected=False):
+        self.name = name
+        self.type = "MESH"
+        self.data = types.SimpleNamespace(name=name + "Mesh")
+        self.hide_render = hide_render
+        self.hide_viewport = hide_viewport
+        self._visible = visible
+        self._selected = selected
+
+    def visible_get(self):
+        return self._visible
+
+    def select_get(self):
+        return self._selected
+
+
+class _SnapshotViewObjects:
+    def __init__(self, objects, active=None):
+        self._objects = list(objects)
+        self.active = active
+
+    def __iter__(self):
+        return iter(self._objects)
+
+    def __len__(self):
+        return len(self._objects)
+
+    def __getitem__(self, index):
+        return self._objects[index]
+
+
+def _install_snapshot(monkeypatch, objects, *, selected=(), active=None, collections=()):
+    bpy = sys.modules["bpy"]
+    monkeypatch.setattr(bpy, "data",
+                        types.SimpleNamespace(objects=list(objects), collections=list(collections),
+                                              materials=[], meshes=[], scenes=[]),
+                        raising=False)
+    monkeypatch.setattr(bpy, "context",
+                        types.SimpleNamespace(
+                            scene=types.SimpleNamespace(objects=list(objects)),
+                            view_layer=types.SimpleNamespace(
+                                objects=_SnapshotViewObjects(objects, active=active)),
+                            selected_objects=list(selected)),
+                        raising=False)
+
+
+def test_declared_empty_acceptance_scopes_never_pass(gate_module, monkeypatch):
+    objects = ["Cube_A", "Cube_B"]
+    _install_kernel(monkeypatch, all_names=objects)
+    _install_snapshot(monkeypatch, [_SnapshotObject("Cube_A"), _SnapshotObject("Cube_B")],
+                      collections=[types.SimpleNamespace(name="EmptyCol", objects=[], all_objects=[])])
+    baseline = _plan(gate_module, _full_spec(objects))
+    assert baseline["scope_audit"]["state"] == "pass"
+    cases = [
+        ("empty list", []),
+        ("empty objects", {"objects": []}),
+        ("empty collections", {"collections": []}),
+        ("empty collection member", {"collections": ["EmptyCol"]}),
+        ("empty collection name", "EmptyCol"),
+        ("empty selected", "SELECTED"),
+        ("empty selected dict", {"scope": "SELECTED"}),
+    ]
+    for label, scope in cases:
+        spec = _full_spec(objects)
+        spec["scope"] = scope
+        plan = _plan(gate_module, spec)
+        assert plan["scope_audit"]["state"] == "fail", (label, plan["scope_audit"])
+        assert plan["scope_audit"]["violations"], label
+        assert plan["scope_state"] == "fail", label
+        result = _run(gate_module, spec)
+        assert result["ok"] is False, (label, result)
+        assert result["verdict"] == "fail", (label, result)
+        assert result["scope_audit"]["state"] == "fail", (label, result["scope_audit"])
+        assert result["scope_audit"]["violations"], label
+
+
+def test_missing_collection_and_empty_active_fail_closed(gate_module, monkeypatch):
+    objects = ["Cube_A", "Cube_B"]
+    _install_kernel(monkeypatch, all_names=objects)
+    _install_snapshot(monkeypatch, [_SnapshotObject("Cube_A"), _SnapshotObject("Cube_B")],
+                      collections=[types.SimpleNamespace(name="EmptyCol", objects=[], all_objects=[])])
+    cases = [
+        ("missing collection", {"collections": ["NoSuchCol"]}),
+        ("missing collection name", "NoSuchCol"),
+        ("active without mesh", {"scope": "ACTIVE"}),
+        ("active without mesh string", "ACTIVE"),
+    ]
+    for label, scope in cases:
+        spec = _full_spec(objects)
+        spec["scope"] = scope
+        try:
+            plan = _plan(gate_module, spec)
+        except TypeError as exc:
+            pytest.fail("gate_plan raised TypeError for %s: %s" % (label, exc))
+        assert plan["scope_audit"]["state"] == "fail", (label, plan["scope_audit"])
+        assert plan["scope_audit"]["violations"], label
+        assert plan["scope_state"] == "fail", label
+        try:
+            result = _run(gate_module, spec)
+        except TypeError as exc:
+            pytest.fail("gate_run raised TypeError for %s: %s" % (label, exc))
+        assert result["ok"] is False, (label, result)
+        assert result["verdict"] == "fail", (label, result)
+        assert result["scope_audit"]["state"] == "fail", (label, result["scope_audit"])
+        assert result["scope_audit"]["violations"], label
+
+
+def test_default_measure_and_connectivity_ignore_hidden_objects(gate_module, monkeypatch):
+    visible = ["Visible_A", "Visible_B"]
+    hidden_name = "Hidden_C"
+    names = visible + [hidden_name]
+    for label, hidden_kwargs in (
+        ("hide_render", {"visible": True, "hide_render": True}),
+        ("hide_viewport", {"visible": False, "hide_viewport": True}),
+    ):
+        objects = [_SnapshotObject("Visible_A"), _SnapshotObject("Visible_B"),
+                   _SnapshotObject(hidden_name, **hidden_kwargs)]
+        _install_snapshot(monkeypatch, objects)
+        _install_kernel(monkeypatch, all_names=names, hidden_names=[hidden_name])
+        spec = {"name": "default-hidden", "gates": [
+            {"id": "measure", "op": "audit_measure", "args": {"neighbors": False},
+             "pass_if": "ok == True"},
+            {"id": "connectivity", "op": "audit_connectivity", "args": {},
+             "pass_if": "gate['verdict'] == 'pass'"}]}
+        result = _run(gate_module, spec)
+        assert result["ok"] is True, (label, result)
+        assert result["verdict"] == "pass", (label, result)
+        assert result["scope_audit"]["state"] == "pass", (label, result["scope_audit"])
+        assert result["scope_audit"]["violations"] == [], (label, result["scope_audit"]["violations"])
+        assert result["unverified_objects"] == [], label
+
+        declared = dict(spec, scope={"objects": list(names)})
+        denied = _run(gate_module, declared)
+        assert denied["ok"] is False, (label, denied)
+        assert denied["verdict"] == "fail", (label, denied)
+        assert denied["scope_audit"]["state"] == "fail", (label, denied["scope_audit"])
+        assert any(hidden_name in (v.get("objects") or [])
+                   for v in denied["scope_audit"]["violations"]), label
+
+        allowed = {"name": "default-hidden-allowed", "scope": {"objects": list(names)}, "gates": [
+            {"id": "measure", "op": "audit_measure",
+             "args": {"neighbors": False, "include_hidden": True}, "pass_if": "ok == True"},
+            {"id": "connectivity", "op": "audit_connectivity",
+             "args": {"include_hidden": True}, "pass_if": "gate['verdict'] == 'pass'"}]}
+        ok = _run(gate_module, allowed)
+        assert ok["ok"] is True, (label, ok)
+        assert ok["verdict"] == "pass", (label, ok)
+        assert ok["scope_audit"]["state"] == "pass", (label, ok["scope_audit"])
+        assert ok["scope_audit"]["violations"] == [], (label, ok["scope_audit"]["violations"])

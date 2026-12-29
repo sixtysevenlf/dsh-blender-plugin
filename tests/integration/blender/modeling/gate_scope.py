@@ -7,8 +7,10 @@ missing items, pre-lock scope change, declared exceptions (degraded only),
 complete re-review and normal full / legitimate standalone scopes.
 """
 
+import importlib
 import json
 import sys
+import tempfile
 import types
 from pathlib import Path
 
@@ -20,11 +22,15 @@ sys.path.insert(0, str(ROOT / "blender/python"))
 if "dsh_rt_kernel" not in sys.modules:
     sys.modules["dsh_rt_kernel"] = types.ModuleType("dsh_rt_kernel")
 
-from dsh_blender_runtime.workflow.audit.mesh import audit_mesh  # noqa: E402
-from dsh_blender_runtime.workflow.audit.measure import audit_measure  # noqa: E402
-from dsh_blender_runtime.geometry.uv_tools import uv_stats  # noqa: E402
-from dsh_blender_runtime.render.material import material_scan  # noqa: E402
-from dsh_blender_runtime.workflow.gate import gate_plan, gate_run  # noqa: E402
+audit_mesh = importlib.import_module("dsh_blender_runtime.workflow.audit.mesh").audit_mesh
+audit_measure = importlib.import_module("dsh_blender_runtime.workflow.audit.measure").audit_measure
+uv_stats = importlib.import_module("dsh_blender_runtime.geometry.uv_tools").uv_stats
+material_scan = importlib.import_module("dsh_blender_runtime.render.material").material_scan
+gate_module = importlib.import_module("dsh_blender_runtime.workflow.gate")
+gate_plan = gate_module.gate_plan
+gate_run = gate_module.gate_run
+gate_deliver = gate_module.gate_deliver
+deliver_module = importlib.import_module("dsh_blender_runtime.export.deliver")
 
 CUBE_VERTS = [
     (0.0, 0.0, 0.0),
@@ -87,6 +93,8 @@ def _api(addr):
         return _uv
     if addr == "render.material":
         return _material
+    if addr == "export.deliver":
+        return deliver_module.API
     raise LookupError(addr)
 
 
@@ -143,6 +151,10 @@ def plan_spec(spec):
 
 def run_spec(spec, **kw):
     return json.loads(gate_run(spec=spec, **kw))
+
+
+def deliver_spec(spec, **kw):
+    return json.loads(gate_deliver(spec=spec, **kw))
 
 
 def exception_for(objects, gate_id="structure"):
@@ -302,6 +314,68 @@ def declared_exception_degrades_only_and_full_review_passes():
     return {"degraded": res["verdict"], "invalid": invalid["verdict"], "full": ok["verdict"]}
 
 
+def locked_full_export_and_verify():
+    names = ["Cube_A", "Cube_B", "Cube_C"]
+    create_scene(names, [])
+    spec = full_spec(names, names)
+    plan = plan_spec(spec)
+    assert plan["ok"] is True and plan["scope_audit"]["state"] == "pass"
+    assert plan["scope_lock"]["acceptance"]["objects"] == sorted(names)
+    out_dir = Path(tempfile.mkdtemp(prefix="gate_scope_deliver_"))
+    CALLS.clear()
+    res = deliver_spec(spec, scope_lock=plan["scope_lock"], dir=str(out_dir),
+                       objects=list(names), name="scope_model", fmt="obj", verify=True)
+    assert res["ok"] is True, res
+    assert res["verdict"] == "pass", res
+    assert res["export_allowed"] is True
+    assert res["forced"] is False and res["allow_degraded"] is False
+    assert res["verification"]["ok"] is True, res.get("verification")
+    assert res["gate"]["scope_audit"]["state"] == "pass"
+    delivery = res["delivery"]
+    assert delivery["ok"] is True
+    assert Path(delivery["dir"]).resolve() == out_dir.resolve()
+    assert sorted(row["name"] for row in delivery["objects"]) == sorted(names)
+    assert Path(delivery["manifest"]["path"]).is_file()
+    files = sorted(path.name for path in out_dir.iterdir())
+    assert "scope_model.obj" in files and "scope_model_manifest.json" in files, files
+    assert ("api", "export.deliver") in CALLS
+    return {"verdict": res["verdict"], "verified": res["verification"]["ok"],
+            "objects": len(delivery["objects"])}
+
+
+def missing_part_export_rejected():
+    names = ["Cube_A", "Cube_B", "Cube_C"]
+    create_scene(names, [])
+    spec = full_spec(names, names)
+    plan = plan_spec(spec)
+    removed = names[-1]
+    bpy.data.objects.remove(bpy.data.objects[removed], do_unlink=True)
+    bpy.context.view_layer.update()
+    out1 = Path(tempfile.mkdtemp(prefix="gate_scope_missing_"))
+    blocked = deliver_spec(spec, scope_lock=plan["scope_lock"], dir=str(out1),
+                           objects=list(names), name="scope_model", fmt="obj",
+                           force=True, reason="deliver missing part")
+    assert blocked.get("ok") is False, blocked
+    assert blocked.get("blocked") is True, blocked
+    assert blocked.get("export_allowed") is not True, blocked
+    assert list(out1.iterdir()) == [], list(out1.iterdir())
+
+    create_scene(names, [])
+    plan2 = plan_spec(full_spec(names, names))
+    out2 = Path(tempfile.mkdtemp(prefix="gate_scope_ghost_"))
+    ghost = deliver_spec(spec, scope_lock=plan2["scope_lock"], dir=str(out2),
+                         objects=list(names) + ["Ghost_Part"], name="scope_model", fmt="obj",
+                         force=True, reason="deliver ghost part")
+    assert ghost.get("ok") is False, ghost
+    assert ghost.get("export_allowed") is not True, ghost
+    delivery = ghost.get("delivery") or {}
+    assert (ghost.get("blocked") is True
+            or "Ghost_Part" in (delivery.get("missing_objects") or [])), ghost
+    return {"removed": removed, "blocked": blocked.get("blocked") is True,
+            "ghost_blocked": ghost.get("blocked") is True,
+            "ghost_missing": delivery.get("missing_objects")}
+
+
 def declared_scope_requires_full_group():
     create_scene(GOOD40, BAD10)
     spec = {"name": "declared", "scope": {"objects": ALL50}, "gates": [
@@ -357,6 +431,8 @@ def main():
         raise RuntimeError("requires a fresh Blender 4.2 background process with assertions enabled")
     cases = {
         "normal_full_path": normal_full_path,
+        "locked_full_export_and_verify": locked_full_export_and_verify,
+        "missing_part_export_rejected": missing_part_export_rejected,
         "original_incident_50_to_40_without_lock": original_incident_50_to_40_without_lock,
         "pre_lock_blocks_post_hoc_reduction_and_scope_change": pre_lock_blocks_post_hoc_reduction_and_scope_change,
         "missing_items_detected": missing_items_detected,
