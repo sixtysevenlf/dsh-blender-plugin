@@ -144,6 +144,11 @@ describe('rollout ownership enforced by the real host lint policy', () => {
         'workflowSelectors(profile).externalFence(legacy, next)',
         'workflowSelectors(profile).kernelActions(legacy, next)',
         'workflowSelectors(profile).primitiveActions(legacy, next)',
+        'workflowSelectors(profile).effectActions(legacy, next)',
+        'workflowSelectors(profile).joinActions(legacy, next)',
+        'workflowSelectors(profile).meshActions(legacy, next)',
+        'workflowSelectors(profile).sculptActions(legacy, next)',
+        'workflowSelectors(profile).pureActions(legacy, next)',
         'workflowSelectors(profile).viewEvidence(legacy, next)',
       ].join('\n'),
       { filePath: 'src/plugin.ts' },
@@ -189,6 +194,13 @@ it.each([
   'if (workflowSelectors(profile).kernelActions(legacy, next)) register()',
   'if (workflowSelectors(profile).primitiveActions(legacy, next)) register()',
   'const enabled = workflowSelectors(profile).primitiveActions(() => true, () => false)',
+  'if (workflowSelectors(profile).effectActions(legacy, next)) register()',
+  'const enabled = workflowSelectors(profile).effectActions(() => true, () => false)',
+  'while (workflowSelectors(profile).joinActions(legacy, next)) register()',
+  'workflowSelectors(profile).meshActions(legacy, next) ? chooseNew() : stayOld()',
+  'const active = policy.sculptActions(() => false, () => true)',
+  'if (workflowSelectors(profile).pureActions(() => false, () => true)) register()',
+  'const enabled = workflowSelectors(profile).pureActions(() => true, () => false)',
   'while (workflowSelectors(profile).viewEvidence(legacy, next)) register()',
 ])('rejects policy branching at the Host boundary: %s', async (source) => {
   const lint = new ESLint({ cwd: pkgPath() })
@@ -215,7 +227,12 @@ it('publishes per-target exact candidate versions only for declared slices', () 
     '5.10',
     '6.7',
     '6.9',
+    '8.2',
     '8.3',
+    '8.4',
+    '8.5',
+    '8.6',
+    '8.7',
   ])
   for (const row of modelingMatrix.slices) {
     for (const target of ['web', 'desktop'] as const) {
@@ -315,7 +332,24 @@ describe('workflow selectors expose cumulative exact alpha.2 opt-ins', () => {
   const alpha2 = '0.4.0-alpha.2'
   const alpha1 = '0.4.0-alpha.1'
   const routes = [() => 'legacy', () => 'candidate'] as const
-  const full = ['4.1', '4.2', '3.6', '3.7', '3.8', '3.9', '3.10', '4.9', '4.10', '6.7', '8.3']
+  const full = [
+    '4.1',
+    '4.2',
+    '3.6',
+    '3.7',
+    '3.8',
+    '3.9',
+    '3.10',
+    '4.9',
+    '4.10',
+    '6.7',
+    '8.2',
+    '8.3',
+    '8.4',
+    '8.5',
+    '8.6',
+    '8.7',
+  ]
   const envFor = (
     target: 'web' | 'desktop',
     enable: readonly string[],
@@ -338,11 +372,16 @@ describe('workflow selectors expose cumulative exact alpha.2 opt-ins', () => {
       const selectors: WorkflowSelectors = workflowSelectors(target, {})
       expect(Object.isFrozen(selectors)).toBe(true)
       expect(Object.keys(selectors).sort()).toEqual([
+        'effectActions',
         'evaluationEvidence',
         'externalFence',
         'graphActions',
+        'joinActions',
         'kernelActions',
+        'meshActions',
         'primitiveActions',
+        'pureActions',
+        'sculptActions',
         'taskPanel',
         'taskProjection',
         'taskTransport',
@@ -468,6 +507,94 @@ describe('workflow selectors expose cumulative exact alpha.2 opt-ins', () => {
           omitted,
         ).toBe('legacy')
       }
+    },
+  )
+
+  it.each(['web', 'desktop'] as const)(
+    'gates each migrated scene slice independently on %s',
+    (target) => {
+      const other = target === 'web' ? 'desktop' : 'web'
+      const kernel = ['4.1', '4.2', '4.9', '4.10']
+      const slices = [
+        ['effectActions', '8.2'],
+        ['joinActions', '8.4'],
+        ['meshActions', '8.5'],
+        ['sculptActions', '8.6'],
+      ] as const
+      const pick = (profile: string, env: NodeJS.ProcessEnv) => {
+        const s = workflowSelectors(profile, env)
+        return [
+          s.effectActions(...routes),
+          s.joinActions(...routes),
+          s.meshActions(...routes),
+          s.sculptActions(...routes),
+          s.primitiveActions(...routes),
+          s.kernelActions(...routes),
+        ]
+      }
+      for (const [index, [name, slice]] of slices.entries()) {
+        const env = envFor(target, [...kernel, slice])
+        const values = pick(target, env)
+        expect(values[index], name).toBe('candidate')
+        expect(values[4], name + '/primitive').toBe('legacy')
+        expect(values[5], name + '/kernel').toBe('candidate')
+        for (const [otherIndex] of slices.entries()) {
+          if (otherIndex !== index) expect(values[otherIndex], name).toBe('legacy')
+        }
+        expect(pick(other, env)[index], name + '/other').toBe('legacy')
+        for (const omitted of [...kernel, slice]) {
+          expect(
+            pick(
+              target,
+              envFor(
+                target,
+                [...kernel, slice].filter((id) => id !== omitted),
+              ),
+            )[index],
+            name + '/' + omitted,
+          ).toBe('legacy')
+        }
+        expect(
+          pick(target, envFor(target, [...kernel, slice], alpha1))[index],
+          name + '/alpha1',
+        ).toBe('legacy')
+        expect(
+          pick(target, envFor(target, [...kernel, slice, '3.1']))[index],
+          name + '/internal',
+        ).toBe('legacy')
+      }
+    },
+  )
+
+  it.each(['web', 'desktop'] as const)(
+    'gates pureActions on 8.7 plus 4.1 and 4.2 only on %s',
+    (target) => {
+      const other = target === 'web' ? 'desktop' : 'web'
+      const required = ['4.1', '4.2', '8.7']
+      const select = (profile: string, env: NodeJS.ProcessEnv) =>
+        workflowSelectors(profile, env).pureActions(...routes)
+      expect(select(target, envFor(target, required))).toBe('candidate')
+      expect(select(target, envFor(target, [...required, '4.9', '4.10']))).toBe('candidate')
+      expect(select(other, envFor(target, required))).toBe('legacy')
+      for (const omitted of required) {
+        expect(
+          select(
+            target,
+            envFor(
+              target,
+              required.filter((id) => id !== omitted),
+            ),
+          ),
+          omitted,
+        ).toBe('legacy')
+      }
+      for (const only of [['4.1', '4.2', '4.9', '4.10'], ['8.7'], ['4.1', '8.7'], ['4.2', '8.7']]) {
+        expect(select(target, envFor(target, only)), only.join(',')).toBe('legacy')
+      }
+      for (const version of [alpha1, '0.4.0-alpha.3', '0.4.0-alpha.2+local', '0.4.0']) {
+        expect(select(target, envFor(target, required, version)), version).toBe('legacy')
+      }
+      expect(select(target, envFor(target, [...required, '3.1']))).toBe('legacy')
     },
   )
 

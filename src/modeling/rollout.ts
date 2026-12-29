@@ -88,7 +88,12 @@ const alpha2OptIns = new Set<Slice>([
   '5.10',
   '6.9',
   '6.7',
+  '8.2',
   '8.3',
+  '8.4',
+  '8.5',
+  '8.6',
+  '8.7',
 ])
 
 // Preserve the v1 target as the off-state baseline. Trial compatibility is scoped per slice.
@@ -236,7 +241,12 @@ const workflowRequirements = Object.freeze({
   kernelActions: Object.freeze(['4.1', '4.2', '4.9', '4.10'] as const),
   evaluationEvidence: Object.freeze(['4.1', '4.2', '3.6', '3.7', '4.9', '4.10', '6.9'] as const),
   graphActions: Object.freeze(['4.1', '4.2', '4.9', '4.10', '5.10'] as const),
+  effectActions: Object.freeze(['4.1', '4.2', '4.9', '4.10', '8.2'] as const),
   primitiveActions: Object.freeze(['4.1', '4.2', '4.9', '4.10', '8.3'] as const),
+  joinActions: Object.freeze(['4.1', '4.2', '4.9', '4.10', '8.4'] as const),
+  meshActions: Object.freeze(['4.1', '4.2', '4.9', '4.10', '8.5'] as const),
+  sculptActions: Object.freeze(['4.1', '4.2', '4.9', '4.10', '8.6'] as const),
+  pureActions: Object.freeze(['4.1', '4.2', '8.7'] as const),
   viewEvidence: Object.freeze(['4.1', '4.2', '6.7'] as const),
 })
 
@@ -267,7 +277,12 @@ export function workflowSelectors(
     kernelActions: select(workflowRequirements.kernelActions),
     evaluationEvidence: select(workflowRequirements.evaluationEvidence),
     graphActions: select(workflowRequirements.graphActions),
+    effectActions: select(workflowRequirements.effectActions),
     primitiveActions: select(workflowRequirements.primitiveActions),
+    joinActions: select(workflowRequirements.joinActions),
+    meshActions: select(workflowRequirements.meshActions),
+    sculptActions: select(workflowRequirements.sculptActions),
+    pureActions: select(workflowRequirements.pureActions),
     viewEvidence: select(workflowRequirements.viewEvidence),
   })
 }
