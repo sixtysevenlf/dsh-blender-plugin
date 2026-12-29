@@ -1,6 +1,6 @@
 # 建模工作流用户指南（实验性，默认关闭）
 
-本指南对应[主变更任务 9.9](../../openspec/changes/rebuild-agent-modeling-workflow/tasks.md)，说明怎样在 **DSH Web** 与 **DSH Desktop** 上试用新建模工作流：`blender-modeling` 预设与原生知识目录、任务账本与只读进度视图、最小内核与几何节点动作、评估证据与恢复。全部能力**默认关闭**，只能由操作者按端（`web` / `desktop` 各自独立 profile）通过进程环境变量显式开启，且要求版本**精确等于** `0.4.0-alpha.2`；当前**不是**正式推荐入口（9.11 未执行）。
+本指南对应[主变更任务 9.9](../../openspec/changes/rebuild-agent-modeling-workflow/tasks.md) 与 8.9/1.32 的发现整理，说明怎样在 **DSH Web** 与 **DSH Desktop** 上试用新建模工作流：`blender-modeling` 预设与原生知识目录、任务账本与只读进度视图、最小内核与几何节点动作、8.2–8.7 的建模能力、评估证据与恢复。全部能力**默认关闭**，只能由操作者按端（`web` / `desktop` 各自独立 profile）通过进程环境变量显式开启，且要求版本**精确等于** `0.4.0-alpha.2`；当前**不是**正式推荐入口（9.11 未执行）。
 
 细节与边界以已有指南为准，本文只给用户路径和可执行参数形状：[启用与回退](rollout-and-rollback.md) · [内核调用说明](kernel-guide.md) · [评估与交付门说明](evaluation-guide.md) · [只读视图双端安装与打开](tasks-guide.md) · [早期宿主探针](early-host-probes.md) · [操作教程](../操作教程.md)。
 
@@ -10,7 +10,7 @@
 - **双端成功凭据（受控联测，无模型推理）。** 同一打包插件在 DSH Web 与 DSH Desktop `0.4.0-alpha.2` 上的真实会话中，两端各完成 **45 次**几何节点 `blender_op` 动作与 **1 次**初始化 `blender_py`（只做基体登记）；评估与任务联测各产生 **19 条**账本事件。Desktop 侧为不可见窗口（`visibleWindow=false`）与隔离凭据下运行。
 - **质量裁定不等于通过。** 上述评估证据的质量裁定为 `degraded`、交付门为 `blocked`；它只证明评估与任务联测链路可走通，**不代表** `pass`、`released` 或成片交付。
 - **界面实际验收仍待办。** 当前可见的 Desktop 干净 profile 启动后停在欢迎／登录页（需本人登录），因此**没有记录**正式的双端可见界面通过，包括右侧栏“建模任务”视图的完整双端真机验收；受控联测与离线夹具都不能替代它。
-- **8.3 原语仅有声明。** 8.3 的基体原语（例如 `modeling_box_create`）目前只在契约与生成声明中出现，未验收、也不在 `0.4.0-alpha.2` 可开启的切片集合内；**不要当作可用或推荐路径**。基体创建仍用公开 `blender_py` 建对象并调用 `resources.adopt` 登记。
+- **8.2–8.7 已接线，默认关闭。** 可调效果（8.2 `modeling_effect_*`）、立即几何（8.3，含 `modeling_box_create` 等原语与 `modeling_bevel_bake`、切割、着色、法线、独立镜像／阵列）、world-space join（8.4）、网格修复／减面（8.5）、雕刻／重拓扑（8.6）与纯计算曲面／形状（8.7）均已在声明与内核中接线，只有对应分片开启且实现就绪时才会出现在目录与帮助中。公开帮助示例与失败边界已由真实 Blender 4.2.23 后台夹具 `catalog_help_smoke.py` 验证；**没有**在双端 PTC 真机链上逐项实测，不写成双端全路径已通过。
 - **DNN 不在本范围。** 视觉通用模型（DNN）由各自 change 负责，本文不把实验原型命令写成用户路径。
 
 ## 2. 启用、切片前置与回退
@@ -18,8 +18,13 @@
 在**本次宿主进程**启动前设置环境变量 `DSH_BLENDER_MODELING_ROLLOUT`（模型和页面都不能改它）。示例只写一端：
 
 ```powershell
-# DSH Web 进程：只让 web 选择
+# DSH Web 进程：只让 web 选择（4.10 实测使用的计划，不含 8.2–8.7）
 $env:DSH_BLENDER_MODELING_ROLLOUT = '{"web":{"version":"0.4.0-alpha.2","enable":["2.1","2.2","2.3","2.8","2.9","4.1","4.2","3.6","3.7","3.8","3.9","3.10","4.9","4.10","5.10","6.9"]}}'
+```
+
+```powershell
+# 显式启用 8.2–8.7 时的示例（仍只写 web；desktop 同理，不是默认值）
+$env:DSH_BLENDER_MODELING_ROLLOUT = '{"web":{"version":"0.4.0-alpha.2","enable":["2.1","2.2","2.3","2.8","2.9","4.1","4.2","3.6","3.7","4.9","4.10","8.2","8.3","8.4","8.5","8.6","8.7"]}}'
 ```
 
 ```powershell
@@ -42,6 +47,12 @@ $env:DSH_BLENDER_MODELING_ROLLOUT = '{"desktop":{"version":"0.4.0-alpha.2","enab
 | 几何节点图动作（5.10） | `4.1`、`4.2`、`4.9`、`4.10`、`5.10` |
 | 只读评估证据（6.9） | `4.1`、`4.2`、`3.6`、`3.7`、`4.9`、`4.10`、`6.9` |
 | 视图证据关联（6.7） | `4.1`、`4.2`、`6.7` |
+| 可调效果（8.2，`modeling_effect_*`） | `4.1`、`4.2`、`4.9`、`4.10`、`8.2` |
+| 立即几何（8.3，含 `modeling_box_create` 等原语） | `4.1`、`4.2`、`4.9`、`4.10`、`8.3` |
+| world-space join（8.4） | `4.1`、`4.2`、`4.9`、`4.10`、`8.4` |
+| 网格修复／减面（8.5） | `4.1`、`4.2`、`4.9`、`4.10`、`8.5` |
+| 雕刻／重拓扑（8.6） | `4.1`、`4.2`、`4.9`、`4.10`、`8.6` |
+| 纯计算曲面／形状（8.7） | `4.1`、`4.2`、`8.7` |
 
 **回退：** 删去该端 `enable` 中对应切片（或整个环境变量），重启该端进程或新建隔离进程即可回到旧路径；不要删除账本、工程、证据或未知的后续字段，也不要在失败写入后重放旧调用。已写入数据向前兼容。详见[启用与回退](rollout-and-rollback.md)。
 
@@ -52,7 +63,17 @@ $env:DSH_BLENDER_MODELING_ROLLOUT = '{"desktop":{"version":"0.4.0-alpha.2","enab
 - **DSH Web：** `dsh plugin --profile <profile> add dsh-blender-plugin@3.1.0-alpha.2`，装完重启 DSH。若同一会话还要做 Blender 场景动作，另装随包 addon 并 Connect（[操作教程](../操作教程.md) §1.1）。
 - **DSH Desktop：** 在 Plugins 页面安装 bundle `dsh-blender-plugin@3.1.0-alpha.2`，不需要重启 DSH；要跑 Blender 场景动作同样先装随包 addon。
 
-启用 `2.1` 并重新加载插件（Desktop 重启应用、Web 刷新页面）后，**新建会话**的预设列表会出现 `blender-modeling`（显示名“Blender 建模”，order 50）；已有会话保持原预设，不会强行换装。账本动作与只读视图是 Host-local，不要求 Blender 连接；内核与 GN 动作需要 `doctor` 为 `ok` 的 ready GUI 会话（Blender `4.2.23`）。
+启用 `2.1` 并重新加载插件（Desktop 重启应用、Web 刷新页面）后，**新建会话**的预设列表会出现 `blender-modeling`（显示名“Blender 建模”，order 50）；已有会话保持原预设，不会强行换装。账本动作与只读视图是 Host-local，不要求 Blender 连接；内核、效果、立即几何与 GN 动作需要 `doctor` 为 `ok` 的 ready GUI 会话（Blender `4.2.23`），纯计算（8.7）不需要会话。
+
+**发现可用动作：** 在会话里先调用本地帮助，不要背记动作表：
+
+```js
+// 本地帮助与建模族目录：按当前进程实际已启用的分片和实现就绪情况过滤，不启动 Blender
+await tools.blender_op({ action: 'help' })
+await tools.blender_op({ action: 'plan', op: 'catalog', args: { family: 'modeling' } })
+// 单个动作的闭合参数 schema（字段、类型、必填、错误目录）
+await tools.blender_op({ action: 'plan', op: 'catalog', args: { family: 'modeling', op: 'modeling_effect_add' } })
+```
 
 **读取知识（2.2／2.3／2.8／2.9）：** 在会话里让模型经宿主原生 Skill 主动读取入口 `blender-modeling`，再按问题读取相关分册（入口见 [SKILL.md](../../skills/blender-modeling/SKILL.md)）。短入口（2.3）按现象给阅读顺序；可选预载（2.8）在真实宿主上可能返回 `unavailable`（按端降级），此时继续主动读取即可，不要假定知识已预载；软指引（2.9）只把“先自建任务树、主动读分册、关键改形后用 `blender_see` 复核”写进角色与入口，不增加审批、截图或任务树拦截条件。
 
@@ -96,7 +117,7 @@ await tools.blender_op({ action: 'plan', op: 'modeling_task_progress', modeling:
 - `evidence` 结构：`{id, kind, reference, content_sha256, revision_vector, rule_version, coverage}`；`kind` 为 `observation`／`artifact`／`receipt`／`image`，`content_sha256` 为小写 64 位十六进制，`revision_vector` 为非空资源引用数组，`coverage` 为 `complete`／`partial`／`unavailable`。正常路径直接使用 `modeling_evaluate` 回执里的 `domain.evaluation.evidence` 与 `verdict_evidence`（见第 6 节），不要手填摘要或规则版本。
 - 角色：`main` 可创建、分配、完成、重开与改验收；被分配且当前有效的 `sub` 可推进和提交证据；身份由宿主上下文提供，不能自报。每次写都要带**当前** `acceptance_version`，用旧版本会得到 `modeling_task_stale`。子任务未新鲜完成时完成父任务会被拒 `modeling_task_blocked`。
 
-## 5. 混合 live 与 GN：可执行参数形状
+## 5. 混合 live、效果与 GN：可执行参数形状
 
 场景动作都带 `session_id`（已 attach 的 `user-gui:<instance>`），写动作需要已授权写范围。下面在同一个 `run_code` 内先建基体，再做 live 倒角并加几何节点：
 
@@ -110,36 +131,30 @@ const call = async (op, modeling) => {
   return r
 }
 
-// 1) 基体仍用公开 blender_py + resources.adopt 登记（当前没有可用的纯 ops 基体创建）
-const basePy = `
-import bpy, json
-from dsh_blender_runtime.modeling import resources
-mesh = bpy.data.meshes.new('BaseMesh')
-mesh.from_pydata([(0,0,0),(1,0,0),(1,1,0),(0,1,0),(0,0,1),(1,0,1),(1,1,1),(0,1,1)], [], [(0,3,2,1),(4,5,6,7),(0,1,5,4),(1,2,6,5),(2,3,7,6),(3,0,4,7)])
-mesh.update()
-ob = bpy.data.objects.new('Base', mesh)
-bpy.context.scene.collection.objects.link(ob)
-print('BASE ' + json.dumps({'object': resources.adopt(ob, 'object'), 'mesh': resources.adopt(mesh, 'mesh')}))
-`
-const py = await tools.blender_py({ session_id: SESSION, code: basePy, see: false })
-const base = JSON.parse(String(py?.text ?? '').match(/BASE (\{[^\n]+\})/)[1])
+// 1) 切形状基体：启用 8.3 后直接用公开原语，不再需要 blender_py + resources.adopt
+const box = await call('modeling_box_create', {
+  length_mm: 100, width_mm: 100, height_mm: 100, x_mm: 0, y_mm: 0, z_mm: 0,
+  name: 'Base', persistence: 'bake',
+})
+let target = box.affected[0]            // 新对象引用 revision 1；box.created.mesh 为新网格引用
 
-// 2) 最小内核动作：观察 → live Bevel → 调参 → 完整求值观察
-await call('modeling_observe', { targets: [base.object], view: 'base' })
-const added = await call('modeling_bevel_add', {
-  target: base.object, width_mm: 100, segments: 2, angle_deg: 30, persistence: 'keep_live',
+// 2) 可调效果（8.2）：观察 → live Bevel → 调参 → 完整求值观察
+await call('modeling_observe', { targets: [target], view: 'base' })
+const added = await call('modeling_effect_add', {
+  target, effect: 'bevel',
+  parameters: { width_mm: 10, segments: 2, angle_deg: 30 }, persistence: 'keep_live',
 })
-const target2 = added.affected[0]      // 目标对象新引用
-const mod1 = added.domain.modifier     // 修改器引用
-const set = await call('modeling_bevel_set', {
-  target: target2, modifier: mod1, width_mm: 200, segments: 3,
+target = added.affected[0]              // 目标对象新引用
+const bevel = added.modifier            // 修改器引用
+const set = await call('modeling_effect_set', {
+  target, modifier: bevel, parameters: { width_mm: 20 },
 })
-const target3 = set.affected[0]        // 继续用回执返回的新引用与修订
-const observed = await call('modeling_observe', { targets: [target3], view: 'evaluated' })
+target = set.affected[0]                // 继续用回执返回的新引用与修订
+const observed = await call('modeling_observe', { targets: [target], view: 'evaluated' })
 
 // 3) 几何节点（需同时启用 5.10）：先查目录，再建私有树、加节点、暴露控制
 const refOf = (r, kind) => [...(r.targets ?? []), ...(r.affected ?? [])].find((x) => x && x.kind === kind)
-let cur = target3
+let cur = target
 await call('modeling_gn_catalog', { query: 'grid' })
 const created = await call('modeling_gn_create', { target: cur, name: 'GnDemo' })
 cur = refOf(created, 'object') ?? cur
@@ -166,10 +181,16 @@ const target4 = refOf(valued, 'object') ?? cur
 const after = await call('modeling_observe', { targets: [target4], view: 'evaluated' })
 ```
 
-- **内核动作（4.10）：** `modeling_observe {targets, view:'base'|'evaluated'}`（只读）；`modeling_bevel_add {target, width_mm, segments, angle_deg, persistence:'keep_live'|'bake'}`；`modeling_bevel_set {target, modifier, width_mm?, segments?, angle_deg?}`（至少改一项）；`modeling_modifier_list {target}`；`modeling_modifier_move {target, modifier, index}`；`modeling_modifier_enable {target, modifier, enabled}`；`modeling_modifier_remove {target, modifier}`；`modeling_modifier_bake {target, modifier, persistence:'bake'}`；`modeling_boolean_add {target, cutter, operation:'difference'|'union'|'intersect', persistence, consume_cutter?}`（默认 `false`，不暗删输入）。`keep_live` 保留可调修改器，只有显式 `bake` 才固化。
+- **发现（8.9）：** 用第 3 节的 `action=help` 与 `catalog args={family:'modeling'}` 查看当前实际已启用能力；动作的具体字段与错误目录用 `args={family:'modeling', op:'modeling_effect_add'}` 这类查询获取。目录与帮助不需要 Blender 会话。
+- **可调效果（8.2，`modeling_effect_*`）：** 六类 `bevel`／`boolean`／`subdivision_surface`／`solidify`／`mirror`／`array`；`list` 只读，`add`／`set`／`move`／`enable`／`remove`／`bake` 写。`add` 的 `keep_live` 保留可调修改器；`add` 的 `bake` 仅在空栈允许；`set` 只改非空参数子集且至少一项变化；`bake` 仅固化栈首并保留其余栈项。参数单位：`*_mm` 为毫米，`angle_deg` 为度，`index` 从 0 开始。
+- **立即几何（8.3）：** 原语 `modeling_box_create`／`cylinder_create`／`prism_create`／`loft_create`／`stack_create` 创建新对象与网格；`modeling_boolean_cut`／`hole_cut`／`slots_cut`、`modeling_bevel_bake`、`modeling_shade_auto`／`shade_flat`、`modeling_normals_recalc` 直接改基础几何；`modeling_mirror_create`／`array_create` 生成独立对象并保留原对象。全部为 `bake`，不产生可调修改器；需要可调时用 8.2 的 `modeling_effect_add`。
+- **world-space join（8.4）：** `modeling_join_world_space {targets, persistence:'bake', consume_sources:true, name?}`；`targets` 至少 2 个互异对象引用，首项保留身份，后续源对象被消费；旧 `modeling_join` 别名返回 `unsupported`。旧 `geometry.geo.join` 改为保留世界变换，不再丢弃 `matrix_world`（breaking）。
+- **网格修复／减面（8.5）与雕刻（8.6）：** `modeling_mesh_repair {target, actions?, merge_threshold?, eps_area?, max_hole_edges?, persistence:'bake'}`、`modeling_mesh_decimate {target, ratio?/target_tris?, mode?, persistence:'bake'}`；`modeling_sculpt_remesh {target, mode?, voxel_size?, max_cells?, octree_depth?, persistence:'bake'}`、`modeling_sculpt_multires {target, levels, persistence:'keep_live'}`、`modeling_sculpt_displace {target, strokes, use_mask?, persistence:'bake'}`。注意 `merge_threshold`、`eps_area`、`voxel_size`、`strokes[].points/radius` 按**场景单位**（不是毫米）；这些动作改基础拓扑并推进修订，旧拓扑证据过期。
+- **纯计算（8.7）：** `modeling_surface_spec_normalize`／`modeling_surface_mesh_data`／`modeling_shape_plan`／`modeling_shape_draft`／`modeling_shape_draft_check`／`modeling_shape_help` 不需要 `session_id` 与写租约，不产生场景修改或假修订，返回数据与摘要。
+- **最小内核（4.10）：** `modeling_observe {targets, view:'base'|'evaluated'}`（只读）；`modeling_bevel_add {target, width_mm, segments, angle_deg, persistence:'keep_live'|'bake'}`；`modeling_bevel_set {target, modifier, width_mm?, segments?, angle_deg?}`（至少改一项）；`modeling_modifier_list {target}`；`modeling_modifier_move {target, modifier, index}`；`modeling_modifier_enable {target, modifier, enabled}`；`modeling_modifier_remove {target, modifier}`；`modeling_modifier_bake {target, modifier, persistence:'bake'}`；`modeling_boolean_add {target, cutter, operation:'difference'|'union'|'intersect', persistence, consume_cutter?}`（默认 `false`，不暗删输入）。`keep_live` 保留可调修改器，只有显式 `bake` 才固化。
 - **GN 动作（5.10）：** 只读 `modeling_gn_catalog {query?}`、`modeling_gn_inspect {target, node?}`、`modeling_gn_sample {target, tree}`；写 `modeling_gn_create {target, name?}`、`modeling_gn_add {target, node_type, shared?}`、`modeling_gn_property {target, node, property, choice, shared?}`、`modeling_gn_default {target, node, socket, value, shared?}`、`modeling_gn_connect {target, source, destination, shared?}`、`modeling_gn_expose {target, name, socket_type, direction, default_value?, minimum?, maximum?, shared?}`、`modeling_gn_attach {target, tree}`、`modeling_gn_value {target, tree, identifier, value}`。`node_type` 取 `modeling_gn_catalog` 的命中；端口与节点句柄取 `modeling_gn_inspect` 或加节点回执，不要猜测。
 - **共享节点树写入必须显式 `shared: true`：** 默认每对象私有树；对多个对象共用的树做结构写时省略 `shared` 会被拒 `scope_forbidden`（`rejected_before_write`）；加 `shared: true` 才放行。不同对象各自的实例控制值用 `modeling_gn_value` 单独设置，互不影响。
-- **常见拒绝（不产生半写）：** `input_is_linked`（给已连线输入端口设默认值）、`out_of_range`（超出暴露控制声明的范围）、`modeling_revision_conflict`（用了旧修订，详情给 `expected_revision`／`current_revision`）、`modeling_resource_missing`（引用已删除）、`scope_forbidden`／`scope_conflict`（写范围或共享范围不满足）、`modeling_recovery_required`（状态不明，停止后续写入）。失败统一带 `failure:{code, scene_changed, recovery}`；`scene_changed` 为 `false`／`true`／`"unknown"`，`recovery` 为 `rejected_before_write`／`compensated`／`needs_recovery`。
+- **常见拒绝（不产生半写）：** `input_is_linked`（给已连线输入端口设默认值）、`out_of_range`（超出暴露控制声明的范围）、`modeling_revision_conflict`（用了旧修订，详情给 `expected_revision`／`current_revision`）、`modeling_resource_missing`（引用已删除或已被消费）、`scope_forbidden`／`scope_conflict`（写范围或共享范围不满足）、`modeling_invalid_order`（非栈首固化或非空栈直接 bake add）、`modeling_recovery_required`（状态不明，停止后续写入）。失败统一带 `failure:{code, scene_changed, recovery}`；`scene_changed` 为 `false`／`true`／`"unknown"`，`recovery` 为 `rejected_before_write`／`compensated`／`needs_recovery`。
 
 ## 6. 评估证据、任务联测与恢复
 
@@ -204,7 +225,7 @@ await tools.blender_op({ action: 'plan', op: 'modeling_task_complete', modeling:
 
 ## 8. 作用域、权限与安全
 
-- **Blender 写范围：** 主 Agent attach 后，经 `blender_session(action="grant", scopes=...)` 授予写范围（`exclusive`、`collection:COL`、`prefix:OBJ_`、`object:Cube`）；子 Agent 未获授权时场景写入（含 `blender_py` 与内核/GN 写动作）会被拒 `scope_required`／`scope_forbidden` 且几何不变；`revoke` 后立即失效。
+- **Blender 写范围：** 主 Agent attach 后，经 `blender_session(action="grant", scopes=...)` 授予写范围（`exclusive`、`collection:COL`、`prefix:OBJ_`、`object:Cube`）；子 Agent 未获授权时场景写入（含 `blender_py` 与内核/GN/效果/立即几何写动作）会被拒 `scope_required`／`scope_forbidden` 且几何不变；`revoke` 后立即失效。
 - **账本权限：** 建树、分配、完成、重开、改验收仅 `main`；`sub` 须被分配且委派仍有效才能推进或提交证据，否则 `scope_forbidden`／`caller_identity_required`，账本不变。
 - **`blender_py` 不是事务：** 4.9 栅栏只记录“发生过绕路写入”并使旧观察与旧证据过期，不回滚脚本修改；任何 `blender_py` 调用后都要重新观察。遇暂停、冲突或状态不明先停写，按 `recovery` 状态处理，不要沿用旧证据。
 - **备份：** 先停该 profile 的自启宿主，再整目录复制 `<profile home>/modeling/tasks/` 下的账本文件（连同 SQLite 日志文件，如存在）；不要手改数据库或页面文本。回退只删开关，不删数据。
@@ -214,7 +235,9 @@ await tools.blender_op({ action: 'plan', op: 'modeling_task_complete', modeling:
 | 现象 | 检查与处理 |
 | --- | --- |
 | 预设列表没有 `blender-modeling` | 确认该端进程的 `DSH_BLENDER_MODELING_ROLLOUT` 含 `2.1` 且 `version` 精确为 `0.4.0-alpha.2`；重新加载插件后**新建**会话 |
-| `blender_op` 看不到 `modeling` 动作 | 检查该端计划是否同时含 `4.1`、`4.2`（内核还需 `4.9`、`4.10`；GN 还需 `5.10`；评估还需 `3.6`、`3.7`、`6.9`）；版本或格式不符会失败关闭 |
+| `blender_op` 看不到 `modeling` 动作 | 先用 `action=help` 或 `op=catalog, args:{family:'modeling'}` 看当前实际启用能力；再检查该端计划是否同时含 `4.1`、`4.2`（内核/效果/立即几何/join/网格/雕刻还需 `4.9`、`4.10` 与对应 `8.2`–`8.6`；纯计算需 `8.7`；GN 需 `5.10`；评估需 `3.6`、`3.7`、`6.9`）；版本或格式不符会失败关闭 |
+| `modeling_box_create`／`modeling_effect_*` 被拒 `unsupported` | 确认已启用对应分片（`8.3`／`8.2`）及内核前置，且运行时实现就绪；关闭分片后不会从替代路径继续提供 |
+| 调用被拒 `modeling_invalid_order` | 只对栈首效果调用 `modeling_effect_bake`；`modeling_effect_add` 的 `persistence:'bake'` 只在空栈允许；先读取栈再调整 |
 | 调用被拒 `modeling_task_stale` | 用 `modeling_task_read` 取当前 `acceptance_version` 后再写，不要复用旧版本 |
 | 完成父任务被拒 `modeling_task_blocked` | 子任务未完成或证据已过期；先完成/重开子任务并重建新鲜证据 |
 | 写动作被拒 `modeling_revision_conflict` | 目标或依赖修订已推进；重新观察并改用回执返回的新引用与修订 |
@@ -225,6 +248,7 @@ await tools.blender_op({ action: 'plan', op: 'modeling_task_complete', modeling:
 ## 10. 未完成事项（保持待办）
 
 - 9.11 正式推荐切换未执行：新路径保持显式 opt-in，`blender-all` 仍保留。
-- 8.3 基体原语（含 `modeling_box_create`）仅有声明，未验收，不写成可用或推荐。
+- 8.2–8.7 未在双端 PTC 真机链上逐项实测：当前证据为真实 Blender 4.2 后台夹具 `catalog_help_smoke.py` 与各域夹具；不要写成双端全路径已通过。
+- 旧建模算子未获批准退役（8.10／8.11 未执行）；旧名与新的效果／立即几何入口并存，不提供隐藏 alias。
 - 正式双端可见界面验收（含只读视图、可见 Desktop 登录后流程）尚无通过记录。
 - DNN 泛用模型由各自 change 负责，不在本指南范围。
