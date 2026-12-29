@@ -691,6 +691,11 @@ describe.each(['web', 'desktop'] as const)(
       const expected = MODELING_ACTION_DESCRIPTORS.map((row) => row.op)
       expect([H_OPS.length, P_OPS.length, C_OPS.length]).toEqual([8, 48, 6])
       const tool = surface.tool('blender_op')
+      expect(tool.description).toContain('args={"family":"modeling"}')
+      expect(tool.description).toContain('顶层 modeling')
+      expect(tool.description).toContain('session_id')
+      expect(tool.description).toContain('cleanup:false')
+      expect(tool.description).not.toContain('args.dry_run=true 不需要会话')
       expect(opEnumOf(tool).filter((op) => op.startsWith('modeling_'))).toEqual(expected)
       expect(await directoryOps(surface)).toEqual(expected)
       const help = await surface.run(
@@ -721,6 +726,8 @@ describe.each(['web', 'desktop'] as const)(
       process.env.DSH_BLENDER_GATEWAY_ENTRY = path.join(ARTIFACT_ROOT, 'missing-gateway.js')
       const surface = createSurface(gateway, profile, rolloutEnv(profile, COMPUTE))
       expect(await directoryOps(surface)).toEqual(C_OPS)
+      expect(surface.tool('blender_op').description).toContain('args={"family":"modeling"}')
+      expect(surface.tool('blender_op').description).not.toContain('cleanup:false')
       const request = { op: 'modeling_shape_help', modeling: {} }
       const result = await surface.run('blender_op', request, execMain())
       const tool = surface.tool('blender_op')
@@ -930,6 +937,8 @@ describe('kernel transport readiness and registration', () => {
       const opTool = surface.tool('blender_op')
       const props = asRecord(asRecord(opTool.parameters).properties)
       expect(props.modeling, name).toBeUndefined()
+      expect(opTool.description, name).not.toContain('args={"family":"modeling"}')
+      expect(opTool.description, name).toContain('args.dry_run=true 不需要会话')
       const enumOps = opEnumOf(opTool)
       for (const op of P_OPS) expect(enumOps, name).not.toContain(op)
     }
