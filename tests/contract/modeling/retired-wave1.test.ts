@@ -89,7 +89,11 @@ type Audit = {
     missing_evidence_all: boolean
   }
   decision_required: DecisionRow[]
-  complementary_retained: Array<{ id: string; new_actions: string[]; complementary_difference: string }>
+  complementary_retained: Array<{
+    id: string
+    new_actions: string[]
+    complementary_difference: string
+  }>
   entries: AuditEntry[]
 }
 type LedgerOperator = {
@@ -201,7 +205,10 @@ function legacyStillPresent(row: InventoryRow, planFamilies: Map<string, Set<str
     const familyOps = planFamilies.get(row.family)
     if (familyOps) {
       if (familyOps.has(row.op)) return true
-      if (row.op.startsWith(row.family + '_') && familyOps.has(row.op.slice(row.family.length + 1))) {
+      if (
+        row.op.startsWith(row.family + '_') &&
+        familyOps.has(row.op.slice(row.family.length + 1))
+      ) {
         return true
       }
     }
@@ -213,7 +220,12 @@ function legacyStillPresent(row: InventoryRow, planFamilies: Map<string, Set<str
     return new RegExp('\\b(?:def|class)\\s+' + String(row.key) + '\\b').test(text)
   }
   if (row.channel === 'opt') {
-    if (ops.ops.some((entry) => entry.full_name === row.op || (entry.address === 'render.perf' && entry.op === row.key))) {
+    if (
+      ops.ops.some(
+        (entry) =>
+          entry.full_name === row.op || (entry.address === 'render.perf' && entry.op === row.key),
+      )
+    ) {
       return true
     }
     return readText(sourceFile).length > 0
@@ -230,10 +242,15 @@ function assertWave1Gate(ledgerValue: Ledger): void {
   const deferrals = control.recorded_deferrals.length
   for (const operator of ledgerValue.operators) {
     if (operator.status === 'retired') {
-      if (approvals === 0 || operator.approval_status !== 'approved' || operator.approval === null) {
+      if (
+        approvals === 0 ||
+        operator.approval_status !== 'approved' ||
+        operator.approval === null
+      ) {
         throw new Error('retired without real approval: ' + operator.id)
       }
-      if (operator.deferral !== null) throw new Error('deferral cannot be retirement approval: ' + operator.id)
+      if (operator.deferral !== null)
+        throw new Error('deferral cannot be retirement approval: ' + operator.id)
     }
     if ((operator.wave === 'wave1' || operator.wave === 'later') && approvals === 0) {
       throw new Error('wave assigned without approval: ' + operator.id)
@@ -241,7 +258,10 @@ function assertWave1Gate(ledgerValue: Ledger): void {
   }
   const audit = ledgerValue.migration_audit
   if (!audit) throw new Error('migration_audit missing')
-  if (approvals === 0 && (audit.summary.retired !== 0 || audit.summary.approved !== 0 || audit.summary.wave1 !== 0)) {
+  if (
+    approvals === 0 &&
+    (audit.summary.retired !== 0 || audit.summary.approved !== 0 || audit.summary.wave1 !== 0)
+  ) {
     throw new Error('audit claims retirement or approval while approvals are empty')
   }
   for (const entry of audit.entries) {
@@ -284,7 +304,9 @@ describe('8.10 retired wave1 gate — approval is empty, so no old name may be r
     const operator = broken.operators[0]
     operator.status = 'retired'
     operator.wave = 'wave1'
-    expect(() => assertWave1Gate(broken)).toThrow(/retired without real approval|wave assigned without approval/)
+    expect(() => assertWave1Gate(broken)).toThrow(
+      /retired without real approval|wave assigned without approval/,
+    )
 
     const brokenAudit = structuredClone(ledger)
     const audit = brokenAudit.migration_audit as Audit
@@ -383,7 +405,13 @@ describe('8.10 retired wave1 gate — approval is empty, so no old name may be r
     expect(unwired).toHaveLength(32)
     expect([...audit.baseline.wired_public_actions].sort()).toEqual([...wired].sort())
     expect([...audit.baseline.unwired_declared_actions].sort()).toEqual([...unwired].sort())
-    expect(MODELING_CATALOG).toHaveLength(54)
+    expect(MODELING_CATALOG).toHaveLength(62)
+    for (const action of modeling.actions) {
+      expect(
+        MODELING_CATALOG.some((entry) => entry.op === action.op),
+        action.op,
+      ).toBe(true)
+    }
   })
 
   it('lists the exact decision-required set with concrete actions and pending user approval', () => {
@@ -428,7 +456,9 @@ describe('8.10 retired wave1 gate — approval is empty, so no old name may be r
     for (const row of audit.complementary_retained) {
       expect(row.complementary_difference.length, row.id).toBeGreaterThan(20)
     }
-    const geoOps = ops.ops.filter((entry) => entry.address === 'geometry.geo').map((entry) => entry.op)
+    const geoOps = ops.ops
+      .filter((entry) => entry.address === 'geometry.geo')
+      .map((entry) => entry.op)
     for (const name of ['bevel', 'boolean', 'mirror', 'linear_array', 'join']) {
       expect(geoOps, name).toContain(name)
     }
