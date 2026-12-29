@@ -67,8 +67,10 @@ $env:DSH_BLENDER_MODELING_ROLLOUT = '{"web":{"version":"0.4.0-alpha.2","enable":
 
 安装入口两端不同，按你的宿主执行（完整隔离安装见[操作教程](../操作教程.md) §1.2／§1.3 与[只读视图指南](tasks-guide.md) §4／§5）：
 
-- **DSH Web：** `dsh plugin --profile <profile> add dsh-blender-plugin@3.1.0-alpha.2`，装完重启 DSH。若同一会话还要做 Blender 场景动作，另装随包 addon 并 Connect（[操作教程](../操作教程.md) §1.1）。
-- **DSH Desktop：** 在 Plugins 页面安装 bundle `dsh-blender-plugin@3.1.0-alpha.2`，不需要重启 DSH；要跑 Blender 场景动作同样先装随包 addon。
+> **Alpha 3 试用包。** 本地测试请使用独立配置和本次打包的 `dsh-blender-plugin-3.1.0-alpha.3.tgz`。下方按包名安装的命令仅适用于该版本已发布到 npm 的情形。
+
+- **DSH Web：** `dsh plugin --profile <profile> add dsh-blender-plugin@3.1.0-alpha.3`，装完重启 DSH。若同一会话还要做 Blender 场景动作，另装随包 addon 并 Connect（[操作教程](../操作教程.md) §1.1）。
+- **DSH Desktop：** 在 Plugins 页面安装 bundle `dsh-blender-plugin@3.1.0-alpha.3`，不需要重启 DSH；要跑 Blender 场景动作同样先装随包 addon。
 
 启用 `2.1` 并重新加载插件（Desktop 重启应用、Web 刷新页面）后，**新建会话**的预设列表会出现 `blender-modeling`（显示名“Blender 建模”，order 50）；已有会话保持原预设，不会强行换装。账本动作与只读视图是 Host-local，不要求 Blender 连接；内核、效果、立即几何与 GN 动作需要 `doctor` 为 `ok` 的 ready GUI 会话（Blender `4.2.23`），纯计算（8.7）不需要会话。
 

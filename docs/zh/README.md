@@ -11,7 +11,7 @@ DSH × Blender 把 DeepSeek Harness 接到 Blender，让 AI 能在真实 Blender
 25 个命令 · 26 条 wire · protocol 13
 <!-- dsh:counts:addon:end -->
 <!-- dsh:counts:version:start -->
-插件 3.1.0-alpha.2 · addon 2.2.0
+插件 3.1.0-alpha.3 · addon 2.2.0
 <!-- dsh:counts:version:end -->
 
 ## 目录
@@ -55,6 +55,8 @@ DSH × Blender 把 DeepSeek Harness 接到 Blender，让 AI 能在真实 Blender
 
 ### 方案 A：从 npm 安装
 
+> **Alpha 3 试用包。** 本地测试请在独立配置中使用提供的 `dsh-blender-plugin-3.1.0-alpha.3.tgz` 和配套的 Blender Bridge `2.2.0`。下方按包名安装的命令适用于该版本已发布到 npm 的情形。新版建模工作流仍需显式启用。
+
 这是支持的安装方式，不需要 `git clone`、`npm ci` 或 `npm run build`。
 
 1. **先安装随包 addon。** 从 [最新 GitHub Release](https://github.com/sixtysevenlf/dsh-blender-plugin/releases/latest) 下载 `dsh_blender_bridge.zip`；在 Blender 中打开 `Edit > Preferences > Extensions > Install from Disk...`，选择 zip，启用 **DSH Blender Bridge**，在 3D 视图按 `N` 打开面板，点 **Connect**。
@@ -63,11 +65,11 @@ DSH × Blender 把 DeepSeek Harness 接到 Blender，让 AI 能在真实 Blender
 
    - **DSH Web / DSH TUI：** 使用你实际运行的 profile：
 
-         dsh plugin --profile <profile> add dsh-blender-plugin@3.1.0-alpha.2
+         dsh plugin --profile <profile> add dsh-blender-plugin@3.1.0-alpha.3
 
      装完后按第 3 步重启 DSH。
 
-   - **DSH Desktop：** 打开 Plugins 页面，安装 bundle `dsh-blender-plugin@3.1.0-alpha.2`。DSH Desktop 通过 Plugins 页面安装后不需要重启 DSH。
+   - **DSH Desktop：** 打开 Plugins 页面，安装 bundle `dsh-blender-plugin@3.1.0-alpha.3`。DSH Desktop 通过 Plugins 页面安装后不需要重启 DSH。
 
 3. **重启 DSH（仅 DSH Web / DSH TUI）。** 从 DSH Desktop 的 Plugins 页面安装的用户跳过这一步。
 
@@ -89,7 +91,7 @@ addon 仍然是唯一支持的 Blender 侧 agent 桥。其他 Blender 侧 agent 
     如果已有桥接类 addon（MCP for Blender / blender_mcp，或任何 Blender 侧桥接服务
     提供服务的 addon），先停用它；不要卸载用户的其他 addon，也不要要求用户这么做。
     然后从 npm 安装 DSH × Blender 插件到我的 DSH profile：
-    dsh plugin --profile <profile> add dsh-blender-plugin@3.1.0-alpha.2
+    dsh plugin --profile <profile> add dsh-blender-plugin@3.1.0-alpha.3
     先读 docs/AI-安装提示词.md 并严格照做；
     最后必须验收：GUI 路线 doctor 返回 kind=ok，
     纯无头路线用 blender_run 的 headless 提交 + wait 能返回产物。
@@ -205,7 +207,7 @@ Windows 与 Linux 上 Gateway 可以为 agent 拉起一个隔离的 Blender GUI�
 
 新建模工作流（`blender-modeling` 预设与原生知识目录、任务账本与只读进度视图、最小内核与几何节点动作、评估证据）**默认关闭**，**尚未成为正式推荐入口**（9.11 未执行）。只能由操作者在**该端进程**的环境变量 `DSH_BLENDER_MODELING_ROLLOUT` 中显式开启；DSH Web 与 DSH Desktop 各自按 profile 独立判定，`version` 必须精确等于 `0.4.0-alpha.2`——`0.4.0-alpha.1`、非法 JSON、未知切片或把一端计划写给另一端都会失败关闭并回到旧路径。模型和页面没有开启入口。
 
-- **安装与启动：** 按上文安装（DSH Web：`dsh plugin --profile <profile> add dsh-blender-plugin@3.1.0-alpha.2` 后重启；DSH Desktop：Plugins 页面安装 bundle，无需重启），重新加载插件后**新建**会话并选择预设 `blender-modeling`（需切片 `2.1`；知识目录与短入口用 `2.2`／`2.3`，可选预载 `2.8` 可能不可用、继续主动读取即可，软指引 `2.9`）。账本动作与只读视图是 Host-local，不要求 Blender 连接；内核与几何节点动作需要 `doctor` 为 `ok` 的 ready GUI 会话。
+- **安装与启动：** 按上文安装（DSH Web：`dsh plugin --profile <profile> add dsh-blender-plugin@3.1.0-alpha.3` 后重启；DSH Desktop：Plugins 页面安装 bundle，无需重启），重新加载插件后**新建**会话并选择预设 `blender-modeling`（需切片 `2.1`；知识目录与短入口用 `2.2`／`2.3`，可选预载 `2.8` 可能不可用、继续主动读取即可，软指引 `2.9`）。账本动作与只读视图是 Host-local，不要求 Blender 连接；内核与几何节点动作需要 `doctor` 为 `ok` 的 ready GUI 会话。
 - **参数形状与恢复：** 建模动作都是 `blender_op` 的 op，带顶层闭合 `modeling` 对象：任务树 `modeling_task_*`（`modeling_task_create` 的 `requirements {goal, constraints, delivery, acceptance, parameters, budgets}`）、内核 `modeling_observe`／`modeling_bevel_*`／`modeling_boolean_add`、几何节点 `modeling_gn_*`（共享树写入需显式 `shared: true`）、只读评估 `modeling_evaluate`（证据经 `modeling_task_evidence` 登记后再 `modeling_task_complete`）。失败时检查 `failure {code, scene_changed, recovery}`。遇到 `needs_recovery` 先停写并核查现场。旧证据过期时，用 `modeling_task_reopen` 重开、重新评估并用当前 `acceptance_version` 完成。数值预算未标 `hard` 时是可覆盖的 `planned` 计划；截图是软规范，既不阻断也不产生 `pass`。
 - **查询可用动作**时，用 `blender_op` 传入 `op=catalog` 和 `args={"family":"modeling"}`。全部启用且运行依赖齐全时共 62 项（8 H + 48 P + 6 C），包括 8 个宿主任务动作、48 个场景动作、6 个无需会话的纯计算动作。8.3 包含 `modeling_box_create`。需要保留可调效果时，用 `modeling_effect_add` 配合 `keep_live`，固化须显式选择 `bake`。场景动作要传 `session_id`。8.8 的五个受保护计划仍用 `args`，预览也需要独占会话。`blockout_batch` 须传 `cleanup:false`。
 - **当前证据与限制。** 此前双端受控联测未调用推理，每端完成 45 次几何节点操作、1 次初始化脚本并记录 19 条账本事件。质量判定为 `degraded`，交付门保持 `blocked`。可见 Desktop 干净配置仍需本人登录验收。新动作保持显式开启，旧入口继续保留。DNN 由独立变更负责。

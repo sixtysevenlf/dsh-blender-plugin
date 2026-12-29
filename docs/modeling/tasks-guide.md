@@ -28,7 +28,7 @@
 | 项 | 要求 |
 | --- | --- |
 | 宿主 | DSH Web `0.4.0-alpha.2` 与 DSH Desktop `0.4.0-alpha.2`（Desktop 实测为 Electron `44.11.5`、Node `24.22.3`，官方标签 `dsh-v0.4.0-alpha.2` 固定提交 `22f5e5ba5fe4990824a6d5101e75d752763d9ac0`） |
-| 插件 | 本仓库打包的 `dsh-blender-plugin-3.1.0-alpha.2.tgz`，两端必须使用**同一个**归档（记录 SHA-256） |
+| 插件 | 本仓库打包的 `dsh-blender-plugin-3.1.0-alpha.3.tgz`，两端必须使用**同一个**归档（记录 SHA-256） |
 | Blender | 只读视图与 `modeling_task_*` 账本动作是 Host-local，不要求 Blender 连接或写租约；若同一会话还要做场景建模动作，另需 Blender `4.2.23` 与随包 addon（见[操作教程](../操作教程.md)） |
 | 开关 | 启动前在**该端进程**的环境变量 `DSH_BLENDER_MODELING_ROLLOUT` 中显式选择；默认关闭；`version` 必须精确等于 `0.4.0-alpha.2` |
 
@@ -57,10 +57,10 @@ npm ci --legacy-peer-deps
 npm run build
 New-Item -ItemType Directory -Path <新的空目录> | Out-Null
 npm pack --ignore-scripts --pack-destination <新的空目录>
-Get-FileHash <新的空目录>/dsh-blender-plugin-3.1.0-alpha.2.tgz -Algorithm SHA256
+Get-FileHash <新的空目录>/dsh-blender-plugin-3.1.0-alpha.3.tgz -Algorithm SHA256
 ```
 
-- 产物是 `dsh-blender-plugin-3.1.0-alpha.2.tgz`，其中 `package.json` 的 `exports["./client"]` 指向 `lib/client.js`（含视图与只读调用），`dsh.bundle.patch` 指向 `cordis.patch.yml`。`lib/` 为构建产物，不要手改。
+- 产物是 `dsh-blender-plugin-3.1.0-alpha.3.tgz`，其中 `package.json` 的 `exports["./client"]` 指向 `lib/client.js`（含视图与只读调用），`dsh.bundle.patch` 指向 `cordis.patch.yml`。`lib/` 为构建产物，不要手改。
 - 记录本次构建提交号与 tarball SHA-256；两端都用这一份归档解包/安装。归档摘要变化就必须重新开始该轮证据。
 - 离线环境可在同一次命令前加 `$env:npm_config_offline='true'`，但需已有 `node_modules` 与 npm 缓存；离线安装 profile 时要保证运行时依赖 `@napi-rs/keyring` 可被解析（可从本仓库 `node_modules/@napi-rs/` 复制到插件的 `node_modules/@napi-rs/`，只复制依赖，不触碰系统凭据）。
 - 包内不含用户配置、账户或凭据。不要把日常 DSH 的 `DSH_HOME`、用户数据目录或密钥环用于验证。
