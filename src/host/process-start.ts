@@ -19,7 +19,8 @@ export interface ProcessStartAdapter {
   clockTicksPerSecond?: number
 }
 
-const EXEC_TIMEOUT_MS = 15000
+const POSIX_PS_TIMEOUT_MS = 5000
+const WINDOWS_START_TIME_TIMEOUT_MS = 15000
 
 function defaultAdapter(): ProcessStartAdapter {
   return {
@@ -74,7 +75,7 @@ function readPosixPs(pid: number, adapter: ProcessStartAdapter): number | null {
       realExecFileSync(file, args, options) as unknown as string)
   const out = exec('ps', ['-p', String(pid), '-o', 'lstart='], {
     encoding: 'utf8',
-    timeout: EXEC_TIMEOUT_MS,
+    timeout: POSIX_PS_TIMEOUT_MS,
   })
   return parseDateToSecond(String(out))
 }
@@ -90,7 +91,7 @@ function readWindows(pid: number, adapter: ProcessStartAdapter): number | null {
     " -ErrorAction Stop).StartTime.ToUniversalTime().ToString('o')"
   const out = exec('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', command], {
     encoding: 'utf8',
-    timeout: EXEC_TIMEOUT_MS,
+    timeout: WINDOWS_START_TIME_TIMEOUT_MS,
     windowsHide: true,
   })
   return parseDateToSecond(String(out))
