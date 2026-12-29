@@ -12,11 +12,14 @@ def _dv_scan_obj(path):
     """读回 OBJ 自己数：f（三角面）/ g / usemtl 行数与唯一材质名 / v / vn + **从 v 行重算 bbox**。"""
     n_f = n_g = n_u = n_v = n_vn = 0
     u_names = set()
+    libraries = set()
     lo = [1e30, 1e30, 1e30]
     hi = [-1e30, -1e30, -1e30]
     with open(path, "r", encoding="utf-8", errors="replace") as fh:
         for line in fh:
-            if line.startswith("f "):
+            if line.lstrip().split(maxsplit=1)[:1] == ["mtllib"]:
+                libraries.add(line.lstrip()[6:].strip())
+            elif line.startswith("f "):
                 n_f += 1
             elif line.startswith("g "):
                 n_g += 1
@@ -38,7 +41,7 @@ def _dv_scan_obj(path):
             elif line.startswith("vn "):
                 n_vn += 1
     out = {"triangles": n_f, "groups": n_g, "usemtl": n_u, "usemtl_unique": len(u_names),
-           "vertices": n_v, "normals": n_vn}
+           "vertices": n_v, "normals": n_vn, "mtllib": sorted(libraries)}
     if n_v:
         out["bbox_min"] = [_dv_r(x) for x in lo]
         out["bbox_max"] = [_dv_r(x) for x in hi]
@@ -141,7 +144,7 @@ def _deliver_verify_p1(_state):
                 prefer = os.path.join(d, stem + "_manifest.json")
                 if os.path.isfile(prefer):
                     cands = [prefer] + [c for c in cands if c != prefer]
-            if len(cands) > 1 and st and st.get("last") and st["last"].get("manifest"):
+            if not target_file and len(cands) > 1 and st and st.get("last") and st["last"].get("manifest"):
                 lm = _dv_win(st["last"]["manifest"])
                 if lm in cands:
                     cands = [lm] + [c for c in cands if c != lm]
