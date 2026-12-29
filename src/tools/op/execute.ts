@@ -132,10 +132,19 @@ export interface KernelModelingBinding {
 /**
  * blender_op 与建模算子适配器之间的结构化桥：tools 只依赖本接口，不 import src/modeling。
  */
+/** 1.35: controlled transport for locked legacy first-party recipe names on the /act write route. */
+export interface RecipeModelingBinding {
+  readonly recipes: readonly string[]
+  availableRecipes?(): readonly string[]
+  invoke(args: Record<string, unknown>, exec?: unknown): Promise<unknown>
+  render(value: unknown): unknown
+}
+
 export interface ModelingOpBinding {
   readonly ops: string[]
   availableOps?(): readonly string[]
   kernel?: KernelModelingBinding
+  recipe?: RecipeModelingBinding
   invoke(args: Record<string, unknown>, exec?: unknown): Promise<unknown>
   render(value: unknown): unknown
 }
@@ -200,6 +209,37 @@ function modelingCatalog(args: Record<string, unknown>, dispatch: ModelingDispat
   return { text: JSON.stringify(result) }
 }
 
+function routeRecipeOp(
+  args: Record<string, unknown>,
+  dispatch: ModelingDispatch,
+): { handled: boolean; value?: unknown } {
+  const recipe = dispatch.modeling.recipe
+  const action = text(args.action).trim() || 'plan'
+  if (!recipe || action !== 'plan') return { handled: false }
+  const recipeOp = text(args.op).trim()
+  const available = recipe.availableRecipes?.() ?? recipe.recipes
+  if (!recipeOp || !available.includes(recipeOp)) return { handled: false }
+  if (argsLooksInvalid(args.args)) {
+    return {
+      handled: true,
+      value: toolError('invalid_params', {
+        message:
+          'OP ' + recipeOp + ' 失败 · args 不是合法 JSON 对象：' + text(args.args).slice(0, 200),
+        next_action: 'args 传 JSON 对象，例如 {"name":"model","parts":[...]}',
+      }),
+    }
+  }
+  const input = jsonPayload(args.args)
+  const sessionId = text(args.session_id).trim()
+  return {
+    handled: true,
+    value: recipe.invoke(
+      { op: recipeOp, input, ...(sessionId ? { session_id: sessionId } : {}) },
+      dispatch.exec,
+    ),
+  }
+}
+
 export async function executeOp(
   ctx: HostContext,
   binding: GatewayBinding,
@@ -209,6 +249,8 @@ export async function executeOp(
   if (modeling) {
     const routed = await routeModelingOp(args, modeling)
     if (routed.handled) return routed.value
+    const recipe = routeRecipeOp(args, modeling)
+    if (recipe.handled) return recipe.value
   }
   const action = text(args.action).trim() || 'plan'
   if (action === 'help') {

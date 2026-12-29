@@ -5,6 +5,12 @@
 import { failure } from '#shared/protocol/failure.js'
 import type { FailureCode } from '#shared/protocol/failure.js'
 import { MODELING_ACTION_DESCRIPTORS } from '#shared/protocol/tool-surface.generated.js'
+import {
+  hasRecipeField,
+  isLockedRecipe,
+  recipeInstruction,
+  validateRecipeRequest,
+} from './recipe.js'
 
 export const MODELING_PROTOCOL_VERSION = 1
 export const MODELING_RESULT_MARKER = 'MODELING_RESULT '
@@ -38,6 +44,7 @@ export interface ModelingRequest {
   input: Record<string, unknown>
   sessionId: string
   instanceId: string
+  readonly recipe?: true
 }
 
 export type ModelingValidation =
@@ -182,11 +189,35 @@ export function modelingFailure(
   return failure(code, { ...extra, error: message }, { legacyAliases: true })
 }
 
+function recipeModelingRequest(
+  payload: Record<string, unknown>,
+  route: RouteKind,
+): ModelingValidation | null {
+  if (!hasRecipeField(payload)) return null
+  if (route === 'plan') {
+    return { ok: false, code: 'unsupported', message: 'recipe calls require the /act write route' }
+  }
+  const recipe = validateRecipeRequest(payload)
+  if (!recipe.ok) return recipe
+  return {
+    ok: true,
+    request: {
+      op: recipe.request.recipe,
+      input: recipe.request.input,
+      sessionId: recipe.request.sessionId,
+      instanceId: recipe.request.instanceId,
+      recipe: true,
+    },
+  }
+}
+
 /** Validate the closed read (/plan) or write (/act) modeling envelope. */
 export function validateModelingRequest(
   payload: Record<string, unknown>,
   route: RouteKind,
 ): ModelingValidation {
+  const recipe = recipeModelingRequest(payload, route)
+  if (recipe) return recipe
   const keys = route === 'plan' ? READ_KEYS : WRITE_KEYS
   if (!exactKeys(payload, keys)) {
     return {
@@ -260,6 +291,24 @@ export function modelingInstruction(
 ): string {
   const bound = normalizeBoundContext(context)
   if (!bound) throw new Error('modeling instruction requires a verified bound context')
+  if (request.recipe === true) {
+    if (!isLockedRecipe(request.op) || !bound.scope) {
+      throw new Error('recipe instruction requires a locked recipe and exclusive write scope')
+    }
+    return recipeInstruction(
+      {
+        recipe: request.op,
+        input: request.input,
+        sessionId: request.sessionId,
+        instanceId: request.instanceId,
+      },
+      {
+        caller: bound.caller,
+        session: bound.session,
+        scope: bound.scope,
+      },
+    )
+  }
   const literal = JSON.stringify(JSON.stringify({ op: request.op, input: request.input }))
   const contextLiteral = JSON.stringify(JSON.stringify(bound))
   return [

@@ -248,7 +248,7 @@ function evaluationReady(
     return false
   }
 }
-function resolveCaller(
+export function resolveCaller(
   exec: unknown,
 ): { readonly caller: OperatorCaller; readonly link: Delegation | null } | null {
   if (!isPlainRecord(exec)) return null
@@ -334,7 +334,7 @@ function callLive(state: KernelCallState): boolean {
   return state.link === null
 }
 
-function failureDomain(
+export function failureDomain(
   code: string,
   sceneChanged: boolean | 'unknown' = false,
   recovery: 'rejected_before_write' | 'compensated' | 'needs_recovery' = 'rejected_before_write',
@@ -392,7 +392,7 @@ function mapGatewayCode(
     : { code: 'unsupported', ...rejected }
 }
 
-function mapGatewayFailure(
+export function mapGatewayFailure(
   op: string,
   effect: 'read' | 'write',
   reply: Record<string, unknown>,
