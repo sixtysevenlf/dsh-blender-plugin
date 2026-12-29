@@ -444,3 +444,80 @@ def test_scope_all_receipts_without_lock_still_detect_50_to_40(gate_module, monk
     assert any(v["code"] == "post_hoc_reduction" and v["gate"] == "structure"
                and sorted(v["objects"]) == sorted(BAD10) for v in result["scope_audit"]["violations"])
     assert sorted(result["unverified_objects"]) == sorted(BAD10)
+
+
+def test_scope_lock_cannot_be_rewritten_by_new_digest_only(gate_module, monkeypatch):
+    calls = _install_kernel(monkeypatch, all_names=ALL50)
+    plan = _plan(gate_module, _full_spec(ALL50))
+    original_lock_id = plan["scope_lock"]["lock_id"]
+    new_digest = _plan(gate_module, _broken_spec(GOOD40, BAD10))["scope_lock"]["lock_id"]
+    assert new_digest != original_lock_id
+
+    # A bare new digest, a digest-only shape, or a fresh lock from a different
+    # plan must never be accepted in place of the original full lock.
+    for bad_lock in (
+        new_digest,
+        {"scope_lock_id": new_digest},
+        {"scope_lock": new_digest},
+        {"lock_id": new_digest, "acceptance": {"digest": new_digest}},
+    ):
+        calls.clear()
+        bad = _run(gate_module, _full_spec(ALL50), scope_lock=bad_lock)
+        assert bad["ok"] is False and bad["verdict"] == "fail"
+        assert bad["blocked_before_execution"] is True and bad["ran"] == 0
+        assert calls == []
+        assert any(v["code"] == "lock_mismatch" for v in bad["scope_audit"]["violations"])
+
+    # A new valid lock for a freshly rewritten 40-only plan does not match the
+    # original 50-object spec either.
+    new_plan = _plan(gate_module, _broken_spec(GOOD40, BAD10))
+    calls.clear()
+    cross = _run(gate_module, _full_spec(ALL50), scope_lock=new_plan["scope_lock"])
+    assert cross["ok"] is False and cross["verdict"] == "fail"
+    assert cross["blocked_before_execution"] is True and cross["ran"] == 0
+    assert calls == []
+    codes = {v["code"] for v in cross["scope_audit"]["violations"]}
+    assert "lock_mismatch" in codes
+
+    # Changing only the outer summary on the original plan payload neither
+    # rewrites the inner lock nor lets a rewritten spec through.
+    rewritten = json.loads(json.dumps(plan))
+    rewritten["scope_lock_id"] = new_digest
+    rewritten["scope_lock"]["acceptance"]["digest"] = new_digest
+    calls.clear()
+    tampered = _run(gate_module, _full_spec(ALL50), scope_lock=rewritten)
+    assert tampered["ok"] is False and tampered["verdict"] == "fail"
+    assert tampered["blocked_before_execution"] is True and calls == []
+    assert any(v["code"] == "lock_mismatch" for v in tampered["scope_audit"]["violations"])
+    rewritten_broken = json.loads(json.dumps(plan))
+    rewritten_broken["scope_lock_id"] = new_digest
+    calls.clear()
+    still_blocked = _run(gate_module, _broken_spec(GOOD40, BAD10), scope_lock=rewritten_broken)
+    assert still_blocked["verdict"] == "fail" and still_blocked["ran"] == 0
+    assert calls == []
+    assert still_blocked["scope_lock_id"] == original_lock_id
+
+
+def test_explicit_exclusion_report_never_green(gate_module, monkeypatch):
+    _install_kernel(monkeypatch, all_names=ALL50)
+    spec = _broken_spec(GOOD40, BAD10)
+    exc = _exception(BAD10, source="user-approved ticket #123",
+                     approval=True, approved=True)
+    spec["exceptions"] = [exc]
+    result = _run(gate_module, spec)
+    assert result["ok"] is False
+    assert result["verdict"] == "degraded"
+    assert result["verdict"] != "pass"
+    assert result["scope_audit"]["state"] == "degraded"
+    reported = result["scope_audit"]["exceptions"][0]
+    assert reported["valid"] is True and reported["applied"] is True
+    assert reported["approval"] is False and reported["approved"] is False
+    assert reported["approval_status"] == "declared_not_approved"
+    assert reported["effect"] == "degraded_only"
+    assert reported["source"] == "user-approved ticket #123"
+    structure = next(row for row in result["gates"] if row["id"] == "structure")
+    assert structure["state"] == "degraded" and structure["audited_state"] == "pass"
+    assert sorted(structure["unverified_objects"]) == sorted(BAD10)
+    assert sorted(result["unverified_objects"]) == sorted(BAD10)
+    assert any(v["gate"] == "structure" and v["disposition"] == "declared_exception"
+               for v in result["scope_audit"]["violations"])
