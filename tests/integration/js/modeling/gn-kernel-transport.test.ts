@@ -71,8 +71,16 @@ const P_OPS = MODELING_ACTION_DESCRIPTORS.filter(
     (entry.effect === 'read' || entry.effect === 'write'),
 ).map((entry) => entry.op)
 const CREATION_OPS = P_OPS.filter((op) => op === CREATION_OP)
+const BOX_INDEX = MODELING_ACTION_DESCRIPTORS.findIndex((entry) => entry.op === CREATION_OP)
+const NEW_SCENE_OPS = MODELING_ACTION_DESCRIPTORS.filter(
+  (entry, index) => index > BOX_INDEX && entry.owner === 'P' && entry.tier === 'blender-session',
+).map((entry) => entry.op)
 const BASE_OPS = P_OPS.filter(
-  (op) => !op.startsWith(GRAPH_PREFIX) && op !== 'modeling_evaluate' && op !== CREATION_OP,
+  (op) =>
+    !op.startsWith(GRAPH_PREFIX) &&
+    op !== 'modeling_evaluate' &&
+    op !== CREATION_OP &&
+    !NEW_SCENE_OPS.includes(op),
 )
 const GRAPH_OPS = P_OPS.filter((op) => op.startsWith(GRAPH_PREFIX))
 const ALL_OPS = [...BASE_OPS, ...GRAPH_OPS]
@@ -397,10 +405,9 @@ describe('GN kernel readiness', () => {
     const creationPresent = ['actions/create_primitive.py', 'immediate/primitives.py'].every(
       (relative) => existsSync(path.resolve(domain, relative)),
     )
-    expect(readiness.ops.filter((op) => op !== 'modeling_evaluate')).toEqual([
-      ...(present ? ALL_OPS : BASE_OPS),
-      ...(creationPresent ? CREATION_OPS : []),
-    ])
+    expect(
+      readiness.ops.filter((op) => op !== 'modeling_evaluate' && !NEW_SCENE_OPS.includes(op)),
+    ).toEqual([...(present ? ALL_OPS : BASE_OPS), ...(creationPresent ? CREATION_OPS : [])])
   })
 
   it('requires double-quoted literal tuple/dict entries, routing and GN files', () => {

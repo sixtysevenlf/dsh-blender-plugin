@@ -379,11 +379,16 @@ describe('workflow selectors', () => {
   const alpha2 = '0.4.0-alpha.2'
   const alpha1 = '0.4.0-alpha.1'
   const keys = [
+    'effectActions',
     'evaluationEvidence',
     'externalFence',
     'graphActions',
+    'joinActions',
     'kernelActions',
+    'meshActions',
     'primitiveActions',
+    'pureActions',
+    'sculptActions',
     'taskPanel',
     'taskProjection',
     'taskTransport',
@@ -402,7 +407,12 @@ describe('workflow selectors', () => {
     '5.10',
     '6.7',
     '6.9',
+    '8.2',
     '8.3',
+    '8.4',
+    '8.5',
+    '8.6',
+    '8.7',
   ]
   const routes = [() => 'legacy', () => 'candidate'] as const
   const envFor = (
@@ -578,6 +588,149 @@ describe('workflow selectors', () => {
     },
   )
 
+  it.each(['web', 'desktop'] as const)(
+    'keeps each migrated scene slice independent on %s',
+    (target) => {
+      const other = target === 'web' ? 'desktop' : 'web'
+      const kernel = ['4.1', '4.2', '4.9', '4.10']
+      const slices = [
+        ['effectActions', '8.2'],
+        ['joinActions', '8.4'],
+        ['meshActions', '8.5'],
+        ['sculptActions', '8.6'],
+      ] as const
+      const allSlices = slices.map(([, slice]) => slice)
+      const pick = (profile: string, env: NodeJS.ProcessEnv) => {
+        const s = workflowSelectors(profile, env)
+        return [
+          s.effectActions(...routes),
+          s.joinActions(...routes),
+          s.meshActions(...routes),
+          s.sculptActions(...routes),
+          s.primitiveActions(...routes),
+        ]
+      }
+      for (const [index, [name, slice]] of slices.entries()) {
+        const env = envFor(target, [...kernel, slice])
+        expect(pick(target, env)[index], name).toBe('candidate')
+        for (const [otherIndex, [otherName]] of slices.entries()) {
+          if (otherIndex !== index) expect(pick(target, env)[otherIndex], name + '/' + otherName).toBe('legacy')
+        }
+        expect(pick(target, env)[4], name + '/primitive').toBe('legacy')
+        expect(pick(other, env)[index], name + '/other').toBe('legacy')
+        expect(pick(target, envFor(target, kernel))[index], name + '/kernel').toBe('legacy')
+        for (const omitted of [...kernel, slice]) {
+          const partial = envFor(
+            target,
+            [...kernel, slice].filter((id) => id !== omitted),
+          )
+          expect(pick(target, partial)[index], name + '/' + omitted).toBe('legacy')
+        }
+        for (const extra of allSlices.filter((entry) => entry !== slice)) {
+          expect(pick(target, envFor(target, [...kernel, extra]))[index], name + '/' + extra).toBe('legacy')
+        }
+        expect(pick(target, envFor(target, [...kernel, slice], alpha1))[index], name + '/alpha1').toBe('legacy')
+        for (const version of [
+          '0.4.0-alpha.20',
+          '0.4.0-alpha.3',
+          '0.4.0-alpha.2+local',
+          '0.4.0',
+          '0.4.0-alpha.2 ',
+        ]) {
+          expect(pick(target, envFor(target, [...kernel, slice], version))[index], name + '/' + version).toBe(
+            'legacy',
+          )
+        }
+        expect(pick(target, envFor(target, [...kernel, slice, '3.1']))[index], name + '/internal').toBe('legacy')
+      }
+      for (const extra of [['5.10'], ['3.6', '3.7', '6.9']]) {
+        expect(pick(target, envFor(target, [...kernel, ...extra]))).toEqual([
+          'legacy',
+          'legacy',
+          'legacy',
+          'legacy',
+          'legacy',
+        ])
+      }
+    },
+  )
+
+  it.each(['web', 'desktop'] as const)(
+    'gates pureActions only on 8.7 plus 4.1 and 4.2 on %s',
+    (target) => {
+      const other = target === 'web' ? 'desktop' : 'web'
+      const required = ['4.1', '4.2', '8.7']
+      const select = (profile: string, env: NodeJS.ProcessEnv) =>
+        workflowSelectors(profile, env).pureActions(...routes)
+      expect(select(target, envFor(target, required))).toBe('candidate')
+      expect(select(other, envFor(target, required))).toBe('legacy')
+      for (const omitted of required) {
+        expect(
+          select(
+            target,
+            envFor(
+              target,
+              required.filter((id) => id !== omitted),
+            ),
+          ),
+          omitted,
+        ).toBe('legacy')
+      }
+      for (const extra of [
+        ['4.9'],
+        ['4.10'],
+        ['4.9', '4.10'],
+        ['3.6', '3.7'],
+        ['5.10'],
+        ['6.7'],
+        ['8.3'],
+      ]) {
+        expect(select(target, envFor(target, [...required, ...extra])), extra.join(',')).toBe('candidate')
+      }
+      for (const only of [
+        ['4.1', '4.2', '4.9', '4.10'],
+        ['8.7'],
+        ['4.1', '8.7'],
+        ['4.2', '8.7'],
+        ['4.1', '4.2'],
+      ]) {
+        expect(select(target, envFor(target, only)), only.join(',')).toBe('legacy')
+      }
+      for (const version of [
+        alpha1,
+        '0.4.0-alpha.20',
+        '0.4.0-alpha.3',
+        '0.4.0-alpha.2+local',
+        '0.4.0',
+        '0.4.0-alpha.2 ',
+      ]) {
+        expect(select(target, envFor(target, required, version)), version).toBe('legacy')
+      }
+      expect(select(target, envFor(target, [...required, '3.1']))).toBe('legacy')
+      expect(select(target, envFor(target, [...required, '3.14']))).toBe('legacy')
+      const env: NodeJS.ProcessEnv = {}
+      const dynamic = workflowSelectors(target, env).pureActions
+      expect(dynamic(...routes)).toBe('legacy')
+      env[key] = JSON.stringify({ [target]: { version: alpha2, enable: required } })
+      expect(dynamic(...routes)).toBe('candidate')
+      env[key] = JSON.stringify({ [target]: { version: alpha2, enable: ['4.1', '4.2'] } })
+      expect(dynamic(...routes)).toBe('legacy')
+      delete env[key]
+      expect(dynamic(...routes)).toBe('legacy')
+    },
+  )
+
+  it('does not retry a failing pureActions candidate through its legacy callback', () => {
+    const legacy = vi.fn()
+    const selectors = workflowSelectors('web', envFor('web', ['4.1', '4.2', '8.7']))
+    expect(() =>
+      selectors.pureActions(legacy, () => {
+        throw new Error('already started')
+      }),
+    ).toThrow('already started')
+    expect(legacy).not.toHaveBeenCalled()
+  })
+
   it('closes only selectors whose own prerequisites are missing', () => {
     const base = ['4.1', '4.2', '3.6', '3.7']
     const cases: Array<[string[], boolean, boolean, boolean, boolean, boolean, boolean]> = [
@@ -746,7 +899,20 @@ describe('workflow selectors', () => {
   it('keeps alpha.1 matrix semantics while workflow selectors run only at exact alpha.2', () => {
     const env = envFor('web', full, alpha1)
     const rollout = new ModelingRollout(env)
-    for (const id of ['3.8', '3.9', '3.10', '4.9', '4.10', '6.7', '8.3']) {
+    for (const id of [
+      '3.8',
+      '3.9',
+      '3.10',
+      '4.9',
+      '4.10',
+      '6.7',
+      '8.2',
+      '8.3',
+      '8.4',
+      '8.5',
+      '8.6',
+      '8.7',
+    ]) {
       expect(rollout.inspect('web', id)).toEqual({
         ok: true,
         enabled: true,

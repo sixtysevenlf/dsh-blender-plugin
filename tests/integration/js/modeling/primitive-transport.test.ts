@@ -78,10 +78,26 @@ const P_OPS = MODELING_ACTION_DESCRIPTORS.filter(
     entry.tier === 'blender-session' &&
     (entry.effect === 'read' || entry.effect === 'write'),
 ).map((entry) => entry.op)
+const BOX_INDEX = MODELING_ACTION_DESCRIPTORS.findIndex((entry) => entry.op === OP)
+const NEW_SCENE_OPS = MODELING_ACTION_DESCRIPTORS.filter(
+  (entry, index) => index > BOX_INDEX && entry.owner === 'P' && entry.tier === 'blender-session',
+).map((entry) => entry.op)
 const BASE_OPS = P_OPS.filter(
-  (op) => !op.startsWith(GRAPH_PREFIX) && op !== 'modeling_evaluate' && op !== OP,
+  (op) =>
+    !op.startsWith(GRAPH_PREFIX) &&
+    op !== 'modeling_evaluate' &&
+    op !== OP &&
+    !NEW_SCENE_OPS.includes(op),
 )
 const GRAPH_OPS = P_OPS.filter((op) => op.startsWith(GRAPH_PREFIX))
+const IMMEDIATE_OPS = NEW_SCENE_OPS.filter(
+  (op) =>
+    !op.startsWith('modeling_effect_') &&
+    !op.startsWith('modeling_join_') &&
+    !op.startsWith('modeling_mesh_') &&
+    !op.startsWith('modeling_sculpt_'),
+)
+const PRIMITIVE_OPS = [OP, ...IMMEDIATE_OPS]
 const WITHOUT_BOX = P_OPS.filter((op) => op !== OP)
 
 function asRecord(value: unknown): JsonRecord {
@@ -202,6 +218,7 @@ function sampleDispatch(options: FakeKernelOptions = {}): string {
     '"""Primitive dispatch fixture."""',
     'from .. import intents, modifier_stack, observe, resources',
     'from . import guarded_write',
+    'from . import migration',
   ]
   if (options.includeComment) lines.push('# "modeling_box_create"')
   if (options.includeGraphRoute !== false) {
@@ -223,6 +240,7 @@ function sampleDispatch(options: FakeKernelOptions = {}): string {
     '        result = guard.execute_write(op, value, trusted)',
     '    if op == "modeling_evaluate":',
     '        result = action.execute_read(value)',
+    '    result = migration.execute(op, value, trusted)',
     '    return value',
   )
   return lines.join('\n')
@@ -260,6 +278,26 @@ function fakeReadiness(options: FakeKernelOptions = {}): KernelReadinessOptions 
       }
       if (normalized.endsWith('/evaluation/action.py')) {
         return 'def execute_read(value):\n    return {}\n'
+      }
+      if (normalized.endsWith('actions/migration.py')) {
+        return [
+          'from . import protected_effects, protected_immediate, protected_join, protected_adapters',
+          'def execute(op, value, trusted, *, scene=None):',
+          '    if op.startswith("modeling_effect_"):',
+          '        return protected_effects.execute(op, value, trusted, scene=scene)',
+          '    if op.startswith("modeling_join_"):',
+          '        return protected_join.execute(op, value, trusted, scene=scene)',
+          '    if op.startswith("modeling_mesh_") or op.startswith("modeling_sculpt_"):',
+          '        return protected_adapters.execute(op, value, trusted, scene=scene)',
+          '    return protected_immediate.execute(op, value, trusted, scene=scene)',
+          '',
+        ].join('\n')
+      }
+      if (normalized.includes('actions/protected_')) {
+        return 'def execute(op, value, trusted, *, scene=None):\n    return {}\n'
+      }
+      if (normalized.endsWith('modeling_providers.py')) {
+        return 'def fixed_provider():\n    return None\ndef install():\n    pass\n'
       }
       return ''
     },
@@ -505,7 +543,30 @@ describe('primitive creation readiness', () => {
     const creationDeclared =
       /^[ \t]*"modeling_box_create",\s*$/m.test(dispatchText) &&
       /^[ \t]*"modeling_box_create":\s*"write",\s*$/m.test(dispatchText)
-    expect(readiness.ops).toEqual(creationFiles && creationDeclared ? P_OPS : WITHOUT_BOX)
+    const migrationInstalled =
+      [
+        'actions/migration.py',
+        'actions/protected_effects.py',
+        'actions/protected_immediate.py',
+        'actions/protected_join.py',
+        'actions/protected_adapters.py',
+        'effects/spec.py',
+        'immediate/compensation.py',
+        'immediate/join.py',
+        'adapters/mesh_fix.py',
+        'adapters/sculpt.py',
+        '../modeling_providers.py',
+      ].every((relative) => existsSync(path.resolve(domain, relative))) &&
+      dispatchText.includes('from . import migration') &&
+      /migration\.execute\(op,\s*value,\s*trusted\)/.test(dispatchText)
+    const expected = [
+      ...P_OPS.filter(
+        (op) =>
+          !NEW_SCENE_OPS.includes(op) && (op !== OP || (creationFiles && creationDeclared)),
+      ),
+      ...(migrationInstalled ? NEW_SCENE_OPS : []),
+    ]
+    expect(readiness.ops).toEqual(expected)
   })
 
   it('requires every creation file and strict double-quoted dispatch declarations', () => {
@@ -555,10 +616,10 @@ describe('primitive creation exposure and rechecks', () => {
       [KERNEL_ENABLE, BASE_OPS, false],
       [[...KERNEL_ENABLE, '5.10'], [...BASE_OPS, ...GRAPH_OPS], false],
       [[...KERNEL_ENABLE, '3.6', '3.7', '6.9'], [...BASE_OPS, 'modeling_evaluate'], false],
-      [FULL_ENABLE, [...BASE_OPS, OP], true],
+      [FULL_ENABLE, [...BASE_OPS, ...PRIMITIVE_OPS], true],
       [
         [...KERNEL_ENABLE, '3.6', '3.7', '5.10', '6.9', '8.3'],
-        [...BASE_OPS, ...GRAPH_OPS, 'modeling_evaluate', OP],
+        [...BASE_OPS, ...GRAPH_OPS, 'modeling_evaluate', ...PRIMITIVE_OPS],
         true,
       ],
     ]
