@@ -171,6 +171,7 @@ def legacy_complementary_and_old_names():
     reset()
     join_a = geo.box("JoinA", UNIT, UNIT, UNIT)
     join_b = geo.box("JoinB", UNIT, UNIT, UNIT)
+    join_b_name = join_b.name
     join_b.location.x = 3.0
     bpy.context.view_layer.update()
     joined = geo.join([join_a, join_b])
@@ -178,7 +179,7 @@ def legacy_complementary_and_old_names():
     bounds = world_bounds(joined)
     assert bounds["max"][0] <= 1.0 + 1e-6, ("old join defect must remain untouched", bounds)
     assert bounds["min"][0] >= -1e-6, bounds
-    assert join_b.name not in bpy.context.scene.objects
+    assert join_b_name not in bpy.context.scene.objects
 
     reset()
     shade = geo.box("ShadeBox", UNIT, UNIT, UNIT)
