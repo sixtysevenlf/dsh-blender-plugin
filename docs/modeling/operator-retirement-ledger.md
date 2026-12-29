@@ -10,7 +10,7 @@
 
 | 审计事实 | 值 |
 | --- | --- |
-| 新声明动作 | 62 个：H host-local 8、P blender-session 48、C pure-compute 6（生成 enum 62、Python registry P 48、目录 48 P + 6 C） |
+| 新声明动作 | 62 个：H host-local 8、P blender-session 48、C pure-compute 6（生成 enum 62、Python registry P 48、目录 8 H + 48 P + 6 C） |
 | 真实公开接线 | 62 个：8 个 H 任务动作 + `dispatch.py` 48 个 P 动作 + Host `pure-transport.ts`/`modeling-compute.ts` 6 个 C 纯计算读动作；未公开接线 0 个（均受 rollout/就绪/证据门控） |
 | 旧名保留 | 218 条全部仍可定位（catalog 149／ops 58／dispatch 7／source 4），未改名、未删除任何旧入口 |
 | 候选关系 | public_replacement_candidate 29；kernel_replacement_candidate 0；partial_or_composed 35；none 154 |
