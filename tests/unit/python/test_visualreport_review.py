@@ -120,6 +120,36 @@ def test_bounded_translation_recovers_offset_without_deformation(booted_runtime)
     assert bounded["iou_registered"] > bounded["iou_raw"]
 
 
+def test_measure_translation_does_not_clip_edge_foreground_into_pass(booted_runtime):
+    review = _mod("review")
+    ref = np.zeros((150, 180), dtype=bool)
+    ref[30:112, 40:135] = True
+    render = np.zeros((150, 180), dtype=bool)
+    render[32:114, 40:135] = True
+    render[0:2, 0:20] = True
+    raw_iou = np.logical_and(ref, render).sum() / float(np.logical_or(ref, render).sum())
+    assert raw_iou < 0.95
+
+    info = review._measure_translation(ref, render, max_shift_px=4)
+    cx, cy = (int(v) for v in info["correction_px"])
+    ys, xs = np.nonzero(render)
+    out_x, out_y = xs + cx, ys + cy
+    clipped = int(np.count_nonzero(
+        (out_x < 0) | (out_x >= render.shape[1])
+        | (out_y < 0) | (out_y >= render.shape[0])
+    ))
+    if clipped > 0:
+        assert not (info["applied"] and float(info["iou_registered"]) >= 0.999), (
+            "correction %s clips %d foreground px yet reports perfect IoU %s"
+            % (info["correction_px"], clipped, info["iou_registered"])
+        )
+    if info["applied"] and clipped > 0:
+        assert float(info["iou_registered"]) < 0.95, (
+            "correction %s clips %d foreground px yet reports pass-level IoU %s"
+            % (info["correction_px"], clipped, info["iou_registered"])
+        )
+
+
 def test_registration_options_are_closed_and_bounded(booted_runtime):
     review = _mod("review")
     assert review._parse_registration(None) is None
