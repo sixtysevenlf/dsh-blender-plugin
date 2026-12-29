@@ -47,6 +47,10 @@ def _scope_declared_acceptance_findings(acceptance, targets, effective_map, phas
     findings = []
     if not acceptance.get("declared"):
         return findings
+    if not acceptance.get("resolved") or not acceptance.get("objects"):
+        code = "acceptance_empty" if acceptance.get("resolved") else "acceptance_unresolved"
+        findings.append(_scope_finding(code, None, [], phase=phase,
+                                       detail="声明的验收集为空或无法解析，请检查对象、集合和当前选择"))
     findings.extend(_scope_acceptance_findings(acceptance.get("objects"), targets, effective_map, phase))
     if acceptance.get("missing_in_scene"):
         findings.append(_scope_finding(
@@ -134,6 +138,7 @@ def _scope_gate_entry(target, coverage, gate_findings):
         "requested_count": len(requested) if requested is not None else None,
         "covered": list(coverage["names"]) if (coverage and coverage.get("names") is not None) else None,
         "covered_count": coverage.get("count") if coverage else None,
+        "filtered_hidden": list(target.get("filtered_hidden") or []),
         "missing": missing,
         "count_deficit": deficit,
         "comparable": bool(target.get("comparable")),

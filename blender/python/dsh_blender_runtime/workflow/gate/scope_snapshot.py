@@ -144,6 +144,8 @@ def _scope_snapshot():
         "scene_meshes": scene_meshes,
         "data_meshes": data_meshes,
         "visible_meshes": _scope_visible_meshes(view_layer),
+        "hidden_meshes": sorted(_scope_object_name(obj) for obj in objs if _scope_is_mesh(obj)
+                                and (getattr(obj, "hide_render", False) or getattr(obj, "hide_viewport", False))),
         "selected_meshes": _scope_selected_meshes(context),
         "active_mesh": _scope_active_mesh(view_layer),
         "collections": _scope_collections(data),
