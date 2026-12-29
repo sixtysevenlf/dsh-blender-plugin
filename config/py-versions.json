@@ -18,8 +18,8 @@
       "sha256": "eff2866574ad05f36517bacb4bee26873163df178eac8ad66ed7f942a842f035"
     },
     "blockout": {
-      "version": "3.0.6",
-      "sha256": "e0087a12288534f8fc0d93092de87186d85fb1a947033d11ce970fda8e2b584f"
+      "version": "3.0.7",
+      "sha256": "300f75f77c3207d3960db824266843a40109776a3b7ddcb29921e6ea7522be5b"
     },
     "calib": {
       "version": "2.1.1",
@@ -102,12 +102,12 @@
       "sha256": "c1e9ef3a9384254bebd5650eb1d80721906593fbaaede79dc867d18fe0c2ea13"
     },
     "pipeline": {
-      "version": "2.1.2",
-      "sha256": "82ffc98d5ac33ef62e88bb0e02a4c55ec22ff8a842d4618a2ca1a87808f378ce"
+      "version": "2.1.3",
+      "sha256": "6d52c59bdf07dbdf990a0eaaf552d278332df22c4ac789128b4bed9a41efea8e"
     },
     "plan": {
-      "version": "2.1.2",
-      "sha256": "b9ec1e400cc6901d6dbc724a361aa3085b27cfd8028311c9dcf2025ff2cb676f"
+      "version": "2.1.3",
+      "sha256": "fda0a48d7de5e2f5b5e0d0a8c6bc4e22fbdf30d57cd02ed56aa1508d4c7ee0fa"
     },
     "presets": {
       "version": "2.1.1",
@@ -138,8 +138,8 @@
       "sha256": "82cf18d51ff9605a424b08d80edd6f8e784a743b42ea861a83cbf45bf90e4dd9"
     },
     "shapegen": {
-      "version": "2.0.1",
-      "sha256": "33675b032d0c5bccfff2c5eb9421f225c749ac1af508fcfa765363642418452c"
+      "version": "2.0.2",
+      "sha256": "04e5915a2172d40a3056ac41af8bdaee659a2849e57db0120294beba9b22510f"
     },
     "shapesolve": {
       "version": "2.2.5",
