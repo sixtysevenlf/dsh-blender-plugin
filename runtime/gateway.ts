@@ -110,7 +110,9 @@ process.once('SIGTERM', shutdown)
 // Windows cannot deliver SIGTERM to a child process (Node force-terminates it),
 // so a parent that needs a graceful, flushed shutdown uses the IPC channel.
 if (typeof process.send === 'function') {
-  process.once('message', (message: unknown) => {
+  // Keep listening after ordinary control traffic: an unrelated message must
+  // not consume the one-shot listener and swallow a later shutdown request.
+  process.on('message', (message: unknown) => {
     if (
       message === 'shutdown' ||
       (message !== null &&
