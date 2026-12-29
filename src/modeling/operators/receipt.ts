@@ -11,12 +11,15 @@ import {
   legalPersistence,
   type CreationFacts,
 } from './registry.js'
-import { isMigratedSceneOp, isPureComputeOp, type PrimitiveCreationFacts } from './migration-input.js'
+import {
+  isMigratedSceneOp,
+  isPureComputeOp,
+  type PrimitiveCreationFacts,
+} from './migration-input.js'
 import { migratedSceneWriteCovered, pureComputeReceiptCovered } from './migration-receipt.js'
+import { verifyCompensation, type OperatorTrustedContext } from './receipt-recovery.js'
 import type {
   OperatorArtifact,
-  OperatorCheckpointFact,
-  OperatorCompensation,
   OperatorDomainResult,
   OperatorFailure,
   OperatorObservation,
@@ -26,7 +29,6 @@ import type {
   OperatorRecovery,
   OperatorRequestFacts,
   OperatorResourceRef,
-  OperatorRole,
   OperatorSceneChanged,
   OperatorScopeFact,
   OperatorSummary,
@@ -35,20 +37,14 @@ import type {
   OperatorTier,
   OperatorWriteRequest,
 } from './types.js'
+export { isNonBlank, validCheckpoint } from './receipt-recovery.js'
+export type { OperatorTrustedContext } from './receipt-recovery.js'
 export const OPERATOR_RECEIPT_VERSION = 1 as const
 export interface OperatorReceiptArrays {
   targets: OperatorTargetRef[]
   affected: OperatorTargetRef[]
   observations: OperatorObservation[]
   artifacts: OperatorArtifact[]
-}
-export interface OperatorTrustedContext {
-  caller: { id: string; role: OperatorRole } | null
-  session: { id: string; active: boolean; authorized: boolean } | null
-  scope: OperatorScopeFact | null
-  checkpoint: OperatorCheckpointFact | null
-  verifyRestoration:
-    ((checkpoint: OperatorCheckpointFact) => OperatorCompensation | undefined) | null
 }
 export interface OutcomeInput {
   op: string
@@ -74,9 +70,6 @@ const ARTIFACT_KINDS = new Set(['observation', 'artifact', 'receipt', 'image'])
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const ID_PATTERN = /^[a-zA-Z0-9._:-]+$/
 const SHA256_PATTERN = /^[0-9a-f]{64}$/
-export function isNonBlank(value: unknown): value is string {
-  return typeof value === 'string' && value.trim().length > 0
-}
 function isPositiveSafeInt(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 1
 }
@@ -305,70 +298,6 @@ function writeCovered(
     ? hostWriteCovered(request.write, arrays)
     : resourceWriteCovered(request.write, arrays, context.scope)
 }
-function readCompensation(value: unknown): OperatorCompensation | null {
-  if (!isRecord(value)) return null
-  const checkpointId = value.checkpoint_id
-  const identity = value.identity
-  const digest = value.digest
-  if (!isNonBlank(checkpointId) || !isNonBlank(identity) || !isNonBlank(digest)) return null
-  return { checkpoint_id: checkpointId, identity, digest }
-}
-export function validCheckpoint(
-  checkpoint: OperatorCheckpointFact | null,
-): checkpoint is OperatorCheckpointFact {
-  return (
-    checkpoint !== null &&
-    checkpoint.verified === true &&
-    isNonBlank(checkpoint.id) &&
-    isNonBlank(checkpoint.identity) &&
-    isNonBlank(checkpoint.digest)
-  )
-}
-function matchesCompensation(value: OperatorCompensation, expected: OperatorCompensation): boolean {
-  return (
-    value.checkpoint_id === expected.checkpoint_id &&
-    value.identity === expected.identity &&
-    value.digest === expected.digest
-  )
-}
-
-function verifyCompensation(
-  committed: boolean,
-  rawScene: unknown,
-  context: OperatorTrustedContext,
-  compensation: unknown,
-): boolean {
-  if (committed || rawScene !== false) return false
-  const checkpoint = context.checkpoint
-  if (!validCheckpoint(checkpoint)) return false
-  const selfReported = readCompensation(compensation)
-  if (!selfReported) return false
-  const verifier = context.verifyRestoration
-  if (typeof verifier !== 'function') return false
-  const expected: OperatorCompensation = {
-    checkpoint_id: checkpoint.id,
-    identity: checkpoint.identity,
-    digest: checkpoint.digest,
-  }
-  const frozen = Object.freeze({
-    id: checkpoint.id,
-    verified: checkpoint.verified,
-    identity: checkpoint.identity,
-    digest: checkpoint.digest,
-  })
-  let restored: OperatorCompensation | null
-  try {
-    restored = readCompensation(verifier(frozen))
-  } catch {
-    return false
-  }
-  return (
-    restored !== null &&
-    matchesCompensation(restored, expected) &&
-    matchesCompensation(selfReported, expected)
-  )
-}
-
 function successReceipt(
   op: string,
   persistence: OperatorPersistence | null,
@@ -502,16 +431,29 @@ function writeAccepted(
   if (isCreationOp(op)) {
     if (tier !== 'blender-session') return false
     return creationReceiptCovered({
-      op, persistence: request.write.persistence, targets: arrays.targets,
-      affected: arrays.affected.filter(isResourceTarget), observations: arrays.observations,
-      artifacts: arrays.artifacts, domain, creation, scope: context.scope, session: context.session,
+      op,
+      persistence: request.write.persistence,
+      targets: arrays.targets,
+      affected: arrays.affected.filter(isResourceTarget),
+      observations: arrays.observations,
+      artifacts: arrays.artifacts,
+      domain,
+      creation,
+      scope: context.scope,
+      session: context.session,
     })
   }
   if (!isMigratedSceneOp(op)) return writeCovered(tier, request, arrays, context)
   if (tier !== 'blender-session') return false
   return migratedSceneWriteCovered({
-    op, request: request.write, arrays, domain, scope: context.scope, session: context.session,
-    persistence: request.write.persistence, primitiveCreation,
+    op,
+    request: request.write,
+    arrays,
+    domain,
+    scope: context.scope,
+    session: context.session,
+    persistence: request.write.persistence,
+    primitiveCreation,
   })
 }
 function classifyWrite(
@@ -531,7 +473,10 @@ function classifyWrite(
     const persistence = legal.find((value) => value === domain.persistence)
     const persistenceOk =
       legal.length === 0 || (persistence !== undefined && persistence === request.write.persistence)
-    if (persistenceOk && writeAccepted(op, tier, request, arrays, context, domain, creation, primitiveCreation)) {
+    if (
+      persistenceOk &&
+      writeAccepted(op, tier, request, arrays, context, domain, creation, primitiveCreation)
+    ) {
       return successReceipt(op, persistence ?? null, arrays, domain)
     }
   }
@@ -583,7 +528,9 @@ function classifyRead(
   if (arrays && domain.ok === true && domain.complete === true && !hasFailure) {
     if (changed) return readFailure(op, domain, true, true)
     if (isPureComputeOp(op)) {
-      return pureComputeReceiptCovered({ op, arrays, domain }) ? successReceipt(op, null, arrays, domain) : readFailure(op, domain, true, false)
+      return pureComputeReceiptCovered({ op, arrays, domain })
+        ? successReceipt(op, null, arrays, domain)
+        : readFailure(op, domain, true, false)
     }
     if (readCovered(tier, request, arrays)) return successReceipt(op, null, arrays, domain)
     return readFailure(op, domain, true, false)
@@ -594,5 +541,15 @@ function classifyRead(
 export function classifyOutcome(input: OutcomeInput): OperatorReceipt {
   const { op, tier, effect, request, context, domain } = input
   if (domain === null) return handlerFailureReceipt(op, tier, effect)
-  return effect === 'write' ? classifyWrite(op, tier, request, context, domain, input.creation ?? null, input.primitiveCreation ?? null) : classifyRead(op, tier, request, domain)
+  return effect === 'write'
+    ? classifyWrite(
+        op,
+        tier,
+        request,
+        context,
+        domain,
+        input.creation ?? null,
+        input.primitiveCreation ?? null,
+      )
+    : classifyRead(op, tier, request, domain)
 }
