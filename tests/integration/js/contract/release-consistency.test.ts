@@ -12,19 +12,22 @@ const ACTIVE_DOCS = [
   'tests/e2e/gui/test_qc_backend.py',
 ]
 
-const R4_ADDON_LINES: Array<[string, number]> = [
-  ['docs/architecture.md', 492],
-  ['docs/AI-安装提示词.md', 99],
-  ['docs/操作教程.md', 80],
-  ['docs/配置参考.md', 349],
-  ['docs/给第三方的安装清单.md', 18],
-  ['docs/给第三方的安装清单.md', 53],
-  ['AGENTS.md', 66],
-  ['llms.txt', 4],
+const R4_ADDON_LINES: Array<[string, string]> = [
+  ['docs/architecture.md', 'The addon version is '],
+  ['docs/AI-安装提示词.md', '**addon 兼容性（重要）**'],
+  ['docs/操作教程.md', '**addon 迁移**'],
+  ['docs/配置参考.md', '只支持本仓 `DSH Blender Bridge`（**v'],
+  ['docs/给第三方的安装清单.md', '**Blender 侧 addon** —— 只支持本仓'],
+  ['docs/给第三方的安装清单.md', 'Blender 原生选中 → DSH**：确认 addon 是'],
+  ['AGENTS.md', '**Only the bundled addon is supported**'],
+  ['llms.txt', '本包**附带且只支持** Blender addon 包'],
 ]
 
-function changeLineVersion(inputs: ReturnType<typeof currentInputs>, file: string, lineNo: number) {
+function changeLineVersion(inputs: ReturnType<typeof currentInputs>, file: string, anchor: string) {
   const lines = String(inputs.docs[file]).split('\n')
+  const matches = lines.flatMap((line, index) => (line.includes(anchor) ? [index + 1] : []))
+  expect(matches, file + ' ' + anchor).toHaveLength(1)
+  const lineNo = matches[0]
   const original = lines[lineNo - 1]
   expect(original, file + ':' + lineNo).toContain('2.2.0')
   expect(original.split('2.2.0')).toHaveLength(2)
@@ -155,12 +158,12 @@ describe('release version consistency', () => {
 
   it('fails when each real active-doc addon line drifts to 2.1.0', () => {
     const inputs = currentInputs()
-    for (const [file, lineNo] of R4_ADDON_LINES) {
-      const result = checkRelease(changeLineVersion(inputs, file, lineNo))
-      expect(result.ok, file + ':' + lineNo).toBe(false)
+    for (const [file, anchor] of R4_ADDON_LINES) {
+      const result = checkRelease(changeLineVersion(inputs, file, anchor))
+      expect(result.ok, file + ':' + anchor).toBe(false)
       const text = result.errors.join('\n')
-      expect(text, file + ':' + lineNo).toContain(file)
-      expect(text, file + ':' + lineNo).toContain('2.1.0')
+      expect(text, file + ':' + anchor).toContain(file)
+      expect(text, file + ':' + anchor).toContain('2.1.0')
     }
   })
 
