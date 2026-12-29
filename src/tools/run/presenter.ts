@@ -543,7 +543,7 @@ export function runHelp(): string {
     '      passes：beauty/depth/normal/object_index/alpha 的非空子集；给出时每帧写 manifest.json，可交给 vision_pass 解码',
     '    headless（跑脚本）：script/script_file/file/outdir/timeout_ms/engine/preload/factory_startup/bootstrap/workdir/include_noise/out_json/args/env/priority',
     '  action=status|wait|collect|cancel id=<jobId>；wait 默认 120s、上限 600s，超时不取消',
-    '  wait 终态含输出件/有效 parsed/受限日志摘要；需要完整日志时用 action=collect（可加 tail=）按需取',
+    '  wait 返回终态摘要。action=collect 取更多产物和 parsed，日志 tail 默认 4000 字符，最多 65536 字符。',
     '  action=list [state=kind=owner=] | action=perf（队列容量与槽位）',
     '  action=tune op=status|analyze|apply|revert|help（旧 blender_run 的 Cycles 分析）',
     '旧工具迁移：blender_rt_headless / blender_rt_job → blender_run action=submit（kind=headless / render）；blender_rt_perf → blender_run action=tune。',
