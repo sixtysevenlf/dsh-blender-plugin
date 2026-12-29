@@ -14,6 +14,7 @@ import {
   issueKernelRouteEvidence,
   legalModelingOps,
   revokeKernelRouteEvidence,
+  type KernelModelingSurface,
 } from '../../../../src/contracts/modeling-op.js'
 import {
   vKernelModelingOpTool,
@@ -41,8 +42,7 @@ function toolView(tool: unknown): ToolView {
 }
 
 function asRecord(value: unknown): JsonRecord {
-  if (!value || typeof value !== 'object' || Array.isArray(value))
-    throw new Error('expected object')
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('expected object')
   return value as JsonRecord
 }
 
@@ -69,8 +69,9 @@ const C_OPS = MODELING_ACTION_ENUM.filter((op) => {
 const NEW_P_OPS = MODELING_ACTION_DESCRIPTORS.slice(30)
   .filter((entry) => entry.owner === 'P')
   .map((entry) => entry.op)
-const BASE_ENUM = (TOOL_PARAM_SCHEMAS.blender_op as unknown as { op: { enum: readonly string[] } })
-  .op.enum
+const BASE_ENUM = (
+  TOOL_PARAM_SCHEMAS.blender_op as unknown as { op: { enum: readonly string[] } }
+).op.enum
 const ID1 = '11111111-2222-4333-8444-555555555555'
 const ID2 = '22222222-3333-4444-8555-666666666666'
 const RES = { id: ID1, kind: 'object', revision: 3, generation: 0 }
@@ -105,9 +106,7 @@ function sampleValue(schema: JsonRecord, depth = 0): unknown {
       : []
     const keys = [...required]
     if (Array.isArray(schema.anyOf)) {
-      const first = schema.anyOf.find(
-        (branch) => isRecord(branch) && Array.isArray(branch.required),
-      )
+      const first = schema.anyOf.find((branch) => isRecord(branch) && Array.isArray(branch.required))
       if (isRecord(first) && Array.isArray(first.required)) {
         for (const key of first.required) {
           if (typeof key === 'string' && !keys.includes(key)) keys.push(key)
@@ -170,6 +169,12 @@ function branchFor(tool: ToolView, op: string): JsonRecord {
   return branch
 }
 
+function opEnumOf(tool: ToolView): string[] {
+  const op = asRecord(asRecord(tool.parameters).properties).op
+  if (!isRecord(op) || !Array.isArray(op.enum)) throw new Error('missing op enum')
+  return op.enum.filter((name): name is string => typeof name === 'string')
+}
+
 function issueEvidence(op: string): unknown {
   const descriptor = descriptors.get(op)
   if (!descriptor) throw new Error('missing descriptor ' + op)
@@ -187,20 +192,19 @@ function issueEvidence(op: string): unknown {
   return issued.evidence
 }
 
-function registeredP(): {
-  surface: ReturnType<typeof createKernelModelingSurface>
-  evidence: unknown[]
-  registry: ReturnType<typeof createOperatorRegistry>
-} {
+function registryWith(ops: readonly string[]): ReturnType<typeof createOperatorRegistry> {
   const registry = createOperatorRegistry()
-  for (const op of P_OPS)
-    registry.register(
-      op,
-      vi.fn(async () => ({ ok: true })),
-    )
-  const evidence = P_OPS.map((op) => issueEvidence(op))
-  const surface = createKernelModelingSurface(evidence, registryKernelFacts(registry))
-  return { surface, evidence, registry }
+  for (const op of ops) registry.register(op, vi.fn(async () => ({ ok: true })))
+  return registry
+}
+
+function surfaceFor(
+  registeredOps: readonly string[],
+  evidenceOps: readonly string[],
+): KernelModelingSurface {
+  const registry = registryWith(registeredOps)
+  const evidence = evidenceOps.map((op) => issueEvidence(op))
+  return createKernelModelingSurface(evidence, registryKernelFacts(registry))
 }
 
 function receiptSample(op: string, ok: boolean): JsonRecord {
@@ -237,7 +241,7 @@ function invalidShapes(op: string, tool: ToolView): Array<[string, JsonRecord]> 
   const sample = sampleFor(op)
   const source = (MODELING_ACTION_SCHEMAS as unknown as Record<string, JsonRecord>)[op]
   const props = isRecord(source?.properties) ? source.properties : {}
-  const branch = branchFor(tool, op)
+  branchFor(tool, op)
   const out: Array<[string, JsonRecord]> = [
     ['unknown field', { ...sample, __unexpected_field__: true }],
     ['duplicate op', { ...sample, op }],
@@ -250,25 +254,119 @@ function invalidShapes(op: string, tool: ToolView): Array<[string, JsonRecord]> 
       out.push(['wrong type ' + key, { ...sample, [key]: wrongValue(propSchema) }])
     }
   }
-  if (!branch) throw new Error('missing branch for ' + op)
   return out
 }
 
-describe('migrated modeling SDK surface (H + C reads, evidence-issued P)', () => {
-  it('selects H host-local and registered C pure-compute reads while P stays evidence-only', () => {
+function expectLegalAndIllegal(op: string, tool: ToolView, label: string): void {
+  const sample = sampleFor(op)
+  expect(violations(tool.parameters, { op, modeling: sample }), label + ' legal').toEqual([])
+  expect(
+    violations(tool.parameters, { action: 'plan', op, modeling: sample }),
+    label + ' legal with plan',
+  ).toEqual([])
+  for (const [name, value] of invalidShapes(op, tool)) {
+    expect(
+      violations(tool.parameters, { op, modeling: value }).length,
+      label + ' ' + name,
+    ).toBeGreaterThan(0)
+  }
+  for (const [name, value] of [
+    ['modeling string', '{"raw":true}'],
+    ['modeling null', null],
+    ['modeling array', []],
+  ] as const) {
+    expect(
+      violations(tool.parameters, { op, modeling: value }).length,
+      label + ' ' + name,
+    ).toBeGreaterThan(0)
+  }
+  expect(violations(tool.output.schema, receiptSample(op, true)), label + ' ok receipt').toEqual([])
+  expect(violations(tool.output.schema, receiptSample(op, false)), label + ' fail receipt').toEqual(
+    [],
+  )
+}
+
+function expectExposed(tool: ToolView, expected: readonly string[], label: string): void {
+  expect(opEnumOf(tool), label + ' op enum').toEqual([...BASE_ENUM, ...expected])
+  const branches = branchesOf(tool)
+  expect(branches.length, label + ' branch count').toBeLessThanOrEqual(expected.length)
+  const described = branches.flatMap(describedOps)
+  expect([...described].sort(), label + ' branches').toEqual([...expected].sort())
+  expect(new Set(described).size, label + ' unique ops').toBe(expected.length)
+  const shapes = branches.map((branch) => {
+    expect(branch.type, label).toBe('object')
+    expect(branch.additionalProperties, label).toBe(false)
+    expect(Object.hasOwn(asRecord(branch.properties), 'op'), label).toBe(false)
+    return JSON.stringify({ ...branch, description: undefined })
+  })
+  expect(new Set(shapes).size, label + ' unique shapes').toBe(branches.length)
+}
+
+describe('migrated modeling SDK surface (H-only names, C via registered pure kernel binding, P via evidence)', () => {
+  it('keeps legalModelingOps and vModelingOpTool H-only and exposes C classification separately', () => {
     expect(H_OPS).toHaveLength(8)
     expect(C_OPS).toHaveLength(6)
     expect(P_OPS).toHaveLength(48)
     expect(NEW_P_OPS).toHaveLength(26)
-    expect(legalModelingOps(MODELING_ACTION_ENUM)).toEqual([...H_OPS, ...C_OPS])
+    expect(legalModelingOps(MODELING_ACTION_ENUM)).toEqual(H_OPS)
+    expect(legalModelingOps([...C_OPS])).toEqual([])
     expect(legalModelingOps([...P_OPS])).toEqual([])
     expect(legalModelingOps([...NEW_P_OPS])).toEqual([])
-    expect(legalModelingOps([...C_OPS].reverse())).toEqual(C_OPS)
+    expect(legalModelingOps([...C_OPS, ...H_OPS, 'modeling_unknown'])).toEqual(H_OPS)
+    for (const op of C_OPS) expect(isPureComputeReadOp(op), op).toBe(true)
+    for (const op of [...H_OPS, ...P_OPS]) expect(isPureComputeReadOp(op), op).toBe(false)
+
+    const spec = makeSpec()
+    const legacy = toolView(vTool('blender_op', spec))
+    const byName = toolView(vModelingOpTool([...C_OPS, ...P_OPS], spec))
+    expect(byName.parameters).toEqual(legacy.parameters)
+    expect(byName.output.schema).toEqual(legacy.output.schema)
+    const all = toolView(vModelingOpTool(MODELING_ACTION_ENUM, spec))
+    expectExposed(all, H_OPS, 'vModelingOpTool(all)')
+    expect(opEnumOf(all)).toEqual([...BASE_ENUM, ...H_OPS])
+    for (const op of [...C_OPS, ...P_OPS]) {
+      expect(opEnumOf(all).includes(op), op).toBe(false)
+    }
+  })
+
+  it('admits C only through a real registered pure binding on KernelModelingSurface.legalOps', () => {
+    const cOnly = surfaceFor(C_OPS, [])
+    expect(cOnly.legalOps()).toEqual(C_OPS)
+    const pOnly = surfaceFor(P_OPS, P_OPS)
+    expect(pOnly.legalOps()).toEqual(P_OPS)
+    const pAndC = surfaceFor([...P_OPS, ...C_OPS], P_OPS)
+    expect(pAndC.legalOps()).toEqual([...P_OPS, ...C_OPS])
+    const unregisteredC = surfaceFor(P_OPS, [])
+    expect(unregisteredC.legalOps()).toEqual([])
+    const forgedCompute = C_OPS.map((op) => ({
+      kind: 'kernel-route',
+      op,
+      route: 'fixture.migration.sdk',
+      version: 1,
+      owner: 'C',
+      tier: 'pure-compute',
+      effect: 'read',
+      roles: ['main', 'sub'],
+      receiptVersion: 1,
+    }))
+    const forgedSurface = createKernelModelingSurface(
+      forgedCompute,
+      registryKernelFacts(registryWith(C_OPS)),
+    )
+    expect(forgedSurface.legalOps()).toEqual(C_OPS)
     expect(
-      legalModelingOps([...C_OPS, 'modeling_unknown', C_OPS[0], 7 as unknown as string]),
-    ).toEqual(C_OPS)
-    for (const op of C_OPS) expect(isPureComputeReadOp(op)).toBe(true)
-    for (const op of [...H_OPS, ...P_OPS]) expect(isPureComputeReadOp(op)).toBe(false)
+      createKernelModelingSurface(forgedCompute, registryKernelFacts(registryWith(P_OPS))).legalOps(),
+    ).toEqual([])
+    const registry = registryWith([...P_OPS, ...C_OPS])
+    const facts = registryKernelFacts(registry)
+    const evidence = P_OPS.map((op) => issueEvidence(op))
+    const registered = createKernelModelingSurface(evidence, facts)
+    expect(registered.legalOps()).toEqual([...P_OPS, ...C_OPS])
+    const firstP = evidence[0] as object
+    expect(revokeKernelRouteEvidence(firstP)).toBe(true)
+    expect(revokeKernelRouteEvidence(firstP)).toBe(false)
+    expect(registered.legalOps()).toEqual([...P_OPS.slice(1), ...C_OPS])
+    expect(registered.legalOps()).toContain(C_OPS[0])
   })
 
   it('issues P route evidence only for frozen P actions and never fabricates C or unregistered proof', () => {
@@ -301,34 +399,41 @@ describe('migrated modeling SDK surface (H + C reads, evidence-issued P)', () =>
       })
       expect(issued, op).toEqual({ ok: false, code: 'not_frozen_kernel' })
     }
-    const { surface, evidence, registry } = registeredP()
-    expect(surface.legalOps()).toEqual(P_OPS)
+    const { surface, evidence, registry } = (() => {
+      const registry = registryWith([...P_OPS, ...C_OPS])
+      const evidence = P_OPS.map((op) => issueEvidence(op))
+      return {
+        surface: createKernelModelingSurface(evidence, registryKernelFacts(registry)),
+        evidence,
+        registry,
+      }
+    })()
+    expect(surface.legalOps()).toEqual([...P_OPS, ...C_OPS])
     const plain = createKernelModelingSurface(
       evidence.map((entry) => ({ ...(entry as JsonRecord) })),
       registryKernelFacts(registry),
     )
-    expect(plain.legalOps()).toEqual([])
+    expect(plain.legalOps()).toEqual(C_OPS)
     expect(createKernelModelingSurface(evidence, undefined).legalOps()).toEqual([])
     const forged = P_OPS.map((op) => ({
       ...(evidence[P_OPS.indexOf(op)] as JsonRecord),
       roles: ['main'],
     }))
     expect(createKernelModelingSurface(forged, registryKernelFacts(registry)).legalOps()).toEqual(
-      [],
+      C_OPS,
     )
-    const first = evidence[0] as object
-    expect(revokeKernelRouteEvidence(first)).toBe(true)
-    expect(revokeKernelRouteEvidence(first)).toBe(false)
-    expect(surface.legalOps()).toEqual(P_OPS.filter((op) => op !== P_OPS[0]))
   })
 
-  it('keeps the original legacy tool unchanged when no H or C feature is enabled', () => {
+  it('keeps the original legacy tool unchanged when no H, P or C feature is enabled', () => {
     const spec = makeSpec()
     const legacy = toolView(vTool('blender_op', spec))
     const empty = toolView(vModelingOpTool([], spec))
     expect(empty.parameters).toEqual(legacy.parameters)
     expect(empty.output.schema).toEqual(legacy.output.schema)
     expect(empty.timeoutMs).toBe(legacy.timeoutMs)
+    const onlyC = toolView(vModelingOpTool(C_OPS, spec))
+    expect(onlyC.parameters).toEqual(legacy.parameters)
+    expect(onlyC.output.schema).toEqual(legacy.output.schema)
     const onlyP = toolView(vModelingOpTool(P_OPS, spec))
     expect(onlyP.parameters).toEqual(legacy.parameters)
     expect(onlyP.output.schema).toEqual(legacy.output.schema)
@@ -336,104 +441,100 @@ describe('migrated modeling SDK surface (H + C reads, evidence-issued P)', () =>
     const emptyKernelTool = toolView(vKernelModelingOpTool([], emptyKernel, spec))
     expect(emptyKernelTool.parameters).toEqual(legacy.parameters)
     expect(emptyKernelTool.output.schema).toEqual(legacy.output.schema)
+    const unregistered = surfaceFor(P_OPS, [])
+    const noC = toolView(vKernelModelingOpTool([], unregistered, spec))
+    expect(noC.parameters).toEqual(legacy.parameters)
+    expect(noC.output.schema).toEqual(legacy.output.schema)
     expect(Object.keys(TOOL_PARAM_SCHEMAS)).toHaveLength(6)
     expect(Object.keys(TOOL_OUTPUT_SCHEMAS)).toHaveLength(6)
     expect(Object.keys(TOOL_PARAM_SCHEMAS).some((name) => name.startsWith('modeling_'))).toBe(false)
   })
 
-  it('builds compact disjoint closed branches and validates every new P/C action through the real SDK validator', () => {
+  it('composes H+P, H+C, P+C, H+P+C and C-only through vKernelModelingOpTool with the real validator', () => {
     const spec = makeSpec()
-    const hostOps = legalModelingOps(MODELING_ACTION_ENUM)
-    const noP = toolView(vModelingOpTool(hostOps, spec))
-    const noPEnum = asRecord(asRecord(noP.parameters).properties).op as unknown as {
-      enum: string[]
+    const hostH = legalModelingOps(MODELING_ACTION_ENUM)
+    const surfaceC = surfaceFor(C_OPS, [])
+    const surfaceP = surfaceFor(P_OPS, P_OPS)
+    const surfacePC = surfaceFor([...P_OPS, ...C_OPS], P_OPS)
+    const tools = {
+      hOnly: toolView(vModelingOpTool(MODELING_ACTION_ENUM, spec)),
+      hPlusP: toolView(vKernelModelingOpTool(hostH, surfaceP, spec)),
+      hPlusC: toolView(vKernelModelingOpTool(hostH, surfaceC, spec)),
+      pPlusC: toolView(vKernelModelingOpTool([], surfacePC, spec)),
+      cOnly: toolView(vKernelModelingOpTool([], surfaceC, spec)),
+      all: toolView(vKernelModelingOpTool(hostH, surfacePC, spec)),
     }
-    expect(noPEnum.enum).toEqual([...BASE_ENUM, ...H_OPS, ...C_OPS])
-    for (const op of P_OPS) expect(noPEnum.enum.includes(op)).toBe(false)
-    const noPBranches = branchesOf(noP)
-    expect(noPBranches.length).toBeLessThanOrEqual(hostOps.length)
-    expect(noPBranches.every((branch) => describedOps(branch).length > 0)).toBe(true)
+    expectExposed(tools.hOnly, H_OPS, 'H')
+    expectExposed(tools.hPlusP, [...H_OPS, ...P_OPS], 'H+P')
+    expectExposed(tools.hPlusC, [...H_OPS, ...C_OPS], 'H+C')
+    expectExposed(tools.pPlusC, [...P_OPS, ...C_OPS], 'P+C')
+    expectExposed(tools.cOnly, C_OPS, 'C')
+    expectExposed(tools.all, [...MODELING_ACTION_ENUM], 'H+P+C')
+    expect(opEnumOf(tools.all)).toEqual([...BASE_ENUM, ...MODELING_ACTION_ENUM])
 
-    const { surface } = registeredP()
-    const withP = toolView(vKernelModelingOpTool(hostOps, surface, spec))
-    const withPEnum = asRecord(asRecord(withP.parameters).properties).op as unknown as {
-      enum: string[]
-    }
-    expect(withPEnum.enum).toEqual([...BASE_ENUM, ...MODELING_ACTION_ENUM])
-    const withPBranches = branchesOf(withP)
-    expect(withPBranches.length).toBeLessThanOrEqual(MODELING_ACTION_ENUM.length)
-    const described = withPBranches.flatMap(describedOps)
-    expect([...described].sort()).toEqual([...MODELING_ACTION_ENUM].sort())
-    expect(new Set(described).size).toBe(MODELING_ACTION_ENUM.length)
-    const shapes = withPBranches.map((branch) => {
-      expect(branch.type).toBe('object')
-      expect(branch.additionalProperties).toBe(false)
-      expect(Object.hasOwn(asRecord(branch.properties), 'op')).toBe(false)
-      return JSON.stringify({ ...branch, description: undefined })
-    })
-    expect(new Set(shapes).size).toBe(withPBranches.length)
-
-    for (const op of [...NEW_P_OPS, ...C_OPS]) {
-      const sample = sampleFor(op)
-      expect(violations(withP.parameters, { op, modeling: sample }), op + ' legal').toEqual([])
-      expect(
-        violations(withP.parameters, { action: 'plan', op, modeling: sample }),
-        op + ' legal with plan',
-      ).toEqual([])
-      const isCompute = C_OPS.includes(op)
-      if (isCompute) {
-        expect(violations(noP.parameters, { op, modeling: sample }), op + ' no-P legal').toEqual([])
-        for (const [name, value] of invalidShapes(op, noP)) {
-          expect(
-            violations(noP.parameters, { op, modeling: value }).length,
-            op + ' ' + name,
-          ).toBeGreaterThan(0)
-        }
-      } else {
-        expect(
-          violations(noP.parameters, { op, modeling: sample }).length,
-          op + ' hidden from no-P',
-        ).toBeGreaterThan(0)
-      }
-      for (const [name, value] of invalidShapes(op, withP)) {
-        expect(
-          violations(withP.parameters, { op, modeling: value }).length,
-          op + ' ' + name,
-        ).toBeGreaterThan(0)
-      }
-      for (const [name, value] of [
-        ['modeling string', '{"raw":true}'],
-        ['modeling null', null],
-        ['modeling array', []],
+    for (const op of H_OPS) {
+      for (const [label, tool] of [
+        ['hOnly', tools.hOnly],
+        ['hPlusP', tools.hPlusP],
+        ['hPlusC', tools.hPlusC],
+        ['all', tools.all],
       ] as const) {
-        expect(
-          violations(withP.parameters, { op, modeling: value }).length,
-          op + ' ' + name,
-        ).toBeGreaterThan(0)
+        expectLegalAndIllegal(op, tool, label + ' ' + op)
       }
-      expect(violations(withP.output.schema, receiptSample(op, true)), op + ' ok receipt').toEqual(
-        [],
-      )
-      expect(
-        violations(withP.output.schema, receiptSample(op, false)),
-        op + ' fail receipt',
-      ).toEqual([])
-      if (isCompute) {
-        expect(violations(noP.output.schema, receiptSample(op, true)), op + ' no-P ok').toEqual([])
-        expect(violations(noP.output.schema, receiptSample(op, false)), op + ' no-P fail').toEqual(
-          [],
-        )
+      for (const [label, tool] of [
+        ['pPlusC', tools.pPlusC],
+        ['cOnly', tools.cOnly],
+      ] as const) {
+        expect(violations(tool.parameters, { op, modeling: sampleFor(op) }).length, label).toBeGreaterThan(0)
+      }
+    }
+    for (const op of NEW_P_OPS) {
+      for (const [label, tool] of [
+        ['hPlusP', tools.hPlusP],
+        ['pPlusC', tools.pPlusC],
+        ['all', tools.all],
+      ] as const) {
+        expectLegalAndIllegal(op, tool, label + ' ' + op)
+      }
+      for (const [label, tool] of [
+        ['hOnly', tools.hOnly],
+        ['hPlusC', tools.hPlusC],
+        ['cOnly', tools.cOnly],
+      ] as const) {
+        expect(violations(tool.parameters, { op, modeling: sampleFor(op) }).length, label + ' ' + op).toBeGreaterThan(0)
+      }
+    }
+    for (const op of C_OPS) {
+      for (const [label, tool] of [
+        ['hPlusC', tools.hPlusC],
+        ['pPlusC', tools.pPlusC],
+        ['cOnly', tools.cOnly],
+        ['all', tools.all],
+      ] as const) {
+        expectLegalAndIllegal(op, tool, label + ' ' + op)
+      }
+      for (const [label, tool] of [
+        ['hOnly', tools.hOnly],
+        ['hPlusP', tools.hPlusP],
+      ] as const) {
+        expect(violations(tool.parameters, { op, modeling: sampleFor(op) }).length, label + ' ' + op).toBeGreaterThan(0)
       }
     }
   })
 
-  it('accepts all-optional overlap shapes including empty objects without ambiguous oneOf matches', () => {
+  it('accepts all-optional overlap shapes including empty objects only on surfaces exposing C/P', () => {
     const spec = makeSpec()
-    const hostOps = legalModelingOps(MODELING_ACTION_ENUM)
-    const noP = toolView(vModelingOpTool(hostOps, spec))
-    const { surface } = registeredP()
-    const withP = toolView(vKernelModelingOpTool(hostOps, surface, spec))
-    for (const tool of [noP, withP]) {
+    const hostH = legalModelingOps(MODELING_ACTION_ENUM)
+    const surfaceC = surfaceFor(C_OPS, [])
+    const surfaceP = surfaceFor(P_OPS, P_OPS)
+    const surfacePC = surfaceFor([...P_OPS, ...C_OPS], P_OPS)
+    const hPlusP = toolView(vKernelModelingOpTool(hostH, surfaceP, spec))
+    const hPlusC = toolView(vKernelModelingOpTool(hostH, surfaceC, spec))
+    const pPlusC = toolView(vKernelModelingOpTool([], surfacePC, spec))
+    const cOnly = toolView(vKernelModelingOpTool([], surfaceC, spec))
+    const all = toolView(vKernelModelingOpTool(hostH, surfacePC, spec))
+
+    for (const tool of [hPlusC, pPlusC, cOnly, all]) {
       for (const op of ['modeling_shape_help', 'modeling_shape_plan', 'modeling_shape_draft']) {
         expect(violations(tool.parameters, { op, modeling: {} }), op + ' empty').toEqual([])
       }
@@ -450,46 +551,61 @@ describe('migrated modeling SDK surface (H + C reads, evidence-issued P)', () =>
         }),
       ).toEqual([])
       expect(
-        violations(tool.parameters, { op: 'modeling_shape_help', modeling: { unknown: true } })
-          .length,
+        violations(tool.parameters, { op: 'modeling_shape_help', modeling: { unknown: true } }).length,
       ).toBeGreaterThan(0)
       expect(
         violations(tool.parameters, { op: 'modeling_shape_plan', modeling: { object_class: 123 } })
           .length,
       ).toBeGreaterThan(0)
     }
-    expect(
-      violations(withP.parameters, { op: 'modeling_gn_catalog', modeling: {} }),
-      'gn catalog empty',
-    ).toEqual([])
-    expect(
-      violations(withP.parameters, { op: 'modeling_gn_catalog', modeling: { query: 'Grid' } }),
-      'gn catalog query',
-    ).toEqual([])
-    expect(
-      violations(withP.parameters, { op: 'modeling_gn_catalog', modeling: { query: 123 } }).length,
-    ).toBeGreaterThan(0)
-    expect(
-      violations(noP.parameters, { op: 'modeling_gn_catalog', modeling: {} }).length,
-    ).toBeGreaterThan(0)
+    for (const tool of [hPlusC, cOnly]) {
+      expect(
+        violations(tool.parameters, { op: 'modeling_gn_catalog', modeling: {} }).length,
+      ).toBeGreaterThan(0)
+    }
+    for (const tool of [hPlusP]) {
+      for (const op of ['modeling_shape_help', 'modeling_shape_plan', 'modeling_shape_draft']) {
+        expect(violations(tool.parameters, { op, modeling: {} }).length, op + ' hidden').toBeGreaterThan(0)
+      }
+      expect(
+        violations(tool.parameters, { op: 'modeling_gn_catalog', modeling: {} }),
+        'gn catalog empty',
+      ).toEqual([])
+      expect(
+        violations(tool.parameters, { op: 'modeling_gn_catalog', modeling: { query: 'Grid' } }),
+        'gn catalog query',
+      ).toEqual([])
+      expect(
+        violations(tool.parameters, { op: 'modeling_gn_catalog', modeling: { query: 123 } }).length,
+      ).toBeGreaterThan(0)
+    }
+    for (const tool of [pPlusC, all]) {
+      expect(
+        violations(tool.parameters, { op: 'modeling_gn_catalog', modeling: {} }),
+        'gn catalog empty',
+      ).toEqual([])
+      expect(
+        violations(tool.parameters, { op: 'modeling_gn_catalog', modeling: { query: 'Grid' } }),
+        'gn catalog query',
+      ).toEqual([])
+      expect(
+        violations(tool.parameters, { op: 'modeling_gn_catalog', modeling: { query: 123 } }).length,
+      ).toBeGreaterThan(0)
+    }
   })
 
   it('accepts identical target/persistence and move/enable/bake overlaps with conflicting option unions', () => {
     const spec = makeSpec()
-    const { surface } = registeredP()
-    const withP = toolView(
-      vKernelModelingOpTool(legalModelingOps(MODELING_ACTION_ENUM), surface, spec),
-    )
+    const hostH = legalModelingOps(MODELING_ACTION_ENUM)
+    const surfacePC = surfaceFor([...P_OPS, ...C_OPS], P_OPS)
+    const all = toolView(vKernelModelingOpTool(hostH, surfacePC, spec))
     const cases: Array<[string, JsonRecord]> = [
       ['modeling_shade_flat', { target: RES, persistence: 'bake' }],
       ['modeling_normals_recalc', { target: RES, persistence: 'bake' }],
       ['modeling_shade_auto', { target: RES, persistence: 'bake', angle_deg: 30 }],
       ['modeling_mirror_create', { target: RES, persistence: 'bake', axis: 'X' }],
       ['modeling_mesh_repair', { target: RES, persistence: 'bake', actions: ['merge_doubles'] }],
-      [
-        'modeling_mesh_decimate',
-        { target: RES, persistence: 'bake', ratio: 0.5, mode: 'COLLAPSE' },
-      ],
+      ['modeling_mesh_decimate', { target: RES, persistence: 'bake', ratio: 0.5, mode: 'COLLAPSE' }],
       ['modeling_sculpt_remesh', { target: RES, persistence: 'bake', mode: 'voxel' }],
       ['modeling_effect_move', { target: RES, modifier: MOD, index: 0 }],
       ['modeling_modifier_move', { target: RES, modifier: MOD, index: 0 }],
@@ -503,16 +619,16 @@ describe('migrated modeling SDK surface (H + C reads, evidence-issued P)', () =>
       ['modeling_bevel_set', { target: RES, modifier: MOD, width_mm: 1.5 }],
     ]
     for (const [op, modeling] of cases) {
-      expect(violations(withP.parameters, { op, modeling }), op).toEqual([])
+      expect(violations(all.parameters, { op, modeling }), op).toEqual([])
     }
     expect(
-      violations(withP.parameters, {
+      violations(all.parameters, {
         op: 'modeling_mesh_decimate',
         modeling: { target: RES, persistence: 'bake', mode: 'unknown' },
       }).length,
     ).toBeGreaterThan(0)
     expect(
-      violations(withP.parameters, {
+      violations(all.parameters, {
         op: 'modeling_shade_flat',
         modeling: { target: RES, persistence: 'keep_live' },
       }).length,
