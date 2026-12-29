@@ -27,7 +27,7 @@ CLAIM_IOU_TOL = 0.01
 CLAIM_PX_TOL = 2.0
 REVIEW_LIMITATIONS = (
     "单 Agent 自检式复核：同一 Agent 声明保留视角并核对内容摘要与实测偏差，不是第二评审，也不替代真人盲审",
-    "内容摘要只能证明检查视图与拟合视图/参考图的文件内容不同，不能证明拟合过程中从未查看该视角",
+    "复核比对文件摘要与解码后的像素，仍无法证明拟合过程中从未查看该视角",
     "本模块不验证调用方声明的拟合/保留划分是否如实，只对声明、覆盖和实测证据失败关闭",
     "配准只做有界整数平移：禁止透视、缩放、旋转与任意形变；不兼容尺寸与退化掩膜不会干净通过",
 )
@@ -113,15 +113,25 @@ def _measure_translation(rm, rn, max_shift_px=8, min_gain=0.0):
     limit = int(max(0, min(int(max_shift_px), MAX_SHIFT_PX, max(ref.shape[0], ref.shape[1]))))
     raw_iou = _iou_bool(ref, ren)
     best_iou, best = raw_iou, (0, 0)
+    # Search only translations that retain every foreground pixel. The area is then
+    # constant, so each score needs one intersection over the occupied rectangle.
+    rows, cols = np.flatnonzero(ren.any(axis=1)), np.flatnonzero(ren.any(axis=0))
+    y0, y1 = (int(rows[0]), int(rows[-1]) + 1) if rows.size else (0, ref.shape[0])
+    x0, x1 = (int(cols[0]), int(cols[-1]) + 1) if cols.size else (0, ref.shape[1])
+    src = ren[y0:y1, x0:x1]
+    total = int(np.count_nonzero(ref)) + int(np.count_nonzero(ren))
     cands = []
-    for dy in range(-limit, limit + 1):
-        for dx in range(-limit, limit + 1):
+    for dy in range(max(-limit, -y0), min(limit, ref.shape[0] - y1) + 1):
+        for dx in range(max(-limit, -x0), min(limit, ref.shape[1] - x1) + 1):
             if dx == 0 and dy == 0:
                 continue
             cands.append((abs(dx) + abs(dy), max(abs(dx), abs(dy)), dx, dy))
     cands.sort()
     for _dist, _extent, dx, dy in cands:
-        iou = _iou_bool(ref, _shift_mask(ren, dx, dy))
+        if best_iou >= 1.0:
+            break
+        overlap = int(np.count_nonzero(src & ref[y0 + dy:y1 + dy, x0 + dx:x1 + dx]))
+        iou = overlap / max(1, total - overlap)
         if iou > best_iou + 1e-12:
             best_iou, best = iou, (dx, dy)
     bx, by = best
@@ -201,6 +211,16 @@ def _worst_segments(ref_mask, render_mask, grid=4, top_n=3):
     }
 
 
+def _pixel_digest(rgb, alpha):
+    """Identify decoded pixels independently of the file container and metadata."""
+    digest = hashlib.sha256()
+    for channel in (rgb, alpha):
+        data = np.asarray(channel, dtype=np.float32)
+        digest.update(str(data.shape).encode("ascii"))
+        digest.update(np.ascontiguousarray(data))
+    return digest.hexdigest()
+
+
 def _file_digest(path):
     """SHA-256 of file content; used to catch duplicated/same-image review evidence."""
     digest = hashlib.sha256()
@@ -273,23 +293,25 @@ def _check_claims(claimed, measured, offset_px=None, claim_tol_px=1.0):
     return {"rows": rows, "ok": all(row["ok"] for row in rows)}
 
 
-def _review_independence(fitting, checks, ref_digest):
+def _review_independence(fitting, checks, ref_digest, ref_pixels=None):
     """Check holdout evidence independence by file path and content digest."""
     fitting = list(fitting or [])
     checks = list(checks or [])
     fit_digests = {str(f.get("digest")): f.get("name") for f in fitting if f.get("digest")}
     fit_paths = {os.path.normcase(os.path.abspath(str(f.get("path")))): f.get("name")
                  for f in fitting if f.get("path")}
+    fit_pixels = {f["pixel_digest"] for f in fitting if f.get("pixel_digest")}
     codes, reasons = [], []
     same_as_fitting, same_as_ref, same_path = [], [], []
     groups = {}
     for check in checks:
         name = check.get("name")
         digest = check.get("digest")
-        groups.setdefault(digest, []).append(name)
-        if digest == ref_digest:
+        pixels = check.get("pixel_digest")
+        groups.setdefault(pixels or digest, []).append(name)
+        if digest == ref_digest or (pixels and pixels == ref_pixels):
             same_as_ref.append(name)
-        if digest in fit_digests:
+        if digest in fit_digests or (pixels and pixels in fit_pixels):
             same_as_fitting.append(name)
         if check.get("path") and os.path.normcase(os.path.abspath(str(check.get("path")))) in fit_paths:
             same_path.append(name)

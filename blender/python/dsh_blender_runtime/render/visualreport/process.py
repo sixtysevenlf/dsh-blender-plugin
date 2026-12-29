@@ -4,7 +4,8 @@
 from . import common as _common_mod
 globals().update({_k: _v for _k, _v in vars(_common_mod).items() if not _k.startswith('__')})
 from .image import _bbox_of, _components, _load_rgb_alpha, _make_overlay, _make_sheet, _mask_auto_own, _metrics_own, _resize_mask, _resize_rgb, _rgba_from_rgb, _save_png_rgba
-from .review import _check_claims, _file_digest, _measure_translation, _shift_mask, _shift_rgb, _worst_segments
+from .review import (_check_claims, _file_digest, _measure_translation, _pixel_digest,
+                     _shift_mask, _shift_rgb, _worst_segments)
 
 
 # ────────────────────────────── 参数校验 ──────────────────────────────
@@ -361,7 +362,7 @@ def _process_view(ref_srgb, ref_alpha, ref_path, ref_box, view, run_dir, tag, qc
     detail = {"name": view["name"], "ref": ref_path, "render": view_path,
               "metrics": metrics, "raw_metrics": raw_metrics, "metrics_source": metrics_source,
               "mask_source": mask_source, "registration": reg_info, "localization": localization,
-              "digest": _file_digest(view_path),
+              "digest": _file_digest(view_path), "pixel_digest": _pixel_digest(ren_srgb, ren_alpha),
               "alignment": {"canvas": canvas,
                             "ref_crop": [int(ref_c.shape[1]), int(ref_c.shape[0])],
                             "render_crop": [int(ren_c.shape[1]), int(ren_c.shape[0])],
