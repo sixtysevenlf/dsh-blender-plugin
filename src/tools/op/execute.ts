@@ -18,7 +18,11 @@ import { executeLoop } from './loop.js'
 import { executeOpt } from './opt.js'
 import { executePlan } from './plan.js'
 import { executePreset } from './preset.js'
-import { isPureOfflineHelpCall, isOfflineHelpOp, offlineHelpResult } from './offline-help.js'
+import {
+  isOfflineHelpOp,
+  isPureOfflineHelpCall,
+  offlineHelpResult,
+} from '../../contracts/offline-help.js'
 import { isNoReadySessionFailure, opGateMode } from './session-read.js'
 import type { GatewayBinding } from '../../host/gateway-binding.js'
 import { TOOL_OP_PLAN_OPS, TOOL_OP_SUBACTIONS } from '#shared/protocol/tool-surface.generated.js'
@@ -49,6 +53,13 @@ function argsLooksInvalid(raw: unknown): boolean {
 
 function dryRun(raw: unknown): boolean {
   return asRecord(jsonPayload(raw)).dry_run === true
+}
+
+function invalidPlanArgsFailure(op: string) {
+  return toolError('invalid_params', {
+    message: 'OP ' + op + ' 失败 · args 不是合法 JSON 对象',
+    next_action: 'args 传 JSON 对象，例如 {"family":"audit"}',
+  })
 }
 
 export interface RoutedOp {
@@ -246,6 +257,56 @@ function routeRecipeOp(
   }
 }
 
+async function executePlanAction(
+  ctx: HostContext,
+  binding: GatewayBinding,
+  args: Record<string, unknown>,
+  op: string,
+  payload: Record<string, unknown>,
+  offlineHelp: { text: string } | null,
+): Promise<unknown> {
+  if (argsLooksInvalid(args.args)) return invalidPlanArgsFailure(op)
+  const mode = opGateMode(op, dryRun(args.args), payload)
+  const routed = await gate(binding, mode.needsSession, text(args.session_id).trim())
+  if (!routed.ok) {
+    if (offlineHelp && isNoReadySessionFailure(routed.failure)) return offlineHelp
+    return routed.failure
+  }
+  return executePlan(ctx, binding, args, routed)
+}
+
+async function executeSubAction(
+  action: string,
+  binding: GatewayBinding,
+  args: Record<string, unknown>,
+): Promise<unknown> {
+  if (action === 'loop') {
+    const target = text(args.target).trim() || 'gui'
+    if (target !== 'gui' && target !== 'session')
+      return toolError('invalid_params', {
+        message: 'loop target 只能是 gui 或 session',
+        next_action: 'target=session 走持久无头 worker',
+      })
+    const routed = await gate(binding, target !== 'session', text(args.session_id).trim())
+    if (!routed.ok) return routed.failure
+    return executeLoop(binding, args, routed)
+  }
+  if (action === 'opt') {
+    const routed = await gate(binding, true, text(args.session_id).trim())
+    if (!routed.ok) return routed.failure
+    return executeOpt(binding, args, routed)
+  }
+  if (action === 'preset') {
+    const routed = await gate(binding, true, text(args.session_id).trim())
+    if (!routed.ok) return routed.failure
+    return executePreset(binding, args, routed)
+  }
+  return toolError('invalid_params', {
+    message: '未知 blender_op action：' + action,
+    next_action: '可用 action：plan | loop | opt | preset | help',
+  })
+}
+
 export async function executeOp(
   ctx: HostContext,
   binding: GatewayBinding,
@@ -280,14 +341,13 @@ export async function executeOp(
       })
   }
   const planOp = text(args.op) || 'status'
-  const planPayload = asRecord(jsonPayload(args.args))
+  const payload = asRecord(jsonPayload(args.args))
   if (action === 'plan' && isOfflineHelpOp(planOp) && argsLooksInvalid(args.args))
-    return toolError('invalid_params', {
-      message: 'OP ' + planOp + ' 失败 · args 不是合法 JSON 对象：' + text(args.args).slice(0, 200),
-      next_action: 'args 传 JSON 对象，例如 {"family":"audit"}',
-    })
-  const pureOfflineHelp = action === 'plan' && isPureOfflineHelpCall(planOp, args, planPayload)
-  const offlineHelp = pureOfflineHelp ? offlineHelpResult(planOp) : null
+    return invalidPlanArgsFailure(planOp)
+  const offlineHelp =
+    action === 'plan' && isPureOfflineHelpCall(planOp, args, payload)
+      ? offlineHelpResult(planOp)
+      : null
   if (offlineHelp) {
     const ready = await binding.ensureReady()
     if (!ready.ok) return offlineHelp
@@ -295,44 +355,6 @@ export async function executeOp(
     const unavailable = await ensureGateway(binding, 'gateway_unreachable')
     if (unavailable) return unavailable
   }
-  if (action === 'plan') {
-    const op = planOp
-    if (argsLooksInvalid(args.args))
-      return toolError('invalid_params', {
-        message: 'OP ' + op + ' 失败 · args 不是合法 JSON 对象：' + text(args.args).slice(0, 200),
-        next_action: 'args 传 JSON 对象，例如 {"family":"audit"}',
-      })
-    const mode = opGateMode(op, dryRun(args.args), planPayload)
-    const routed = await gate(binding, mode.needsSession, text(args.session_id).trim())
-    if (!routed.ok) {
-      if (offlineHelp && isNoReadySessionFailure(routed.failure)) return offlineHelp
-      return routed.failure
-    }
-    return executePlan(ctx, binding, args, routed)
-  }
-  if (action === 'loop') {
-    const target = text(args.target).trim() || 'gui'
-    if (target !== 'gui' && target !== 'session')
-      return toolError('invalid_params', {
-        message: 'loop target 只能是 gui 或 session',
-        next_action: 'target=session 走持久无头 worker',
-      })
-    const routed = await gate(binding, target !== 'session', text(args.session_id).trim())
-    if (!routed.ok) return routed.failure
-    return executeLoop(binding, args, routed)
-  }
-  if (action === 'opt') {
-    const routed = await gate(binding, true, text(args.session_id).trim())
-    if (!routed.ok) return routed.failure
-    return executeOpt(binding, args, routed)
-  }
-  if (action === 'preset') {
-    const routed = await gate(binding, true, text(args.session_id).trim())
-    if (!routed.ok) return routed.failure
-    return executePreset(binding, args, routed)
-  }
-  return toolError('invalid_params', {
-    message: '未知 blender_op action：' + action,
-    next_action: '可用 action：plan | loop | opt | preset | help',
-  })
+  if (action === 'plan') return executePlanAction(ctx, binding, args, planOp, payload, offlineHelp)
+  return executeSubAction(action, binding, args)
 }

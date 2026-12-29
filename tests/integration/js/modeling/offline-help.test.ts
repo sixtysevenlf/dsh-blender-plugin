@@ -170,7 +170,7 @@ describe('offline help generated contract', () => {
     ) as {
       ops: Array<{ full_name?: string; signature?: string | null; catalog?: boolean }>
     }
-    const data = (await import('../../../../src/tools/op/offline-help-data.js')) as {
+    const data = (await import('../../../../src/contracts/offline-help-data.js')) as {
       OFFLINE_HELP_FAMILIES: OfflineHelpFamily[]
     }
     expect(data.OFFLINE_HELP_FAMILIES.map((row: OfflineHelpFamily) => row.op)).toEqual([
@@ -225,7 +225,7 @@ describe('offline help generated contract', () => {
 
       const write = runGenerator(['--root', root])
       expect(write.status, String(write.stderr || write.stdout)).toBe(0)
-      const generatedPath = path.join(root, 'src', 'tools', 'op', 'offline-help-data.ts')
+      const generatedPath = path.join(root, 'src', 'contracts', 'offline-help-data.ts')
       const cleanFixture = runGenerator(['--check', '--root', root])
       expect(cleanFixture.status, String(cleanFixture.stderr || cleanFixture.stdout)).toBe(0)
       const original = fs.readFileSync(generatedPath, 'utf8')
