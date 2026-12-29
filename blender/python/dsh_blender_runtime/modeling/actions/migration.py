@@ -1,6 +1,5 @@
 """Dispatch migrated actions only after the private entry has verified the caller."""
 
-from .. import resources
 
 
 _FORBIDDEN = frozenset({
@@ -21,20 +20,6 @@ def _safe_arguments(value, depth=0):
     return value is None or isinstance(value, (str, int, float, bool))
 
 
-def _handler(op):
-    if op.startswith('modeling_effect_'):
-        from . import protected_effects
-        return protected_effects.execute
-    if op == 'modeling_join_world_space':
-        from . import protected_join
-        return protected_join.execute
-    if op.startswith(('modeling_mesh_', 'modeling_sculpt_')):
-        from . import protected_adapters
-        return protected_adapters.execute
-    from . import protected_immediate
-    return protected_immediate.execute
-
-
 class RejectedBeforeExecution(Exception):
     """Only raised during argument validation and handler resolution, before a write."""
 
@@ -46,8 +31,26 @@ class RejectedBeforeExecution(Exception):
 def execute(op, value, trusted):
     if not isinstance(value, dict) or not _safe_arguments(value) or 'consume_cutter' in value:
         raise RejectedBeforeExecution('invalid_params')
+    if op.startswith('modeling_effect_'):
+        try:
+            from . import protected_effects
+        except ImportError as exc:
+            raise RejectedBeforeExecution('unsupported') from exc
+        return protected_effects.execute(op, value, trusted)
+    if op == 'modeling_join_world_space':
+        try:
+            from . import protected_join
+        except ImportError as exc:
+            raise RejectedBeforeExecution('unsupported') from exc
+        return protected_join.execute(op, value, trusted)
+    if op.startswith(('modeling_mesh_', 'modeling_sculpt_')):
+        try:
+            from . import protected_adapters
+        except ImportError as exc:
+            raise RejectedBeforeExecution('unsupported') from exc
+        return protected_adapters.execute(op, value, trusted)
     try:
-        handler = _handler(op)
-    except (ImportError, AttributeError, resources.ModelingError) as error:
-        raise RejectedBeforeExecution('unsupported') from error
-    return handler(op, value, trusted)
+        from . import protected_immediate
+    except ImportError as exc:
+        raise RejectedBeforeExecution('unsupported') from exc
+    return protected_immediate.execute(op, value, trusted)
