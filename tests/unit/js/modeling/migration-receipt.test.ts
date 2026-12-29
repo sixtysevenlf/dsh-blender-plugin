@@ -36,12 +36,12 @@ const scopeFor = (...resources: string[]) => ({
   kind: 'resources' as const,
   resources,
 })
-const ref = (
-  id = ID1,
-  kind = 'object',
-  revision = 3,
-  generation = 0,
-): OperatorResourceRef => ({ id, kind, revision, generation })
+const ref = (id = ID1, kind = 'object', revision = 3, generation = 0): OperatorResourceRef => ({
+  id,
+  kind,
+  revision,
+  generation,
+})
 const advanced = (entry: OperatorResourceRef): OperatorResourceRef => ({
   ...entry,
   revision: entry.revision + 1,
@@ -149,9 +149,12 @@ function expectRejected(
     persistence: null,
     failure: { code, scene_changed: false, recovery: 'rejected_before_write' },
   })
-  expect([receipt.targets, receipt.affected, receipt.observations, receipt.artifacts]).toStrictEqual(
-    [[], [], [], []],
-  )
+  expect([
+    receipt.targets,
+    receipt.affected,
+    receipt.observations,
+    receipt.artifacts,
+  ]).toStrictEqual([[], [], [], []])
   expect(receipt.domain).toStrictEqual(domain)
 }
 function expectForged(receipt: OperatorReceipt, op: string, domain: unknown): void {
@@ -160,14 +163,26 @@ function expectForged(receipt: OperatorReceipt, op: string, domain: unknown): vo
     ok: false,
     op,
     persistence: null,
-    failure: { code: 'modeling_recovery_required', scene_changed: true, recovery: 'needs_recovery' },
+    failure: {
+      code: 'modeling_recovery_required',
+      scene_changed: true,
+      recovery: 'needs_recovery',
+    },
   })
-  expect([receipt.targets, receipt.affected, receipt.observations, receipt.artifacts]).toStrictEqual(
-    [[], [], [], []],
-  )
+  expect([
+    receipt.targets,
+    receipt.affected,
+    receipt.observations,
+    receipt.artifacts,
+  ]).toStrictEqual([[], [], [], []])
   expect(receipt.domain).toStrictEqual(domain)
 }
-async function rejectBefore(op: string, args: unknown, context: OperatorContext, code = 'invalid_params') {
+async function rejectBefore(
+  op: string,
+  args: unknown,
+  context: OperatorContext,
+  code = 'invalid_params',
+) {
   const { invoker, handler } = setup(op, null)
   const receipt = await invoker.invoke(op, args, context)
   expectRejected(receipt, op, code)
@@ -236,15 +251,19 @@ const EFFECT_BAKE_ARGS = { target: TARGET, modifier: MODIFIER, persistence: 'bak
 function effectAddDomain(args: JsonObject): OperatorDomainResult {
   const boolean = args.effect === 'boolean'
   const targets = boolean ? [TARGET, CUTTER] : [TARGET]
-  return writeDomain(EFFECT_ADD, targets, [advanced(TARGET)], args.persistence as OperatorPersistence)
+  return writeDomain(
+    EFFECT_ADD,
+    targets,
+    [advanced(TARGET)],
+    args.persistence as OperatorPersistence,
+  )
 }
 function effectModifierDomain(op: string, _args: JsonObject): OperatorDomainResult {
   const affected =
     op === EFFECT_REMOVE || op === EFFECT_BAKE
       ? [advanced(TARGET), MODIFIER]
       : [advanced(TARGET), advanced(MODIFIER)]
-  const persistence =
-    op === EFFECT_BAKE ? ('bake' as const) : null
+  const persistence = op === EFFECT_BAKE ? ('bake' as const) : null
   return writeDomain(op, [TARGET, MODIFIER], affected, persistence, {
     ...(op === EFFECT_MOVE ? { order: [0] } : {}),
   })
@@ -269,10 +288,14 @@ describe('migrated modifier effect receipts', () => {
     const receipt = await invoker.invoke(EFFECT_LIST, { target: TARGET }, ctx(SUB))
     expectSuccess(receipt, EFFECT_LIST, null, domain)
     expect(handler).toHaveBeenCalledTimes(1)
-    const missing = await invoker.invoke(EFFECT_LIST, { target: TARGET }, {
-      caller: MAIN,
-      scope: EXCLUSIVE,
-    })
+    const missing = await invoker.invoke(
+      EFFECT_LIST,
+      { target: TARGET },
+      {
+        caller: MAIN,
+        scope: EXCLUSIVE,
+      },
+    )
     expectRejected(missing, EFFECT_LIST, 'session_required')
   })
 
@@ -292,10 +315,30 @@ describe('migrated modifier effect receipts', () => {
   })
 
   it('requires resource scope to cover the nested boolean cutter dependency', async () => {
-    await rejectBefore(EFFECT_ADD, EFFECT_ADD_BOOLEAN, ctx(MAIN, { scope: scopeFor(ID1) }), 'scope_forbidden')
-    await rejectBefore(EFFECT_ADD, EFFECT_ADD_BOOLEAN, ctx(MAIN, { scope: scopeFor(ID3) }), 'scope_forbidden')
-    await rejectBefore(EFFECT_ADD, EFFECT_ADD_BOOLEAN, ctx(MAIN, { scope: null }), 'scope_forbidden')
-    await rejectBefore(EFFECT_ADD, EFFECT_ADD_BEVEL, ctx(MAIN, { scope: scopeFor(ID2) }), 'scope_forbidden')
+    await rejectBefore(
+      EFFECT_ADD,
+      EFFECT_ADD_BOOLEAN,
+      ctx(MAIN, { scope: scopeFor(ID1) }),
+      'scope_forbidden',
+    )
+    await rejectBefore(
+      EFFECT_ADD,
+      EFFECT_ADD_BOOLEAN,
+      ctx(MAIN, { scope: scopeFor(ID3) }),
+      'scope_forbidden',
+    )
+    await rejectBefore(
+      EFFECT_ADD,
+      EFFECT_ADD_BOOLEAN,
+      ctx(MAIN, { scope: null }),
+      'scope_forbidden',
+    )
+    await rejectBefore(
+      EFFECT_ADD,
+      EFFECT_ADD_BEVEL,
+      ctx(MAIN, { scope: scopeFor(ID2) }),
+      'scope_forbidden',
+    )
   })
 
   it.each([
@@ -304,45 +347,129 @@ describe('migrated modifier effect receipts', () => {
     [EFFECT_ENABLE, EFFECT_ENABLE_ARGS, 'effect enable'],
     [EFFECT_REMOVE, EFFECT_REMOVE_ARGS, 'effect remove'],
     [EFFECT_BAKE, EFFECT_BAKE_ARGS, 'effect bake'],
-  ] as Array<[string, JsonObject, string]>)('accepts %s with target and modifier receipts', async (op, args) => {
-    const domain = effectModifierDomain(op, args)
-    for (const context of [ctx(MAIN), ctx(SUB, { scope: scopeFor(ID1, ID2) })]) {
-      const { invoker, handler } = setup(op, domain)
-      const receipt = await invoker.invoke(op, clone(args), context)
-      const persistence = op === EFFECT_BAKE ? 'bake' : null
-      expectSuccess(receipt, op, persistence, domain)
-      expect(handler).toHaveBeenCalledTimes(1)
-    }
-    await rejectBefore(op, args, ctx(MAIN, { scope: scopeFor(ID1) }), 'scope_forbidden')
-  })
+  ] as Array<[string, JsonObject, string]>)(
+    'accepts %s with target and modifier receipts',
+    async (op, args) => {
+      const domain = effectModifierDomain(op, args)
+      for (const context of [ctx(MAIN), ctx(SUB, { scope: scopeFor(ID1, ID2) })]) {
+        const { invoker, handler } = setup(op, domain)
+        const receipt = await invoker.invoke(op, clone(args), context)
+        const persistence = op === EFFECT_BAKE ? 'bake' : null
+        expectSuccess(receipt, op, persistence, domain)
+        expect(handler).toHaveBeenCalledTimes(1)
+      }
+      await rejectBefore(op, args, ctx(MAIN, { scope: scopeFor(ID1) }), 'scope_forbidden')
+    },
+  )
 
   const invalidEffectArgs: Array<[string, string, unknown]> = [
     ['add consume_cutter extra', EFFECT_ADD, { ...EFFECT_ADD_BOOLEAN, consume_cutter: false }],
-    ['add empty parameters', EFFECT_ADD, { target: TARGET, effect: 'bevel', parameters: {}, persistence: 'keep_live' }],
-    ['add unknown parameter', EFFECT_ADD, { target: TARGET, effect: 'mirror', parameters: { axes: ['x'], bogus: 1 }, persistence: 'keep_live' }],
-    ['add segments 65', EFFECT_ADD, { target: TARGET, effect: 'bevel', parameters: { width_mm: 1, segments: 65, angle_deg: 30 }, persistence: 'keep_live' }],
-    ['add angle 181', EFFECT_ADD, { target: TARGET, effect: 'bevel', parameters: { width_mm: 1, segments: 2, angle_deg: 181 }, persistence: 'keep_live' }],
-    ['add width zero', EFFECT_ADD, { target: TARGET, effect: 'bevel', parameters: { width_mm: 0, segments: 2, angle_deg: 30 }, persistence: 'keep_live' }],
-    ['add array count 101', EFFECT_ADD, { target: TARGET, effect: 'array', parameters: { count: 101 }, persistence: 'keep_live' }],
-    ['add boolean cutter mesh', EFFECT_ADD, { target: TARGET, effect: 'boolean', parameters: { operation: 'union', cutter: ref(ID3, 'mesh', 1, 0) }, persistence: 'bake' }],
-    ['add boolean cutter equals target', EFFECT_ADD, { target: TARGET, effect: 'boolean', parameters: { operation: 'union', cutter: TARGET }, persistence: 'bake' }],
+    [
+      'add empty parameters',
+      EFFECT_ADD,
+      { target: TARGET, effect: 'bevel', parameters: {}, persistence: 'keep_live' },
+    ],
+    [
+      'add unknown parameter',
+      EFFECT_ADD,
+      {
+        target: TARGET,
+        effect: 'mirror',
+        parameters: { axes: ['x'], bogus: 1 },
+        persistence: 'keep_live',
+      },
+    ],
+    [
+      'add segments 65',
+      EFFECT_ADD,
+      {
+        target: TARGET,
+        effect: 'bevel',
+        parameters: { width_mm: 1, segments: 65, angle_deg: 30 },
+        persistence: 'keep_live',
+      },
+    ],
+    [
+      'add angle 181',
+      EFFECT_ADD,
+      {
+        target: TARGET,
+        effect: 'bevel',
+        parameters: { width_mm: 1, segments: 2, angle_deg: 181 },
+        persistence: 'keep_live',
+      },
+    ],
+    [
+      'add width zero',
+      EFFECT_ADD,
+      {
+        target: TARGET,
+        effect: 'bevel',
+        parameters: { width_mm: 0, segments: 2, angle_deg: 30 },
+        persistence: 'keep_live',
+      },
+    ],
+    [
+      'add array count 101',
+      EFFECT_ADD,
+      { target: TARGET, effect: 'array', parameters: { count: 101 }, persistence: 'keep_live' },
+    ],
+    [
+      'add boolean cutter mesh',
+      EFFECT_ADD,
+      {
+        target: TARGET,
+        effect: 'boolean',
+        parameters: { operation: 'union', cutter: ref(ID3, 'mesh', 1, 0) },
+        persistence: 'bake',
+      },
+    ],
+    [
+      'add boolean cutter equals target',
+      EFFECT_ADD,
+      {
+        target: TARGET,
+        effect: 'boolean',
+        parameters: { operation: 'union', cutter: TARGET },
+        persistence: 'bake',
+      },
+    ],
     ['add persistence live', EFFECT_ADD, { ...EFFECT_ADD_BEVEL, persistence: 'live' }],
     ['add target mesh', EFFECT_ADD, { ...EFFECT_ADD_BEVEL, target: ref(ID1, 'mesh', 3, 0) }],
     ['set empty parameters', EFFECT_SET, { target: TARGET, modifier: MODIFIER, parameters: {} }],
-    ['set unknown parameter', EFFECT_SET, { target: TARGET, modifier: MODIFIER, parameters: { bogus: 1 } }],
+    [
+      'set unknown parameter',
+      EFFECT_SET,
+      { target: TARGET, modifier: MODIFIER, parameters: { bogus: 1 } },
+    ],
     ['set levels 7', EFFECT_SET, { target: TARGET, modifier: MODIFIER, parameters: { levels: 7 } }],
-    ['set offset high', EFFECT_SET, { target: TARGET, modifier: MODIFIER, parameters: { offset: 1.1 } }],
-    ['set cutter mesh', EFFECT_SET, { target: TARGET, modifier: MODIFIER, parameters: { cutter: ref(ID3, 'mesh', 1, 0) } }],
-    ['set modifier wrong kind', EFFECT_SET, { target: TARGET, modifier: ref(ID2, 'object', 2, 0), parameters: { width_mm: 1 } }],
+    [
+      'set offset high',
+      EFFECT_SET,
+      { target: TARGET, modifier: MODIFIER, parameters: { offset: 1.1 } },
+    ],
+    [
+      'set cutter mesh',
+      EFFECT_SET,
+      { target: TARGET, modifier: MODIFIER, parameters: { cutter: ref(ID3, 'mesh', 1, 0) } },
+    ],
+    [
+      'set modifier wrong kind',
+      EFFECT_SET,
+      { target: TARGET, modifier: ref(ID2, 'object', 2, 0), parameters: { width_mm: 1 } },
+    ],
     ['move negative index', EFFECT_MOVE, { ...EFFECT_MOVE_ARGS, index: -1 }],
     ['enable string', EFFECT_ENABLE, { ...EFFECT_ENABLE_ARGS, enabled: 'true' }],
     ['remove extra field', EFFECT_REMOVE, { ...EFFECT_REMOVE_ARGS, extra: true }],
     ['bake keep_live', EFFECT_BAKE, { ...EFFECT_BAKE_ARGS, persistence: 'keep_live' }],
     ['list target mesh', EFFECT_LIST, { target: ref(ID1, 'mesh', 3, 0) }],
   ]
-  it.each(invalidEffectArgs)('rejects effect arguments %s before dispatch', async (name, op, args) => {
-    await rejectBefore(op, args, ctx(MAIN))
-  })
+  it.each(invalidEffectArgs)(
+    'rejects effect arguments %s before dispatch',
+    async (name, op, args) => {
+      await rejectBefore(op, args, ctx(MAIN))
+    },
+  )
 
   const forgedAdd: Array<[string, (domain: OperatorDomainResult) => void]> = [
     ['targets empty', (d) => (d.targets = [])],
@@ -377,19 +504,62 @@ describe('migrated modifier effect receipts', () => {
   })
 
   it.each([
-    ['modifier not advanced', EFFECT_SET, EFFECT_SET_ARGS, (d: OperatorDomainResult) => (d.affected = [advanced(TARGET), MODIFIER])],
-    ['affected order swapped', EFFECT_SET, EFFECT_SET_ARGS, (d: OperatorDomainResult) => (d.affected = [advanced(MODIFIER), advanced(TARGET)])],
-    ['targets missing modifier', EFFECT_SET, EFFECT_SET_ARGS, (d: OperatorDomainResult) => (d.targets = [TARGET])],
-    ['persistence claimed', EFFECT_SET, EFFECT_SET_ARGS, (d: OperatorDomainResult) => (d.persistence = 'bake')],
-    ['observation old target', EFFECT_SET, EFFECT_SET_ARGS, (d: OperatorDomainResult) => (d.observations![0].target = TARGET)],
-    ['remove modifier advanced', EFFECT_REMOVE, EFFECT_REMOVE_ARGS, (d: OperatorDomainResult) => (d.affected = [advanced(TARGET), advanced(MODIFIER)])],
-    ['bake modifier advanced', EFFECT_BAKE, EFFECT_BAKE_ARGS, (d: OperatorDomainResult) => (d.affected = [advanced(TARGET), advanced(MODIFIER)])],
-    ['bake persistence wrong', EFFECT_BAKE, EFFECT_BAKE_ARGS, (d: OperatorDomainResult) => (d.persistence = 'keep_live')],
-  ] as Array<[string, string, JsonObject, (domain: OperatorDomainResult) => void]>)('rejects forged effect modifier receipt: %s', async (_name, op, args, mutate) => {
-    const domain = clone(effectModifierDomain(op, args))
-    mutate(domain)
-    await forged(op, args, domain)
-  })
+    [
+      'modifier not advanced',
+      EFFECT_SET,
+      EFFECT_SET_ARGS,
+      (d: OperatorDomainResult) => (d.affected = [advanced(TARGET), MODIFIER]),
+    ],
+    [
+      'affected order swapped',
+      EFFECT_SET,
+      EFFECT_SET_ARGS,
+      (d: OperatorDomainResult) => (d.affected = [advanced(MODIFIER), advanced(TARGET)]),
+    ],
+    [
+      'targets missing modifier',
+      EFFECT_SET,
+      EFFECT_SET_ARGS,
+      (d: OperatorDomainResult) => (d.targets = [TARGET]),
+    ],
+    [
+      'persistence claimed',
+      EFFECT_SET,
+      EFFECT_SET_ARGS,
+      (d: OperatorDomainResult) => (d.persistence = 'bake'),
+    ],
+    [
+      'observation old target',
+      EFFECT_SET,
+      EFFECT_SET_ARGS,
+      (d: OperatorDomainResult) => (d.observations![0].target = TARGET),
+    ],
+    [
+      'remove modifier advanced',
+      EFFECT_REMOVE,
+      EFFECT_REMOVE_ARGS,
+      (d: OperatorDomainResult) => (d.affected = [advanced(TARGET), advanced(MODIFIER)]),
+    ],
+    [
+      'bake modifier advanced',
+      EFFECT_BAKE,
+      EFFECT_BAKE_ARGS,
+      (d: OperatorDomainResult) => (d.affected = [advanced(TARGET), advanced(MODIFIER)]),
+    ],
+    [
+      'bake persistence wrong',
+      EFFECT_BAKE,
+      EFFECT_BAKE_ARGS,
+      (d: OperatorDomainResult) => (d.persistence = 'keep_live'),
+    ],
+  ] as Array<[string, string, JsonObject, (domain: OperatorDomainResult) => void]>)(
+    'rejects forged effect modifier receipt: %s',
+    async (_name, op, args, mutate) => {
+      const domain = clone(effectModifierDomain(op, args))
+      mutate(domain)
+      await forged(op, args, domain)
+    },
+  )
 })
 
 const BOOLEAN_CUT_ARGS = {
@@ -406,7 +576,13 @@ const HOLE_CUT_ARGS = {
 }
 const SLOTS_CUT_ARGS = {
   target: TARGET,
-  slots_mm: [[[-100, 100], [-100, 100], [-100, 100]]],
+  slots_mm: [
+    [
+      [-100, 100],
+      [-100, 100],
+      [-100, 100],
+    ],
+  ],
   persistence: 'bake',
 }
 const BEVEL_BAKE_ARGS = {
@@ -430,17 +606,20 @@ const IMMEDIATE_CASES: Array<[string, JsonObject, OperatorResourceRef[]]> = [
 ]
 
 describe('migrated immediate edit receipts', () => {
-  it.each(IMMEDIATE_CASES)('accepts %s with target revision advance and exclusive scope', async (op, args, targets) => {
-    const domain = writeDomain(op, targets, [advanced(TARGET)], 'bake')
-    for (const caller of [MAIN, SUB]) {
-      const { invoker, handler } = setup(op, domain)
-      const receipt = await invoker.invoke(op, clone(args), ctx(caller))
-      expectSuccess(receipt, op, 'bake', domain)
-      expect(handler).toHaveBeenCalledTimes(1)
-    }
-    await rejectBefore(op, args, ctx(MAIN, { scope: scopeFor(ID1, ID3) }), 'scope_forbidden')
-    await rejectBefore(op, args, ctx(MAIN, { session: null }), 'session_required')
-  })
+  it.each(IMMEDIATE_CASES)(
+    'accepts %s with target revision advance and exclusive scope',
+    async (op, args, targets) => {
+      const domain = writeDomain(op, targets, [advanced(TARGET)], 'bake')
+      for (const caller of [MAIN, SUB]) {
+        const { invoker, handler } = setup(op, domain)
+        const receipt = await invoker.invoke(op, clone(args), ctx(caller))
+        expectSuccess(receipt, op, 'bake', domain)
+        expect(handler).toHaveBeenCalledTimes(1)
+      }
+      await rejectBefore(op, args, ctx(MAIN, { scope: scopeFor(ID1, ID3) }), 'scope_forbidden')
+      await rejectBefore(op, args, ctx(MAIN, { session: null }), 'session_required')
+    },
+  )
   it('keeps boolean cutter as a dependency without consuming it', async () => {
     const domain = writeDomain(BOOLEAN_CUT, [TARGET, CUTTER], [advanced(TARGET)], 'bake')
     const { invoker, handler } = setup(BOOLEAN_CUT, domain)
@@ -448,7 +627,9 @@ describe('migrated immediate edit receipts', () => {
     expectSuccess(receipt, BOOLEAN_CUT, 'bake', domain)
     expect(receipt.affected).toStrictEqual([advanced(TARGET)])
     expect(handler).toHaveBeenCalledTimes(1)
-    const consumed = clone(writeDomain(BOOLEAN_CUT, [TARGET, CUTTER], [advanced(TARGET), CUTTER], 'bake'))
+    const consumed = clone(
+      writeDomain(BOOLEAN_CUT, [TARGET, CUTTER], [advanced(TARGET), CUTTER], 'bake'),
+    )
     await forged(BOOLEAN_CUT, BOOLEAN_CUT_ARGS, consumed)
   })
   const invalidImmediate: Array<[string, string, unknown]> = [
@@ -459,14 +640,59 @@ describe('migrated immediate edit receipts', () => {
     ['boolean solver bad', BOOLEAN_CUT, { ...BOOLEAN_CUT_ARGS, solver: 'slow' }],
     ['boolean keep_live', BOOLEAN_CUT, { ...BOOLEAN_CUT_ARGS, persistence: 'keep_live' }],
     ['holes empty', HOLE_CUT, { ...HOLE_CUT_ARGS, holes_mm: [] }],
-    ['hole short center', HOLE_CUT, { ...HOLE_CUT_ARGS, holes_mm: [{ center: [0, 0], axis: 'Z', r: 1, length: 1 }] }],
-    ['hole lower axis', HOLE_CUT, { ...HOLE_CUT_ARGS, holes_mm: [{ center: [0, 0, 0], axis: 'z', r: 1, length: 1 }] }],
-    ['hole zero radius', HOLE_CUT, { ...HOLE_CUT_ARGS, holes_mm: [{ center: [0, 0, 0], axis: 'Z', r: 0, length: 1 }] }],
-    ['hole zero length', HOLE_CUT, { ...HOLE_CUT_ARGS, holes_mm: [{ center: [0, 0, 0], axis: 'Z', r: 1, length: 0 }] }],
-    ['hole extra field', HOLE_CUT, { ...HOLE_CUT_ARGS, holes_mm: [{ center: [0, 0, 0], axis: 'Z', r: 1, length: 1, extra: 1 }] }],
+    [
+      'hole short center',
+      HOLE_CUT,
+      { ...HOLE_CUT_ARGS, holes_mm: [{ center: [0, 0], axis: 'Z', r: 1, length: 1 }] },
+    ],
+    [
+      'hole lower axis',
+      HOLE_CUT,
+      { ...HOLE_CUT_ARGS, holes_mm: [{ center: [0, 0, 0], axis: 'z', r: 1, length: 1 }] },
+    ],
+    [
+      'hole zero radius',
+      HOLE_CUT,
+      { ...HOLE_CUT_ARGS, holes_mm: [{ center: [0, 0, 0], axis: 'Z', r: 0, length: 1 }] },
+    ],
+    [
+      'hole zero length',
+      HOLE_CUT,
+      { ...HOLE_CUT_ARGS, holes_mm: [{ center: [0, 0, 0], axis: 'Z', r: 1, length: 0 }] },
+    ],
+    [
+      'hole extra field',
+      HOLE_CUT,
+      { ...HOLE_CUT_ARGS, holes_mm: [{ center: [0, 0, 0], axis: 'Z', r: 1, length: 1, extra: 1 }] },
+    ],
     ['slots empty', SLOTS_CUT, { ...SLOTS_CUT_ARGS, slots_mm: [] }],
-    ['slot short ranges', SLOTS_CUT, { ...SLOTS_CUT_ARGS, slots_mm: [[[-1, 1], [-1, 1]]] }],
-    ['slot zero range', SLOTS_CUT, { ...SLOTS_CUT_ARGS, slots_mm: [[[-1, 1], [0, 0], [-1, 1]]] }],
+    [
+      'slot short ranges',
+      SLOTS_CUT,
+      {
+        ...SLOTS_CUT_ARGS,
+        slots_mm: [
+          [
+            [-1, 1],
+            [-1, 1],
+          ],
+        ],
+      },
+    ],
+    [
+      'slot zero range',
+      SLOTS_CUT,
+      {
+        ...SLOTS_CUT_ARGS,
+        slots_mm: [
+          [
+            [-1, 1],
+            [0, 0],
+            [-1, 1],
+          ],
+        ],
+      },
+    ],
     ['bevel zero width', BEVEL_BAKE, { ...BEVEL_BAKE_ARGS, width_mm: 0 }],
     ['bevel segments zero', BEVEL_BAKE, { ...BEVEL_BAKE_ARGS, segments: 0 }],
     ['bevel segments 65', BEVEL_BAKE, { ...BEVEL_BAKE_ARGS, segments: 65 }],
@@ -475,9 +701,12 @@ describe('migrated immediate edit receipts', () => {
     ['shade flat keep_live', SHADE_FLAT, { ...SHADE_FLAT_ARGS, persistence: 'keep_live' }],
     ['normals extra', NORMALS_RECALC, { ...NORMALS_ARGS, extra: true }],
   ]
-  it.each(invalidImmediate)('rejects immediate arguments %s before dispatch', async (name, op, args) => {
-    await rejectBefore(op, args, ctx(MAIN))
-  })
+  it.each(invalidImmediate)(
+    'rejects immediate arguments %s before dispatch',
+    async (name, op, args) => {
+      await rejectBefore(op, args, ctx(MAIN))
+    },
+  )
   it.each(IMMEDIATE_CASES)('rejects forged %s receipts', async (op, args, targets) => {
     const base = writeDomain(op, targets, [advanced(TARGET)], 'bake')
     for (const mutate of [
@@ -495,7 +724,13 @@ describe('migrated immediate edit receipts', () => {
 })
 
 const MIRROR_ARGS = { target: TARGET, axis: 'X', name: 'Mirror', persistence: 'bake' }
-const ARRAY_ARGS = { target: TARGET, count: 3, offset_mm: [3000, 0, 0], name: 'Array', persistence: 'bake' }
+const ARRAY_ARGS = {
+  target: TARGET,
+  count: 3,
+  offset_mm: [3000, 0, 0],
+  name: 'Array',
+  persistence: 'bake',
+}
 const JOIN_ARGS = {
   targets: [TARGET, CUTTER],
   name: 'Joined',
@@ -542,8 +777,8 @@ function arrayDomain(): OperatorDomainResult {
       offset: [3, 0, 0],
       source: TARGET,
       created: [
-        { object: NEW_OBJECT, mesh: NEW_MESH },
-        { object: secondObject, mesh: secondMesh },
+        { name: 'Array_01', object: NEW_OBJECT, mesh: NEW_MESH },
+        { name: 'Array_02', object: secondObject, mesh: secondMesh },
       ],
     },
   }
@@ -588,6 +823,26 @@ describe('migrated copy and join receipts', () => {
     expect(arrayReceipt.targets).toStrictEqual([TARGET])
     expect(arrayReceipt.affected).toStrictEqual(array.affected)
   })
+  it('accepts real array count=1 no-op receipt without advancing the source', async () => {
+    const domain: OperatorDomainResult = {
+      ok: true,
+      committed: true,
+      complete: true,
+      persistence: 'bake',
+      targets: [TARGET],
+      affected: [],
+      observations: [],
+      artifacts: [],
+      failure: null,
+      array: { count: 1, offset: [3, 0, 0], source: TARGET, created: [] },
+    }
+    const { invoker, handler } = setup(ARRAY, domain)
+    const receipt = await invoker.invoke(ARRAY, { ...ARRAY_ARGS, count: 1 }, ctx(MAIN))
+    expectSuccess(receipt, ARRAY, 'bake', domain)
+    expect(receipt.targets).toStrictEqual([TARGET])
+    expect(receipt.affected).toStrictEqual([])
+    expect(handler).toHaveBeenCalledTimes(1)
+  })
   it('rejects copy receipts that advance or include the source or miss per-item observations', async () => {
     const mirrorBase = mirrorDomain()
     for (const mutate of [
@@ -603,6 +858,9 @@ describe('migrated copy and join receipts', () => {
       (d: OperatorDomainResult) => (d.artifacts = []),
       (d: OperatorDomainResult) => (d.persistence = 'keep_live'),
       (d: OperatorDomainResult) => ((d.mirror as JsonObject).object = TARGET),
+      (d: OperatorDomainResult) => ((d.mirror as JsonObject).axis = 'x'),
+      (d: OperatorDomainResult) => ((d.mirror as JsonObject).name = ''),
+      (d: OperatorDomainResult) => delete (d as JsonObject).mirror,
     ]) {
       const domain = clone(mirrorBase)
       mutate(domain)
@@ -618,6 +876,10 @@ describe('migrated copy and join receipts', () => {
       (d: OperatorDomainResult) => ((d.array as JsonObject).source = advanced(TARGET)),
       (d: OperatorDomainResult) => (d.observations![1].target = NEW_OBJECT),
       (d: OperatorDomainResult) => (d.affected = [NEW_OBJECT, { ...d.affected![1], revision: 2 }]),
+      (d: OperatorDomainResult) =>
+        ((d.array as JsonObject).created = [{ object: NEW_OBJECT, mesh: NEW_MESH }]),
+      (d: OperatorDomainResult) => ((d.array as JsonObject).offset = [3, 0]),
+      (d: OperatorDomainResult) => delete (d as JsonObject).array,
     ]) {
       const domain = clone(arrayBase)
       mutate(domain)
@@ -648,14 +910,22 @@ describe('migrated copy and join receipts', () => {
       (d: OperatorDomainResult) => (d.affected = [advanced(TARGET), CUTTER]),
       (d: OperatorDomainResult) => (d.affected = [TARGET, CUTTER, d.affected![2]]),
       (d: OperatorDomainResult) => (d.affected = [advanced(TARGET), d.affected![2], CUTTER]),
-      (d: OperatorDomainResult) => (d.affected = [{ ...advanced(TARGET), revision: TARGET.revision + 2 }, CUTTER, d.affected![2]]),
-      (d: OperatorDomainResult) => (d.affected = [advanced(TARGET), advanced(CUTTER), d.affected![2]]),
+      (d: OperatorDomainResult) =>
+        (d.affected = [
+          { ...advanced(TARGET), revision: TARGET.revision + 2 },
+          CUTTER,
+          d.affected![2],
+        ]),
+      (d: OperatorDomainResult) =>
+        (d.affected = [advanced(TARGET), advanced(CUTTER), d.affected![2]]),
       (d: OperatorDomainResult) => (d.observations = []),
       (d: OperatorDomainResult) => (d.observations![0].target = TARGET),
       (d: OperatorDomainResult) => (d.observations![0].revisions = { [ID1]: 3 }),
       (d: OperatorDomainResult) => (d.artifacts = []),
       (d: OperatorDomainResult) => (d.persistence = 'keep_live'),
       (d: OperatorDomainResult) => ((d.joined as JsonObject).base = TARGET),
+      (d: OperatorDomainResult) => ((d.joined as JsonObject).world_space = false),
+      (d: OperatorDomainResult) => delete (d as JsonObject).joined,
     ]) {
       const domain = clone(base)
       mutate(domain)
@@ -675,15 +945,22 @@ describe('migrated copy and join receipts', () => {
     ['join missing consume', JOIN, { targets: JOIN_ARGS.targets, persistence: 'bake' }],
     ['join one target', JOIN, { ...JOIN_ARGS, targets: [TARGET] }],
     ['join duplicate target', JOIN, { ...JOIN_ARGS, targets: [TARGET, TARGET] }],
-    ['join same id revision', JOIN, { ...JOIN_ARGS, targets: [TARGET, { ...TARGET, revision: 4 }] }],
+    [
+      'join same id revision',
+      JOIN,
+      { ...JOIN_ARGS, targets: [TARGET, { ...TARGET, revision: 4 }] },
+    ],
     ['join mesh target', JOIN, { ...JOIN_ARGS, targets: [TARGET, ref(ID3, 'mesh', 1, 0)] }],
     ['join empty name', JOIN, { ...JOIN_ARGS, name: '' }],
     ['join owner extra', JOIN, { ...JOIN_ARGS, owner: 'main' }],
     ['join keep_live', JOIN, { ...JOIN_ARGS, persistence: 'keep_live' }],
   ]
-  it.each(invalidCopyJoin)('rejects copy/join arguments %s before dispatch', async (name, op, args) => {
-    await rejectBefore(op, args, ctx(MAIN))
-  })
+  it.each(invalidCopyJoin)(
+    'rejects copy/join arguments %s before dispatch',
+    async (name, op, args) => {
+      await rejectBefore(op, args, ctx(MAIN))
+    },
+  )
   it('requires exclusive scope for copy and join writes', async () => {
     await rejectBefore(MIRROR, MIRROR_ARGS, ctx(MAIN, { scope: scopeFor(ID1) }), 'scope_forbidden')
     await rejectBefore(ARRAY, ARRAY_ARGS, ctx(MAIN, { scope: scopeFor(ID1) }), 'scope_forbidden')
@@ -702,7 +979,13 @@ const REPAIR_ARGS = {
 }
 const DECIMATE_RATIO_ARGS = { target: TARGET, ratio: 0.5, mode: 'COLLAPSE', persistence: 'bake' }
 const DECIMATE_TRIS_ARGS = { target: TARGET, target_tris: 100, persistence: 'bake' }
-const REMESH_ARGS = { target: TARGET, mode: 'voxel', voxel_size: 0.5, max_cells: 10000, persistence: 'bake' }
+const REMESH_ARGS = {
+  target: TARGET,
+  mode: 'voxel',
+  voxel_size: 0.5,
+  max_cells: 10000,
+  persistence: 'bake',
+}
 const MULTIRES_ARGS = { target: TARGET, levels: 2, persistence: 'keep_live' }
 const DISPLACE_ARGS = {
   target: TARGET,
@@ -711,17 +994,17 @@ const DISPLACE_ARGS = {
   persistence: 'bake',
 }
 function meshDomain(op: string, persistence: OperatorPersistence): OperatorDomainResult {
-  const base = advanced(TARGET)
-  const obs = observation(base)
+  const mesh = ref(ID5, 'mesh', 2, 0)
+  const obs = observation(TARGET, { revisions: { [ID1]: TARGET.revision, [ID5]: mesh.revision } })
   return {
     ok: true,
     committed: true,
     complete: true,
     persistence,
     targets: [TARGET],
-    affected: [NEW_MESH, base],
+    affected: [mesh, TARGET],
     observations: [obs],
-    artifacts: [artifact(base)],
+    artifacts: [artifact(TARGET)],
     failure: null,
   }
 }
@@ -750,19 +1033,28 @@ describe('migrated mesh and sculpt receipts', () => {
     [SCULPT_REMESH, REMESH_ARGS, 'bake'],
     [SCULPT_MULTIRES, MULTIRES_ARGS, 'keep_live'],
     [SCULPT_DISPLACE, DISPLACE_ARGS, 'bake'],
-  ] as Array<[string, JsonObject, OperatorPersistence]>)('accepts %s with matching persistence and observation', async (op, args, persistence) => {
-    const domain = op.startsWith('modeling_mesh_') ? meshDomain(op, persistence) : sculptDomain(op, persistence)
-    for (const caller of [MAIN, SUB]) {
-      const { invoker, handler } = setup(op, domain)
-      const receipt = await invoker.invoke(op, clone(args), ctx(caller))
-      expectSuccess(receipt, op, persistence, domain)
-      expect(handler).toHaveBeenCalledTimes(1)
-    }
-    await rejectBefore(op, args, ctx(MAIN, { scope: null }), 'scope_forbidden')
-  })
+  ] as Array<[string, JsonObject, OperatorPersistence]>)(
+    'accepts %s with matching persistence and observation',
+    async (op, args, persistence) => {
+      const domain = op.startsWith('modeling_mesh_')
+        ? meshDomain(op, persistence)
+        : sculptDomain(op, persistence)
+      for (const caller of [MAIN, SUB]) {
+        const { invoker, handler } = setup(op, domain)
+        const receipt = await invoker.invoke(op, clone(args), ctx(caller))
+        expectSuccess(receipt, op, persistence, domain)
+        expect(handler).toHaveBeenCalledTimes(1)
+      }
+      await rejectBefore(op, args, ctx(MAIN, { scope: null }), 'scope_forbidden')
+    },
+  )
   const invalidMeshSculpt: Array<[string, string, unknown]> = [
     ['repair actions empty', MESH_REPAIR, { ...REPAIR_ARGS, actions: [] }],
-    ['repair actions duplicate', MESH_REPAIR, { ...REPAIR_ARGS, actions: ['recalc_normals', 'recalc_normals'] }],
+    [
+      'repair actions duplicate',
+      MESH_REPAIR,
+      { ...REPAIR_ARGS, actions: ['recalc_normals', 'recalc_normals'] },
+    ],
     ['repair action unknown', MESH_REPAIR, { ...REPAIR_ARGS, actions: ['bogus'] }],
     ['repair merge threshold zero', MESH_REPAIR, { ...REPAIR_ARGS, merge_threshold: 0 }],
     ['repair merge threshold high', MESH_REPAIR, { ...REPAIR_ARGS, merge_threshold: 1.1 }],
@@ -781,31 +1073,72 @@ describe('migrated mesh and sculpt receipts', () => {
     ['remesh voxel size high', SCULPT_REMESH, { ...REMESH_ARGS, voxel_size: 101 }],
     ['remesh voxel size zero', SCULPT_REMESH, { ...REMESH_ARGS, voxel_size: 0 }],
     ['remesh max cells low', SCULPT_REMESH, { ...REMESH_ARGS, max_cells: 999 }],
-    ['remesh sharp with voxel size', SCULPT_REMESH, { target: TARGET, mode: 'sharp', voxel_size: 0.5, persistence: 'bake' }],
-    ['remesh octree low', SCULPT_REMESH, { target: TARGET, mode: 'sharp', octree_depth: 0, persistence: 'bake' }],
-    ['remesh octree high', SCULPT_REMESH, { target: TARGET, mode: 'sharp', octree_depth: 13, persistence: 'bake' }],
+    [
+      'remesh sharp with voxel size',
+      SCULPT_REMESH,
+      { target: TARGET, mode: 'sharp', voxel_size: 0.5, persistence: 'bake' },
+    ],
+    [
+      'remesh octree low',
+      SCULPT_REMESH,
+      { target: TARGET, mode: 'sharp', octree_depth: 0, persistence: 'bake' },
+    ],
+    [
+      'remesh octree high',
+      SCULPT_REMESH,
+      { target: TARGET, mode: 'sharp', octree_depth: 13, persistence: 'bake' },
+    ],
     ['remesh keep_live', SCULPT_REMESH, { ...REMESH_ARGS, persistence: 'keep_live' }],
     ['multires levels zero', SCULPT_MULTIRES, { ...MULTIRES_ARGS, levels: 0 }],
     ['multires levels 7', SCULPT_MULTIRES, { ...MULTIRES_ARGS, levels: 7 }],
     ['multires bake', SCULPT_MULTIRES, { ...MULTIRES_ARGS, persistence: 'bake' }],
     ['displace strokes empty', SCULPT_DISPLACE, { ...DISPLACE_ARGS, strokes: [] }],
-    ['displace radius zero', SCULPT_DISPLACE, { ...DISPLACE_ARGS, strokes: [{ points: [[0, 0, 0]], radius: 0 }] }],
-    ['displace strength high', SCULPT_DISPLACE, { ...DISPLACE_ARGS, strokes: [{ points: [[0, 0, 0]], radius: 0.1, strength: 11 }] }],
-    ['displace points empty', SCULPT_DISPLACE, { ...DISPLACE_ARGS, strokes: [{ points: [], radius: 0.1 }] }],
-    ['displace unknown stroke field', SCULPT_DISPLACE, { ...DISPLACE_ARGS, strokes: [{ points: [[0, 0, 0]], radius: 0.1, extra: 1 }] }],
-    ['displace duplicate symmetry', SCULPT_DISPLACE, { ...DISPLACE_ARGS, strokes: [{ points: [[0, 0, 0]], radius: 0.1, symmetry: ['x', 'x'] }] }],
-    ['displace bad brush', SCULPT_DISPLACE, { ...DISPLACE_ARGS, strokes: [{ brush: 'bogus', points: [[0, 0, 0]], radius: 0.1 }] }],
+    [
+      'displace radius zero',
+      SCULPT_DISPLACE,
+      { ...DISPLACE_ARGS, strokes: [{ points: [[0, 0, 0]], radius: 0 }] },
+    ],
+    [
+      'displace strength high',
+      SCULPT_DISPLACE,
+      { ...DISPLACE_ARGS, strokes: [{ points: [[0, 0, 0]], radius: 0.1, strength: 11 }] },
+    ],
+    [
+      'displace points empty',
+      SCULPT_DISPLACE,
+      { ...DISPLACE_ARGS, strokes: [{ points: [], radius: 0.1 }] },
+    ],
+    [
+      'displace unknown stroke field',
+      SCULPT_DISPLACE,
+      { ...DISPLACE_ARGS, strokes: [{ points: [[0, 0, 0]], radius: 0.1, extra: 1 }] },
+    ],
+    [
+      'displace duplicate symmetry',
+      SCULPT_DISPLACE,
+      { ...DISPLACE_ARGS, strokes: [{ points: [[0, 0, 0]], radius: 0.1, symmetry: ['x', 'x'] }] },
+    ],
+    [
+      'displace bad brush',
+      SCULPT_DISPLACE,
+      { ...DISPLACE_ARGS, strokes: [{ brush: 'bogus', points: [[0, 0, 0]], radius: 0.1 }] },
+    ],
     ['displace keep_live', SCULPT_DISPLACE, { ...DISPLACE_ARGS, persistence: 'keep_live' }],
   ]
-  it.each(invalidMeshSculpt)('rejects mesh/sculpt arguments %s before dispatch', async (name, op, args) => {
-    await rejectBefore(op, args, ctx(MAIN))
-  })
+  it.each(invalidMeshSculpt)(
+    'rejects mesh/sculpt arguments %s before dispatch',
+    async (name, op, args) => {
+      await rejectBefore(op, args, ctx(MAIN))
+    },
+  )
   it('rejects forged mesh and sculpt persistence and observation receipts', async () => {
     const repairBase = meshDomain(MESH_REPAIR, 'bake')
     for (const mutate of [
       (d: OperatorDomainResult) => (d.affected = [advanced(TARGET)]),
+      (d: OperatorDomainResult) => (d.affected = [NEW_MESH, advanced(TARGET)]),
       (d: OperatorDomainResult) => (d.persistence = 'keep_live'),
       (d: OperatorDomainResult) => (d.observations = []),
+      (d: OperatorDomainResult) => (d.observations![0].target = NEW_MESH),
       (d: OperatorDomainResult) => (d.artifacts![0].reference = SHA2),
     ]) {
       const domain = clone(repairBase)
@@ -848,10 +1181,19 @@ describe('nested generated schema constraints', () => {
       ['empty axes', { ...base, parameters: { axes: [] } }],
       ['too many axes', { ...base, parameters: { axes: ['x', 'y', 'z', 'x'] } }],
       ['unknown parameter', { ...base, parameters: { axes: ['x'], bogus: 1 } }],
-      ['short offset', { ...base, effect: 'array', parameters: { count: 2, relative_offset: [1, 0] } }],
+      [
+        'short offset',
+        { ...base, effect: 'array', parameters: { count: 2, relative_offset: [1, 0] } },
+      ],
       ['count too high', { ...base, effect: 'array', parameters: { count: 101 } }],
-      ['angle high', { ...base, effect: 'bevel', parameters: { width_mm: 1, segments: 1, angle_deg: 181 } }],
-      ['unsafe width', { ...base, effect: 'bevel', parameters: { width_mm: 1e20, segments: 1, angle_deg: 30 } }],
+      [
+        'angle high',
+        { ...base, effect: 'bevel', parameters: { width_mm: 1, segments: 1, angle_deg: 181 } },
+      ],
+      [
+        'unsafe width',
+        { ...base, effect: 'bevel', parameters: { width_mm: 1e20, segments: 1, angle_deg: 30 } },
+      ],
       ['dangerous key', dangerous],
       ['extra top field', { ...base, owner: 'main' }],
     ]
