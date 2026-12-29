@@ -524,6 +524,42 @@ describe('evaluation delivery bridge', () => {
     )
   })
 
+  it.each(['source', 'invalid', 'exception'] as const)(
+    'blocks a mixed delivery when one assessment loses its %s proof',
+    (kind) => {
+      const good = proofFor(passSpec(), 'released')
+      const bad = structuredClone(good)
+      if (kind === 'source') bad.geometry = { ...bad.geometry, payload_json: '{}' }
+      if (kind === 'invalid') bad.verdict = { ...bad.verdict, payload_json: '{}' }
+      if (kind === 'exception') {
+        Object.defineProperty(bad, 'geometry', {
+          get() {
+            throw new Error('unavailable evidence')
+          },
+        })
+      }
+      const context = buildDeliveryContext({
+        entries: [
+          { taskId: TASK_ID, proof: good },
+          { taskId: TASK_ID, proof: bad },
+        ],
+        currentResources: resourcesFor(),
+      })
+      const records = context?.evaluationsByTask?.[TASK_ID] ?? []
+      expect(records).toHaveLength(1)
+      const gate = aggregateDeliveryGate(
+        gateInput(records[0], {
+          evaluations: records,
+          evaluationBlockers: context?.evaluationBlockersByTask?.[TASK_ID],
+        }),
+      )
+      expect(gate).toMatchObject({ status: 'blocked', clean: false })
+      expect(gate.reasons).toContain(
+        kind === 'invalid' ? 'evaluation-invalid' : 'evaluation-source-missing',
+      )
+    },
+  )
+
   it('does not let a blocked or deferred assessment become clean even if its payload looks complete', () => {
     const blocked = proofFor(passSpec(), 'blocked')
     expect(evaluationDeliveryBlocker(blocked)).toBe('evaluation-delivery-blocked')
