@@ -92,7 +92,47 @@ function objectSchema(fields, types, stack, at) {
   return { type: 'object', additionalProperties: false, required: names, properties }
 }
 
+function listSchema(descriptor, types, stack, at) {
+  const { $array, minItems, maxItems, uniqueItems } = descriptor
+  const allowed = new Set(['$array', 'minItems', 'maxItems', 'uniqueItems'])
+  if (
+    Object.keys(descriptor).some((k) => !allowed.has(k)) ||
+    typeof $array !== 'string' ||
+    !Number.isSafeInteger(minItems) ||
+    minItems < 0 ||
+    (maxItems !== undefined && (!Number.isSafeInteger(maxItems) || maxItems < minItems)) ||
+    (uniqueItems !== undefined && uniqueItems !== true)
+  )
+    fail(at + ': invalid array descriptor')
+  const items = resolveType($array, types, stack, at + '[]')
+  return {
+    type: 'array',
+    minItems,
+    ...(maxItems === undefined ? {} : { maxItems }),
+    ...(uniqueItems ? { uniqueItems: true } : {}),
+    items,
+  }
+}
+
+function recordSchema(descriptor, types, stack, at) {
+  const { $fields, required } = descriptor
+  if (
+    Object.keys(descriptor).length !== 2 ||
+    !isObject($fields) ||
+    !Array.isArray(required) ||
+    new Set(required).size !== required.length ||
+    required.some((k) => typeof k !== 'string' || !Object.hasOwn($fields, k))
+  )
+    fail(at + ': invalid optional fields')
+  return { ...objectSchema($fields, types, stack, at), required: [...required] }
+}
+
 function describe(descriptor, types, stack, at) {
+  if (descriptor === 'bounded data object') return { type: 'object', additionalProperties: true }
+  if (isObject(descriptor) && Object.hasOwn(descriptor, '$array'))
+    return listSchema(descriptor, types, stack, at)
+  if (isObject(descriptor) && Object.hasOwn(descriptor, '$fields'))
+    return recordSchema(descriptor, types, stack, at)
   if (Array.isArray(descriptor)) return enumSchema(descriptor, at)
   if (isObject(descriptor)) return objectSchema(descriptor, types, stack, at)
   if (typeof descriptor !== 'string' || !descriptor) fail(at + ': invalid type descriptor')
@@ -204,6 +244,7 @@ export function matchesSchema(schema, value) {
       return (
         Array.isArray(value) &&
         (schema.minItems === undefined || value.length >= schema.minItems) &&
+        (schema.maxItems === undefined || value.length <= schema.maxItems) &&
         (schema.uniqueItems !== true ||
           new Set(value.map((entry) => JSON.stringify(entry))).size === value.length) &&
         (!schema.items || value.every((entry) => matchesSchema(schema.items, entry)))
