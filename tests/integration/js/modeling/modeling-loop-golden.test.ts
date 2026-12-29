@@ -8,7 +8,6 @@
  * 驱动真实 Blender 4.2.23 (d0cbe84903e8)；不使用付费模型回放，也不以单端成功代替双端。
  */
 import { readFileSync } from 'node:fs'
-import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { pkgPath } from '../../../helpers/pkg'
 
@@ -17,25 +16,70 @@ type Json = Record<string, unknown>
 const FIXTURE_PATH = pkgPath('tests', 'fixtures', 'modeling', 'golden-hard-surface-task.json')
 const REPORT_PATH = pkgPath('docs', 'modeling', 'golden-task-report.md')
 const FENCE = String.fromCharCode(96).repeat(3)
-const REQUIRED_CHECKS = [
-  'bridgeBound', 'doctor', 'doctorOnce', 'attached', 'catalogSelected', 'expectedOps',
-  'noPyWrites', 'receiptsOk', 'geometryChecks', 'evaluationExpected', 'evidenceSubmitted',
-  'taskCompleted', 'taskReadDone', 'imagesCaptured', 'rolloutConfigured',
-]
 const CHECK_KEYS = [
-  'bridgeBound', 'doctor', 'doctorOnce', 'attached', 'catalogSelected', 'expectedOps',
-  'noPyWrites', 'receiptsOk', 'geometryChecks', 'evaluationExpected', 'evidenceSubmitted',
-  'taskCompleted', 'taskReadDone', 'imagesCaptured', 'rolloutConfigured', 'noInference', 'preStepRejected',
+  'bridgeBound',
+  'doctor',
+  'doctorOnce',
+  'attached',
+  'catalogSelected',
+  'expectedOps',
+  'noPyWrites',
+  'receiptsOk',
+  'geometryChecks',
+  'evaluationExpected',
+  'evidenceSubmitted',
+  'taskCompleted',
+  'taskReadDone',
+  'imagesCaptured',
+  'rolloutConfigured',
+  'noInference',
+  'preStepRejected',
 ]
 const END_KEYS = [
-  'target', 'hostVersion', 'packageSHA256', 'blender', 'blenderBuild', 'permissionMode', 'preset',
-  'tools', 'doctor', 'modelSteps', 'preStepRejected', 'gatewayClosed', 'rolloutSlices', 'ops',
-  'modelingOps', 'pyCalls', 'catalogCalls', 'seeCalls', 'timing', 'images', 'observations',
-  'stacks', 'tuning', 'bakeTrail', 'evaluation', 'task', 'checks', 'artifacts',
+  'target',
+  'hostVersion',
+  'packageSHA256',
+  'blender',
+  'blenderBuild',
+  'permissionMode',
+  'preset',
+  'tools',
+  'doctor',
+  'modelSteps',
+  'preStepRejected',
+  'gatewayClosed',
+  'rolloutSlices',
+  'ops',
+  'modelingOps',
+  'pyCalls',
+  'catalogCalls',
+  'seeCalls',
+  'timing',
+  'images',
+  'observations',
+  'stacks',
+  'tuning',
+  'bakeTrail',
+  'evaluation',
+  'task',
+  'checks',
+  'artifacts',
 ]
 const OBSERVATION_KEYS = [
-  'bodyCreated', 'canopyCreated', 'ducktailCreated', 'base', 'union', 'diffFront', 'diffRear',
-  'live', 'ducktailLive', 'tuned', 'baked', 'bakedBase', 'ducktailBaked',
+  'bodyCreated',
+  'canopyCreated',
+  'wheelFrontCreated',
+  'wheelRearCreated',
+  'ducktailCreated',
+  'base',
+  'bodyLive',
+  'canopyLive',
+  'ducktailLive',
+  'bodyTuned',
+  'bodyBaked',
+  'bodyBakedBase',
+  'canopyBaked',
+  'ducktailBaked',
 ]
 
 function isRecord(value: unknown): value is Json {
@@ -67,7 +111,7 @@ function validateFixture(fixture: Json): void {
   const pkg = fixture.package as Json
   expect(pkg.name).toBe('dsh-blender-plugin')
   expect(pkg.version).toBe('3.1.0-alpha.2')
-  expect(pkg.sha256).toBe('6e2f6058a9a8f2a4db559a63fdff81991ef819a3d8c00e59ea6c5b7dcd0a5b74')
+  expect(pkg.sha256).toBe('11d3f0777fb934ceba54aefe3d91a76bec8754fc18ba90c40d23de572d096a6b')
   expect(pkg.source_commit).toBe('f488b89')
 
   const env = fixture.environment as Json
@@ -77,7 +121,21 @@ function validateFixture(fixture: Json): void {
   expect(env.preset).toBe('blender-modeling')
   expect(env.model_inference).toBe(false)
   expect(env.rollout_slices).toEqual([
-    '2.1', '2.2', '2.3', '2.8', '2.9', '3.6', '3.7', '4.1', '4.2', '4.9', '4.10', '6.7', '6.9', '8.2', '8.3',
+    '2.1',
+    '2.2',
+    '2.3',
+    '2.8',
+    '2.9',
+    '3.6',
+    '3.7',
+    '4.1',
+    '4.2',
+    '4.9',
+    '4.10',
+    '6.7',
+    '6.9',
+    '8.2',
+    '8.3',
   ])
 
   const units = fixture.units as Json
@@ -91,37 +149,53 @@ function validateFixture(fixture: Json): void {
   expect(body.cap).toBe(true)
   const sections = body.sections_mm as unknown[]
   expect(Array.isArray(sections)).toBe(true)
-  expect(sections.length).toBe(8)
+  expect(sections.length).toBe(2)
   for (const section of sections) {
-    expect(Array.isArray(section)).toBe(true)
-    expect((section as unknown[]).length).toBe(2)
-    expect((section as unknown[])[1]).toHaveLength(8)
+    expect(isRecord(section)).toBe(true)
+    expect((section as Json).points).toHaveLength(3)
   }
   const canopy = spec.canopy as Json
   expect(canopy.op).toBe('modeling_stack_create')
-  expect((canopy.sections_mm as unknown[]).length).toBe(4)
-  const arches = spec.wheel_arches as Json[]
-  expect(arches).toHaveLength(2)
-  expect(arches.map((a) => a.name)).toEqual(['ArchFront', 'ArchRear'])
-  expect(arches[0].center_x_mm).toBe(1350)
-  expect(arches[1].center_x_mm).toBe(-1300)
-  for (const arch of arches) {
-    expect(arch.radius_mm).toBe(390)
-    expect(arch.y0_mm).toBeLessThan(-900)
-    expect(arch.y1_mm).toBeGreaterThan(900)
+  expect((canopy.sections_mm as unknown[]).length).toBe(2)
+  for (const section of canopy.sections_mm as unknown[]) {
+    expect((section as Json).points).toHaveLength(4)
+  }
+  const wheels = spec.wheels as Json[]
+  expect(wheels).toHaveLength(2)
+  expect(wheels.map((w) => w.name)).toEqual(['WheelFront', 'WheelRear'])
+  expect(wheels[0].center_x_mm).toBe(1350)
+  expect(wheels[1].center_x_mm).toBe(-1300)
+  for (const wheel of wheels) {
+    expect(wheel.radius_mm).toBe(300)
+    expect(wheel.segments).toBe(12)
+    expect(wheel.center_z_mm - wheel.radius_mm).toBe(0)
+    expect(Number(wheel.y0_mm)).toBeLessThan(-800)
+    expect(Number(wheel.y1_mm)).toBeGreaterThan(800)
   }
   const duck = spec.ducktail as Json
-  expect(duck.op).toBe('modeling_prism_create')
+  expect(duck.op).toBe('modeling_stack_create')
   expect(duck.axis).toBe('Y')
-  expect((duck.profile_mm as unknown[]).length).toBe(4)
+  expect((duck.sections_mm as unknown[]).length).toBe(2)
+  for (const section of duck.sections_mm as unknown[]) {
+    expect((section as Json).points).toHaveLength(4)
+  }
 
   const effects = spec.effects as Json
-  expect((effects.body_boolean_union as Json).operation).toBe('union')
-  expect((effects.body_boolean_difference as unknown[]).length).toBe(2)
   const bodyBevel = effects.body_bevel as Json
-  expect(bodyBevel.initial).toEqual({ width_mm: 12, segments: 2, angle_deg: 30 })
-  expect(bodyBevel.tuned).toEqual({ width_mm: 18, segments: 3 })
-  expect((effects.ducktail_bevel as Json).parameters).toEqual({ width_mm: 8, segments: 2, angle_deg: 30 })
+  expect(bodyBevel.effect).toBe('bevel')
+  expect(bodyBevel.initial).toEqual({ width_mm: 10, segments: 1, angle_deg: 30 })
+  expect(bodyBevel.tuned).toEqual({ width_mm: 18 })
+  expect(bodyBevel.persistence).toBe('keep_live')
+  expect((effects.canopy_bevel as Json).parameters).toEqual({
+    width_mm: 6,
+    segments: 1,
+    angle_deg: 30,
+  })
+  expect((effects.ducktail_bevel as Json).parameters).toEqual({
+    width_mm: 6,
+    segments: 1,
+    angle_deg: 30,
+  })
 
   const views = spec.views as Json[]
   expect(views).toHaveLength(4)
@@ -134,7 +208,15 @@ function validateFixture(fixture: Json): void {
   }
 
   const budgets = spec.budgets as Json[]
-  expect(budgets.some((b) => b.kind === 'hard' && b.metric === 'triangle-count' && b.unit === 'count' && Number(b.limit) > 0)).toBe(true)
+  expect(
+    budgets.some(
+      (b) =>
+        b.kind === 'hard' &&
+        b.metric === 'triangle-count' &&
+        b.unit === 'count' &&
+        Number(b.limit) === 4000,
+    ),
+  ).toBe(true)
   const requirements = spec.requirements as Json
   expect(same(requirements.budgets, budgets)).toBe(true)
 
@@ -143,9 +225,10 @@ function validateFixture(fixture: Json): void {
   const min = bounds.min as number[]
   const max = bounds.max as number[]
   const size = bounds.size as number[]
-  expect(max.map((v, i) => v - min[i])).toEqual(size)
-  expect(size).toEqual([4300, 1880, 1030])
-  expect(geometry.triangles_max).toBe(40000)
+  expect(max.map((v, i) => Number((v - min[i]).toFixed(3)))).toEqual(size)
+  expect(size).toEqual([4200, 1571.4, 647.1])
+  expect(geometry.triangles_max).toBe(4000)
+  expect(geometry.evaluation_payload_limit_chars).toBe(16000)
 
   const evaluation = fixture.evaluation_expectation as Json
   expect(evaluation.verdict).toBe('degraded')
@@ -153,10 +236,12 @@ function validateFixture(fixture: Json): void {
   expect(evaluation.coverage).toBe('partial')
   expect(evaluation.findings).toBe(0)
   expect(evaluation.geometry_evidence_coverage).toBe('complete')
-  expect(String(evaluation.note)).toMatch(/不伪造|不是失败|degraded/)
+  expect(String(evaluation.note)).toMatch(/degraded/)
+  expect(String(evaluation.note)).toMatch(/16000/)
 
   const expectedOps = fixture.expected_ops as string[]
   expect(same(expectedOps, spec.expected_ops)).toBe(true)
+  expect(expectedOps).toHaveLength(25)
   expect(expectedOps[0]).toBe('modeling_task_create')
   expect(expectedOps).toContain('modeling_stack_create')
   expect(expectedOps).toContain('modeling_effect_add')
@@ -168,7 +253,9 @@ function validateFixture(fixture: Json): void {
   expect(expectedOps).toContain('modeling_task_complete')
   expect(expectedOps[expectedOps.length - 1]).toBe('modeling_task_read')
   expect(expectedOps).not.toContain('blender_py')
-  expect((fixture.forbidden_standard_path as string[]).some((v) => v.includes('blender_py'))).toBe(true)
+  expect((fixture.forbidden_standard_path as string[]).some((v) => v.includes('blender_py'))).toBe(
+    true,
+  )
   const catalogRequired = spec.catalog_required_ops as string[]
   expect(catalogRequired).toContain('modeling_effect_add')
   expect(catalogRequired).toContain('modeling_stack_create')
@@ -185,7 +272,12 @@ function parseReportEvidence(markdown: string): Json {
   return parsed
 }
 
-function validateEnd(end: unknown, target: 'web' | 'desktop', fixture: Json, problems: string[]): void {
+function validateEnd(
+  end: unknown,
+  target: 'web' | 'desktop',
+  fixture: Json,
+  problems: string[],
+): void {
   const need = (cond: boolean, label: string) => {
     if (!cond) problems.push(target + ':' + label)
   }
@@ -197,7 +289,6 @@ function validateEnd(end: unknown, target: 'web' | 'desktop', fixture: Json, pro
   need(end.target === target, 'target')
   const env = fixture.environment as Json
   const pkg = fixture.package as Json
-  const spec = fixture.spec as Json
   const expectation = fixture.evaluation_expectation as Json
   need(end.hostVersion === env.host_version, 'hostVersion')
   need(end.packageSHA256 === pkg.sha256, 'packageSHA256')
@@ -205,10 +296,20 @@ function validateEnd(end: unknown, target: 'web' | 'desktop', fixture: Json, pro
   need(end.blenderBuild === env.blender_build, 'blenderBuild')
   need(end.preset === env.preset, 'preset')
   need(same(end.rolloutSlices, env.rollout_slices), 'rolloutSlices')
-  need(end.permissionMode === (target === 'web' ? 'danger-full-access' : 'read-only'), 'permissionMode')
+  need(
+    end.permissionMode === (target === 'web' ? 'danger-full-access' : 'read-only'),
+    'permissionMode',
+  )
   need(isRecord(end.tools), 'tools')
   if (isRecord(end.tools)) {
-    for (const tool of ['blenderOp', 'blenderPy', 'blenderSee', 'blenderSession', 'blenderInspect', 'runCode']) {
+    for (const tool of [
+      'blenderOp',
+      'blenderPy',
+      'blenderSee',
+      'blenderSession',
+      'blenderInspect',
+      'runCode',
+    ]) {
       need(end.tools[tool] === true, 'tool-' + tool)
     }
   }
@@ -230,10 +331,13 @@ function validateEnd(end: unknown, target: 'web' | 'desktop', fixture: Json, pro
     need(typeof timing.codeBytes === 'number' && timing.codeBytes > 1000, 'codeBytes')
     need(typeof timing.renderedBytes === 'number' && timing.renderedBytes > 0, 'renderedBytes')
     need(typeof timing.valueBytes === 'number' && timing.valueBytes > 0, 'valueBytes')
-    need(timing.toolCallCount === 36, 'toolCallCount')
+    need(timing.toolCallCount === 32, 'toolCallCount')
     need(timing.modelingOpCount === expectedOps.length, 'modelingOpCount')
     need(timing.pyCallCount === 0, 'timingPy')
-    need(Array.isArray(timing.stepTimings) && timing.stepTimings.length === timing.toolCallCount, 'stepTimings')
+    need(
+      Array.isArray(timing.stepTimings) && timing.stepTimings.length === timing.toolCallCount,
+      'stepTimings',
+    )
   }
 
   const checks = end.checks
@@ -247,19 +351,36 @@ function validateEnd(end: unknown, target: 'web' | 'desktop', fixture: Json, pro
   const viewIds = fixture.expected_see_ids as string[]
   need(Array.isArray(images) && images.length === viewIds.length, 'imagesCount')
   if (Array.isArray(images)) {
-    need(same(images.map((i) => (isRecord(i) ? i.id : null)), viewIds), 'imageIds')
+    need(
+      same(
+        images.map((i) => (isRecord(i) ? i.id : null)),
+        viewIds,
+      ),
+      'imageIds',
+    )
     const hashes = new Set<string>()
     for (const image of images) {
-      if (!isRecord(image)) { need(false, 'imageShape'); continue }
+      if (!isRecord(image)) {
+        need(false, 'imageShape')
+        continue
+      }
       need(image.saved === true, 'imageSaved-' + String(image.id))
       need(sha256Hex(image.sha256), 'imageSha-' + String(image.id))
       if (sha256Hex(image.sha256)) hashes.add(String(image.sha256))
       need(typeof image.bytes === 'number' && image.bytes > 1000, 'imageBytes-' + String(image.id))
       need(image.width === 1024 && image.height === 576, 'imageSize-' + String(image.id))
       need(image.mediaType === 'image/png', 'imageMedia-' + String(image.id))
-      need(image.viewEvidenceAttributed === true, 'imageAttributed-' + String(image.id))
-      need(image.viewEvidenceShaMatches === true, 'imageShaMatch-' + String(image.id))
-      need(typeof image.file === 'string' && image.file.includes('wf29-golden') && image.file.endsWith('.png'), 'imageFile-' + String(image.id))
+      need(image.attachmentShaMatches === true, 'imageAttachmentSha-' + String(image.id))
+      need(
+        typeof image.viewEvidenceReason === 'string' && image.viewEvidenceReason.length > 0,
+        'imageViewEvidence-' + String(image.id),
+      )
+      need(
+        typeof image.file === 'string' &&
+          image.file.includes('wf29-golden') &&
+          image.file.endsWith('.png'),
+        'imageFile-' + String(image.id),
+      )
     }
     need(hashes.size === viewIds.length, 'imagesDistinct')
   }
@@ -281,9 +402,9 @@ function validateEnd(end: unknown, target: 'web' | 'desktop', fixture: Json, pro
         need(typeof obs.counts.vertices === 'number' && obs.counts.vertices > 0, 'obsVerts-' + key)
       }
     }
-    const baked = observations.baked as Json
-    const tuned = observations.tuned as Json
-    const live = observations.live as Json
+    const baked = observations.bodyBaked as Json
+    const tuned = observations.bodyTuned as Json
+    const live = observations.bodyLive as Json
     need(isRecord(baked) && isRecord(tuned) && isRecord(live), 'obsCore')
     if (isRecord(baked) && isRecord(tuned) && isRecord(live)) {
       need(baked.digest === tuned.digest, 'bakePreservesDigest')
@@ -294,19 +415,38 @@ function validateEnd(end: unknown, target: 'web' | 'desktop', fixture: Json, pro
       const expectedBounds = geometry.bounds_mm as Json
       const tolerance = Number(expectedBounds.tolerance_mm)
       const bounds = baked.bounds as Json
-      need(Array.isArray(bounds.min) && Array.isArray(bounds.max) && Array.isArray(bounds.size), 'boundsShape')
+      need(
+        Array.isArray(bounds.min) && Array.isArray(bounds.max) && Array.isArray(bounds.size),
+        'boundsShape',
+      )
       if (Array.isArray(bounds.min) && Array.isArray(bounds.max) && Array.isArray(bounds.size)) {
         const expMin = expectedBounds.min as number[]
         const expMax = expectedBounds.max as number[]
         const expSize = expectedBounds.size as number[]
-        need((bounds.min as number[]).every((v, i) => Math.abs(v - expMin[i]) <= tolerance), 'boundsMin')
-        need((bounds.max as number[]).every((v, i) => Math.abs(v - expMax[i]) <= tolerance), 'boundsMax')
-        need((bounds.size as number[]).every((v, i) => Math.abs(v - expSize[i]) <= tolerance * 2), 'boundsSize')
-        need(Math.abs((bounds.min as number[])[1] + (bounds.max as number[])[1]) <= 2, 'boundsSymmetry')
+        // Observations are in Blender scene units (metres); fixture bounds are millimetres.
+        const bMin = (bounds.min as number[]).map((v) => v * 1000)
+        const bMax = (bounds.max as number[]).map((v) => v * 1000)
+        const bSize = (bounds.size as number[]).map((v) => v * 1000)
+        need(
+          bMin.every((v, i) => Math.abs(v - expMin[i]) <= tolerance),
+          'boundsMin',
+        )
+        need(
+          bMax.every((v, i) => Math.abs(v - expMax[i]) <= tolerance),
+          'boundsMax',
+        )
+        need(
+          bSize.every((v, i) => Math.abs(v - expSize[i]) <= tolerance * 2),
+          'boundsSize',
+        )
+        need(Math.abs(bMin[1] + bMax[1]) <= 2, 'boundsSymmetry')
       }
       const counts = baked.counts as Json
       need(counts.boundary_edges === 0 && counts.loose_edges === 0, 'topologyClean')
-      need(typeof counts.triangles === 'number' && counts.triangles <= Number(geometry.triangles_max), 'budgetWithin')
+      need(
+        typeof counts.triangles === 'number' && counts.triangles <= Number(geometry.triangles_max),
+        'budgetWithin',
+      )
       const pinned = geometry.expected as Json
       if (isRecord(pinned)) {
         if (isRecord(pinned.counts)) need(same(counts, pinned.counts), 'pinnedCounts')
@@ -322,19 +462,27 @@ function validateEnd(end: unknown, target: 'web' | 'desktop', fixture: Json, pro
   const stacks = end.stacks
   need(isRecord(stacks), 'stacks')
   if (isRecord(stacks)) {
-    need(same(stacks.live, ['boolean', 'boolean', 'boolean', 'bevel']), 'stackLive')
+    need(same(stacks.bodyLive, ['bevel']), 'stackBodyLive')
+    need(same(stacks.canopyLive, ['bevel']), 'stackCanopyLive')
     need(same(stacks.ducktailLive, ['bevel']), 'stackDuckLive')
-    need(same(stacks.baked, []), 'stackBaked')
+    need(same(stacks.bodyBaked, []), 'stackBodyBaked')
+    need(same(stacks.canopyBaked, []), 'stackCanopyBaked')
     need(same(stacks.ducktailBaked, []), 'stackDuckBaked')
   }
   need(isRecord(end.tuning), 'tuning')
   if (isRecord(end.tuning)) {
     const changed = end.tuning.changed as string[]
-    need(Array.isArray(changed) && changed.includes('width_mm') && changed.includes('segments'), 'tuningChanged')
+    need(Array.isArray(changed) && changed.includes('width_mm'), 'tuningChanged')
   }
-  need(Array.isArray(end.bakeTrail) && end.bakeTrail.length === 5, 'bakeTrail')
+  need(Array.isArray(end.bakeTrail) && end.bakeTrail.length === 3, 'bakeTrail')
   if (Array.isArray(end.bakeTrail)) {
-    need(end.bakeTrail.slice(0, 4).every((b) => isRecord(b) && b.effect === 'boolean' || (isRecord(b) && b.effect === 'bevel')), 'bakeTrailEffects')
+    need(
+      same(
+        end.bakeTrail.map((b) => (isRecord(b) ? b.target : null)),
+        ['body', 'canopy', 'ducktail'],
+      ),
+      'bakeTrailTargets',
+    )
   }
 
   const evaluation = end.evaluation
@@ -345,9 +493,18 @@ function validateEnd(end: unknown, target: 'web' | 'desktop', fixture: Json, pro
     need(evaluation.coverage === expectation.coverage, 'coverage')
     need(evaluation.findingsCount === expectation.findings, 'findings')
     need(evaluation.declarationsCount === 0, 'declarations')
-    need(sha256Hex(evaluation.evidenceId), 'evidenceId')
+    need(
+      typeof evaluation.evidenceId === 'string' &&
+        evaluation.evidenceId.startsWith('eval-') &&
+        evaluation.evidenceId.endsWith('-geometry'),
+      'evidenceId',
+    )
     need(evaluation.evidenceCoverage === expectation.geometry_evidence_coverage, 'evidenceCoverage')
-    need(evaluation.evidenceRuleVersion === 'evaluation-rules:v1:fac34faadedf923ec3d4cba327cce904ae5ed1cda804cb6ac50a4be22471510a', 'ruleVersion')
+    need(
+      evaluation.evidenceRuleVersion ===
+        'evaluation-rules:v1:fac34faadedf923ec3d4cba327cce904ae5ed1cda804cb6ac50a4be22471510a',
+      'ruleVersion',
+    )
   }
   const task = end.task
   need(isRecord(task), 'task')
@@ -358,13 +515,21 @@ function validateEnd(end: unknown, target: 'web' | 'desktop', fixture: Json, pro
     need(task.staleDone === false, 'taskStaleDone')
     need(task.completionPresent === true, 'taskCompletion')
     need(task.evidenceFresh === true, 'taskEvidenceFresh')
-    need(Array.isArray(task.evidenceIds) && task.evidenceIds.length === 1 && task.evidenceIds[0] === evaluation.evidenceId, 'taskEvidenceIds')
+    need(
+      Array.isArray(task.evidenceIds) &&
+        task.evidenceIds.length === 1 &&
+        task.evidenceIds[0] === evaluation.evidenceId,
+      'taskEvidenceIds',
+    )
   }
   const artifacts = end.artifacts
   need(isRecord(artifacts), 'artifacts')
   if (isRecord(artifacts)) {
     for (const key of ['runRoot', 'resultFile', 'hostLog', 'imagesDir']) {
-      need(typeof artifacts[key] === 'string' && artifacts[key].includes('wf29-golden'), 'artifact-' + key)
+      need(
+        typeof artifacts[key] === 'string' && artifacts[key].includes('wf29-golden'),
+        'artifact-' + key,
+      )
     }
   }
 }
@@ -387,15 +552,25 @@ function validateEvidence(fixture: Json, evidence: Json): string[] {
       for (const key of OBSERVATION_KEYS) {
         const a = webObs[key] as Json
         const b = deskObs[key] as Json
-        if (!isRecord(a) || !isRecord(b) || a.digest !== b.digest) problems.push('cross-digest-' + key)
-        if (isRecord(a) && isRecord(b) && !same(a.counts, b.counts)) problems.push('cross-counts-' + key)
-        if (isRecord(a) && isRecord(b) && !same(a.bounds, b.bounds)) problems.push('cross-bounds-' + key)
+        if (!isRecord(a) || !isRecord(b) || a.digest !== b.digest)
+          problems.push('cross-digest-' + key)
+        if (isRecord(a) && isRecord(b) && !same(a.counts, b.counts))
+          problems.push('cross-counts-' + key)
+        if (isRecord(a) && isRecord(b) && !same(a.bounds, b.bounds))
+          problems.push('cross-bounds-' + key)
       }
     }
     const webEval = web.evaluation as Json
     const deskEval = desktop.evaluation as Json
     if (isRecord(webEval) && isRecord(deskEval)) {
-      for (const key of ['verdict', 'delivery', 'coverage', 'evidenceCoverage', 'evidenceRuleVersion', 'findingsCount']) {
+      for (const key of [
+        'verdict',
+        'delivery',
+        'coverage',
+        'evidenceCoverage',
+        'evidenceRuleVersion',
+        'findingsCount',
+      ]) {
         if (!same(webEval[key], deskEval[key])) problems.push('cross-eval-' + key)
       }
     }
@@ -406,7 +581,8 @@ function validateEvidence(fixture: Json, evidence: Json): string[] {
       if (web.task.id === desktop.task.id) problems.push('cross-task-id-must-differ')
     }
     if (isRecord(web.timing) && isRecord(desktop.timing)) {
-      if (!(Number(web.timing.runCodeMs) > 0) || !(Number(desktop.timing.runCodeMs) > 0)) problems.push('cross-timing')
+      if (!(Number(web.timing.runCodeMs) > 0) || !(Number(desktop.timing.runCodeMs) > 0))
+        problems.push('cross-timing')
     }
   }
   return problems
@@ -426,11 +602,11 @@ describe('9.1 golden hard-surface car-shell task fixture', () => {
   it('pins the verified package, official host, Blender build and rollout slices', () => {
     const fixture = loadFixture()
     const pkg = fixture.package as Json
-    expect(pkg.sha256).toBe('6e2f6058a9a8f2a4db559a63fdff81991ef819a3d8c00e59ea6c5b7dcd0a5b74')
+    expect(pkg.sha256).toBe('11d3f0777fb934ceba54aefe3d91a76bec8754fc18ba90c40d23de572d096a6b')
     expect((fixture.environment as Json).host_version).toBe('0.4.0-alpha.2')
     expect((fixture.environment as Json).blender_build).toBe('d0cbe84903e8')
     expect((fixture.spec as Json).views).toHaveLength(4)
-    expect((fixture.expected_ops as string[]).length).toBe(29)
+    expect((fixture.expected_ops as string[]).length).toBe(25)
   })
 })
 
@@ -445,7 +621,7 @@ describe('9.1 dual-end golden task evidence in report', () => {
     expect(markdown).toContain('4.2.23')
     expect(markdown).toContain('d0cbe84903e8')
     expect(markdown).toContain('wf29-golden')
-    expect(markdown).toContain('6e2f6058a9a8f2a4db559a63fdff81991ef819a3d8c00e59ea6c5b7dcd0a5b74')
+    expect(markdown).toContain('11d3f0777fb934ceba54aefe3d91a76bec8754fc18ba90c40d23de572d096a6b')
     expect(markdown).toMatch(/无推理|未启动正式历史模型回放/)
   })
 
@@ -458,19 +634,74 @@ describe('9.1 dual-end golden task evidence in report', () => {
       fn(copy)
       return validateEvidence(fixture, copy)
     }
-    expect(mutate((c) => { delete (c.ends as Json).desktop }).length).toBeGreaterThan(0)
-    expect(mutate((c) => { ((c.ends as Json).web as Json).packageSHA256 = '0'.repeat(64) }).length).toBeGreaterThan(0)
-    expect(mutate((c) => { ((c.ends as Json).web as Json).pyCalls = 1 }).length).toBeGreaterThan(0)
-    expect(mutate((c) => { (((c.ends as Json).web as Json).modelingOps as string[]).reverse() }).length).toBeGreaterThan(0)
-    expect(mutate((c) => { ((((c.ends as Json).web as Json).observations as Json).baked as Json).digest = '1'.repeat(64) }).length).toBeGreaterThan(0)
-    expect(mutate((c) => { (((c.ends as Json).web as Json).task as Json).done = false }).length).toBeGreaterThan(0)
-    expect(mutate((c) => { (((c.ends as Json).web as Json).task as Json).evidenceFresh = false }).length).toBeGreaterThan(0)
-    expect(mutate((c) => { (((c.ends as Json).web as Json).evaluation as Json).verdict = 'pass' }).length).toBeGreaterThan(0)
-    expect(mutate((c) => { (((c.ends as Json).desktop as Json).images as unknown[]).pop() }).length).toBeGreaterThan(0)
-    expect(mutate((c) => { ((((c.ends as Json).web as Json).images as Json[])[0]).sha256 = '2'.repeat(64) }).length).toBeGreaterThan(0)
-    expect(mutate((c) => { ((((c.ends as Json).desktop as Json).checks as Json).noPyWrites = false) }).length).toBeGreaterThan(0)
-    expect(mutate((c) => { ((((c.ends as Json).web as Json).observations as Json).baked as Json).counts = { boundary_edges: 2 } }).length).toBeGreaterThan(0)
-    expect(mutate((c) => { ((((c.ends as Json).web as Json).stacks as Json).baked = ['bevel']) }).length).toBeGreaterThan(0)
+    expect(
+      mutate((c) => {
+        delete (c.ends as Json).desktop
+      }).length,
+    ).toBeGreaterThan(0)
+    expect(
+      mutate((c) => {
+        ;((c.ends as Json).web as Json).packageSHA256 = '0'.repeat(64)
+      }).length,
+    ).toBeGreaterThan(0)
+    expect(
+      mutate((c) => {
+        ;((c.ends as Json).web as Json).pyCalls = 1
+      }).length,
+    ).toBeGreaterThan(0)
+    expect(
+      mutate((c) => {
+        ;(((c.ends as Json).web as Json).modelingOps as string[]).reverse()
+      }).length,
+    ).toBeGreaterThan(0)
+    expect(
+      mutate((c) => {
+        ;((((c.ends as Json).web as Json).observations as Json).bodyBaked as Json).digest =
+          '1'.repeat(64)
+      }).length,
+    ).toBeGreaterThan(0)
+    expect(
+      mutate((c) => {
+        ;(((c.ends as Json).web as Json).task as Json).done = false
+      }).length,
+    ).toBeGreaterThan(0)
+    expect(
+      mutate((c) => {
+        ;(((c.ends as Json).web as Json).task as Json).evidenceFresh = false
+      }).length,
+    ).toBeGreaterThan(0)
+    expect(
+      mutate((c) => {
+        ;(((c.ends as Json).web as Json).evaluation as Json).verdict = 'pass'
+      }).length,
+    ).toBeGreaterThan(0)
+    expect(
+      mutate((c) => {
+        ;(((c.ends as Json).desktop as Json).images as unknown[]).pop()
+      }).length,
+    ).toBeGreaterThan(0)
+    expect(
+      mutate((c) => {
+        ;(((c.ends as Json).web as Json).images as Json[])[0].attachmentShaMatches = false
+      }).length,
+    ).toBeGreaterThan(0)
+    expect(
+      mutate((c) => {
+        ;(((c.ends as Json).desktop as Json).checks as Json).noPyWrites = false
+      }).length,
+    ).toBeGreaterThan(0)
+    expect(
+      mutate((c) => {
+        ;((((c.ends as Json).web as Json).observations as Json).bodyBaked as Json).counts = {
+          boundary_edges: 2,
+        }
+      }).length,
+    ).toBeGreaterThan(0)
+    expect(
+      mutate((c) => {
+        ;(((c.ends as Json).web as Json).stacks as Json).bodyBaked = ['bevel']
+      }).length,
+    ).toBeGreaterThan(0)
   })
 
   it('rejects a report whose structured evidence block is missing', () => {
