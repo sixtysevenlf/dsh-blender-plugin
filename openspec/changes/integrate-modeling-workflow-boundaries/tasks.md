@@ -189,6 +189,21 @@
   - Out: 不引入可写 UI，不从状态反推授权，不以缓存冒充当前放行，不显示未经筛选的服务端字段，不改变旧协议版本或生成物归属。
   - Verify: node node_modules/vitest/vitest.mjs run tests/unit/js/modeling/web-task-view.test.ts tests/integration/js/modeling/tasks-host-view.test.ts 退出 0；同一只读客户端显示阻断原因和验收状态，离线时不能以历史快照宣称当前可交付，未携带该字段的旧快照仍安全渲染。
 
+- [ ] 1.38 按职责抽出 Host 输入快照、恢复证据及注册表校验，满足标准格式和文件预算
+  - Scope: src/modeling/operators/{invoker,invoker-snapshot,receipt,receipt-recovery,registry,registry-facts}.ts、tests/unit/js/modeling/operators-core.test.ts
+  - Out: 不改授权、动作、有效输入输出和补偿规则，不引入忽略项或调整预算，不改生成器或冻结证据。
+  - Verify: node node_modules/prettier/bin/prettier.cjs --check 'src/modeling/operators/*.ts'、node scripts/check-structure.mjs、node scripts/check-function-budget.mjs、node node_modules/vitest/vitest.mjs run tests/unit/js/modeling/operators-core.test.ts tests/unit/js/modeling/operators-adapters.test.ts tests/unit/js/modeling/migration-receipt.test.ts 退出 0；快照安全、身份守卫、未知写入与补偿判定保持相同。
+
+- [ ] 1.39 对照首方真实回执和绑定输入，拒绝无依据的成功或未写入声明
+  - Scope: blender/python/dsh_blender_runtime/modeling/recipes/{entry,common,blockout,plan_build,revolve}.py、src/modeling/operators/{recipe-transport,recipe-receipt}.ts、tests/integration/js/modeling/recipe-transport.test.ts、tests/integration/blender/modeling/recipe_entry.py、tests/unit/python/test_modeling_no_private_bypass.py
+  - Out: 不放宽现有断言，不改变未启用的旧调用，不增授权来源，不用猜测的字段当作真实写入或恢复证据。
+  - Verify: node node_modules/vitest/vitest.mjs run tests/integration/js/modeling/recipe-transport.test.ts、node scripts/modeling-bpy-fixture.mjs tests/integration/blender/modeling/recipe_entry.py、npm run test:python -- tests/unit/python/test_modeling_no_private_bypass.py 均退出 0。真实写入和只读预览分别可核验；跨操作、字段残缺、执行结果不明均不能报成功或冒充写前拒绝。
+
+- [ ] 1.40 验证六工具生产装配、目录分组与首方配方开关缺件时的行为
+  - Scope: src/plugin.ts、src/modeling/operators/discovery.ts、src/tools/op/{index,execute}.ts、src/contracts/modeling-discovery.ts、tests/integration/js/modeling/{catalog-discovery,kernel-transport}.test.ts、tests/contract/modeling/catalog-usability.test.ts、docs/modeling/{user-guide,operator-migration}.md
+  - Out: 不新设工具、回调或权限，不改关闭时旧目录和旧签名，不让装配缺件降级为旧写路径，不把测试替身当作正式用户回放。
+  - Verify: node node_modules/vitest/vitest.mjs run tests/integration/js/modeling/catalog-discovery.test.ts tests/integration/js/modeling/kernel-transport.test.ts tests/contract/modeling/catalog-usability.test.ts 退出 0；两端通过实际 plugin.apply 发现注册且在用的能力，计算单独可用，配方在受控路径转发，撤销与缺件均拒绝写入。
+
 ## Workflow follow-up
 
 - 原变更 `rebuild-agent-modeling-workflow` 的 4.0、4.3 任务描述保持有效；原 4.0 此次仅由集成 owner 扩展 `scripts/gen/python-registry.mjs`、`tests/contract/modeling/contract-generation.test.ts`、`tests/fixtures/modeling/contract-generation.json`，严格验证 `contracts/source/python.json` 新的 `target.internalDomains=['modeling']`，不增加旧可寻址域，单独登记生成的 `INTERNAL_DOMAINS`，保留旧基线摘要 `06ae144` 并独立复算开发后完整空集摘要，禁止删掉任何原对照，只有此次内容影响的 Python registry 变化；原 4.3 写现有范围内的 `contracts/source/python.json`、注册表和 Python 包、测试、`pyproject.toml`，仍由集成 owner 统一生成。
