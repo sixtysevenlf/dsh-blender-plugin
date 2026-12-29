@@ -2746,12 +2746,14 @@ function renderAuditDoc(audit) {
       '、Python registry P ' +
       audit.baseline.generated_registry_p_actions +
       '、目录 ' +
+      audit.baseline.declaration_tiers.host_local +
+      ' H + ' +
       audit.baseline.declaration_tiers.blender_session +
       ' P + ' +
       audit.baseline.declaration_tiers.pure_compute +
-      ' C；' +
+      ' C。场景动作由 ' +
       code(audit.baseline.dispatch_source) +
-      ' 公开接线 ' +
+      ' 分派。三类合计公开接线 ' +
       audit.baseline.wired_public_count +
       ' 项，未公开接线 ' +
       audit.baseline.unwired_declared_count +

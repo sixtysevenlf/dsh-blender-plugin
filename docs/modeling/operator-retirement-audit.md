@@ -10,7 +10,7 @@
 | --- | --- |
 | 旧清单 | `tests/fixtures/modeling/legacy-operator-inventory.json`，218 条历史记录 |
 | 声明来源 | `contracts/source/modeling.json`，62 个动作（H host-local 8／P blender-session 48／C pure-compute 6） |
-| 生成投影 | tool-surface enum 62、Python registry P 48、目录 48 P + 6 C；`blender/python/dsh_blender_runtime/modeling/actions/dispatch.py` 公开接线 62 项，未公开接线 0 项 |
+| 生成投影 | tool-surface enum 62、Python registry P 48、目录 8 H + 48 P + 6 C。场景动作由 `blender/python/dsh_blender_runtime/modeling/actions/dispatch.py` 分派。三类合计公开接线 62 项，未公开接线 0 项 |
 | 旧名保留 | 218 条全部存在（catalog 149／ops 58／dispatch 7／source 4），移除 0 条 |
 | 关系分布 | `public_replacement_candidate` 29；`kernel_replacement_candidate` 0；`partial_or_composed` 35；`none` 154 |
 | 决策与互补 | 需用户决策 22 项；互补保留 10 项 |
@@ -57,18 +57,18 @@
 | `src/host/modeling-compute.ts` | `ad79a40022038040679c0bdbb5c605fe5ea569a0e87c914affcfec51075b3709` |
 | `blender/python/dsh_blender_runtime/modeling/recipes/__init__.py` | `e8f78d34bf9bc3a6585e51a75129405fcc7c7d8647110475595c89ca23cad44a` |
 | `tests/integration/blender/modeling/first_party_recipes.py` | `a128121899d75db8f8d16eb67e65e75dcf3476e24a763114bf88900dc83c7627` |
-| `tests/unit/python/test_modeling_no_private_bypass.py` | `dedf87924927089a53cd9bddc2249cc91bfc1a90d81b3f384f0a50355060cba9` |
+| `tests/unit/python/test_modeling_no_private_bypass.py` | `879cdf0bc94ac92f5629fa134b28012b1a0262b6e9461fa68b2fe454f57fedc3` |
 | `src/plugin.ts` | `8d6ce10cd23967aaf7c9dd1cf50d5f8f7d65d622ad3583520e005361a898bfbd` |
 | `src/modeling/operators/discovery.ts` | `51bf473d03ac8d6729671096596f3669967b80af31bed4758e90da5b90d8d1e8` |
-| `src/modeling/operators/recipe-transport.ts` | `9d4bba663777e38e1afc3e34cdfc5f4dfbb2996484847347a03195c37de68046` |
+| `src/modeling/operators/recipe-transport.ts` | `0530824b1bdb0186694a3c14a1a67c825c6879b631c1045a0d1b1b75a9bc3419` |
 | `src/tools/op/execute.ts` | `45cf14d593cfb0a5253cb067c93da895c7ed2f8c75e8a067a448bd0989c9e2e2` |
 | `runtime/core/dispatcher/modeling.ts` | `c509ac212122337ed1fcc42ff15a0782908dbcba9a667a98fc1cdafe3239e7e9` |
 | `runtime/core/dispatcher/recipe.ts` | `80776702f43c8c29922b8fe2a8733c5ae78e17c8ab6288ec277df328e7ff935b` |
-| `blender/python/dsh_blender_runtime/modeling/recipes/entry.py` | `cb6b50412e407140d8f8461abd45064780e0f00d042651552d24f7c8513c487c` |
+| `blender/python/dsh_blender_runtime/modeling/recipes/entry.py` | `e03788736c4a007865bbcbb3798cff8dbeaf93d3d37dd491110d28eb08f523bd` |
 | `blender/python/dsh_blender_runtime/modeling/recipes/common.py` | `c37c86db6ef7914ffdfe9ab20ee39cd15b04ce1718ceabbf5994592886402bdf` |
 | `tests/integration/js/modeling/kernel-transport.test.ts` | `f3fdf32e88d994c1f3e5e15819fe9d443191cf66b25dab671d18743058cfe807` |
-| `tests/integration/js/modeling/recipe-transport.test.ts` | `bc542810a5012361725d1e1321988097aa1684e7e0fca2b4526c7c6ef7341463` |
-| `tests/integration/blender/modeling/recipe_entry.py` | `3f5a8797cecd95e920b2f9960a41a8967c3ac31fd773a9bdce83e21e3ffe3dee` |
+| `tests/integration/js/modeling/recipe-transport.test.ts` | `3138624fec7b12925f05fa7a1f36267fc0aa82decb35d3a44914c23be8d6131c` |
+| `tests/integration/blender/modeling/recipe_entry.py` | `a44bab152b6ef1a25ad6137577e1b78f5c9b0b7a5b9790e33931f300f50ee4fc` |
 | `tests/contract/modeling/catalog-usability.test.ts` | `7f0abadd290a9c0a538efa2f96a64483485b83b9fb20de61054e563e689ad3e9` |
 | `tests/integration/blender/modeling/catalog_help_smoke.py` | `ef64645d7b35f6198bcd186cba62eda823435ee89d80f6fabde71c720beb024e` |
 | `tests/fixtures/modeling/operator-retirement.json#operators` | `4d5a806143c6d3abc138f8ba3127396ca038c11dffd2d5c68c03fadccdf23b4c` |
