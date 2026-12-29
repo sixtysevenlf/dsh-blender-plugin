@@ -236,6 +236,7 @@ export function modelingSelectors(
     router: select('2.3'),
     preload: select('2.8'),
     softNorms: select('2.9'),
+    batchGuidance: workflowSelectors(profile, env).primitiveActions,
   })
 }
 
