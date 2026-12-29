@@ -297,6 +297,79 @@ describe('blender_run wait terminal feedback (1.56)', () => {
   })
 })
 
+describe('blender_run collect diagnostics budget (1.56)', () => {
+  it('collect keeps the true final lines of long stdout and stderr with redaction', () => {
+    const secret = 'sk-abcdefghijklmnopqrstuv'
+    const stdout =
+      'STDOUT-HEAD\n' +
+      'o'.repeat(9000) +
+      '\nAuthorization: Bearer abcdefghijklmnop\n' +
+      'leak ' +
+      secret +
+      '\nSTDOUT-LAST-LINE: finished\n'
+    const stderr =
+      'STDERR-HEAD\n' +
+      'e'.repeat(9000) +
+      '\nAPI_KEY=supersecret12345\n' +
+      'C:\\Users\\alice\\proj\\final.png missing\n' +
+      'STDERR-LAST-LINE: fatal error\n'
+    const text = formatCollect(
+      job({
+        id: 'job-collect-tail',
+        state: 'failed',
+        result: { exitCode: 1, signal: null, ms: 1500, parsed: { ok: false } },
+        logs: { stdout, stderr },
+      }),
+    )
+    expect(text).toContain('--- stdout ---')
+    expect(text).toContain('STDOUT-LAST-LINE: finished')
+    expect(text).toContain('--- stderr ---')
+    expect(text).toContain('STDERR-LAST-LINE: fatal error')
+    expect(text).toContain('[secret]')
+    expect(text).toContain('~\\proj\\final.png')
+    expect(text).not.toContain('abcdefghijklmnop')
+    expect(text).not.toContain('supersecret12345')
+    expect(text).not.toContain(secret)
+    expect(text).not.toContain('alice')
+  })
+
+  function parsedBudgetJob(): Record<string, unknown> {
+    const parsed: Record<string, unknown> = {
+      ok: true,
+      summary: 'needs-collect-budget',
+    }
+    for (let i = 0; i < 18; i++) parsed['field_' + i] = ('v' + i + ':').padEnd(150, 'p')
+    parsed.tail_field = 'TAIL-PARSED-FIELD: collect-only'
+    const encoded = JSON.stringify(parsed)
+    expect(encoded.length).toBeGreaterThan(2500)
+    expect(encoded.length).toBeLessThan(4000)
+    return job({
+      id: 'job-parsed-budget',
+      result: { exitCode: 0, signal: null, ms: 1800, parsed },
+      logs: { stdout: 'done\n', stderr: '' },
+    })
+  }
+
+  it('wait keeps a bounded parsed summary with a collect hint and does not overpromise', () => {
+    const waitText = formatWait(parsedBudgetJob(), 1810, false)
+    const waitParsed = parsedOf(waitText) as Record<string, unknown>
+    expect(waitParsed._truncated).toBe(true)
+    expect(waitParsed.ok).toBe(true)
+    expect(waitParsed.summary).toBe('needs-collect-budget')
+    expect(JSON.stringify(waitParsed).length).toBeLessThanOrEqual(1300)
+    expect(waitText).toContain('action=collect')
+    expect(waitText).toContain('id=job-parsed-budget')
+    expect(waitText).not.toMatch(/完整日志|完整\s*parsed/)
+  })
+
+  it('collect uses a larger parsed budget and exposes trailing fields', () => {
+    const collectText = formatCollect(parsedBudgetJob())
+    const collectParsed = parsedOf(collectText) as Record<string, unknown>
+    expect(collectParsed.tail_field).toBe('TAIL-PARSED-FIELD: collect-only')
+    expect(collectText).toContain('TAIL-PARSED-FIELD: collect-only')
+  })
+})
+
 describe('blender_run wait/collect runtime feedback (1.56)', () => {
   let backend: Awaited<ReturnType<typeof startFakeBackend>>
   let fake: ReturnType<typeof createFakeContext>
