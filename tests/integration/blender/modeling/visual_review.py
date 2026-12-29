@@ -7,6 +7,7 @@ residual localization, same-condition before/after iteration and single-agent
 holdout-view review through real PNG files saved and loaded by Blender.
 """
 
+import importlib
 import json
 import os
 import shutil
@@ -21,8 +22,6 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[4]
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / "blender" / "python"))
-
-from dsh_blender_runtime.kernel import offline_bootstrap  # noqa: E402
 
 H, W = 150, 180
 CHECKS, FAILS, NUM = [], [], {}
@@ -89,6 +88,7 @@ def blank_panel(shade=1.0):
 def main():
     t0 = time.perf_counter()
     work = tempfile.mkdtemp(prefix="visual_review_")
+    offline_bootstrap = importlib.import_module("dsh_blender_runtime.kernel.offline_bootstrap")
     offline_bootstrap.boot([])
     K = sys.modules["dsh_rt_kernel"]
     api = K.api("render.visualreport")
