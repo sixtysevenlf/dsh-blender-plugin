@@ -6,7 +6,7 @@ globals().update({_k: _v for _k, _v in vars(_common_mod).items() if not _k.start
 from .image import _load_rgb_alpha, _rgba_from_rgb, _save_png_rgba, _write_defect_crop
 from .review import (CHECK_VIEW_KEYS, REVIEW_KEYS, REVIEW_LIMITATIONS, _check_claims, _digest_short,
                      _file_digest, _iteration_status, _normalize_claimed, _parse_registration,
-                     _review_coverage, _review_independence)
+                     _pixel_digest, _review_coverage, _review_independence)
 from .process import _fix_hint, _parse_box, _parse_targets, _process_view
 
 # ────────────────────────────── 1.54 review extensions ──────────────────────────────
@@ -211,7 +211,7 @@ def _review_entry(st, check, opts, ref_box):
         return entry, None
     align = detail.get("alignment") or {}
     incompatible = align.get("render_crop") != align.get("ref_crop")
-    entry.update({"verdict": detail.get("verdict"), "coverage": True,
+    entry.update({"verdict": detail.get("verdict"), "coverage": True, "pixel_digest": detail.get("pixel_digest"),
                   "incompatible_size": bool(incompatible or align.get("resized_ref_mask")),
                   "metrics": _brief_metrics(detail.get("metrics")),
                   "raw_metrics": _brief_metrics(detail.get("raw_metrics")),
@@ -256,7 +256,7 @@ def _run_review(st, plan):
     opts = st.get("opts") or {}
     ref_box_d = st.get("ref_box")
     ref_box = ref_box_d["box"] if ref_box_d else None
-    fitting = [{"name": v["name"], "path": v.get("render"),
+    fitting = [{"name": v["name"], "path": v.get("render"), "pixel_digest": v.get("pixel_digest"),
                 "digest": v.get("digest") or _file_digest(v.get("render"))}
                for v in (st.get("view_results") or [])]
     entries, claim_checks = [], []
@@ -281,8 +281,8 @@ def _run_review(st, plan):
             if not result["ok"]:
                 entry["verdict"] = "fail"
     ref_digest = _file_digest(st["ref_clean"])
-    checks_dig = [{"name": e["name"], "path": e["path"], "digest": e["digest"]} for e in entries]
-    independence = _review_independence(fitting, checks_dig, ref_digest)
+    ref_pixels = _pixel_digest(st["ref_srgb"], st["ref_alpha"])
+    independence = _review_independence(fitting, entries, ref_digest, ref_pixels)
     coverage = _review_coverage(plan["declared_views"],
                                 [e["name"] for e in entries if e.get("coverage")])
     reasons, degraded = list(independence["reasons"]), []
