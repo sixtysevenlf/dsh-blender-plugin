@@ -214,6 +214,11 @@
   - Out: 不改旧注册工具和无参帮助，不公开未签发的能力，不改已经批准的知识正文或迁移批准记录，不以说明替代授权。
   - Verify: node node_modules/vitest/vitest.mjs run tests/integration/js/modeling/catalog-discovery.test.ts tests/integration/js/modeling/kernel-transport.test.ts tests/integration/js/modeling/op-activation.test.ts、node scripts/check-modeling-knowledge.mjs 退出 0。启用后可直接发现目录查询及分层参数，配方的预览与清理约束清晰，关闭时原工具描述不变。
 
+- [ ] 1.43 同步架构文档新增建模章节后失效的扩展版本定位测试
+  - Scope: tests/integration/js/contract/release-consistency.test.ts
+  - Out: 不修改实际版本、文档或发布检查器，不删除任何原始文档或反例，不新增跳过、重试、排除或白名单。
+  - Verify: node node_modules/vitest/vitest.mjs run tests/integration/js/contract/release-consistency.test.ts 和 node scripts/checks/release-consistency.mjs 退出 0。原有 8 个上下文逐个唯一命中，单项版本被改成 2.1.0 后仍逐个失败，段落平移时仍检查原句。
+
 ## Workflow follow-up
 
 - 原变更 `rebuild-agent-modeling-workflow` 的 4.0、4.3 任务描述保持有效；原 4.0 此次仅由集成 owner 扩展 `scripts/gen/python-registry.mjs`、`tests/contract/modeling/contract-generation.test.ts`、`tests/fixtures/modeling/contract-generation.json`，严格验证 `contracts/source/python.json` 新的 `target.internalDomains=['modeling']`，不增加旧可寻址域，单独登记生成的 `INTERNAL_DOMAINS`，保留旧基线摘要 `06ae144` 并独立复算开发后完整空集摘要，禁止删掉任何原对照，只有此次内容影响的 Python registry 变化；原 4.3 写现有范围内的 `contracts/source/python.json`、注册表和 Python 包、测试、`pyproject.toml`，仍由集成 owner 统一生成。
