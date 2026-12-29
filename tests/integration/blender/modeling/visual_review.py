@@ -11,9 +11,11 @@ import importlib
 import json
 import os
 import shutil
+import struct
 import sys
 import tempfile
 import time
+import zlib
 from pathlib import Path
 
 import bpy
@@ -58,6 +60,36 @@ def save_png(arr_rgb, path):
     return path
 
 
+def png_with_text_chunk(src, dst, key="Review", value="pixel-identical-copy"):
+    data = Path(src).read_bytes()
+    if not data.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise ValueError("not a PNG file: %s" % src)
+    pos = 8
+    if data[pos + 4:pos + 8] != b"IHDR":
+        raise ValueError("PNG missing IHDR: %s" % src)
+    length = struct.unpack(">I", data[pos:pos + 4])[0]
+    insert_at = pos + 12 + length
+    payload = key.encode("latin-1") + b"\x00" + value.encode("latin-1")
+    chunk = (struct.pack(">I", len(payload)) + b"tEXt" + payload
+             + struct.pack(">I", zlib.crc32(b"tEXt" + payload) & 0xFFFFFFFF))
+    Path(dst).write_bytes(data[:insert_at] + chunk + data[insert_at:])
+    return dst
+
+
+def load_pixels(path):
+    img = bpy.data.images.load(path, check_existing=False)
+    try:
+        w, h, channels = int(img.size[0]), int(img.size[1]), int(img.channels)
+        buf = np.empty(w * h * channels, dtype=np.float32)
+        img.pixels.foreach_get(buf)
+        return buf.copy()
+    finally:
+        try:
+            bpy.data.images.remove(img)
+        except Exception:
+            pass
+
+
 def front_panel(notch=0, dx=0, dy=0):
     a = np.ones((H, W, 3), dtype=np.float32)
     x0, y0, x1, y1 = 40, 30, 135, 112
@@ -65,6 +97,12 @@ def front_panel(notch=0, dx=0, dy=0):
     a[y0 + dy + 24:y0 + dy + 42, x0 + dx + 30:x0 + dx + 48] = 1.0
     if notch:
         a[y1 + dy - notch:y1 + dy, x1 + dx - notch:x1 + dx] = 1.0
+    return a
+
+
+def edge_extra_panel():
+    a = front_panel(dy=2)
+    a[0:2, 0:20] = 0.18
     return a
 
 
@@ -103,6 +141,9 @@ def main():
     side = save_png(side_panel(), os.path.join(work, "side.png"))
     small = save_png(small_panel(), os.path.join(work, "small.png"))
     blank = save_png(blank_panel(), os.path.join(work, "blank.png"))
+    edge = save_png(edge_extra_panel(), os.path.join(work, "edge_extra.png"))
+    fit_meta = os.path.join(work, "fit_meta.png")
+    png_with_text_chunk(front, fit_meta)
     dup_a = os.path.join(work, "dup_a.png")
     dup_b = os.path.join(work, "dup_b.png")
     shutil.copyfile(side, dup_a)
@@ -205,6 +246,21 @@ def main():
         cheat_rows.append({"mode": sorted(mode.keys()), "ok": rr.get("ok"), "error": rr.get("error")})
     check("perspective/scale/rotation/deformation options are rejected",
           all(row["ok"] is False and row.get("error") for row in cheat_rows), cheat_rows)
+
+    edge_clip = api("report", {
+        **base, "render": edge, "label": "edge_clip",
+        "registration": {"enabled": True, "max_shift_px": 4},
+    })
+    clip_row = (edge_clip.get("registration") or {}).get("views", [{}])[0]
+    check("registration does not clip extra edge foreground into a clean pass",
+          edge_clip.get("ok") is True
+          and edge_clip.get("verdict") != "pass"
+          and edge_clip.get("raw_metrics", {}).get("iou_min", 1.0) < 0.95
+          and not (clip_row.get("applied") is True
+                   and float(clip_row.get("iou_registered", 0.0)) >= 0.999),
+          {"verdict": edge_clip.get("verdict"),
+           "raw": edge_clip.get("raw_metrics"), "registered": edge_clip.get("metrics"),
+           "row": clip_row})
 
     # C. residual localization and worst segment
     n = api("report", {**base, "render": notch, "label": "notch"})
@@ -350,6 +406,25 @@ def main():
           and uncovered["review"]["coverage"]["complete"] is False
           and uncovered["review"]["coverage"]["uncovered"] == ["back"],
           uncovered.get("review", {}).get("coverage"))
+
+    meta_pixels_ok = (Path(fit_meta).read_bytes() != Path(front).read_bytes()
+                      and np.array_equal(load_pixels(front), load_pixels(fit_meta)))
+    fake_meta = api("report", {
+        **base, "render": front, "label": "review_metadata_copy",
+        "review": {
+            "fitting_views": ["render"],
+            "check_views": [{"name": "side", "path": fit_meta, "ref_box_px": left_box}],
+        },
+    })
+    meta_review = fake_meta.get("review") or {}
+    check("pixel-identical metadata-tagged fitting copy cannot pass as holdout",
+          meta_pixels_ok
+          and fake_meta.get("ok") is True
+          and fake_meta.get("verdict") != "pass"
+          and meta_review.get("independence", {}).get("distinct") is False,
+          {"pixels_identical_bytes_differ": meta_pixels_ok,
+           "verdict": fake_meta.get("verdict"),
+           "independence": meta_review.get("independence")})
 
     # F. invalid evidence cannot cleanly pass
     blank_rev = api("report", {
