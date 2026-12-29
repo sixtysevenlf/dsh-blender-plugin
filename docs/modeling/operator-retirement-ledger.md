@@ -1,8 +1,24 @@
 # 旧建模算子迁移与退役台账
 
-[旧建模算子清单](legacy-operator-inventory.md) · [逐项台账](../../tests/fixtures/modeling/operator-retirement.json) · [离线校验](../../tests/unit/python/test_modeling_migration_ledger.py) · [职责与合流](parallel-ownership.md)
+[旧建模算子清单](legacy-operator-inventory.md) · [逐项台账](../../tests/fixtures/modeling/operator-retirement.json) · [1.33 迁移候选审计](operator-retirement-audit.md) · [独立审计脚本](../../scripts/modeling-migration-audit.mjs) · [离线校验](../../tests/unit/python/test_modeling_migration_ledger.py) · [职责与合流](parallel-ownership.md)
 
 本页对应[任务 8.1](../../openspec/changes/rebuild-agent-modeling-workflow/tasks.md)与[算子面规范](../../openspec/changes/rebuild-agent-modeling-workflow/specs/blender/modeling-operator-surface/spec.md)的“逐能力替代验收后旧入口立即退役”。台账是版本化数据文件，本文解释字段口径、变更管制与当前限制。**截至本版本，真实开发者未对任何旧建模 op 作出退役或延期授权；218 条记录全部为未验待定，没有任何条目可调用 retired，也没有任何延期被当作批准。**
+
+## 1.33 迁移候选审计（保留原 8.1 记录）
+
+[任务 1.33](../../openspec/changes/integrate-modeling-workflow-boundaries/tasks.md) 在**不改动**本页所述 218 条逐项对照、冻结基点、审批签字与 `change_control` 记录的前提下，于同一夹具新增顶层 `migration_audit`，并由独立脚本 `scripts/modeling-migration-audit.mjs --check` 防漂移复算；完整逐项审计与需用户决策的具体集合见 [旧建模算子迁移候选审计](operator-retirement-audit.md)。
+
+| 审计事实 | 值 |
+| --- | --- |
+| 新声明动作 | 62 个：H host-local 8、P blender-session 48、C pure-compute 6（生成 enum 62、Python registry P 48、目录 48 P + 6 C） |
+| 真实公开接线 | 62 个：8 个 H 任务动作 + `dispatch.py` 48 个 P 动作 + Host `pure-transport.ts`/`modeling-compute.ts` 6 个 C 纯计算读动作；未公开接线 0 个（均受 rollout/就绪/证据门控） |
+| 旧名保留 | 218 条全部仍可定位（catalog 149／ops 58／dispatch 7／source 4），未改名、未删除任何旧入口 |
+| 候选关系 | public_replacement_candidate 29；kernel_replacement_candidate 0；partial_or_composed 35；none 154 |
+| 需用户决策 | 22 项非互补旧项存在具体替代候选但缺完整证据与批准，已逐项列出证据、缺证理由、未迁调用者与阻塞，不得自动退役 |
+| 互补保留 | 10 项（1.7 互补分类）逐项列出互补差异，不进入退役决策 |
+| 退役/批准/延期 | retired 0；approved 0；deferred 0；wave1 0 |
+
+1.33 不授予审批、不激活替代项、不伪造延期；测试或孤立内核存在不等于六项验收证据齐全。`operator-migration.md` 仍由 8.4 join owner 维护，本审计不改动该文件。
 
 ## 版本与基线
 
@@ -86,7 +102,8 @@
 
 ## 当前局限
 
-- 8.2–8.9 的新动作名尚未冻结；除 3 条直接对应冻结 v1 候选动作外，其余目标保持未命名，不能把候选方向当成已确定新名。
-- 194 条证据仅为源码静态记录，18 条真实复验含失败/部分写入/未确认分支，6 条黄金只证明旧语义；没有任何替代等价验收证据。
-- 调用者清单来自静态扫描，未覆盖运行时动态拼接、外部仓库或未入库脚本；20 条记录未命中调用者。
-- 真实开发者未作任何退役或延期授权；本页与夹具不授予任何模型或 Agent 自批准权限。
+- 8.1 台账的 `target_new_name` 仍保持原 1.7 口径（仅 3 条对应冻结 v1、208 条未命名）；1.33 的具体新动作对应记录在 `migration_audit.entries`，不反向改写 8.1 的逐项字段或冻结基点。
+- 62 个新声明动作均已公开接线（8 H + 48 P + 6 C），但公开路径仍受 rollout/就绪/证据门控；8.8 配方适配器与 `first_party_recipes.py`、`test_modeling_no_private_bypass.py` 已存在，仍缺生产 caller 绑定（`bound_recipe_call` 仅在测试中出现，生产入口回退旧路径）；8.9 目录发现与 `catalog-usability.test.ts` 已存在，仍缺真实 Blender 的 `catalog_help_smoke.py`。
+- 194 条证据仅为源码静态记录，18 条真实复验含失败/部分写入/未确认分支，6 条黄金只证明旧语义；没有任何替代等价验收证据。测试通过或孤立内核存在不等于六项验收证据齐全。
+- 调用者清单来自静态扫描，未覆盖运行时动态拼接、外部仓库或未入库脚本；20 条记录未命中调用者。1.33 逐项列出未迁移真实调用者路径与参考引用数量，未把“无命中”当作外部无调用者。
+- 真实开发者未作任何退役或延期授权；本页、`migration_audit` 与夹具不授予任何模型或 Agent 自批准权限。22 项需用户决策集合已在审计产物中逐项列出，等待真实开发者决定与双人复核。
