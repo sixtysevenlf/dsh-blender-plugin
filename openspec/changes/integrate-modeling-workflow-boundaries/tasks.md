@@ -309,6 +309,16 @@
   - Out: 不增加预算白名单、静态豁免、跳过项或测试重试，不改无关日志系统与非建模能力，不改变历史证据。
   - Verify: node scripts/check-function-budget.mjs、node scripts/check-structure.mjs、node scripts/check-python-imports.mjs、npm run check:python-static、node tests/e2e/headless-script-failure.mjs 退出 0。新提交与基线相比无新增静态豁免，改动的执行路径由安装包实测。
 
+- [ ] 1.62 同步模块版本、派生签名与离线帮助
+  - Scope: blender/python/dsh_blender_runtime/{workflow/gate,render/visualreport,export/deliver}/__init__.py、config/py-versions.json、contracts/derived/ops.json、src/contracts/offline-help-data.ts
+  - Out: 只按已有生成器更新变更模块的签名、版本和帮助，不改公开工具、算子集合、核心计数和历史样本。
+  - Verify: node scripts/gen.mjs --check、node scripts/gen-py-versions.mjs --check、node scripts/gen-offline-help.mjs --check 退出 0，列出全部变化的签名，新增选项保留原参数。
+
+- [ ] 1.63 精确核验本轮生成签名，同时保留旧 23 件对照
+  - Scope: tests/contract/modeling/contract-generation.test.ts、tests/fixtures/modeling/contract-generation.json
+  - Out: 仅增加变动签名及当前整体摘要，原 23 件完整历史摘要和原断言均保留，不忽略签名文件，不降低测试要求。
+  - Verify: node node_modules/vitest/vitest.mjs run tests/contract/modeling/contract-generation.test.ts tests/contract/modeling/python-boundary.test.ts 退出 0。只回退指定的签名变动便能重算原始完整摘要，任意其他变化仍失败。
+
 ## Workflow follow-up
 
 - 原变更 `rebuild-agent-modeling-workflow` 的 4.0、4.3 任务描述保持有效；原 4.0 此次仅由集成 owner 扩展 `scripts/gen/python-registry.mjs`、`tests/contract/modeling/contract-generation.test.ts`、`tests/fixtures/modeling/contract-generation.json`，严格验证 `contracts/source/python.json` 新的 `target.internalDomains=['modeling']`，不增加旧可寻址域，单独登记生成的 `INTERNAL_DOMAINS`，保留旧基线摘要 `06ae144` 并独立复算开发后完整空集摘要，禁止删掉任何原对照，只有此次内容影响的 Python registry 变化；原 4.3 写现有范围内的 `contracts/source/python.json`、注册表和 Python 包、测试、`pyproject.toml`，仍由集成 owner 统一生成。
