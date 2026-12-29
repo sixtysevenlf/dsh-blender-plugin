@@ -1,7 +1,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { enforceEventBudget, clipText } from '#shared/observability/bound.js'
-import { redactText, sanitizeValueWithMeta } from '#shared/observability/redact.js'
+import { redactText } from '#shared/observability/redact.js'
+import { sanitizeDiagnosticsValue } from './sanitize.js'
 
 export interface TailRead {
   ok: boolean
@@ -100,20 +101,54 @@ export function boundRawTail(text: string, maxBytes: number): { text: string; tr
   return { text: clipped, truncated: Buffer.byteLength(redacted, 'utf8') > maxBytes }
 }
 
-export function sanitizeJsonLine(line: string): string {
+export interface SanitizedJsonLineMeta {
+  line: string
+  truncated: boolean
+  truncatedFields: string[]
+  truncatedReasons: string[]
+  redactedFields: string[]
+}
+
+export function sanitizeJsonLineWithMeta(line: string): SanitizedJsonLineMeta {
   try {
     const parsed = JSON.parse(line) as unknown
+    const sanitized = sanitizeDiagnosticsValue(parsed)
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      const sanitized = sanitizeValueWithMeta(parsed)
       const bounded = enforceEventBudget(sanitized.value as Record<string, unknown>)
-      return JSON.stringify(bounded)
+      const boundedFields = Array.isArray(bounded.truncatedFields)
+        ? bounded.truncatedFields.filter((field): field is string => typeof field === 'string')
+        : []
+      const boundedTruncated = Boolean(bounded.log_payload_truncated)
+      return {
+        line: JSON.stringify(bounded),
+        truncated: sanitized.truncated || boundedTruncated,
+        truncatedFields: [...new Set([...sanitized.truncatedFields, ...boundedFields])].sort(),
+        truncatedReasons: [...new Set(sanitized.truncatedReasons)].sort(),
+        redactedFields: sanitized.redactedFields,
+      }
     }
-    const sanitized = sanitizeValueWithMeta(parsed)
-    return JSON.stringify(sanitized.value)
+    return {
+      line: JSON.stringify(sanitized.value),
+      truncated: sanitized.truncated,
+      truncatedFields: sanitized.truncatedFields,
+      truncatedReasons: sanitized.truncatedReasons,
+      redactedFields: sanitized.redactedFields,
+    }
   } catch {
     const redacted = redactText(line)
-    return clipText(redacted, 8192).value
+    const clipped = clipText(redacted, 8192)
+    return {
+      line: clipped.value,
+      truncated: clipped.truncated,
+      truncatedFields: [],
+      truncatedReasons: clipped.truncated ? ['max_string_chars'] : [],
+      redactedFields: [],
+    }
   }
+}
+
+export function sanitizeJsonLine(line: string): string {
+  return sanitizeJsonLineWithMeta(line).line
 }
 
 /** Keep the newest tail of already-serialized lines within maxBytes. */
