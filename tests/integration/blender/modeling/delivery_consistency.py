@@ -349,4 +349,97 @@ VFORCE = _dispatch("verify", path_or_dir=str(D1), force=True)
 ok("verify rejects authorization/override parameters", VFORCE.get("ok") is False and "参数不匹配" in str(VFORCE.get("error")), VFORCE)
 ok("successful receipt carries no authorization", V1["authorization"]["granted"] is False and "authorized" not in V1, V1.get("authorization"))
 
+# ---------------------------------------------------------------- required_files explicit delivery list
+DR = TMP / "required_files"
+(DR / "scene" / "models").mkdir(parents=True)
+(DR / "reports" / "final").mkdir(parents=True)
+(DR / "textures" / "png").mkdir(parents=True)
+BLEND_PATH = DR / "scene" / "models" / "project.blend"
+bpy.ops.wm.save_as_mainfile(filepath=str(BLEND_PATH))
+ok("Blender saved a non-empty .blend with geometry",
+   BLEND_PATH.is_file() and BLEND_PATH.stat().st_size > 0
+   and all(name in bpy.data.objects and len(bpy.data.objects[name].data.vertices) > 0
+           for name in ("BoxA", "BoxB")), BLEND_PATH.stat().st_size if BLEND_PATH.is_file() else "missing")
+JSON_PATH = DR / "reports" / "final" / "delivery.json"
+JSON_RAW = json.dumps({"scene": "delivery", "objects": 2}).encode("utf-8")
+JSON_PATH.write_bytes(JSON_RAW)
+PNG_PATH = DR / "textures" / "png" / "preview.png"
+
+
+def tiny_png():
+    import struct
+    import zlib
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+
+    ihdr = struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(b"\x00\xff\x55\x00")) + chunk(b"IEND", b"")
+
+
+PNG_PATH.write_bytes(tiny_png())
+
+
+def required_entry(relpath, path):
+    raw = Path(path).read_bytes()
+    return {"path": relpath, "bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
+
+
+REQ = [
+    required_entry("scene/models/project.blend", BLEND_PATH),
+    required_entry("reports/final/delivery.json", JSON_PATH),
+    required_entry("textures/png/preview.png", PNG_PATH),
+]
+VR = _j(deliver.deliver_verify(path_or_dir=str(DR), required_files=REQ))
+ok("required_files verifies real .blend/json/png hashes without OBJ manifest (hash only, quality unassessed)",
+   VR.get("ok") is True and failed(VR) == [] and not list(DR.rglob("*_manifest.json"))
+   and VR.get("scope") == "delivery_file_consistency" and VR["quality"]["assessed"] is False
+   and VR["authorization"]["granted"] is False and VR.get("rejected") == [],
+   {"ok": VR.get("ok"), "failed": VR.get("failed_checks"), "rejected": VR.get("rejected")})
+ok("required_files consistency due and delivered equal declared paths",
+   VR["consistency"]["due"] == sorted(e["path"] for e in REQ)
+   and VR["consistency"]["delivered"] == sorted(e["path"] for e in REQ)
+   and VR["consistency"]["missing"] == [] and VR["consistency"]["replaced"] == []
+   and VR["consistency"]["out_of_bounds"] == [] and VR["consistency"]["undeclared"] == [],
+   VR["consistency"])
+
+# same-size replacement of the real saved .blend
+BLEND_RAW = BLEND_PATH.read_bytes()
+TAMPERED = bytearray(BLEND_RAW)
+TAMPERED[-1] ^= 0xFF
+BLEND_PATH.write_bytes(bytes(TAMPERED))
+VR2 = _j(deliver.deliver_verify(path_or_dir=str(DR), required_files=REQ))
+ok("same-size replacement of saved .blend fails sha256",
+   len(TAMPERED) == len(BLEND_RAW) and VR2.get("ok") is False and VR2.get("rejected")
+   and "project.blend" in json.dumps(VR2.get("consistency", {}).get("replaced", []), ensure_ascii=False)
+   and all("project.blend" not in str(p) for p in VR2.get("consistency", {}).get("delivered", [])),
+   VR2.get("consistency"))
+BLEND_PATH.write_bytes(BLEND_RAW)
+
+# remove the json file
+JSON_PATH.unlink()
+VR3 = _j(deliver.deliver_verify(path_or_dir=str(DR), required_files=REQ))
+ok("missing json file fails whole required_files delivery",
+   VR3.get("ok") is False and VR3.get("rejected")
+   and "delivery.json" in json.dumps(VR3.get("consistency", {}).get("missing", []), ensure_ascii=False)
+   and sorted(str(p).replace("\\", "/") for p in VR3.get("consistency", {}).get("delivered", []))
+   == ["scene/models/project.blend", "textures/png/preview.png"],
+   VR3.get("consistency"))
+JSON_PATH.write_bytes(JSON_RAW)
+
+# non-default manifest mixed with required_files
+VR4 = _j(deliver.deliver_verify(path_or_dir=str(DR), required_files=REQ, manifest="memory"))
+ok("non-default manifest mixed with required_files rejected",
+   VR4.get("ok") is False and VR4.get("rejected"), VR4.get("rejected"))
+
+# external declarations never execute commands and cannot pass the delivery
+VR5 = _j(deliver.deliver_verify(path_or_dir=str(DR), required_files=REQ, external_checks=[
+    {"name": "runner", "cmd": [bpy.app.binary_path, "--background", "--factory-startup", "--python-expr", script]},
+    {"name": "hand", "status": "pass", "exit_code": 0},
+]))
+ok("required_files external declarations rejected without executing commands",
+   VR5.get("ok") is False and VR5.get("rejected") and SENTINEL.exists() is False
+   and all(rec["executed"] is False and rec["trusted"] is False for rec in VR5["external_checks"]),
+   VR5.get("rejected"))
+
 print("DELIVERY_CONSISTENCY all checks passed; artifacts under " + str(TMP))
