@@ -42,7 +42,10 @@ const HIGH_RISK_VERSION = 'high-risk-v1'
 const SCOPE = 'delivery:' + TASK_ID
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')
 const RULE_FIXTURE = JSON.parse(
-  readFileSync(path.join(REPO_ROOT, 'tests', 'fixtures', 'modeling', 'evaluation-rules-v1.json'), 'utf8'),
+  readFileSync(
+    path.join(REPO_ROOT, 'tests', 'fixtures', 'modeling', 'evaluation-rules-v1.json'),
+    'utf8',
+  ),
 ) as { pack: { id: string; version: string } }
 
 const services: HumanDecisionService[] = []
@@ -161,7 +164,11 @@ function geometryBundle(
 
 interface VerdictSpec {
   state: 'pass' | 'fail' | 'degraded'
-  coverage: { status: 'complete' | 'partial' | 'unavailable'; covered: string[]; gaps: Array<{ domain: string; reason: string; detail: string }> }
+  coverage: {
+    status: 'complete' | 'partial' | 'unavailable'
+    covered: string[]
+    gaps: Array<{ domain: string; reason: string; detail: string }>
+  }
   results: Array<Record<string, unknown>>
   findings: Array<Record<string, unknown>>
   requiredRules: string[]
@@ -470,13 +477,19 @@ describe('evaluation delivery bridge', () => {
   it('fails closed when geometry digest, results, required rules or payload are missing', () => {
     const baseProof = proofFor(passSpec(), 'released')
     const missingGeometry = structuredClone(baseProof)
-    const geometryPayload = JSON.parse(missingGeometry.geometry.payload_json) as Record<string, unknown>
+    const geometryPayload = JSON.parse(missingGeometry.geometry.payload_json) as Record<
+      string,
+      unknown
+    >
     delete geometryPayload.digest
     missingGeometry.geometry = {
       ...missingGeometry.geometry,
       payload_json: JSON.stringify(geometryPayload),
     }
-    expect(convert(missingGeometry)).toEqual({ record: null, reasons: ['evaluation-source-missing'] })
+    expect(convert(missingGeometry)).toEqual({
+      record: null,
+      reasons: ['evaluation-source-missing'],
+    })
 
     for (const mutate of [
       (payload: Record<string, unknown>) => {
@@ -556,7 +569,9 @@ describe('evaluation delivery bridge', () => {
     expect(wrongTask.status).toBe('blocked')
     expect(wrongTask.reasons).toContain('task-mismatch')
 
-    const wrongRule = aggregateDeliveryGate(gateInput(record, { expectedRuleVersion: 'rules:v2:deadbeef' }))
+    const wrongRule = aggregateDeliveryGate(
+      gateInput(record, { expectedRuleVersion: 'rules:v2:deadbeef' }),
+    )
     expect(wrongRule.status).toBe('blocked')
     expect(wrongRule.reasons).toContain('rule-version-mismatch')
 

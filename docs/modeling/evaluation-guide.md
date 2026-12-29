@@ -2,7 +2,7 @@
 
 本说明对应[任务 6.10](../../openspec/changes/rebuild-agent-modeling-workflow/tasks.md)：把已封存的评估结果、例外声明与可信人工决定汇总成**只读结构化交付门聚合**，供只读投影与后续调用方消费。它不写账本、不自动完成任务、不放宽既有 `gate_deliver`，也不新增 `pass_with_risk` 绕过三态。
 
-相关契约：[高风险缺陷分类策略 v1](high-risk-policy.md) · [高风险分类 fixture](../../tests/fixtures/modeling/high-risk-v1.json) · [规则包 fixture](../../tests/fixtures/modeling/evaluation-rules-v1.json) · [可信决定契约 fixture](../../tests/fixtures/modeling/human-decision-contract.json) · [交付聚合实现](../../src/modeling/tasks/delivery-gate.ts) · [投影实现](../../src/modeling/tasks/projection.ts) · [单元测试](../../tests/unit/js/modeling/delivery-gate.test.ts)。
+相关契约：[高风险缺陷分类策略 v1](high-risk-policy.md) · [高风险分类 fixture](../../tests/fixtures/modeling/high-risk-v1.json) · [规则包 fixture](../../tests/fixtures/modeling/evaluation-rules-v1.json) · [可信决定契约 fixture](../../tests/fixtures/modeling/human-decision-contract.json) · [交付聚合实现](../../src/modeling/tasks/delivery-gate.ts) · [评估判定转换](../../src/modeling/tasks/evaluation-delivery.ts) · [交付上下文提供器](../../src/modeling/tasks/delivery-provider.ts) · [评估运行时](../../src/modeling/tasks/evaluation-runtime.ts) · [投影实现](../../src/modeling/tasks/projection.ts) · [单元测试](../../tests/unit/js/modeling/delivery-gate.test.ts) · [评估交付单测](../../tests/unit/js/modeling/evaluation-delivery.test.ts) · [联合夹具](../../tests/integration/js/modeling/delivery-runtime.test.ts)。
 
 ## 1. 职责与边界
 
@@ -11,7 +11,7 @@
 - **6.8** 规则包提供版本与显式待校准空位；本模块要求每条评估记录声明并匹配当前规则版本 `expectedRuleVersion`，未知或缺失按 fail closed 处理。
 - **3.8** 投影保持既有树、验收摘要、状态、阻塞、证据归属、过期／重开事件与 `summary` 字段不变，只在任务节点增加 `delivery`，在快照增加 `deliveryGate` 只读汇总。
 - **3.14** 可信用户决定服务是唯一签发方；交付聚合只接受真实 `VerifiedHumanDecisionReference`（由 `isVerifiedHumanDecisionReference` 识别）或经 `verifyDecisionGrant` 实际验证的 RS256 DecisionGrant 尝试。
-- **评估与账本**已接入受监督的 `modeling_evaluate` 只读动作。提交证据、检查任务和完成任务时，Host 在当前真实调用权限内重新核对目标、依赖、验收版本和规则。只读面板没有可用的实时来源时会将证据视为不可核验。
+- **评估与账本**已接入受监督的 `modeling_evaluate` 只读动作。提交证据、检查任务和完成任务时，Host 在当前真实调用权限内重新核对目标、依赖、验收版本和规则。1.31 起，`evaluation-delivery.ts` 把已核验的判定 bundle 映射为 `DeliveryEvaluationRecord`，`delivery-provider.ts` 汇总成只读 `DeliveryProjectionContext`，`read-api.ts` 将其传入 `buildProjectionSnapshot`；`createEvaluationRuntime` 的 `resolver.providerFor`／`deliveryFor` 只在真实会话根与当前 epoch 内提供新鲜来源。只读面板不得借用旧 exec 或伪造 owner：拿不到实时来源时，证据区分“未核验”（`evidence-missing`／无交付上下文）与“已失效”（`resource-unavailable`／`rule-version`），交付门保持 `blocked` 且仍显示已记录的 finding 与覆盖缺口；换源、跨根、跨 profile、任务重新打开与撤销均拒绝沿用旧通过。
 
 不在本任务范围：修改 Python 评估器、DNN 分级模型、账本写动作、`gate_deliver` 实现、自动完成或切换正式推荐。
 
@@ -169,7 +169,9 @@ const snapshot = buildProjectionSnapshot(derived, scope, {
 ```
 
 - 任务节点新增 `delivery`（完整结构化聚合），快照新增 `deliveryGate`（`status`、`clean`、任务计数与汇总原因）。既有 `summary`、树、游标、只读语义与事件序列保持不变。
-- `readTaskProjection` 只消费获得授权的只读上下文。模型的调用回执、任务里的字符串引用和上一次缓存均不能充当实时修订来源。缺少当前评估或人工决定时，交付门保留 `blocked` 或 `unavailable`。
+- `readTaskProjection` 只消费获得授权的只读上下文：请求新增可选 `delivery`，原样传给 `buildProjectionSnapshot(derived, scope, { delivery })`；只读传输经同一已登记作用域的 `resolver.deliveryFor` 获取上下文。模型的调用回执、任务里的字符串引用和上一次缓存均不能充当实时修订来源。缺少当前评估或人工决定时，交付门保留 `blocked` 或 `unavailable`。
+- 只读快照继续保留任务节点 `delivery` 与快照 `deliveryGate`；任务范围裁剪时 `deliveryGate` 按裁剪后的子树重算，避免把其它任务的汇总带入。
+- 受监督评估自身报告 `blocked`／`deferred` 时，即使载荷看似完整，交付门也会保留 `evaluation-delivery-blocked`／`evaluation-delivery-deferred` 原因，不能显示干净通过。
 - **完整交付评估**仍需在受信 Host 端向 `DeliveryProjectionContext` 提供 `DeliveryEvaluationRecord[]`、规则、用途和授权决定，确保档案与 `EvidenceRecord.id/digest` 一致。若完整交付证据尚未接入，不能从账本 `ref` 反解结论，也不能让 `gate_deliver` 自动放行。
 
 ### 真实求值和账本操作
@@ -199,8 +201,13 @@ async function recordGeometry(session, task, target) {
 
 ```text
 node node_modules/vitest/vitest.mjs run tests/unit/js/modeling/delivery-gate.test.ts
+node node_modules/vitest/vitest.mjs run tests/unit/js/modeling/evaluation-delivery.test.ts
+node node_modules/vitest/vitest.mjs run tests/integration/js/modeling/delivery-runtime.test.ts
 node node_modules/vitest/vitest.mjs run tests/unit/js/modeling/tasks-projection.test.ts
 node node_modules/vitest/vitest.mjs run tests/unit/js/modeling/tasks-read-transport.test.ts
+node scripts/modeling-bpy-fixture.mjs tests/integration/blender/modeling/evaluation_action.py
 ```
 
-单元测试覆盖：无数据 fail closed、验收版本／规则版本／资源／覆盖逐项复查、账本绑定与摘要、规则冲突与伪造 verdict、批准高风险分类与未知 code、真实可信引用与 RS256 Grant、伪造布尔与未验证引用拒绝、接受后保留原 finding 与风险披露、声明最终阻断／中间 deferred／stale 阻断、软规范缺图不误阻、投影兼容与脱敏。6.10 任务本身不运行真实 Blender 或真实回放；真实宿主与 6.9 接入后的联合路径仍待后续任务验证。
+单元测试覆盖：无数据 fail closed、验收版本／规则版本／资源／覆盖逐项复查、账本绑定与摘要、规则冲突与伪造 verdict、批准高风险分类与未知 code、真实可信引用与 RS256 Grant、伪造布尔与未验证引用拒绝、接受后保留原 finding 与风险披露、声明最终阻断／中间 deferred／stale 阻断、软规范缺图不误阻、投影兼容与脱敏。
+
+`evaluation-delivery.test.ts` 覆盖真实 Python 判定载荷到交付门记录的映射、缺失来源／几何指纹／结果／必需规则时失败关闭、受监督评估 blocked／deferred 不得干净通过、旧验收版本／错任务／旧资源／旧规则与过期账本证据阻断、真实用户决定接受与伪造／过期／错绑拒绝，以及几何观察与最终质量的区别。`delivery-runtime.test.ts` 用真实 `createEvaluationRuntime`、`createTaskInvokerBridge`、`registerModelingReadTransport`、临时 SQLite 账本和真实用户决定服务覆盖：完整有效证据经任务提交与只读传输得到 `released`／`clean`；真实 degraded 载荷保留规则、覆盖缺口与阻断原因；高风险 finding 仅在有效用户决定下按规则放行且保留原 finding 与披露；缺来源、伪造／过期／错绑决定、跨根／跨 profile、换源、撤销与任务重新打开均保守阻断，视图在无实时来源时明确区分未核验与已失效并保留已有问题。该联合测试是本地夹具，不构成正式双端或真实 Blender 证据；真实评估契约由 Blender 4.2 的 `evaluation_action.py` 验证。

@@ -7,6 +7,7 @@ import { existsSync, readFileSync, statSync, type BigIntStats } from 'node:fs'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { pathToFileURL } from 'node:url'
+import type { DeliveryProjectionContext } from './delivery-gate.js'
 import { LedgerPathError, resolveLedgerFile } from './ledger-path.js'
 import { LATEST_SCHEMA_VERSION } from './migrations.js'
 import {
@@ -47,6 +48,7 @@ export interface TaskProjectionReadRequest {
   home: string
   scope: TaskProjectionScope
   provider?: RevisionProvider
+  delivery?: DeliveryProjectionContext
   cursor?: ProjectionCursor
 }
 
@@ -409,6 +411,9 @@ export function readTaskProjection(request: TaskProjectionReadRequest): TaskProj
   if (cursor !== undefined && !isProjectionCursor(cursor)) {
     return failure('invalid_cursor', 'cursor is malformed')
   }
+  if (request.delivery !== undefined && !isRecord(request.delivery)) {
+    return failure('invalid_request', 'delivery context must be an object')
+  }
   const scope = scopeResult.scope
   let file: string
   try {
@@ -432,7 +437,11 @@ export function readTaskProjection(request: TaskProjectionReadRequest): TaskProj
   }
   let snapshot: TaskProjectionSnapshot
   try {
-    snapshot = buildProjectionSnapshot(derived, scope)
+    snapshot = buildProjectionSnapshot(
+      derived,
+      scope,
+      request.delivery === undefined ? {} : { delivery: request.delivery },
+    )
   } catch {
     return failure('ledger_unavailable', 'ledger projection could not be built')
   }
