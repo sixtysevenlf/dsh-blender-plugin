@@ -128,6 +128,44 @@ describe('npm package install contract', () => {
     expect(meta.entryCount).toBeGreaterThan(200)
   }, 120000)
 
+  it('declares the plugin home through dsh.dataDirs v2', () => {
+    const pkg = JSON.parse(fs.readFileSync(pkgPath('package.json'), 'utf8')) as {
+      dsh?: {
+        dataDirsVersion?: number
+        dataDirs?: Array<{
+          id?: string
+          root?: string
+          path?: string
+          env?: string[]
+          allowOutsideHome?: boolean
+          role?: string
+          exclude?: string[]
+          children?: Array<{ id?: string; path?: string; role?: string }>
+        }>
+      }
+    }
+    expect(pkg.dsh?.dataDirsVersion).toBe(2)
+    expect(pkg.dsh?.dataDirs).toHaveLength(1)
+    expect(pkg.dsh?.dataDirs?.[0]).toMatchObject({
+      id: 'blender-data',
+      root: 'dshHome',
+      path: 'dsh-blender',
+      env: ['DSH_BLENDER_HOME'],
+      allowOutsideHome: true,
+      role: 'config',
+      exclude: ['logs', '*.lock', '*.tmp*'],
+    })
+    expect(pkg.dsh?.dataDirs?.[0]?.children).toEqual([
+      { id: 'blender-cache', path: 'cache', role: 'cache', label: expect.any(Object) },
+      {
+        id: 'blender-vision-cache',
+        path: 'vision',
+        role: 'cache',
+        label: expect.any(Object),
+      },
+    ])
+  })
+
   it('installs the tarball offline and exposes a syntax-valid entry point', () => {
     const outDir = path.join(tmpRoot, 'install-pack')
     fs.mkdirSync(outDir, { recursive: true })

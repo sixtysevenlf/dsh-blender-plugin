@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- 新功能（数据目录声明）：按 `dsh.dataDirs` 协议 v2 声明 `$DSH_HOME/dsh-blender`（可由 `DSH_BLENDER_HOME` 覆盖）为配置数据区，并把 `cache` / `vision` 标为可重建缓存，使兼容的备份与迁移工具能发现配置、作业与会话，同时默认跳过大体积缓存；不改变现有存储逻辑。回归：`package-contract`（协议版本、根路径、环境变量覆盖与子目录分类）。
+
 - 工程（Node 版本范围对齐上游 DSH）：`package.json` 的 `engines.node` 从 `>=24.9.0` 改为 `^24.22.3 || >=26.13.1`，与 `deepseek-ai/deepseek-harness` master（0.3.0-rc.4）一致；`scripts/setup-dev.mjs` 按同一范围校验，README、CONTRIBUTING、AGENTS 与操作教程同步更新，CI 继续使用 Node 24。回归：`tests/unit/js/scripts/setup-dev-node-range.test.ts`。
 
 - 工程（发布门 Windows helper 校验）：`scripts/check-win-helper.mjs` 拿 `git rev-parse --short HEAD` 与 helper `build.json` 里的提交逐字比较，但 git 的缩写长度取自各自的对象库（helper 构建 job 给 7 位、校验 job 给 8 位），同一个提交会被判成不一致；现在接受任一侧是另一侧的前缀，真正不同的提交仍然失败，`sourceSha256` 校验不变。

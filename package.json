@@ -55,6 +55,48 @@
   ],
   "license": "BSD-3-Clause",
   "dsh": {
+    "dataDirsVersion": 2,
+    "dataDirs": [
+      {
+        "id": "blender-data",
+        "root": "dshHome",
+        "path": "dsh-blender",
+        "env": [
+          "DSH_BLENDER_HOME"
+        ],
+        "allowOutsideHome": true,
+        "role": "config",
+        "label": {
+          "zh": "Blender 配置、作业与会话",
+          "en": "Blender config, jobs & sessions"
+        },
+        "exclude": [
+          "logs",
+          "*.lock",
+          "*.tmp*"
+        ],
+        "children": [
+          {
+            "id": "blender-cache",
+            "path": "cache",
+            "role": "cache",
+            "label": {
+              "zh": "Blender 缓存",
+              "en": "Blender cache"
+            }
+          },
+          {
+            "id": "blender-vision-cache",
+            "path": "vision",
+            "role": "cache",
+            "label": {
+              "zh": "Blender 视觉模型与环境缓存",
+              "en": "Blender vision & venv cache"
+            }
+          }
+        ]
+      }
+    ],
     "bundle": {
       "patch": "./cordis.patch.yml"
     },
