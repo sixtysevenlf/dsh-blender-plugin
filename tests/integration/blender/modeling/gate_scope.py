@@ -7,6 +7,7 @@ missing items, pre-lock scope change, declared exceptions (degraded only),
 complete re-review and normal full / legitimate standalone scopes.
 """
 
+import importlib
 import json
 import sys
 import types
@@ -20,11 +21,13 @@ sys.path.insert(0, str(ROOT / "blender/python"))
 if "dsh_rt_kernel" not in sys.modules:
     sys.modules["dsh_rt_kernel"] = types.ModuleType("dsh_rt_kernel")
 
-from dsh_blender_runtime.workflow.audit.mesh import audit_mesh  # noqa: E402
-from dsh_blender_runtime.workflow.audit.measure import audit_measure  # noqa: E402
-from dsh_blender_runtime.geometry.uv_tools import uv_stats  # noqa: E402
-from dsh_blender_runtime.render.material import material_scan  # noqa: E402
-from dsh_blender_runtime.workflow.gate import gate_plan, gate_run  # noqa: E402
+audit_mesh = importlib.import_module("dsh_blender_runtime.workflow.audit.mesh").audit_mesh
+audit_measure = importlib.import_module("dsh_blender_runtime.workflow.audit.measure").audit_measure
+uv_stats = importlib.import_module("dsh_blender_runtime.geometry.uv_tools").uv_stats
+material_scan = importlib.import_module("dsh_blender_runtime.render.material").material_scan
+gate_module = importlib.import_module("dsh_blender_runtime.workflow.gate")
+gate_plan = gate_module.gate_plan
+gate_run = gate_module.gate_run
 
 CUBE_VERTS = [
     (0.0, 0.0, 0.0),
