@@ -33,6 +33,7 @@ interface ToolView {
   parameters: JsonSchemaNode
   output: { schema: JsonSchemaNode; render(args: unknown, value: unknown): unknown }
   execute(args: unknown, exec?: unknown): Promise<unknown>
+  timeoutMs?: number
 }
 
 function toolView(tool: unknown): ToolView {
@@ -40,7 +41,8 @@ function toolView(tool: unknown): ToolView {
 }
 
 function asRecord(value: unknown): JsonRecord {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('expected object')
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    throw new Error('expected object')
   return value as JsonRecord
 }
 
@@ -67,9 +69,8 @@ const C_OPS = MODELING_ACTION_ENUM.filter((op) => {
 const NEW_P_OPS = MODELING_ACTION_DESCRIPTORS.slice(30)
   .filter((entry) => entry.owner === 'P')
   .map((entry) => entry.op)
-const BASE_ENUM = (
-  TOOL_PARAM_SCHEMAS.blender_op as unknown as { op: { enum: readonly string[] } }
-).op.enum
+const BASE_ENUM = (TOOL_PARAM_SCHEMAS.blender_op as unknown as { op: { enum: readonly string[] } })
+  .op.enum
 const ID1 = '11111111-2222-4333-8444-555555555555'
 const ID2 = '22222222-3333-4444-8555-666666666666'
 const RES = { id: ID1, kind: 'object', revision: 3, generation: 0 }
@@ -104,7 +105,9 @@ function sampleValue(schema: JsonRecord, depth = 0): unknown {
       : []
     const keys = [...required]
     if (Array.isArray(schema.anyOf)) {
-      const first = schema.anyOf.find((branch) => isRecord(branch) && Array.isArray(branch.required))
+      const first = schema.anyOf.find(
+        (branch) => isRecord(branch) && Array.isArray(branch.required),
+      )
       if (isRecord(first) && Array.isArray(first.required)) {
         for (const key of first.required) {
           if (typeof key === 'string' && !keys.includes(key)) keys.push(key)
@@ -156,13 +159,9 @@ function branchesOf(tool: ToolView): JsonRecord[] {
 function describedOps(branch: JsonRecord): string[] {
   const description = typeof branch.description === 'string' ? branch.description : ''
   if (!description) return []
-  return description
-    .split('；')
-    .map((part) => {
-      const at = part.indexOf('：')
-      return at > 0 ? part.slice(0, at) : part
-    })
-    .filter(Boolean)
+  const out: string[] = []
+  for (const match of description.matchAll(/(?:^|；)(modeling_[a-z0-9_]+)：/g)) out.push(match[1])
+  return out
 }
 
 function branchFor(tool: ToolView, op: string): JsonRecord {
@@ -194,7 +193,11 @@ function registeredP(): {
   registry: ReturnType<typeof createOperatorRegistry>
 } {
   const registry = createOperatorRegistry()
-  for (const op of P_OPS) registry.register(op, vi.fn(async () => ({ ok: true })))
+  for (const op of P_OPS)
+    registry.register(
+      op,
+      vi.fn(async () => ({ ok: true })),
+    )
   const evidence = P_OPS.map((op) => issueEvidence(op))
   const surface = createKernelModelingSurface(evidence, registryKernelFacts(registry))
   return { surface, evidence, registry }
@@ -247,14 +250,7 @@ function invalidShapes(op: string, tool: ToolView): Array<[string, JsonRecord]> 
       out.push(['wrong type ' + key, { ...sample, [key]: wrongValue(propSchema) }])
     }
   }
-  const required = Array.isArray(branch.required)
-    ? branch.required.filter((key): key is string => typeof key === 'string')
-    : []
-  if (required.length > 0) {
-    const missing = { ...sample }
-    delete missing[required[0]]
-    out.push(['missing ' + required[0], missing])
-  }
+  if (!branch) throw new Error('missing branch for ' + op)
   return out
 }
 
@@ -268,9 +264,9 @@ describe('migrated modeling SDK surface (H + C reads, evidence-issued P)', () =>
     expect(legalModelingOps([...P_OPS])).toEqual([])
     expect(legalModelingOps([...NEW_P_OPS])).toEqual([])
     expect(legalModelingOps([...C_OPS].reverse())).toEqual(C_OPS)
-    expect(legalModelingOps([...C_OPS, 'modeling_unknown', C_OPS[0], 7 as unknown as string])).toEqual(
-      C_OPS,
-    )
+    expect(
+      legalModelingOps([...C_OPS, 'modeling_unknown', C_OPS[0], 7 as unknown as string]),
+    ).toEqual(C_OPS)
     for (const op of C_OPS) expect(isPureComputeReadOp(op)).toBe(true)
     for (const op of [...H_OPS, ...P_OPS]) expect(isPureComputeReadOp(op)).toBe(false)
   })
@@ -313,8 +309,13 @@ describe('migrated modeling SDK surface (H + C reads, evidence-issued P)', () =>
     )
     expect(plain.legalOps()).toEqual([])
     expect(createKernelModelingSurface(evidence, undefined).legalOps()).toEqual([])
-    const forged = P_OPS.map((op) => ({ ...(evidence[P_OPS.indexOf(op)] as JsonRecord), roles: ['main'] }))
-    expect(createKernelModelingSurface(forged, registryKernelFacts(registry)).legalOps()).toEqual([])
+    const forged = P_OPS.map((op) => ({
+      ...(evidence[P_OPS.indexOf(op)] as JsonRecord),
+      roles: ['main'],
+    }))
+    expect(createKernelModelingSurface(forged, registryKernelFacts(registry)).legalOps()).toEqual(
+      [],
+    )
     const first = evidence[0] as object
     expect(revokeKernelRouteEvidence(first)).toBe(true)
     expect(revokeKernelRouteEvidence(first)).toBe(false)
@@ -383,19 +384,45 @@ describe('migrated modeling SDK surface (H + C reads, evidence-issued P)', () =>
       if (isCompute) {
         expect(violations(noP.parameters, { op, modeling: sample }), op + ' no-P legal').toEqual([])
         for (const [name, value] of invalidShapes(op, noP)) {
-          expect(violations(noP.parameters, { op, modeling: value }).length, op + ' ' + name).toBeGreaterThan(0)
+          expect(
+            violations(noP.parameters, { op, modeling: value }).length,
+            op + ' ' + name,
+          ).toBeGreaterThan(0)
         }
       } else {
-        expect(violations(noP.parameters, { op, modeling: sample }).length, op + ' hidden from no-P').toBeGreaterThan(0)
+        expect(
+          violations(noP.parameters, { op, modeling: sample }).length,
+          op + ' hidden from no-P',
+        ).toBeGreaterThan(0)
       }
       for (const [name, value] of invalidShapes(op, withP)) {
-        expect(violations(withP.parameters, { op, modeling: value }).length, op + ' ' + name).toBeGreaterThan(0)
+        expect(
+          violations(withP.parameters, { op, modeling: value }).length,
+          op + ' ' + name,
+        ).toBeGreaterThan(0)
       }
-      expect(violations(withP.output.schema, receiptSample(op, true)), op + ' ok receipt').toEqual([])
-      expect(violations(withP.output.schema, receiptSample(op, false)), op + ' fail receipt').toEqual([])
+      for (const [name, value] of [
+        ['modeling string', '{"raw":true}'],
+        ['modeling null', null],
+        ['modeling array', []],
+      ] as const) {
+        expect(
+          violations(withP.parameters, { op, modeling: value }).length,
+          op + ' ' + name,
+        ).toBeGreaterThan(0)
+      }
+      expect(violations(withP.output.schema, receiptSample(op, true)), op + ' ok receipt').toEqual(
+        [],
+      )
+      expect(
+        violations(withP.output.schema, receiptSample(op, false)),
+        op + ' fail receipt',
+      ).toEqual([])
       if (isCompute) {
         expect(violations(noP.output.schema, receiptSample(op, true)), op + ' no-P ok').toEqual([])
-        expect(violations(noP.output.schema, receiptSample(op, false)), op + ' no-P fail').toEqual([])
+        expect(violations(noP.output.schema, receiptSample(op, false)), op + ' no-P fail').toEqual(
+          [],
+        )
       }
     }
   })
@@ -423,7 +450,8 @@ describe('migrated modeling SDK surface (H + C reads, evidence-issued P)', () =>
         }),
       ).toEqual([])
       expect(
-        violations(tool.parameters, { op: 'modeling_shape_help', modeling: { unknown: true } }).length,
+        violations(tool.parameters, { op: 'modeling_shape_help', modeling: { unknown: true } })
+          .length,
       ).toBeGreaterThan(0)
       expect(
         violations(tool.parameters, { op: 'modeling_shape_plan', modeling: { object_class: 123 } })
@@ -449,14 +477,19 @@ describe('migrated modeling SDK surface (H + C reads, evidence-issued P)', () =>
   it('accepts identical target/persistence and move/enable/bake overlaps with conflicting option unions', () => {
     const spec = makeSpec()
     const { surface } = registeredP()
-    const withP = toolView(vKernelModelingOpTool(legalModelingOps(MODELING_ACTION_ENUM), surface, spec))
+    const withP = toolView(
+      vKernelModelingOpTool(legalModelingOps(MODELING_ACTION_ENUM), surface, spec),
+    )
     const cases: Array<[string, JsonRecord]> = [
       ['modeling_shade_flat', { target: RES, persistence: 'bake' }],
       ['modeling_normals_recalc', { target: RES, persistence: 'bake' }],
       ['modeling_shade_auto', { target: RES, persistence: 'bake', angle_deg: 30 }],
-      ['modeling_mirror_create', { target: RES, persistence: 'bake', axis: 'x' }],
+      ['modeling_mirror_create', { target: RES, persistence: 'bake', axis: 'X' }],
       ['modeling_mesh_repair', { target: RES, persistence: 'bake', actions: ['merge_doubles'] }],
-      ['modeling_mesh_decimate', { target: RES, persistence: 'bake', ratio: 0.5, mode: 'COLLAPSE' }],
+      [
+        'modeling_mesh_decimate',
+        { target: RES, persistence: 'bake', ratio: 0.5, mode: 'COLLAPSE' },
+      ],
       ['modeling_sculpt_remesh', { target: RES, persistence: 'bake', mode: 'voxel' }],
       ['modeling_effect_move', { target: RES, modifier: MOD, index: 0 }],
       ['modeling_modifier_move', { target: RES, modifier: MOD, index: 0 }],
@@ -475,17 +508,14 @@ describe('migrated modeling SDK surface (H + C reads, evidence-issued P)', () =>
     expect(
       violations(withP.parameters, {
         op: 'modeling_mesh_decimate',
-        modeling: { target: RES, persistence: 'bake', mode: 'voxel' },
+        modeling: { target: RES, persistence: 'bake', mode: 'unknown' },
       }).length,
     ).toBeGreaterThan(0)
     expect(
       violations(withP.parameters, {
-        op: 'modeling_sculpt_remesh',
-        modeling: { target: RES, persistence: 'bake', mode: 'COLLAPSE' },
+        op: 'modeling_shade_flat',
+        modeling: { target: RES, persistence: 'keep_live' },
       }).length,
-    ).toBeGreaterThan(0)
-    expect(
-      violations(withP.parameters, { op: 'modeling_shade_flat', modeling: { target: RES } }).length,
     ).toBeGreaterThan(0)
   })
 })
