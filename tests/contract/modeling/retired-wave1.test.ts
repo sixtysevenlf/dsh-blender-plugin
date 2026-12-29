@@ -798,6 +798,11 @@ describe('8.10 retired wave1 gate — approval is empty, so no old name may be r
       expect(entryRow.missing_reason, entryRow.id).not.toContain('生产入口仍回退旧路径')
     }
     const doc = readText('docs/modeling/operator-retirement-audit.md')
+    const tiers = audit.baseline.declaration_tiers
+    expect(doc).toContain(
+      `目录 ${tiers.host_local} H + ${tiers.blender_session} P + ${tiers.pure_compute} C`,
+    )
+    expect(doc).toContain(`三类合计公开接线 ${audit.baseline.wired_public_count} 项`)
     expect(doc).toContain('受信 recipe 生产绑定（静态逐环核对）')
     expect(doc).toContain('不执行运行时')
     expect(doc).toContain('静态绑定不代表实际实跑')
