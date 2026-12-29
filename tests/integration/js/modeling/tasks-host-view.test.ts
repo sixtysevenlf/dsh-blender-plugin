@@ -637,6 +637,13 @@ describe('modeling task view over the packaged client bundle and real ledger cha
           expect(rendered).toContain(node.title)
           expect(rendered).toContain('目标：' + String(asRecord(node.acceptance.requirements).goal))
         }
+        expect(rendered).toContain('交付门')
+        expect(rendered).toContain('阻断')
+        expect(rendered).toContain('上次真实核验记录')
+        expect(rendered).toContain('缺少交付上下文')
+        expect(rendered).toContain('缺少评估证据')
+        expect(rendered).toContain('交付：阻断')
+        expect(rendered).not.toContain('已放行')
         const childSnapshot = nodes.find((node) => node.id === childId)
         expect(childSnapshot?.progress?.note).toBe('子任务推进：车壳初始化')
         expect(rendered).toContain(childSnapshot!.progress!.note)
@@ -661,6 +668,9 @@ describe('modeling task view over the packaged client bundle and real ledger cha
         await waitFor(() => mounted.getText().includes('暂不可用'), 4000)
         expect(mounted.getText()).toContain('最后成功')
         expect(mounted.getText()).toContain(rootTitle)
+        expect(mounted.getText()).toContain('上次真实核验记录')
+        expect(mounted.getText()).toContain('不代表当前放行')
+        expect(mounted.getText()).not.toContain('当前可交付')
 
         await host.callLedger('modeling_task_progress', {
           task_id: childId,

@@ -1,12 +1,15 @@
 import type { ModelingReadClientConnection } from '../host-read-transport-contract.js'
 import { TaskViewController, type TaskViewControllerOptions } from './controller.js'
 import {
+  deliveryGateRow,
+  deliveryStatusColors,
   evidenceRows,
   flattenTaskTree,
   formatTaskTime,
   initialTaskViewState,
   nodeAcceptanceText,
   nodeBlockerText,
+  nodeDeliveryGapText,
   nodeGoalText,
   nodeReopenText,
   phaseLabel,
@@ -122,6 +125,17 @@ const evidenceStyle: Record<string, unknown> = {
   overflowWrap: 'anywhere',
   wordBreak: 'break-word',
 }
+const deliveryGateStyle: Record<string, unknown> = {
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 3,
+  padding: '6px 8px',
+  borderRadius: 6,
+  border: '1px solid var(--dsh-border, rgba(127,127,127,.25))',
+  minWidth: 0,
+  overflowWrap: 'anywhere',
+  wordBreak: 'break-word',
+}
 
 function renderBadge(React: TaskReact, text: string, style?: Record<string, unknown>): unknown {
   return React.createElement(
@@ -172,6 +186,51 @@ function renderSummary(React: TaskReact, snapshot: unknown): unknown {
   )
 }
 
+function renderDeliveryGate(React: TaskReact, view: TaskViewState): unknown {
+  const gate = deliveryGateRow(view.snapshot)
+  if (!gate) return null
+  const live = view.phase === 'live'
+  const label = live
+    ? gate.statusLabel + (gate.status === 'released' && !gate.clean ? ' · 未洁净' : '')
+    : '上次记录 · ' + gate.statusLabel
+  const colors = live
+    ? deliveryStatusColors(gate.status, gate.clean)
+    : { color: '#6e7781', background: 'rgba(110,119,129,.12)' }
+  const meta = live
+    ? '上次真实核验记录 · 任务完成不等于最终通过'
+    : '离线快照：仅为上次真实核验记录，不代表当前放行'
+  const children: unknown[] = [
+    React.createElement(
+      'div',
+      { key: 'head', style: { ...headerStyle, gap: 5 } },
+      React.createElement('span', { key: 'label', style: { fontWeight: 600 } }, '交付门'),
+      renderBadge(React, label, colors),
+    ),
+    React.createElement('p', { key: 'meta', style: secondaryText }, meta + ' · ' + gate.counts),
+  ]
+  if (gate.reasons) {
+    children.push(
+      React.createElement(
+        'p',
+        {
+          key: 'reasons',
+          style: {
+            ...secondaryText,
+            color:
+              live && gate.status === 'blocked' ? '#cf222e' : 'var(--dsh-text-secondary, #888)',
+          },
+        },
+        '原因：' + gate.reasons,
+      ),
+    )
+  }
+  return React.createElement(
+    'div',
+    { 'data-modeling-tasks': 'delivery-gate', style: deliveryGateStyle },
+    ...children,
+  )
+}
+
 function renderNote(React: TaskReact, kind: string, text: string): unknown {
   return React.createElement(
     'p',
@@ -197,7 +256,11 @@ function renderEvidence(React: TaskReact, node: Record<string, unknown>): unknow
   )
 }
 
-function renderNodeDetails(React: TaskReact, node: Record<string, unknown>): unknown[] {
+function renderNodeDetails(
+  React: TaskReact,
+  node: Record<string, unknown>,
+  live: boolean,
+): unknown[] {
   const details: unknown[] = []
   const goal = nodeGoalText(node)
   if (goal)
@@ -216,6 +279,16 @@ function renderNodeDetails(React: TaskReact, node: Record<string, unknown>): unk
         'p',
         { key: 'blocker', style: { ...secondaryText, color: '#cf222e' } },
         blocker,
+      ),
+    )
+  }
+  const delivery = nodeDeliveryGapText(node, live)
+  if (delivery) {
+    details.push(
+      React.createElement(
+        'p',
+        { key: 'delivery', 'data-modeling-tasks': 'delivery', style: secondaryText },
+        delivery,
       ),
     )
   }
@@ -251,7 +324,7 @@ function renderNodeDetails(React: TaskReact, node: Record<string, unknown>): unk
   return details
 }
 
-function renderNode(React: TaskReact, row: FlatTaskNode, index: number): unknown {
+function renderNode(React: TaskReact, row: FlatTaskNode, index: number, live: boolean): unknown {
   const node = row.node
   const title = safeText(node.title, 200) || safeText(node.id, 80) || '未命名任务'
   const colors = taskStatusColors(node.status)
@@ -279,15 +352,15 @@ function renderNode(React: TaskReact, row: FlatTaskNode, index: number): unknown
       },
     },
     React.createElement('div', { style: { ...headerStyle, gap: 5 } }, ...headerChildren),
-    ...renderNodeDetails(React, node),
+    ...renderNodeDetails(React, node, live),
   )
 }
 
-function renderTree(React: TaskReact, flat: FlatTaskNode[]): unknown {
+function renderTree(React: TaskReact, flat: FlatTaskNode[], live: boolean): unknown {
   return React.createElement(
     'div',
     { 'data-modeling-tasks': 'tree', style: treeStyle },
-    ...flat.map((row, index) => renderNode(React, row, index)),
+    ...flat.map((row, index) => renderNode(React, row, index, live)),
   )
 }
 
@@ -322,6 +395,8 @@ function renderPanel(React: TaskReact, view: TaskViewState): unknown {
   }
   if (view.snapshot) {
     children.push(renderSummary(React, view.snapshot))
+    const gate = renderDeliveryGate(React, view)
+    if (gate !== null) children.push(gate)
     const flat = flattenTaskTree(view.snapshot.tree)
     if (flat.length === 0) {
       children.push(
@@ -332,7 +407,7 @@ function renderPanel(React: TaskReact, view: TaskViewState): unknown {
         ),
       )
     } else {
-      children.push(renderTree(React, flat))
+      children.push(renderTree(React, flat, view.phase === 'live'))
     }
     const reopenRows = reopenEventRows(view.snapshot.events)
     if (reopenRows.length > 0) children.push(renderReopenEvents(React, reopenRows))
