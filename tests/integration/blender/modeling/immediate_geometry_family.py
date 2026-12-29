@@ -28,6 +28,7 @@ from dsh_blender_runtime.geometry import geo as legacy_geo  # noqa: E402
 from dsh_blender_runtime.modeling import checkpoint, observe, resources, revisions  # noqa: E402
 from dsh_blender_runtime.modeling.actions import create_primitive  # noqa: E402
 from dsh_blender_runtime.modeling.actions import dispatch as actions_dispatch  # noqa: E402
+from dsh_blender_runtime.modeling.actions import protected_immediate  # noqa: E402
 from dsh_blender_runtime.modeling.immediate import cut, dispatch as immediate, finish, primitives  # noqa: E402
 
 UNIT = (0.0, 1.0)
@@ -955,6 +956,10 @@ def test_standalone_boundary_not_publicly_wired():
     }
     remaining = expected - {"modeling_box_create"}
     assert len(expected) == 14 and len(remaining) == 13
+    protected = set(protected_immediate.ACTIONS)
+    assert protected == remaining and len(protected_immediate.ACTIONS) == 13
+    assert protected_immediate.ACTION_NAMES == protected_immediate.ACTIONS
+    assert "modeling_box_create" not in protected and "modeling_join_world_space" not in protected
     assert set(immediate.ACTION_NAMES) == expected, set(immediate.ACTION_NAMES)
     assert len(set(immediate.ACTION_NAMES)) == len(immediate.ACTION_NAMES)
     assert all(op.startswith("modeling_") for op in immediate.ACTION_NAMES)
@@ -984,7 +989,12 @@ def test_standalone_boundary_not_publicly_wired():
         assert scene_fingerprint() == fingerprint
     unknown = immediate.dispatch("modeling_join_world_space", {"targets": []}, ctx)
     expect_failure(unknown, "modeling_join_world_space", "unsupported")
-    return {"actions": len(expected), "unregistered": len(remaining), "wired": ["modeling_box_create"]}
+    return {
+        "actions": len(expected),
+        "unregistered": len(remaining),
+        "protected": len(protected),
+        "wired": ["modeling_box_create"],
+    }
 
 
 def _box_action_args(**overrides):
