@@ -74,6 +74,7 @@ def gate_checkpoint(label=None, note=""):
 
 def gate_deliver(dir=None, objects=None, scope=None, name="model", fmt="obj",
                  spec=None, spec_path=None, preset=None, overrides=None,
+                 scope_lock=None, lock=None,
                  allow_degraded=False, force=False, reason="", verify=True, **kw):
     """先过门再导出：verdict != pass（或非显式 allow_degraded）⇒ blocked，不写文件。
 
@@ -83,7 +84,8 @@ def gate_deliver(dir=None, objects=None, scope=None, name="model", fmt="obj",
     if force and not str(reason or "").strip():
         return _dump({"ok": False, "op": "deliver", "blocked": True,
                    "error": "force=true 必须给 reason（写进回执，供审计）"})
-    gate_spec = {"spec": spec, "spec_path": spec_path, "preset": preset, "overrides": overrides}
+    gate_spec = {"spec": spec, "spec_path": spec_path, "preset": preset, "overrides": overrides,
+                 "scope_lock": scope_lock, "lock": lock}
     try:
         gr = gate_run(**gate_spec)
         if isinstance(gr, str):
