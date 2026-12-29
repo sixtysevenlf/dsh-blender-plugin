@@ -32,7 +32,9 @@
 | Web 挂载 | [src/surfaces/web/modeling-tasks.ts](../../src/surfaces/web/modeling-tasks.ts) | 仅把共享只读视图挂到宿主右栏 tab／slot |
 | 建模内核域 | [blender/python/dsh_blender_runtime/modeling/actions/dispatch.py](../../blender/python/dsh_blender_runtime/modeling/actions/dispatch.py) | 唯一 bpy 适配与建模语义：资源身份、依赖修订、WritePlan、协调、检查点、恢复、效果／立即几何／修改器／GN／评估／网格／雕刻 |
 
-Gateway 与 addon 传输继续拥有 GUI 会话、租约、独占写作用域、撤销与路由，是建模调用之上的第一层权限；建模域不吸收其内部，也不替代其授权。
+Gateway 与 addon 传输继续拥有 GUI 会话、租约、独占写作用域、撤销与路由。建模域使用这层授权，不能自行签发权限。
+
+纯计算程序 `pure_modeling` 只负责装配固定的形状和曲面公式。导入方向为 `pure_modeling` → 五个互相隔离的应用域 → `modeling` → `workflow` → `kernel`。计算程序没有公开模块地址，下层也不能反向导入它。宿主通过已配置的 Python 执行计算，无需 Blender 会话。
 
 ## 3. 唯一声明生成（单写者）
 
