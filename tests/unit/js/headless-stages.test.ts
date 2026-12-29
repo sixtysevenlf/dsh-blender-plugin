@@ -89,6 +89,48 @@ describe('prepareRun stage', () => {
       stage: null,
     })
   })
+
+  it('requests a nonzero Blender exit code on uncaught Python failures for scripts and script files', () => {
+    const scriptRun = prepareRun(
+      { script: 'print("hello")', outdir: tmp, runId: 'run-exit-script' },
+      deps,
+    )
+    live.push(scriptRun)
+    const scriptFlag = scriptRun.built.args.indexOf('--python-exit-code')
+    expect(scriptFlag).toBeGreaterThan(-1)
+    expect(Number(scriptRun.built.args[scriptFlag + 1])).toBe(2)
+    expect(scriptFlag).toBeLessThan(scriptRun.built.args.indexOf('--python'))
+
+    const scriptPath = path.join(tmp, 'entry.py')
+    fs.writeFileSync(scriptPath, 'print("from file")\n')
+    const fileRun = prepareRun(
+      { scriptFile: scriptPath, outdir: tmp, runId: 'run-exit-file' },
+      deps,
+    )
+    live.push(fileRun)
+    const fileFlag = fileRun.built.args.indexOf('--python-exit-code')
+    expect(fileFlag).toBeGreaterThan(-1)
+    expect(Number(fileRun.built.args[fileFlag + 1])).toBe(2)
+    expect(fileFlag).toBeLessThan(fileRun.built.args.indexOf('--python'))
+  })
+
+  it('keeps the Python exit-code guard when hard_exit is disabled', () => {
+    const defaultRun = prepareRun(
+      { script: 'print(1)', outdir: tmp, runId: 'run-hard-exit-on' },
+      deps,
+    )
+    live.push(defaultRun)
+    expect(defaultRun.built.args).toContain('--python-exit-code')
+    expect(defaultRun.built.body).toContain('_dsh_os._exit(0)')
+
+    const noHardExit = prepareRun(
+      { script: 'print(1)', outdir: tmp, runId: 'run-hard-exit-off', hardExit: false },
+      deps,
+    )
+    live.push(noHardExit)
+    expect(noHardExit.built.args).toContain('--python-exit-code')
+    expect(noHardExit.built.body).not.toContain('_dsh_os._exit(0)')
+  })
 })
 
 function fakeRunRec(): HeadlessRunRec {
@@ -181,6 +223,32 @@ describe('recordCompletedRun stage', () => {
     expect(runRec.status).toBe('killed')
     expect(runRec.timedOut).toBe(true)
     expect(runRec.signal).toBe('SIGKILL')
+  })
+
+  it('records a process that did not pass runOk as failed even when it exits 0', () => {
+    const runRec = fakeRunRec()
+    recordCompletedRun({ ...(baseInput() as any), runRec, runOk: false })
+    expect(runRec.status).toBe('failed')
+    expect(ledger).toHaveLength(1)
+    expect(ledger[0]).toMatchObject({ id: 'run-done', status: 'failed' })
+  })
+
+  it('records a canceled process as killed even when it reports exit code 0', () => {
+    const runRec = fakeRunRec()
+    recordCompletedRun({
+      ...(baseInput() as any),
+      runRec,
+      res: {
+        so: '',
+        se: '',
+        exitCode: 0,
+        signal: 'SIGTERM',
+        spawnErr: null,
+        timedOut: false,
+        canceled: true,
+      },
+    })
+    expect(runRec.status).toBe('killed')
   })
 })
 
