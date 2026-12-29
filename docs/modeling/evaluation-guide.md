@@ -172,7 +172,8 @@ const snapshot = buildProjectionSnapshot(derived, scope, {
 - `readTaskProjection` 只消费获得授权的只读上下文：请求新增可选 `delivery`，原样传给 `buildProjectionSnapshot(derived, scope, { delivery })`；只读传输经同一已登记作用域的 `resolver.deliveryFor` 获取上下文。模型的调用回执、任务里的字符串引用和上一次缓存均不能充当实时修订来源。缺少当前评估或人工决定时，交付门保留 `blocked` 或 `unavailable`。
 - 只读快照继续保留任务节点 `delivery` 与快照 `deliveryGate`；任务范围裁剪时 `deliveryGate` 按裁剪后的子树重算，避免把其它任务的汇总带入。
 - 受监督评估自身报告 `blocked`／`deferred` 时，即使载荷看似完整，交付门也会保留 `evaluation-delivery-blocked`／`evaluation-delivery-deferred` 原因，不能显示干净通过。
-- **完整交付评估**仍需在受信 Host 端向 `DeliveryProjectionContext` 提供 `DeliveryEvaluationRecord[]`、规则、用途和授权决定，确保档案与 `EvidenceRecord.id/digest` 一致。若完整交付证据尚未接入，不能从账本 `ref` 反解结论，也不能让 `gate_deliver` 自动放行。
+- 宿主把受监督的评估记录汇入 `DeliveryProjectionContext`，逐项比对验收版本、规则、资源修订和账本 `EvidenceRecord.id/digest`。同一任务存在多份评估时，有效记录仍可查看。任一记录缺少来源或解析失败都会分别以 `evaluation-source-missing` 或 `evaluation-invalid` 阻断交付。账本 `ref`、旧快照和模型自报的决定都不能代替当前证明。
+- 任务完成操作会用当前调用身份重新核验。只读侧栏展示上次真实核验，断开连接后只保留历史显示。没有可核验的人工决定时，高风险缺陷仍阻断交付。原有 `gate_deliver` 继续独立检查。
 
 ### 真实求值和账本操作
 
