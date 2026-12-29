@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { spawnSync } from 'node:child_process'
+import { main } from '../../../runtime/diagnostics/cli.js'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -55,17 +56,47 @@ interface RunResult {
   stderr: string
 }
 
+function runCliInProcess(
+  args: string[],
+  options: { env?: Record<string, string>; cwd?: string } = {},
+): RunResult {
+  let stdout = ''
+  let stderr = ''
+  const outSpy = vi.spyOn(process.stdout, 'write').mockImplementation(((chunk: unknown) => {
+    stdout += typeof chunk === 'string' ? chunk : Buffer.from(chunk as Uint8Array).toString('utf8')
+    return true
+  }) as never)
+  const errSpy = vi.spyOn(process.stderr, 'write').mockImplementation(((chunk: unknown) => {
+    stderr += typeof chunk === 'string' ? chunk : Buffer.from(chunk as Uint8Array).toString('utf8')
+    return true
+  }) as never)
+  try {
+    const status = main(args, {
+      env: baseEnv(options.env),
+      cwd: options.cwd ?? ROOT,
+      homedir: os.homedir(),
+    })
+    return { status, stdout, stderr }
+  } finally {
+    outSpy.mockRestore()
+    errSpy.mockRestore()
+  }
+}
+
 function runCli(
   args: string[],
   options: { env?: Record<string, string>; extraNodeArgs?: string[]; cwd?: string } = {},
 ): RunResult {
-  const r = spawnSync(process.execPath, [...(options.extraNodeArgs ?? []), CLI, ...args], {
-    cwd: options.cwd ?? ROOT,
-    encoding: 'utf8',
-    env: baseEnv(options.env),
-    timeout: 30000,
-  })
-  return { status: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '' }
+  if (options.extraNodeArgs) {
+    const r = spawnSync(process.execPath, [...options.extraNodeArgs, CLI, ...args], {
+      cwd: options.cwd ?? ROOT,
+      encoding: 'utf8',
+      env: baseEnv(options.env),
+      timeout: 30000,
+    })
+    return { status: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '' }
+  }
+  return runCliInProcess(args, options)
 }
 
 function event(
