@@ -396,8 +396,27 @@ function recordSuccessfulLedgerOp(state: TransportState, exec: unknown, result: 
   state.authorized.set(sessionId, { agent, at: state.now() })
   wakeWaiters(state, sessionId)
 }
+function invalidateExternalScene(state: TransportState, exec: unknown) {
+  if (!isRecord(exec) || !state.options.evidenceResolver?.invalidateScene) return
+  const args = isRecord(exec.arguments) ? exec.arguments : {}
+  const rawOp = typeof args.op === 'string' ? args.op : ''
+  const externalOp =
+    exec.name === 'blender_op' &&
+    !rawOp.startsWith('modeling_') &&
+    rawOp !== 'catalog' &&
+    args.action !== 'help'
+  const sessionChange =
+    exec.name === 'blender_session' &&
+    !['doctor', 'status', 'list', 'help', 'presence', 'heartbeat'].includes(String(args.action))
+  if (exec.name !== 'blender_py' && !externalOp && !sessionChange) return
+  state.options.evidenceResolver.invalidateScene()
+  wakeAll(state)
+}
+
 export function createPostExecuteListener(state: TransportState) {
   return async (exec: unknown, result: unknown, next?: unknown): Promise<unknown> => {
+    // Even an error after a script starts can mean the scene changed.
+    invalidateExternalScene(state, exec)
     const decision =
       typeof next === 'function' ? await (next as () => unknown)() : { kind: 'accept' }
     if (isRecord(decision) && decision.kind === 'block') return decision
@@ -412,6 +431,7 @@ export function createAgentDisposedListener(state: TransportState) {
     const agent = isRecord(event) ? event.agent : undefined
     if (!isRecord(agent)) return
     const id = typeof agent.id === 'string' ? agent.id : null
+    state.options.evidenceResolver?.invalidateScene?.()
     if (id !== null) {
       state.authorized.delete(id)
       for (const capability of [...state.capabilities.values()]) {

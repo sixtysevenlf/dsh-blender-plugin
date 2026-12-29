@@ -107,9 +107,9 @@ function scopedSnapshot(
   return resolver.providerFor(scope)
 }
 
-function refreshLive(state: RuntimeState, root: string): void {
-  const entries = state.queries.get(root)
-  const collected = collectVerifiedSource(entries ? [...entries.values()] : [])
+function refreshLive(state: RuntimeState, root: string, current: ObservationQuery): void {
+  // Only this exact query ran. A different object or task must revalidate its own archive.
+  const collected = collectVerifiedSource([current])
   if (collected) {
     state.live.set(root, {
       epoch: state.epoch,
@@ -174,10 +174,11 @@ async function evaluate(state: RuntimeState, args: Row, exec: unknown) {
     if (otherKey !== key && other.task === task && other.targetId === targetId)
       entries.delete(otherKey)
   }
-  entries.set(key, { task, session, targetId, input, proof })
+  const current = { task, session, targetId, input, proof }
+  entries.set(key, current)
   queries.set(root, entries)
   state.epoch++
-  refreshLive(state, root)
+  refreshLive(state, root, current)
   return publicResult(result, proof)
 }
 
@@ -395,6 +396,10 @@ export function createEvaluationRuntime(
       throw new Error('only a supervised evaluation may register evidence')
     },
     resolveForCall: createResolveForCall(profile, state, transport),
+    invalidateScene() {
+      state.live.clear()
+      state.epoch++
+    },
     clear,
   }
   return { kernel: createKernelBinding(state, transport), resolver }
