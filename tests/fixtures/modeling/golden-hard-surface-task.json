@@ -1,0 +1,560 @@
+{
+  "schema_version": 1,
+  "kind": "modeling-golden-hard-surface-task",
+  "id": "golden-car-shell-v1",
+  "title": "原创楔形双门轿跑外壳（Asterion GT 低面数概念车壳）",
+  "originality": "无品牌、无外部资产；全部截面、尾翼与倒角参数均为本次任务原创参数化规格，坐标由毫米规格直接驱动。",
+  "targets": [
+    "dsh-web",
+    "dsh-desktop"
+  ],
+  "package": {
+    "name": "dsh-blender-plugin",
+    "version": "3.1.0-alpha.2",
+    "sha256": "11d3f0777fb934ceba54aefe3d91a76bec8754fc18ba90c40d23de572d096a6b",
+    "source_commit": "f488b89"
+  },
+  "environment": {
+    "host_version": "0.4.0-alpha.2",
+    "blender_version": "4.2.23",
+    "blender_build": "d0cbe84903e8",
+    "preset": "blender-modeling",
+    "rollout_slices": [
+      "2.1",
+      "2.2",
+      "2.3",
+      "2.8",
+      "2.9",
+      "3.6",
+      "3.7",
+      "4.1",
+      "4.2",
+      "4.9",
+      "4.10",
+      "6.7",
+      "6.9",
+      "8.2",
+      "8.3"
+    ],
+    "model_inference": false
+  },
+  "units": {
+    "length": "mm",
+    "angle": "deg",
+    "axis": {
+      "x": "longitudinal, +X front",
+      "y": "lateral, +Y left",
+      "z": "up, ground plane z=0"
+    }
+  },
+  "spec": {
+    "body_shell": {
+      "op": "modeling_stack_create",
+      "axis": "X",
+      "cap": true,
+      "name": "AsterionShell",
+      "sections_mm": [
+        {
+          "at": -2100,
+          "points": [
+            [
+              -800,
+              240
+            ],
+            [
+              800,
+              240
+            ],
+            [
+              0,
+              900
+            ]
+          ]
+        },
+        {
+          "at": 2100,
+          "points": [
+            [
+              -700,
+              280
+            ],
+            [
+              700,
+              280
+            ],
+            [
+              0,
+              620
+            ]
+          ]
+        }
+      ]
+    },
+    "canopy": {
+      "op": "modeling_stack_create",
+      "axis": "X",
+      "cap": true,
+      "name": "AsterionCanopy",
+      "sections_mm": [
+        {
+          "at": -1100,
+          "points": [
+            [
+              -220,
+              680
+            ],
+            [
+              220,
+              680
+            ],
+            [
+              180,
+              1050
+            ],
+            [
+              -180,
+              1050
+            ]
+          ]
+        },
+        {
+          "at": 700,
+          "points": [
+            [
+              -180,
+              560
+            ],
+            [
+              180,
+              560
+            ],
+            [
+              150,
+              800
+            ],
+            [
+              -150,
+              800
+            ]
+          ]
+        }
+      ]
+    },
+    "wheels": [
+      {
+        "name": "WheelFront",
+        "center_x_mm": 1350,
+        "center_z_mm": 300,
+        "radius_mm": 300,
+        "segments": 12,
+        "y0_mm": -820,
+        "y1_mm": 820
+      },
+      {
+        "name": "WheelRear",
+        "center_x_mm": -1300,
+        "center_z_mm": 300,
+        "radius_mm": 300,
+        "segments": 12,
+        "y0_mm": -820,
+        "y1_mm": 820
+      }
+    ],
+    "ducktail": {
+      "op": "modeling_stack_create",
+      "axis": "Y",
+      "cap": true,
+      "name": "AsterionDucktail",
+      "sections_mm": [
+        {
+          "at": -620,
+          "points": [
+            [
+              -2180,
+              760
+            ],
+            [
+              -1650,
+              900
+            ],
+            [
+              -1650,
+              960
+            ],
+            [
+              -2140,
+              820
+            ]
+          ]
+        },
+        {
+          "at": 620,
+          "points": [
+            [
+              -2180,
+              760
+            ],
+            [
+              -1650,
+              900
+            ],
+            [
+              -1650,
+              960
+            ],
+            [
+              -2140,
+              820
+            ]
+          ]
+        }
+      ]
+    },
+    "effects": {
+      "body_bevel": {
+        "effect": "bevel",
+        "initial": {
+          "width_mm": 10,
+          "segments": 1,
+          "angle_deg": 30
+        },
+        "tuned": {
+          "width_mm": 18
+        },
+        "persistence": "keep_live"
+      },
+      "canopy_bevel": {
+        "effect": "bevel",
+        "parameters": {
+          "width_mm": 6,
+          "segments": 1,
+          "angle_deg": 30
+        },
+        "persistence": "keep_live"
+      },
+      "ducktail_bevel": {
+        "effect": "bevel",
+        "parameters": {
+          "width_mm": 6,
+          "segments": 1,
+          "angle_deg": 30
+        },
+        "persistence": "keep_live"
+      }
+    },
+    "views": [
+      {
+        "id": "live-front-three-quarter",
+        "stage": "live-stack",
+        "viewpoint": "custom",
+        "from": "5.2,-4.8,2.4",
+        "look_at": "0,0,0.55",
+        "lens": 55,
+        "aspect": "16:9",
+        "max_size": 1024,
+        "expected_size": [
+          1024,
+          576
+        ]
+      },
+      {
+        "id": "tuned-rear-three-quarter",
+        "stage": "tuned",
+        "viewpoint": "custom",
+        "from": "-5.0,4.6,2.3",
+        "look_at": "-0.1,0,0.6",
+        "lens": 55,
+        "aspect": "16:9",
+        "max_size": 1024,
+        "expected_size": [
+          1024,
+          576
+        ]
+      },
+      {
+        "id": "baked-front-three-quarter",
+        "stage": "baked",
+        "viewpoint": "custom",
+        "from": "5.2,-4.8,2.4",
+        "look_at": "0,0,0.55",
+        "lens": 55,
+        "aspect": "16:9",
+        "max_size": 1024,
+        "expected_size": [
+          1024,
+          576
+        ]
+      },
+      {
+        "id": "baked-side-profile",
+        "stage": "baked",
+        "viewpoint": "custom",
+        "from": "0.2,-6.8,1.4",
+        "look_at": "0,0,0.6",
+        "lens": 55,
+        "aspect": "16:9",
+        "max_size": 1024,
+        "expected_size": [
+          1024,
+          576
+        ]
+      }
+    ],
+    "budgets": [
+      {
+        "kind": "hard",
+        "metric": "triangle-count",
+        "unit": "count",
+        "scope": "AsterionShell",
+        "limit": 4000,
+        "source": "golden-task-v1"
+      },
+      {
+        "kind": "planned",
+        "metric": "triangle-count",
+        "unit": "count",
+        "scope": "scene",
+        "limit": 8000,
+        "source": "golden-task-v1"
+      }
+    ],
+    "requirements": {
+      "goal": "在空场景中构建原创楔形双门轿跑车壳（Asterion GT 低面数概念外壳）",
+      "constraints": "单位毫米，+X 车头，Y 横向，Z 向上，地面 z=0；仅经公开 blender_op 与 blender_see；标准路径禁止 blender_py 写入；先保留可调 live 效果栈，再显式固化交付",
+      "delivery": "可编辑的固化车壳主体、座舱、尾翼与双轮对象、完整 evaluated 观察、4 张关键帧截图与账本任务证据",
+      "acceptance": "求值几何完整且封闭（boundary_edges=0、loose_edges=0）、车身尺寸约 4200×1571×647 mm、左右对称、三角形≤4000、倒角调宽产生真实几何变化且固化保持摘要不变、账本任务证据新鲜并完成",
+      "parameters": "车身 2 截面×3 点楔形、座舱 2 截面×4 点、双轮半径 300 mm×12 段、尾翼 2 截面 x 4 点楔形、车身倒角 10→18 mm（1 段/30°）、座舱与尾翼倒角 6 mm",
+      "budgets": [
+        {
+          "kind": "hard",
+          "metric": "triangle-count",
+          "unit": "count",
+          "scope": "AsterionShell",
+          "limit": 4000,
+          "source": "golden-task-v1"
+        },
+        {
+          "kind": "planned",
+          "metric": "triangle-count",
+          "unit": "count",
+          "scope": "scene",
+          "limit": 8000,
+          "source": "golden-task-v1"
+        }
+      ]
+    },
+    "catalog_required_ops": [
+      "modeling_stack_create",
+      "modeling_cylinder_create",
+      "modeling_effect_add",
+      "modeling_effect_set",
+      "modeling_effect_bake",
+      "modeling_observe",
+      "modeling_evaluate",
+      "modeling_task_create",
+      "modeling_task_evidence",
+      "modeling_task_complete"
+    ],
+    "progress_notes": [
+      "目录选定建模动作，开始搭建原创楔形车壳基体",
+      "live 倒角调参完成，进入显式固化与账本交付"
+    ],
+    "geometry_checks": {
+      "bounds_mm": {
+        "min": [
+          -2100,
+          -785.7,
+          240.2
+        ],
+        "max": [
+          2100,
+          785.7,
+          887.3
+        ],
+        "size": [
+          4200,
+          1571.4,
+          647.1
+        ],
+        "tolerance_mm": 2
+      },
+      "triangles_max": 4000,
+      "evaluation_payload_limit_chars": 16000,
+      "expected": {
+        "counts": {
+          "vertices": 18,
+          "edges": 36,
+          "faces": 20,
+          "triangles": 32,
+          "boundary_edges": 0,
+          "loose_edges": 0,
+          "objects": 1,
+          "instances": 0
+        },
+        "digests": {
+          "live": "30c0966a8bdeb1a9e7311488d15a9c5196b1ead9617cfe85657f20b46f2fd6b3",
+          "tuned": "61f1d9f3e262b88cc9640f5f43bdcbc05b847f0f14acb17490b01001564954aa",
+          "baked": "61f1d9f3e262b88cc9640f5f43bdcbc05b847f0f14acb17490b01001564954aa"
+        }
+      }
+    },
+    "aesthetic": {
+      "wedge": {
+        "roof_peak_z_mm": 900,
+        "roof_peak_x_mm": -2100,
+        "front_ridge_z_mm": 620,
+        "rear_ridge_z_mm": 900
+      },
+      "symmetry": {
+        "bounds_axis_tolerance_mm": 2,
+        "center_tolerance_mm": 1
+      }
+    },
+    "evaluation_expectation": {
+      "rule_pack": "evaluation-rules:v1",
+      "verdict": "degraded",
+      "delivery": "blocked",
+      "coverage": "partial",
+      "findings": 0,
+      "geometry_evidence_coverage": "complete",
+      "declarations_required": 0,
+      "note": "当前批准规则包中 self-intersection/normal-vectors/edge-flow-continuity 未实现且 subdivision-support 未校准，因此三态为 degraded/blocked；这不是失败，也不伪造 pass。另：f488b89 的 kernel/act.py 将 DSH_ACT stdout 截到 16000 字符，目标几何保持低面数使完整评估结果可经公开 Gateway 往返。"
+    },
+    "expected_ops": [
+      "modeling_task_create",
+      "modeling_task_progress",
+      "modeling_stack_create",
+      "modeling_stack_create",
+      "modeling_cylinder_create",
+      "modeling_cylinder_create",
+      "modeling_stack_create",
+      "modeling_observe",
+      "modeling_effect_add",
+      "modeling_effect_add",
+      "modeling_effect_add",
+      "modeling_effect_list",
+      "modeling_effect_set",
+      "modeling_effect_list",
+      "modeling_evaluate",
+      "modeling_effect_bake",
+      "modeling_effect_bake",
+      "modeling_effect_bake",
+      "modeling_observe",
+      "modeling_observe",
+      "modeling_effect_list",
+      "modeling_evaluate",
+      "modeling_task_evidence",
+      "modeling_task_complete",
+      "modeling_task_read"
+    ],
+    "expected_see_ids": [
+      "live-front-three-quarter",
+      "tuned-rear-three-quarter",
+      "baked-front-three-quarter",
+      "baked-side-profile"
+    ]
+  },
+  "aesthetic_checks": [
+    {
+      "id": "wedge-silhouette",
+      "rule": "车顶脊线后高前低：后截面脊 z=900 mm、前截面脊 z=620 mm，形成前楔形；座舱叠加至 z=1050 mm"
+    },
+    {
+      "id": "stance-symmetry",
+      "rule": "求值 bounds 关于 Y=0 对称（|min.y+max.y|≤2 mm，中心偏差≤1 mm）"
+    },
+    {
+      "id": "layered-live-stack",
+      "rule": "车身/座舱/尾翼各有独立 live 倒角栈；双轮为独立立即圆柱，形成车壳-座舱-尾翼-轮组四层"
+    },
+    {
+      "id": "bevel-highlight",
+      "rule": "车身倒角由 10 mm 调至 18 mm 时求值摘要改变、Y/Z 外包尺寸可量测收缩，拓扑面数保持"
+    },
+    {
+      "id": "ducktail-lip",
+      "rule": "独立尾翼楔形对象保留并以显式 bake 固化，栈清空且求值摘要不变"
+    }
+  ],
+  "geometry_checks": {
+    "coverage": "complete",
+    "empty": false,
+    "boundary_edges": 0,
+    "loose_edges": 0,
+    "bounds_mm": {
+      "min": [
+        -2100,
+        -785.7,
+        240.2
+      ],
+      "max": [
+        2100,
+        785.7,
+        887.3
+      ],
+      "size": [
+        4200,
+        1571.4,
+        647.1
+      ],
+      "tolerance_mm": 2
+    },
+    "triangles_max": 4000,
+    "bake_preserves_digest": true,
+    "tweak_changes_digest": true,
+    "evaluation_payload_limit_chars": 16000
+  },
+  "evaluation_expectation": {
+    "rule_pack": "evaluation-rules:v1",
+    "verdict": "degraded",
+    "delivery": "blocked",
+    "coverage": "partial",
+    "findings": 0,
+    "geometry_evidence_coverage": "complete",
+    "declarations_required": 0,
+    "note": "当前批准规则包中 self-intersection/normal-vectors/edge-flow-continuity 未实现且 subdivision-support 未校准，因此三态为 degraded/blocked；这不是失败，也不伪造 pass。另：f488b89 的 kernel/act.py 将 DSH_ACT stdout 截到 16000 字符，目标几何保持低面数使完整评估结果可经公开 Gateway 往返。"
+  },
+  "expected_ops": [
+    "modeling_task_create",
+    "modeling_task_progress",
+    "modeling_stack_create",
+    "modeling_stack_create",
+    "modeling_cylinder_create",
+    "modeling_cylinder_create",
+    "modeling_stack_create",
+    "modeling_observe",
+    "modeling_effect_add",
+    "modeling_effect_add",
+    "modeling_effect_add",
+    "modeling_effect_list",
+    "modeling_effect_set",
+    "modeling_effect_list",
+    "modeling_evaluate",
+    "modeling_effect_bake",
+    "modeling_effect_bake",
+    "modeling_effect_bake",
+    "modeling_observe",
+    "modeling_observe",
+    "modeling_effect_list",
+    "modeling_evaluate",
+    "modeling_task_evidence",
+    "modeling_task_complete",
+    "modeling_task_read"
+  ],
+  "expected_see_ids": [
+    "live-front-three-quarter",
+    "tuned-rear-three-quarter",
+    "baked-front-three-quarter",
+    "baked-side-profile"
+  ],
+  "forbidden_standard_path": [
+    "blender_py",
+    "modeling_gn_*",
+    "direct private bpy"
+  ],
+  "report": {
+    "path": "docs/modeling/golden-task-report.md",
+    "evidence_root": "D:/02_Dev/minimax/work/wf29-golden",
+    "evidence_json_marker": "golden-task-evidence"
+  }
+}
