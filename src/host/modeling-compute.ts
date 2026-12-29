@@ -101,7 +101,7 @@ function hasNumpy(pythonExe: string, exists: (file: string) => boolean): boolean
   const candidates = [
     path.join(root, 'Lib', 'site-packages', 'numpy', '__init__.py'),
     path.join(root, 'lib', 'site-packages', 'numpy', '__init__.py'),
-    ...['3.10', '3.11', '3.12', '3.13'].flatMap((version) => [
+    ...['3.10', '3.11', '3.12', '3.13', '3.14', '3.15'].flatMap((version) => [
       path.join(root, 'lib', `python${version}`, 'site-packages', 'numpy', '__init__.py'),
       path.join(root, 'lib64', `python${version}`, 'site-packages', 'numpy', '__init__.py'),
     ]),
