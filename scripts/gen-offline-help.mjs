@@ -8,7 +8,7 @@
  *   - contracts/source/catalog.json (family directory metadata)
  *   - contracts/derived/ops.json (catalog op signatures)
  * Renders:
- *   - src/tools/op/offline-help-data.ts
+ *   - src/contracts/offline-help-data.ts
  *
  * The generated header carries both source hashes. Run without flags to write
  * the file; run with --check to fail when the checked-in snapshot is stale or
