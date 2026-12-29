@@ -509,6 +509,7 @@ describe('modeling contract generation', () => {
 
     const pyContent = contentOf(files, P.pythonRegistry)
     eq(/^def\s/m.test(pyContent), false)
+    expect(pyContent.trimEnd().split('\n').length).toBeLessThanOrEqual(1000)
     const pyActions = obj(trailingJsonAssignment(pyContent, E.pythonActions), 'python')
     const pActions = actions.filter((action) => action.owner === 'P')
     eq(
