@@ -18,7 +18,8 @@ import { executeLoop } from './loop.js'
 import { executeOpt } from './opt.js'
 import { executePlan } from './plan.js'
 import { executePreset } from './preset.js'
-import { opGateMode } from './session-read.js'
+import { isPureOfflineHelpCall, isOfflineHelpOp, offlineHelpResult } from './offline-help.js'
+import { isNoReadySessionFailure, opGateMode } from './session-read.js'
 import type { GatewayBinding } from '../../host/gateway-binding.js'
 import { TOOL_OP_PLAN_OPS, TOOL_OP_SUBACTIONS } from '#shared/protocol/tool-surface.generated.js'
 
@@ -278,18 +279,35 @@ export async function executeOp(
             : '核对 action 与 op 组合',
       })
   }
-  const unavailable = await ensureGateway(binding, 'gateway_unreachable')
-  if (unavailable) return unavailable
+  const planOp = text(args.op) || 'status'
+  const planPayload = asRecord(jsonPayload(args.args))
+  if (action === 'plan' && isOfflineHelpOp(planOp) && argsLooksInvalid(args.args))
+    return toolError('invalid_params', {
+      message: 'OP ' + planOp + ' 失败 · args 不是合法 JSON 对象：' + text(args.args).slice(0, 200),
+      next_action: 'args 传 JSON 对象，例如 {"family":"audit"}',
+    })
+  const pureOfflineHelp = action === 'plan' && isPureOfflineHelpCall(planOp, args, planPayload)
+  const offlineHelp = pureOfflineHelp ? offlineHelpResult(planOp) : null
+  if (offlineHelp) {
+    const ready = await binding.ensureReady()
+    if (!ready.ok) return offlineHelp
+  } else {
+    const unavailable = await ensureGateway(binding, 'gateway_unreachable')
+    if (unavailable) return unavailable
+  }
   if (action === 'plan') {
-    const op = text(args.op) || 'status'
+    const op = planOp
     if (argsLooksInvalid(args.args))
       return toolError('invalid_params', {
         message: 'OP ' + op + ' 失败 · args 不是合法 JSON 对象：' + text(args.args).slice(0, 200),
         next_action: 'args 传 JSON 对象，例如 {"family":"audit"}',
       })
-    const mode = opGateMode(op, dryRun(args.args), asRecord(jsonPayload(args.args)))
+    const mode = opGateMode(op, dryRun(args.args), planPayload)
     const routed = await gate(binding, mode.needsSession, text(args.session_id).trim())
-    if (!routed.ok) return routed.failure
+    if (!routed.ok) {
+      if (offlineHelp && isNoReadySessionFailure(routed.failure)) return offlineHelp
+      return routed.failure
+    }
     return executePlan(ctx, binding, args, routed)
   }
   if (action === 'loop') {

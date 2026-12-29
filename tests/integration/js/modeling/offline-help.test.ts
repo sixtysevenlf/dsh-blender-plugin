@@ -72,12 +72,14 @@ describe('offline help over the Gateway HTTP boundary', () => {
       expect(text, op).toContain('不是 Gateway /plan 实时结果')
       expect(text, op).toContain('可执行条件')
     }
-    expect(backend.requests.filter((row) => row.path === '/lease')).toHaveLength(9)
-    expect(backend.requests.some((row) => row.path === '/plan')).toBe(false)
+    expect(backend.requests.filter((row: { path: string }) => row.path === '/lease')).toHaveLength(
+      9,
+    )
+    expect(backend.requests.some((row: { path: string }) => row.path === '/plan')).toBe(false)
   })
 
   it('keeps the original /plan response when a ready GUI session is available', async () => {
-    backend.setHandler('POST /plan', (body) =>
+    backend.setHandler('POST /plan', (body: { op?: string }) =>
       json({ ok: true, op: body.op, result: { marker: 'LIVE_HTTP_GATEWAY_HELP' } }),
     )
     const binding = bindingFor(backend.port, true)
@@ -86,7 +88,7 @@ describe('offline help over the Gateway HTTP boundary', () => {
     expect(text).toContain('LIVE_HTTP_GATEWAY_HELP')
     expect(text).toContain('OP img_help ok')
     expect(text).not.toContain('静态离线帮助')
-    const plans = backend.requests.filter((row) => row.path === '/plan')
+    const plans = backend.requests.filter((row: { path: string }) => row.path === '/plan')
     expect(plans).toHaveLength(1)
     expect(plans[0]?.body).toMatchObject({ op: 'img_help', sessionId: 'sess-1' })
   })
@@ -97,7 +99,7 @@ describe('offline help over the Gateway HTTP boundary', () => {
     const value = await executeOp(ctx, binding, { op: 'img_digest', args: { path: 'a.png' } })
     expect(envelopeCode(value)).toBe('session_required')
     expect(resultText(value)).not.toContain('静态离线帮助')
-    expect(backend.requests.some((row) => row.path === '/plan')).toBe(false)
+    expect(backend.requests.some((row: { path: string }) => row.path === '/plan')).toBe(false)
   })
 
   it('falls back locally when the Gateway endpoint is unreachable', async () => {
