@@ -221,7 +221,7 @@ def test_decimate_schema_rejects_ambiguous_or_out_of_range_inputs():
     mesh_ref = resources.make_ref(resources.new_resource_id(), "mesh", 1, 0)
     cases = [
         {"target": ref},
-        {"target": ref, "ratio": 0.5, "persistence": "bake"},
+        {"target": ref, "ratio": 0.5},
         {"target": ref, "ratio": 0.5, "persistence": "keep_live"},
         {"target": ref, "ratio": 0.5, "persistence": None},
         {"target": ref, "ratio": 0.5, "persistence": "bake", "target_tris": 100},

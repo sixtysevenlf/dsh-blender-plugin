@@ -241,7 +241,10 @@ def test_sculpt_module_imports_without_bpy_or_reverse_app_domain_imports():
     }
     from dsh_blender_runtime.generated import registry
 
-    assert not set(ACTIONS).intersection(registry.MODELING_ACTIONS)
+    assert set(ACTIONS) <= set(registry.MODELING_ACTIONS)
+    for op in ACTIONS:
+        row = registry.MODELING_ACTIONS[op]
+        assert row["effect"] == "write" and row["tier"] == "blender-session", row
 
 
 def test_sculpt_schema_is_closed_and_rejects_bad_parameters():
@@ -302,7 +305,7 @@ def test_sculpt_schema_is_closed_and_rejects_bad_parameters():
         (sculpt.SCULPT_REMESH, {"target": obj, "persistence": None}),
         (sculpt.SCULPT_MULTIRES, {"target": obj, "levels": 2}),
         (sculpt.SCULPT_MULTIRES, {"target": obj, "levels": 2, "persistence": "bake"}),
-        (sculpt.SCULPT_DISPLACE, {"target": obj, "persistence": "bake", "strokes": [{"points": [[0, 0, 0]], "radius": 0.5}]}),
+        (sculpt.SCULPT_DISPLACE, {"target": obj, "strokes": [{"points": [[0, 0, 0]], "radius": 0.5}]}),
         (sculpt.SCULPT_DISPLACE, {"target": obj, "persistence": "keep_live", "strokes": [{"points": [[0, 0, 0]], "radius": 0.5}]}),
         (sculpt.SCULPT_REMESH, {"target": {**obj, "kind": "mesh"}}),
         (sculpt.SCULPT_REMESH, {"target": {k: v for k, v in obj.items() if k != "generation"}}),

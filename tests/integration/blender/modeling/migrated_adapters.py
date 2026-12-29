@@ -12,7 +12,6 @@ ROOT = Path(__file__).resolve().parents[4]
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / "blender/python"))
 
-from dsh_blender_runtime import modeling_providers  # noqa: E402
 from dsh_blender_runtime.modeling import observe, recovery, resources  # noqa: E402
 from dsh_blender_runtime.modeling.actions import protected_adapters  # noqa: E402
 
@@ -153,7 +152,6 @@ def expect_failure(result, op, code, recovery_state="rejected_before_write", sce
 def decimate_commits_and_expires_evidence():
     reset()
     scene = bpy.context.scene
-    modeling_providers.install()
     ob, mesh, obj_ref, mesh_ref = make_ico("Dense", scene)
     assert triangles(mesh) == 320
     old = observe.observe(obj_ref, "evaluated", scene=scene)
@@ -177,7 +175,6 @@ def decimate_commits_and_expires_evidence():
 def repair_commits_and_rejects_noop():
     reset()
     scene = bpy.context.scene
-    modeling_providers.install()
     ob, mesh, obj_ref, mesh_ref = make_broken("Broken", scene)
     old = observe.observe(obj_ref, "evaluated", scene=scene)
     result = protected_adapters.execute(
@@ -193,12 +190,13 @@ def repair_commits_and_rejects_noop():
     assert_stale(old, scene)
     assert_clean(scene)
     before = mesh_snapshot(mesh)
-    before_digest = base_digest(mesh_ref, scene)
+    repaired_mesh_ref = result["mesh"]["ref"]
+    before_digest = base_digest(repaired_mesh_ref, scene)
     noop = protected_adapters.execute(
         "modeling_mesh_repair", {"target": obj_ref, "persistence": "bake"}, trusted(), scene=scene
     )
     expect_failure(noop, "modeling_mesh_repair", "unsupported", "compensated", False)
-    assert mesh_snapshot(mesh) == before and base_digest(mesh_ref, scene) == before_digest
+    assert mesh_snapshot(mesh) == before and base_digest(repaired_mesh_ref, scene) == before_digest
     assert_clean(scene)
     return {"triangles_after_repair": triangles(mesh), "noop_compensated": True}
 
@@ -206,12 +204,11 @@ def repair_commits_and_rejects_noop():
 def sculpt_remesh_auto_and_explicit_voxel():
     reset()
     scene = bpy.context.scene
-    modeling_providers.install()
     ob, mesh, obj_ref, mesh_ref = make_cube("Remesh", scene)
     old = observe.observe(obj_ref, "evaluated", scene=scene)
     auto = protected_adapters.execute(
         "modeling_sculpt_remesh",
-        {"target": obj_ref, "persistence": "bake"},
+        {"target": obj_ref, "max_cells": 8000, "persistence": "bake"},
         trusted(),
         scene=scene,
     )
@@ -232,7 +229,9 @@ def sculpt_remesh_auto_and_explicit_voxel():
     expect_success(explicit, "modeling_sculpt_remesh", "bake")
     assert explicit["sculpt"]["auto"] is False and explicit["sculpt"]["voxel_size"] == 0.25
     assert explicit["sculpt"]["before"] != explicit["sculpt"]["after"]
-    assert live_mesh["revision"] < 3
+    affected = {item["id"]: item for item in explicit["affected"]}
+    assert affected[obj_ref["id"]]["revision"] == 3 and affected[mesh_ref["id"]]["revision"] == 3
+    assert live_mesh["revision"] == 2
     assert_clean(scene)
     return {"auto_voxel": auto["sculpt"]["voxel_size"], "explicit_voxel": explicit["sculpt"]["voxel_size"]}
 
@@ -240,7 +239,6 @@ def sculpt_remesh_auto_and_explicit_voxel():
 def sculpt_multires_keeps_live_modifier_and_expires_evidence():
     reset()
     scene = bpy.context.scene
-    modeling_providers.install()
     ob, mesh, obj_ref, mesh_ref = make_cube("Multires", scene)
     old = observe.observe(obj_ref, "evaluated", scene=scene)
     result = protected_adapters.execute(
@@ -265,7 +263,6 @@ def sculpt_multires_keeps_live_modifier_and_expires_evidence():
 def sculpt_displace_bakes_vertices_and_expires_evidence():
     reset()
     scene = bpy.context.scene
-    modeling_providers.install()
     ob, mesh, obj_ref, mesh_ref = make_cube("Displace", scene)
     old = observe.observe(obj_ref, "evaluated", scene=scene)
     result = protected_adapters.execute(
@@ -292,7 +289,6 @@ def sculpt_displace_bakes_vertices_and_expires_evidence():
 def rejects_untrusted_unknown_injected_and_stale_inputs():
     reset()
     scene = bpy.context.scene
-    modeling_providers.install()
     ob, mesh, obj_ref, mesh_ref = make_cube("Reject", scene)
     before = mesh_snapshot(mesh)
     digest = base_digest(mesh_ref, scene)
@@ -322,8 +318,12 @@ def rejects_untrusted_unknown_injected_and_stale_inputs():
     expect_failure(stale, "modeling_mesh_decimate", "modeling_revision_conflict")
     unknown = protected_adapters.execute("modeling_unknown", base, trusted(), scene=scene)
     expect_failure(unknown, "modeling_unknown", "unsupported")
-    protected_adapters.clear_providers()
-    unbound = protected_adapters.execute("modeling_mesh_decimate", base, trusted(), scene=scene)
+    real_api_optional = protected_adapters.kit.api_optional
+    protected_adapters.kit.api_optional = lambda address: None
+    try:
+        unbound = protected_adapters.execute("modeling_mesh_decimate", base, trusted(), scene=scene)
+    finally:
+        protected_adapters.kit.api_optional = real_api_optional
     expect_failure(unbound, "modeling_mesh_decimate", "unsupported")
     assert mesh_snapshot(mesh) == before and base_digest(mesh_ref, scene) == digest
     assert len(ob.modifiers) == 0 and len(mesh.vertices) == 8

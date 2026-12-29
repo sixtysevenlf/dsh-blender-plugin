@@ -15,7 +15,6 @@ if str(PACKAGE_ROOT) not in sys.path:
     sys.path.insert(0, str(PACKAGE_ROOT))
 
 from dsh_blender_runtime.modeling import resources  # noqa: E402
-from dsh_blender_runtime.modeling.actions import guarded_write  # noqa: E402
 from dsh_blender_runtime.modeling.actions import protected_adapters  # noqa: E402
 from dsh_blender_runtime.modeling.adapters import mesh_fix, sculpt  # noqa: E402
 
@@ -103,31 +102,31 @@ def _clear_provider():
     protected_adapters.clear_providers()
 
 
-def test_protected_adapters_and_providers_import_without_bpy_or_reverse_domain_imports():
+def test_protected_adapters_import_without_bpy_or_reverse_domain_imports():
     runtime = PACKAGE_ROOT / "dsh_blender_runtime"
-    protected_source = (runtime / "modeling" / "actions" / "protected_adapters.py").read_text(encoding="utf-8")
-    providers_source = (runtime / "modeling_providers.py").read_text(encoding="utf-8")
+    source = (runtime / "modeling" / "actions" / "protected_adapters.py").read_text(encoding="utf-8")
     domains = {"geometry", "assembly", "render", "export", "animation"}
-    for source in (protected_source, providers_source):
-        tree = ast.parse(source)
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                for alias in node.names:
-                    parts = alias.name.split(".")
-                    assert parts[0] not in {"bpy", "bmesh", "numpy"}, alias.name
-                    if parts[0] == "dsh_blender_runtime" and len(parts) > 1:
-                        assert parts[1] not in domains, alias.name
-            elif isinstance(node, ast.ImportFrom):
-                assert not node.level or node.level < 3
-                module = node.module or ""
-                assert module.split(".")[0] not in domains, module
+    tree = ast.parse(source)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                parts = alias.name.split(".")
+                assert parts[0] not in {"bpy", "bmesh", "numpy"}, alias.name
+                if parts[0] == "dsh_blender_runtime" and len(parts) > 1:
+                    assert parts[1] not in domains, alias.name
+        elif isinstance(node, ast.ImportFrom):
+            assert not node.level or node.level <= 3
+            module = node.module or ""
+            assert module.split(".")[0] not in domains, module
+            assert "modeling_providers" not in module
+            if node.level == 3:
+                assert module == "kernel", module
     code = "\n".join(
         [
             "import json, sys",
             "sys.path.insert(0, %r)" % str(PACKAGE_ROOT),
             "import dsh_blender_runtime.modeling.actions.protected_adapters as protected_adapters",
-            "import dsh_blender_runtime.modeling_providers as modeling_providers",
-            "banned = [name for name in ('bpy', 'bmesh', 'numpy', 'dsh_blender_runtime.geometry') if name in sys.modules]",
+            "banned = [name for name in ('bpy', 'bmesh', 'numpy', 'dsh_blender_runtime.geometry', 'dsh_blender_runtime.modeling_providers') if name in sys.modules]",
             "print(json.dumps({'banned': banned, 'actions': list(protected_adapters.ACTIONS)}))",
         ]
     )
@@ -139,9 +138,10 @@ def test_protected_adapters_and_providers_import_without_bpy_or_reverse_domain_i
     assert protected_adapters.ACTIONS == ACTIONS
 
 
-def test_provider_install_is_fixed_closed_and_fails_without_provider():
+def test_provider_install_is_fixed_closed_and_fails_without_provider(monkeypatch):
     target = ref()
     value = valid_value("modeling_mesh_decimate", target)
+    monkeypatch.setattr(protected_adapters.kit, "api_optional", lambda address: None)
     missing = protected_adapters.execute("modeling_mesh_decimate", value, trusted())
     expect_failure(missing, "modeling_mesh_decimate", "unsupported")
     assert missing["targets"] == [target]
@@ -302,9 +302,7 @@ def test_result_normalization_keeps_unified_failure_and_never_claims_unknown_suc
     expect_failure(mismatch, "modeling_mesh_repair", "modeling_recovery_required", "needs_recovery", "unknown")
 
 
-def test_modeling_providers_expose_fixed_geometry_algorithms_through_kernel_kit(monkeypatch):
-    import dsh_blender_runtime.modeling_providers as modeling_providers
-
+def test_default_provider_auto_resolves_geometry_through_kernel_kit(monkeypatch):
     calls = []
 
     def api_optional(address):
@@ -321,8 +319,9 @@ def test_modeling_providers_expose_fixed_geometry_algorithms_through_kernel_kit(
             }
         return None
 
-    monkeypatch.setattr(modeling_providers.kit, "api_optional", api_optional)
-    provider = modeling_providers.fixed_provider()
+    monkeypatch.setattr(protected_adapters.kit, "api_optional", api_optional)
+    provider = protected_adapters._default_provider()
+    assert provider is not None and isinstance(provider, protected_adapters._GeometryProvider)
     assert provider.mesh_repair(type("Ob", (), {"name": "Obj"})(), {"actions": ["delete_loose"]})
     assert provider.mesh_decimate(type("Ob", (), {"name": "Obj"})(), {"mode": "COLLAPSE", "ratio": 0.5})
     assert provider.sculpt_remesh(object="Obj", mode="VOXEL", voxel_size="auto")
@@ -335,14 +334,25 @@ def test_modeling_providers_expose_fixed_geometry_algorithms_through_kernel_kit(
         ("setup", {"object": "Obj", "mode": "MULTIRES", "levels": 2}),
         ("apply", {"object": "Obj", "strokes": [], "use_mask": True}),
     ]
-    modeling_providers.install()
-    assert protected_adapters.provider_installed() is True
-    installed = protected_adapters._PROVIDER
-    assert isinstance(installed, modeling_providers.FixedModelingProvider)
+    seen = {}
 
-    def missing(address):
-        return None
+    def fake_repair(args, context=None, *, apply=None, scene=None):
+        seen["apply"] = apply
+        return {"ok": True, "committed": True, "complete": True, "op": "modeling_mesh_repair", "targets": [args["target"]],
+                "affected": [args["target"]], "persistence": "bake", "observations": [], "artifacts": [], "failure": None}
 
-    monkeypatch.setattr(modeling_providers.kit, "api_optional", missing)
-    with pytest.raises(RuntimeError):
-        modeling_providers.fixed_provider()
+    monkeypatch.setattr(protected_adapters.mesh_fix, "handle_repair", fake_repair)
+    target = ref()
+    result = protected_adapters.execute(
+        "modeling_mesh_repair", {"target": target, "persistence": "bake"}, trusted()
+    )
+    assert result["ok"] is True, result
+    assert isinstance(seen["apply"].__self__, protected_adapters._GeometryProvider)
+    assert seen["apply"].__name__ == "mesh_repair"
+
+    monkeypatch.setattr(protected_adapters.kit, "api_optional", lambda address: None)
+    assert protected_adapters._default_provider() is None
+    missing = protected_adapters.execute(
+        "modeling_mesh_repair", {"target": target, "persistence": "bake"}, trusted()
+    )
+    expect_failure(missing, "modeling_mesh_repair", "unsupported")
