@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 
+ROOT = Path(__file__).resolve().parents[3]
 FIXTURES = Path(__file__).resolve().parents[2] / "fixtures"
 INVENTORY = FIXTURES / "modeling" / "legacy-operator-inventory.json"
 GOLDEN = FIXTURES / "modeling" / "legacy-geometry-golden.json"
@@ -788,6 +789,48 @@ EXPECTED_DECISION_IDS = {
     "geometry.surface.surface_spec_normalize",
     "geometry.surface.surface_mesh_data",
 }
+RECIPE_BINDING_NAMES = ["blockout_base", "blockout_batch", "shape_revolve", "plan_build", "pipe_run"]
+RECIPE_BINDING_LEGACY_IDS = {
+    "blockout_base": "plan.blockout_base",
+    "blockout_batch": "plan.blockout_batch",
+    "shape_revolve": "plan.shape_revolve",
+    "plan_build": "plan.plan_build",
+    "pipe_run": "plan.pipe_run",
+}
+RECIPE_BINDING_ENTRY_APIS = {
+    "blockout_base": "geometry.blockout.base",
+    "blockout_batch": "geometry.blockout.batch",
+    "shape_revolve": "geometry.shapegen.revolve",
+    "plan_build": "workflow.plan.build",
+    "pipe_run": "workflow.pipeline.run",
+}
+RECIPE_BINDING_CHAIN = [
+    "plugin_apply",
+    "compose_operator_surface",
+    "recipe_transport",
+    "tool_execute_route",
+    "gateway_modeling_recipe",
+    "gateway_recipe_envelope",
+    "python_recipe_entry",
+    "python_bound_context",
+]
+RECIPE_BINDING_TEST_FILES = [
+    "tests/integration/js/modeling/kernel-transport.test.ts",
+    "tests/integration/js/modeling/recipe-transport.test.ts",
+    "tests/integration/blender/modeling/recipe_entry.py",
+]
+REMAINING_RECIPE_BLOCKED_IDS = {
+    "plan.vehicle_loft",
+    "plan.vehicle_panels",
+    "plan.vehicle_regions",
+    "plan.vehicle_base",
+    "plan.human_base",
+    "plan.human_head",
+    "plan.asm_repair",
+    "plan.surface_loft",
+    "route.fix_clash",
+    "assembly.assembly.fix_clash",
+}
 
 
 def audit_text(value, field, minimum=12):
@@ -960,6 +1003,44 @@ def validate_migration_audit(ledger, inventory, golden, generation):
     assert gaps["help_actual_smoke_missing"] == (
         gaps["catalog_usability_test_present"] and not gaps["catalog_help_smoke_present"]
     )
+    assert gaps["recipe_production_caller_binding_present"] is True
+    assert gaps["recipe_production_caller_binding_missing"] is False
+    binding = gaps["recipe_production_binding"]
+    assert isinstance(binding, dict)
+    assert binding["verified"] is True
+    assert binding["evidence_kind"] == "static_wiring_with_test_references"
+    assert binding["runtime_executed"] is False
+    assert binding["problems"] == []
+    chain = binding["chain"]
+    assert isinstance(chain, list) and [row["link"] for row in chain] == RECIPE_BINDING_CHAIN
+    for row in chain:
+        assert set(row) == {"link", "file", "verified", "markers"}
+        assert row["verified"] is True
+        audit_path(row["file"], f"recipe_production_binding.chain.{row['link']}.file")
+        assert (ROOT / row["file"]).is_file()
+        assert isinstance(row["markers"], list) and row["markers"]
+        assert all(isinstance(marker, str) and marker.strip() for marker in row["markers"])
+    names = binding["names"]
+    assert isinstance(names, list) and [row["name"] for row in names] == RECIPE_BINDING_NAMES
+    for row in names:
+        assert set(row) == {
+            "name",
+            "legacy_id",
+            "host_locked",
+            "entry_api",
+            "entry_locked",
+            "bound",
+            "runtime_executed",
+            "tests",
+        }
+        assert row["legacy_id"] == RECIPE_BINDING_LEGACY_IDS[row["name"]]
+        assert row["entry_api"] == RECIPE_BINDING_ENTRY_APIS[row["name"]]
+        assert row["host_locked"] is True and row["entry_locked"] is True and row["bound"] is True
+        assert row["runtime_executed"] is False
+        assert row["tests"] == RECIPE_BINDING_TEST_FILES
+        for test_file in RECIPE_BINDING_TEST_FILES:
+            assert (ROOT / test_file).is_file()
+            assert row["name"] in (ROOT / test_file).read_text(encoding="utf-8")
     fingerprints = baseline["source_fingerprints"]
     assert isinstance(fingerprints, dict) and INVENTORY_REF in fingerprints
     assert all(re.match(r"^[0-9a-f]{64}$", digest) for digest in fingerprints.values())
@@ -1020,13 +1101,26 @@ def validate_migration_audit(ledger, inventory, golden, generation):
     assert [entry["id"] for entry in entries] == [row["id"] for row in inventory["operators"]]
     assert len({entry["id"] for entry in entries}) == 218
     assert all(not entry["id"].startswith("vision") for entry in entries)
+    bound_legacy_ids = set(RECIPE_BINDING_LEGACY_IDS.values())
+    blocked_ids = set()
     for entry in entries:
         op_id = entry["id"]
         validate_audit_entry(entry, ledger_by_id[op_id], inventory_by_id[op_id], catalog_by_op, audit)
         if "recipe_production_caller_binding_missing_8_8" in entry["blockers"]:
-            assert gaps["recipe_production_caller_binding_missing"] is True
+            assert op_id not in bound_legacy_ids, f"bound recipe name still blocked: {op_id}"
+            assert gaps["recipe_production_binding"]["verified"] is True
+            blocked_ids.add(op_id)
+            assert "五个已锁定首方计划名" in entry["missing_reason"]
+            assert "不在该五个绑定名内" in entry["missing_reason"]
+        if op_id in bound_legacy_ids:
+            assert "recipe_production_caller_binding_missing_8_8" not in entry["blockers"]
+            assert "受信 recipe 生产绑定静态链已覆盖" in entry["missing_reason"]
+            assert "本审计未执行运行时证明" in entry["missing_reason"]
+        assert "bound_recipe_call 仅在测试中出现" not in entry["missing_reason"]
+        assert "生产入口仍回退旧路径" not in entry["missing_reason"]
         if "help_actual_smoke_missing_8_9" in entry["blockers"]:
             assert gaps["help_actual_smoke_missing"] is True
+    assert blocked_ids == REMAINING_RECIPE_BLOCKED_IDS
 
     bases = [entry["mapping_basis"] for entry in entries]
     assert len(bases) == len(set(bases)), "mapping_basis must be specific per entry, not batch copied"
@@ -1239,5 +1333,58 @@ def test_audit_rejects_catalog_drift_and_removed_legacy_names():
     broken = copy.deepcopy(ledger)
     broken["migration_audit"]["legacy_retention"]["removed"] = 1
     broken["migration_audit"]["legacy_retention"]["removed_ids"] = ["plan.fix_repair"]
+    with pytest.raises(AssertionError):
+        validate_migration_audit(broken, inventory, golden, generation)
+
+
+def test_audit_rejects_recipe_binding_drift_runtime_claims_and_blocker_changes():
+    ledger, inventory, golden, generation = load_inputs()
+
+    broken = copy.deepcopy(ledger)
+    broken["migration_audit"]["baseline"]["production_gaps"]["recipe_production_binding"]["runtime_executed"] = True
+    with pytest.raises(AssertionError):
+        validate_migration_audit(broken, inventory, golden, generation)
+
+    broken = copy.deepcopy(ledger)
+    broken["migration_audit"]["baseline"]["production_gaps"]["recipe_production_binding"]["names"].pop()
+    with pytest.raises(AssertionError):
+        validate_migration_audit(broken, inventory, golden, generation)
+
+    broken = copy.deepcopy(ledger)
+    name = broken["migration_audit"]["baseline"]["production_gaps"]["recipe_production_binding"]["names"][0]
+    name["bound"] = False
+    with pytest.raises(AssertionError):
+        validate_migration_audit(broken, inventory, golden, generation)
+
+    broken = copy.deepcopy(ledger)
+    broken["migration_audit"]["baseline"]["production_gaps"]["recipe_production_binding"]["chain"].pop()
+    with pytest.raises(AssertionError):
+        validate_migration_audit(broken, inventory, golden, generation)
+
+    broken = copy.deepcopy(ledger)
+    broken["migration_audit"]["baseline"]["production_gaps"]["recipe_production_binding"]["chain"][0]["verified"] = False
+    with pytest.raises(AssertionError):
+        validate_migration_audit(broken, inventory, golden, generation)
+
+    broken = copy.deepcopy(ledger)
+    broken["migration_audit"]["baseline"]["production_gaps"]["recipe_production_binding"]["verified"] = False
+    with pytest.raises(AssertionError):
+        validate_migration_audit(broken, inventory, golden, generation)
+
+    broken = copy.deepcopy(ledger)
+    entry = next(row for row in broken["migration_audit"]["entries"] if row["id"] == "plan.vehicle_base")
+    entry["blockers"] = [item for item in entry["blockers"] if item != "recipe_production_caller_binding_missing_8_8"]
+    with pytest.raises(AssertionError):
+        validate_migration_audit(broken, inventory, golden, generation)
+
+    broken = copy.deepcopy(ledger)
+    entry = next(row for row in broken["migration_audit"]["entries"] if row["id"] == "plan.blockout_base")
+    entry["blockers"].append("recipe_production_caller_binding_missing_8_8")
+    with pytest.raises(AssertionError):
+        validate_migration_audit(broken, inventory, golden, generation)
+
+    broken = copy.deepcopy(ledger)
+    entry = next(row for row in broken["migration_audit"]["entries"] if row["id"] == "plan.vehicle_base")
+    entry["missing_reason"] = entry["missing_reason"].replace("不在该五个绑定名内", "bound_recipe_call 仅在测试中出现")
     with pytest.raises(AssertionError):
         validate_migration_audit(broken, inventory, golden, generation)
