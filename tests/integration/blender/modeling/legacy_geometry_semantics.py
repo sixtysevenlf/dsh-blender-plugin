@@ -175,11 +175,17 @@ def join():
     second_name = second.name
     joined = geo.join([first, second])
     assert joined == first and second_name not in bpy.data.objects
-    # Characterization only. A corrected join must retain both world-space cubes.
-    legacy = check_boxes([joined], [UNIT, UNIT])
-    assert points(joined) != physical
-    return {"physical_world_x": sorted({p[0] for p in physical}), "legacy": legacy,
-            "known_defect": "legacy_join_discards_world_transform"}
+    # Corrected join keeps both world-space cubes and bakes the transform.
+    corrected = check_boxes([joined], [UNIT, (3, 4)])
+    assert points(joined) == physical
+    matrix = [list(row) for row in joined.matrix_world]
+    assert matrix == [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]], matrix
+    golden = json.loads(GOLDEN.read_text(encoding="utf-8"))["join"]
+    assert golden["known_defect"] == "legacy_join_discards_world_transform"
+    assert golden["legacy"]["world_x"] == [0, 1]
+    assert corrected["world_x"] == golden["physical_world_x"]
+    return {"physical_world_x": sorted({p[0] for p in physical}), "corrected": corrected,
+            "historical_defect": golden["known_defect"]}
 
 
 def shade_auto():
@@ -206,6 +212,17 @@ def main():
     golden = json.loads(GOLDEN.read_text(encoding="utf-8"))
     assert golden.keys() == cases.keys(), "unexpected golden case IDs"
     for case_id, observed in snapshot.items():
+        if case_id == "join":
+            historical = golden[case_id]
+            assert historical["known_defect"] == "legacy_join_discards_world_transform"
+            assert historical["legacy"]["world_x"] == [0, 1]
+            assert historical["physical_world_x"] == [0, 1, 3, 4]
+            assert observed["historical_defect"] == historical["known_defect"]
+            assert observed["physical_world_x"] == historical["physical_world_x"]
+            assert observed["corrected"]["world_x"] == [0, 1, 3, 4]
+            assert observed["corrected"]["evaluated_topology"] == [16, 24, 12]
+            assert observed["corrected"]["signed_volume"] == 2
+            continue
         assert observed == golden[case_id], (case_id, observed, golden[case_id])
 
 

@@ -9,6 +9,7 @@ from .validate import _circle_pts, _cleanup_objects, _meshes_equal, surface_vali
 
 
 def _surface_selftest_p1(st):
+    import bpy
     ev, made = (st.get("ev"), st.get("made"))
     try:
         prev_scale = float(bpy.context.scene.unit_settings.scale_length)
@@ -102,6 +103,7 @@ def _surface_selftest_p1(st):
 
 def _surface_selftest_p2(st):
     _bm, r_bottle, sections, thin = st.get("_bm"), st.get("r_bottle"), st.get("sections"), st.get("thin")
+    import bpy
     ev, made, t0 = (st.get("ev"), st.get("made"), st.get("t0"))
     try:
         made.append(str(thin.name))
@@ -189,6 +191,7 @@ def _surface_selftest_p2(st):
 
 def surface_selftest():
     """M4 自检：瓶身(loft)/翼子板(sweep)/头盔简化(patch) 三基准 + 自交/薄壁/连续性负例 + 坏参数。"""
+    import bpy
     ev = {}
     t0 = time.perf_counter()
     made = []
@@ -240,6 +243,7 @@ def surface_export(spec_or_object=None, out_dir=None, name=None, apply_modifiers
     不写任何外部索引文件，保持模块职责单一。
     """
     try:
+        import bpy
         import os
         src = spec_or_object
         if isinstance(src, dict) and "kind" not in src and src.get("object"):

@@ -657,3 +657,71 @@ def test_surface_validation_errors_preserve_legacy_list(booted_runtime):
         _assert_pure_receipt(result, op, success=False)
         assert result["failure"]["code"] == "invalid_params"
         assert result["errors"] == old_errors
+
+
+
+def test_geometry_surface_and_shapegen_import_without_bpy():
+    code = "\n".join(
+        [
+            "import json, sys",
+            "sys.path.insert(0, %r)" % str(PACKAGE_ROOT),
+            "BANNED = {'bpy', 'bmesh', 'mathutils'}",
+            "class Blocker:",
+            "    def find_spec(self, name, path=None, target=None):",
+            "        if name.split('.')[0] in BANNED:",
+            "            raise ImportError('blocked import: ' + name)",
+            "        return None",
+            "sys.meta_path.insert(0, Blocker())",
+            "from dsh_blender_runtime.geometry import shapegen, surface",
+            "plan = json.loads(shapegen.shape_plan('rotational'))",
+            "spec = {'kind': 'loft', 'units': 'mm', 'degree': 3, 'continuity': 'G1', 'closed': True,",
+            "        'tessellation': {'u': 8, 'v': 8}, 'sections': [",
+            "            {'z_mm': 0.0, 'points_mm': [[1.0, 0.0], [0.0, 1.0], [-1.0, 0.0], [0.0, -1.0]]},",
+            "            {'z_mm': 10.0, 'points_mm': [[1.0, 0.0], [0.0, 1.0], [-1.0, 0.0], [0.0, -1.0]]}]}",
+            "norm, errors = surface.surface_spec_normalize(spec)",
+            "mesh = surface.surface_mesh_data(norm)",
+            "print(json.dumps({'plan_ok': plan['ok'], 'errors': errors, 'hash_len': len(norm['spec_hash']),",
+            "                  'verts': mesh['verts'], 'tris': mesh['tris'],",
+            "                  'bpy_loaded': 'bpy' in sys.modules, 'bmesh_loaded': 'bmesh' in sys.modules}))",
+        ]
+    )
+    done = subprocess.run([sys.executable, "-I", "-B", "-c", code], cwd=str(ROOT), capture_output=True, text=True, encoding="utf-8")
+    assert done.returncode == 0, done.stderr
+    payload = json.loads(done.stdout.strip().splitlines()[-1])
+    assert payload["plan_ok"] is True
+    assert payload["errors"] == []
+    assert payload["hash_len"] == 64
+    assert payload["verts"] == 64 and payload["tris"] > 0
+    assert payload["bpy_loaded"] is False and payload["bmesh_loaded"] is False
+
+
+def test_pure_modeling_module_is_dependency_lazy_and_fails_closed_without_numpy():
+    code = "\n".join(
+        [
+            "import json, sys",
+            "sys.path.insert(0, %r)" % str(PACKAGE_ROOT),
+            "BANNED = {'bpy', 'bmesh', 'mathutils', 'numpy'}",
+            "class Blocker:",
+            "    def find_spec(self, name, path=None, target=None):",
+            "        if name.split('.')[0] in BANNED:",
+            "            raise ImportError('blocked import: ' + name)",
+            "        return None",
+            "sys.meta_path.insert(0, Blocker())",
+            "from dsh_blender_runtime import pure_modeling",
+            "after_import = sorted(name for name in ('bpy', 'numpy') if name in sys.modules)",
+            "shape = json.loads(pure_modeling.run(json.dumps({'op': 'modeling_shape_help', 'input': {}}).encode('utf-8')).decode('utf-8'))",
+            "spec = {'kind': 'loft', 'sections': []}",
+            "surface = json.loads(pure_modeling.run(json.dumps({'op': 'modeling_surface_spec_normalize', 'input': {'spec': spec}}).encode('utf-8')).decode('utf-8'))",
+            "print(json.dumps({'after_import': after_import, 'shape_ok': shape.get('ok'), 'shape_op': shape.get('op'),",
+            "                  'surface_ok': surface.get('ok'), 'surface_code': (surface.get('failure') or {}).get('code'),",
+            "                  'surface_detail': surface.get('detail', ''), 'bpy_loaded': 'bpy' in sys.modules}))",
+        ]
+    )
+    done = subprocess.run([sys.executable, "-I", "-B", "-c", code], cwd=str(ROOT), capture_output=True, text=True, encoding="utf-8")
+    assert done.returncode == 0, done.stderr
+    payload = json.loads(done.stdout.strip().splitlines()[-1])
+    assert payload["after_import"] == []
+    assert payload["shape_ok"] is True and payload["shape_op"] == "modeling_shape_help"
+    assert payload["surface_ok"] is False and payload["surface_code"] == "unsupported"
+    assert "numpy" in payload["surface_detail"]
+    assert payload["bpy_loaded"] is False

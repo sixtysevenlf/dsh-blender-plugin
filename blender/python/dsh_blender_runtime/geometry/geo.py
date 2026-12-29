@@ -36,7 +36,7 @@
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.2.2"
+__version__ = "2.2.3"
 import math
 import sys
 
@@ -551,29 +551,72 @@ def linear_array(ob, count, offset, name=None):
 
 
 def join(objs, name=None, coll=None, owner=None):
-    """合并成一格网格（**布尔请在 join 之前做** —— join 出的自交网格会让 EXACT 布尔退化）。"""
+    """合并为一个世界坐标网格（**布尔请在 join 之前做**）。
+
+    每个源对象的完整 matrix_world（平移、旋转、非均匀缩放与负行列式绕序）
+    烘焙进顶点，结果对象变换重置为单位阵；材质槽按出现顺序合并并重映射面
+    material_index。旧版丢弃世界变换的行为已移除，不再提供旧语义开关。
+    """
     objs = [o for o in (objs or []) if o is not None]
     if not objs:
         return None
+    bpy.context.view_layer.update()
     bm = bmesh.new()
-    for o in objs:
-        bm.from_mesh(o.data)
-    base = objs[0]
-    for o in objs:
-        if o is not base:
-            try:
-                bpy.data.objects.remove(o, do_unlink=True)
-            except Exception:
-                pass
-    old = base.data
-    me = bpy.data.meshes.new(base.name)
-    bm.to_mesh(me)
+    materials = []
+    slots = {}
+    try:
+        for o in objs:
+            mesh = o.data
+            matrix = o.matrix_world.copy()
+            slot_map = []
+            for mat in mesh.materials:
+                key = mat.as_pointer() if mat is not None else None
+                if key not in slots:
+                    slots[key] = len(materials)
+                    materials.append(mat)
+                slot_map.append(slots[key])
+            vert_start, face_start = len(bm.verts), len(bm.faces)
+            bm.from_mesh(mesh)
+            bm.verts.ensure_lookup_table()
+            bm.faces.ensure_lookup_table()
+            new_verts = [bm.verts[i] for i in range(vert_start, len(bm.verts))]
+            if new_verts:
+                bmesh.ops.transform(bm, matrix=matrix, verts=new_verts)
+            new_faces = [bm.faces[i] for i in range(face_start, len(bm.faces))]
+            if new_faces and matrix.determinant() < 0.0:
+                bmesh.ops.reverse_faces(bm, faces=new_faces)
+            for face in new_faces:
+                idx = int(face.material_index)
+                face.material_index = slot_map[idx] if 0 <= idx < len(slot_map) else (slot_map[0] if slot_map else 0)
+        base = objs[0]
+        old = base.data
+        old_name = base.name
+        me = bpy.data.meshes.new(old_name)
+        bm.to_mesh(me)
+    except Exception:
+        bm.free()
+        raise
     bm.free()
+    for mat in materials:
+        me.materials.append(mat)
+    me.update()
     base.data = me
-    if old.users == 0:
-        bpy.data.meshes.remove(old)
+    base.matrix_world = Matrix.Identity(4)
     if name:
         base.name = str(name)
+    for o in objs:
+        if o is base:
+            continue
+        data = o.data
+        try:
+            bpy.data.objects.remove(o, do_unlink=True)
+        except Exception:
+            pass
+        if data not in (me, old) and data.users == 0:
+            bpy.data.meshes.remove(data)
+    if old.users == 0 and old != me:
+        bpy.data.meshes.remove(old)
+    me.name = str(name) if name else old_name
     own(base, coll or (base.users_collection[0] if base.users_collection else "COL_geo"),
         owner or base.get("dsh.owner"))
     return base

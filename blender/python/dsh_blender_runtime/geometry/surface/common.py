@@ -34,8 +34,6 @@ import os as os
 import sys
 import time
 
-import bpy as bpy
-
 import numpy as np
 
 SURFACE_VERSION = 1

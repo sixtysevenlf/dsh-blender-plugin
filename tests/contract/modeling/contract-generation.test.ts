@@ -138,6 +138,9 @@ const countsOf = (actions: Action[]) => ({
   total: actions.length,
   hostLocal: actions.filter((a) => a.owner === 'H' && a.tier === 'host-local').length,
   blenderSession: actions.filter((a) => a.owner === 'P' && a.tier === 'blender-session').length,
+  ...(actions.some((a) => a.owner === 'C')
+    ? { pureCompute: actions.filter((a) => a.owner === 'C' && a.tier === 'pure-compute').length }
+    : {}),
 })
 const words = (text: string) => text.split(' ')
 const pairs = (text: string) => text.split(' ').map((entry) => entry.split(':'))
@@ -506,6 +509,7 @@ describe('modeling contract generation', () => {
 
     const pyContent = contentOf(files, P.pythonRegistry)
     eq(/^def\s/m.test(pyContent), false)
+    expect(pyContent.trimEnd().split('\n').length).toBeLessThanOrEqual(1000)
     const pyActions = obj(trailingJsonAssignment(pyContent, E.pythonActions), 'python')
     const pActions = actions.filter((action) => action.owner === 'P')
     eq(
