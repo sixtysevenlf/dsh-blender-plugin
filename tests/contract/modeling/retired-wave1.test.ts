@@ -11,7 +11,6 @@ import { MODELING_OP_POLICY } from '../../../shared/protocol/op-policy.generated
 import { MODELING_CATALOG } from '../../../runtime/catalog/data.generated.js'
 import { pkgPath } from '../../helpers/pkg.js'
 
-type JsonRecord = Record<string, unknown>
 type InventoryRow = {
   id: string
   channel: string
