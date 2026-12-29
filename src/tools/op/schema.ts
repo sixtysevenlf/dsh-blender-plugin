@@ -5,7 +5,7 @@ export type Args = ToolArgs<typeof TOOL_NAME>
 export type Output = ToolOutput<typeof TOOL_NAME>
 
 export const DESCRIPTION = describePlan(
-  '场景操作需就绪的 GUI 会话。catalog 和支持的 dry_run 不会启动 Blender。',
+  '场景操作需就绪的 GUI 会话。catalog 和受支持的 args.dry_run=true 不需要会话，也不会启动 Blender。',
 )
 
 function describePlan(usage: string) {
