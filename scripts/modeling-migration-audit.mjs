@@ -26,7 +26,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-export const SCRIPT_VERSION = '1.0.0'
+export const SCRIPT_VERSION = '1.1.0'
 
 const FILES = {
   inventory: 'tests/fixtures/modeling/legacy-operator-inventory.json',
@@ -44,6 +44,17 @@ const FILES = {
   recipesInit: 'blender/python/dsh_blender_runtime/modeling/recipes/__init__.py',
   recipeIntegrationTest: 'tests/integration/blender/modeling/first_party_recipes.py',
   recipeUnitTest: 'tests/unit/python/test_modeling_no_private_bypass.py',
+  recipePlugin: 'src/plugin.ts',
+  recipeDiscovery: 'src/modeling/operators/discovery.ts',
+  recipeTransport: 'src/modeling/operators/recipe-transport.ts',
+  recipeToolExecute: 'src/tools/op/execute.ts',
+  recipeDispatcherModeling: 'runtime/core/dispatcher/modeling.ts',
+  recipeDispatcherRecipe: 'runtime/core/dispatcher/recipe.ts',
+  recipeEntry: 'blender/python/dsh_blender_runtime/modeling/recipes/entry.py',
+  recipeCommon: 'blender/python/dsh_blender_runtime/modeling/recipes/common.py',
+  recipeKernelTransportTest: 'tests/integration/js/modeling/kernel-transport.test.ts',
+  recipeTransportTest: 'tests/integration/js/modeling/recipe-transport.test.ts',
+  recipeEntryTest: 'tests/integration/blender/modeling/recipe_entry.py',
   catalogUsabilityTest: 'tests/contract/modeling/catalog-usability.test.ts',
   catalogHelpSmoke: 'tests/integration/blender/modeling/catalog_help_smoke.py',
   auditDoc: 'docs/modeling/operator-retirement-audit.md',
@@ -99,6 +110,155 @@ const BLOCKERS = new Set([
   'gui_viewport_dependency',
   'selftest_helper',
 ])
+const LOCKED_RECIPE_NAMES = [
+  'blockout_base',
+  'blockout_batch',
+  'shape_revolve',
+  'plan_build',
+  'pipe_run',
+]
+const RECIPE_BINDING_ENTRY_APIS = {
+  blockout_base: 'geometry.blockout.base',
+  blockout_batch: 'geometry.blockout.batch',
+  shape_revolve: 'geometry.shapegen.revolve',
+  plan_build: 'workflow.plan.build',
+  pipe_run: 'workflow.pipeline.run',
+}
+const RECIPE_BINDING_LEGACY_IDS = {
+  blockout_base: 'plan.blockout_base',
+  blockout_batch: 'plan.blockout_batch',
+  shape_revolve: 'plan.shape_revolve',
+  plan_build: 'plan.plan_build',
+  pipe_run: 'plan.pipe_run',
+}
+const RECIPE_BINDING_TEST_FILES = [
+  'tests/integration/js/modeling/kernel-transport.test.ts',
+  'tests/integration/js/modeling/recipe-transport.test.ts',
+  'tests/integration/blender/modeling/recipe_entry.py',
+]
+const RECIPE_BINDING_LINK_SPECS = [
+  {
+    link: 'plugin_apply',
+    file: 'src/plugin.ts',
+    markers: [
+      "import { createRecipeTransport } from './modeling/operators/recipe-transport.js'",
+      "import { composeOperatorSurface } from './modeling/operators/discovery.js'",
+      'composeOperatorSurface(',
+      'createRecipeTransport(binding, workflow)',
+    ],
+    extra: (text) =>
+      /composeOperatorSurface\([\s\S]{0,400}?createRecipeTransport\(binding,\s*workflow\)/.test(
+        text,
+      )
+        ? true
+        : 'composeOperatorSurface does not receive createRecipeTransport(binding, workflow)',
+  },
+  {
+    link: 'compose_operator_surface',
+    file: 'src/modeling/operators/discovery.ts',
+    markers: [
+      'export function composeOperatorSurface(',
+      "recipe?: ModelingOpBinding['recipe']",
+      '...(recipe ? { recipe } : {})',
+    ],
+  },
+  {
+    link: 'recipe_transport',
+    file: 'src/modeling/operators/recipe-transport.ts',
+    markers: [
+      'export const RECIPE_NAMES = [',
+      'export function createRecipeTransport(',
+      "path: '/act'",
+      'py: true',
+      "write_scope: 'exclusive'",
+      'withSupervisedModelingCall(',
+      'modeling: { version: 1, recipe, input }',
+      'workflow.recipeActions(',
+    ],
+    extra: (text) =>
+      JSON.stringify(parseQuotedList(text, /export const RECIPE_NAMES = \[([\s\S]*?)\]/)) ===
+      JSON.stringify(LOCKED_RECIPE_NAMES)
+        ? true
+        : 'RECIPE_NAMES does not match the five locked plan names',
+  },
+  {
+    link: 'tool_execute_route',
+    file: 'src/tools/op/execute.ts',
+    markers: [
+      'function routeRecipeOp(',
+      'const recipe = dispatch.modeling.recipe',
+      'recipe.recipes.includes(recipeOp)',
+      'recipe.invoke(',
+    ],
+  },
+  {
+    link: 'gateway_modeling_recipe',
+    file: 'runtime/core/dispatcher/modeling.ts',
+    markers: [
+      'function recipeModelingRequest(',
+      'hasRecipeField(payload)',
+      'validateRecipeRequest(payload)',
+      'request.recipe === true',
+      'isLockedRecipe(request.op)',
+      'recipeInstruction(',
+    ],
+  },
+  {
+    link: 'gateway_recipe_envelope',
+    file: 'runtime/core/dispatcher/recipe.ts',
+    markers: [
+      'export const LOCKED_RECIPES = [',
+      'export function validateRecipeRequest(',
+      'export function recipeInstruction(',
+      'from dsh_blender_runtime.modeling.recipes import entry as _dsh_recipe_entry',
+      '_dsh_recipe_entry.execute(',
+      "'recipe write requires py:true and write_scope:exclusive'",
+    ],
+    extra: (text) =>
+      JSON.stringify(parseQuotedList(text, /export const LOCKED_RECIPES = \[([\s\S]*?)\]/)) ===
+      JSON.stringify(LOCKED_RECIPE_NAMES)
+        ? true
+        : 'LOCKED_RECIPES does not match the five locked plan names',
+  },
+  {
+    link: 'python_recipe_entry',
+    file: 'blender/python/dsh_blender_runtime/modeling/recipes/entry.py',
+    markers: [
+      'LOCKED_RECIPES = (',
+      '_RECIPES = {',
+      'from .common import bound_recipe_call',
+      'with bound_recipe_call(normalized):',
+      'normalized = common.normalize_context(context)',
+      '_call_actual_api(address, api_op, data)',
+      'if op not in _RECIPES:',
+    ],
+    extra: (text) => {
+      const locked = parseQuotedList(text, /LOCKED_RECIPES = \(([\s\S]*?)\)/)
+      if (JSON.stringify(locked) !== JSON.stringify(LOCKED_RECIPE_NAMES))
+        return 'entry LOCKED_RECIPES does not match the five locked plan names'
+      const map = parsePythonRecipeMap(text)
+      if (!map) return 'entry _RECIPES map is missing'
+      const names = Object.keys(map)
+      if (JSON.stringify(names) !== JSON.stringify(LOCKED_RECIPE_NAMES))
+        return 'entry _RECIPES keys do not match the five locked plan names'
+      for (const name of LOCKED_RECIPE_NAMES) {
+        if (map[name] !== RECIPE_BINDING_ENTRY_APIS[name])
+          return 'entry _RECIPES.' + name + ' does not map to ' + RECIPE_BINDING_ENTRY_APIS[name]
+      }
+      return true
+    },
+  },
+  {
+    link: 'python_bound_context',
+    file: 'blender/python/dsh_blender_runtime/modeling/recipes/common.py',
+    markers: [
+      'def bound_recipe_call(context):',
+      'def normalize_context(context):',
+      'contextvars.ContextVar',
+      'nested recipe calls are forbidden',
+    ],
+  },
+]
 
 /* ------------------------------------------------------------ io */
 
@@ -1924,20 +2084,102 @@ function parsePlanCatalog(text) {
   }
   return families
 }
-function productionRecipeBindingPresent() {
-  const walk = (dir) => {
-    for (const entry of fs.readdirSync(abs(dir), { withFileTypes: true })) {
-      const relative = dir + '/' + entry.name
-      if (entry.isDirectory()) {
-        if (relative === 'blender/python/dsh_blender_runtime/modeling/recipes') continue
-        if (walk(relative)) return true
-      } else if (entry.name.endsWith('.py')) {
-        if (/\bbound_recipe_call\s*\(/.test(readText(relative))) return true
+function parseQuotedList(text, pattern) {
+  const match = pattern.exec(text || '')
+  if (!match) return null
+  return [...match[1].matchAll(/["']([a-z0-9_]+)["']/g)].map((row) => row[1])
+}
+function parsePythonRecipeMap(text) {
+  const match = /_RECIPES = \{([\s\S]*?)\n\}/.exec(text || '')
+  if (!match) return null
+  const map = {}
+  for (const row of match[1].matchAll(/"([a-z0-9_]+)":\s*\("([^"]+)",\s*"([^"]+)"\)/g))
+    map[row[1]] = row[2] + '.' + row[3]
+  return map
+}
+function readRecipeBindingTexts() {
+  const files = [
+    ...new Set([
+      ...RECIPE_BINDING_LINK_SPECS.map((spec) => spec.file),
+      ...RECIPE_BINDING_TEST_FILES,
+    ]),
+  ]
+  const texts = {}
+  for (const file of files) if (fs.existsSync(abs(file))) texts[file] = readText(file)
+  return texts
+}
+/** Static per-link and per-name check of the real recipe production binding chain. */
+export function inspectRecipeProductionBinding(texts = {}) {
+  const source = texts && typeof texts === 'object' ? texts : {}
+  const problems = []
+  const chain = []
+  for (const spec of RECIPE_BINDING_LINK_SPECS) {
+    const text = typeof source[spec.file] === 'string' ? source[spec.file] : null
+    let verified = text !== null
+    if (text === null) problems.push(spec.link + ': missing file ' + spec.file)
+    for (const marker of spec.markers) {
+      if (text === null || !text.includes(marker)) {
+        verified = false
+        problems.push(spec.link + ': ' + spec.file + ' missing marker ' + marker)
       }
     }
-    return false
+    if (verified && typeof spec.extra === 'function') {
+      const extra = spec.extra(text)
+      if (extra !== true) {
+        verified = false
+        problems.push(spec.link + ': ' + extra)
+      }
+    }
+    chain.push({ link: spec.link, file: spec.file, verified, markers: [...spec.markers] })
   }
-  return walk('blender/python/dsh_blender_runtime')
+  const chainVerified = chain.every((row) => row.verified)
+  const hostText =
+    typeof source[FILES.recipeTransport] === 'string' ? source[FILES.recipeTransport] : ''
+  const gatewayText =
+    typeof source[FILES.recipeDispatcherRecipe] === 'string'
+      ? source[FILES.recipeDispatcherRecipe]
+      : ''
+  const entryText = typeof source[FILES.recipeEntry] === 'string' ? source[FILES.recipeEntry] : ''
+  const hostNames = parseQuotedList(hostText, /export const RECIPE_NAMES = \[([\s\S]*?)\]/)
+  const gatewayNames = parseQuotedList(gatewayText, /export const LOCKED_RECIPES = \[([\s\S]*?)\]/)
+  const pythonLocked = parseQuotedList(entryText, /LOCKED_RECIPES = \(([\s\S]*?)\)/)
+  const pythonMap = parsePythonRecipeMap(entryText)
+  const names = LOCKED_RECIPE_NAMES.map((name) => {
+    const tests = RECIPE_BINDING_TEST_FILES.filter(
+      (file) => typeof source[file] === 'string' && source[file].includes(name),
+    )
+    const testsOk = RECIPE_BINDING_TEST_FILES.every((file) => tests.includes(file))
+    if (!testsOk)
+      problems.push('test evidence for ' + name + ' must appear in all three recipe test files')
+    const hostLocked = Boolean(
+      hostNames && gatewayNames && hostNames.includes(name) && gatewayNames.includes(name),
+    )
+    const entryLocked = Boolean(
+      pythonLocked &&
+      pythonMap &&
+      pythonLocked.includes(name) &&
+      pythonMap[name] === RECIPE_BINDING_ENTRY_APIS[name],
+    )
+    return {
+      name,
+      legacy_id: RECIPE_BINDING_LEGACY_IDS[name],
+      host_locked: hostLocked,
+      entry_api: RECIPE_BINDING_ENTRY_APIS[name],
+      entry_locked: entryLocked,
+      bound: chainVerified && hostLocked && entryLocked && testsOk,
+      runtime_executed: false,
+      tests,
+    }
+  })
+  const verified = problems.length === 0 && chainVerified && names.every((row) => row.bound)
+  return {
+    verified,
+    evidence_kind: 'static_wiring_with_test_references',
+    runtime_executed: false,
+    chain,
+    names,
+    problems,
+  }
 }
 function behaviorTestFiles() {
   const files = []
@@ -1980,7 +2222,11 @@ export function computeAudit() {
     recipesInit.includes('OP_PLAN_BUILD')
   const recipeTestsPresent =
     fs.existsSync(abs(FILES.recipeIntegrationTest)) && fs.existsSync(abs(FILES.recipeUnitTest))
-  const recipeProductionBindingPresent = productionRecipeBindingPresent()
+  const recipeProductionBinding = inspectRecipeProductionBinding(readRecipeBindingTexts())
+  const recipeProductionBindingPresent = recipeProductionBinding.verified
+  const boundRecipeLegacyIds = new Set(
+    recipeProductionBinding.names.filter((row) => row.bound).map((row) => row.legacy_id),
+  )
   const catalogUsabilityPresent = fs.existsSync(abs(FILES.catalogUsabilityTest))
   const helpSmokePresent = fs.existsSync(abs(FILES.catalogHelpSmoke))
   const productionGaps = {
@@ -1989,6 +2235,7 @@ export function computeAudit() {
     recipe_production_caller_binding_present: recipeProductionBindingPresent,
     recipe_production_caller_binding_missing:
       recipeAdapterPresent && recipeTestsPresent && !recipeProductionBindingPresent,
+    recipe_production_binding: recipeProductionBinding,
     catalog_usability_test_present: catalogUsabilityPresent,
     catalog_help_smoke_present: helpSmokePresent,
     help_actual_smoke_missing: catalogUsabilityPresent && !helpSmokePresent,
@@ -2190,11 +2437,11 @@ export function computeAudit() {
     }
     for (const extra of mapping.extra) {
       if (!BLOCKERS.has(extra)) throw new Error(id + ' uses unknown blocker ' + extra)
-      if (
-        extra === 'recipe_production_caller_binding_missing_8_8' &&
-        !productionGaps.recipe_production_caller_binding_missing
-      )
+      if (extra === 'recipe_production_caller_binding_missing_8_8') {
+        if (boundRecipeLegacyIds.has(id)) continue
+        if (!blockers.includes(extra)) blockers.push(extra)
         continue
+      }
       if (extra === 'help_actual_smoke_missing_8_9' && !productionGaps.help_actual_smoke_missing)
         continue
       if (!blockers.includes(extra)) blockers.push(extra)
@@ -2241,9 +2488,25 @@ export function computeAudit() {
             .join('、'),
       )
     }
+    const boundRecipe = recipeProductionBinding.names.find(
+      (row) => row.legacy_id === id && row.bound,
+    )
+    if (boundRecipe) {
+      gapNotes.push(
+        '受信 recipe 生产绑定静态链已覆盖五个已锁定首方计划名之一 ' +
+          boundRecipe.name +
+          '（固定入口 ' +
+          boundRecipe.entry_api +
+          '）；本审计未执行运行时证明，六项验收、调用者迁移与批准仍缺',
+      )
+    }
     if (blockers.includes('recipe_production_caller_binding_missing_8_8')) {
       gapNotes.push(
-        '8.8 配方适配器与测试已存在，但生产调用者尚未绑定受信 recipe 上下文（bound_recipe_call 仅在测试中出现），生产入口仍回退旧路径',
+        recipeProductionBinding.verified
+          ? '受信 recipe 生产绑定仅覆盖五个已锁定首方计划名（blockout_base、blockout_batch、shape_revolve、plan_build、pipe_run）；本项不在该五个绑定名内，车辆/装配/其它调用者的生产绑定仍未迁移'
+          : '生产 recipe 绑定链未通过逐环核对（' +
+              recipeProductionBinding.problems.join('；') +
+              '）',
       )
     }
     if (blockers.includes('help_actual_smoke_missing_8_9')) {
@@ -2356,6 +2619,17 @@ export function computeAudit() {
     FILES.recipesInit,
     FILES.recipeIntegrationTest,
     FILES.recipeUnitTest,
+    FILES.recipePlugin,
+    FILES.recipeDiscovery,
+    FILES.recipeTransport,
+    FILES.recipeToolExecute,
+    FILES.recipeDispatcherModeling,
+    FILES.recipeDispatcherRecipe,
+    FILES.recipeEntry,
+    FILES.recipeCommon,
+    FILES.recipeKernelTransportTest,
+    FILES.recipeTransportTest,
+    FILES.recipeEntryTest,
     FILES.catalogUsabilityTest,
     FILES.catalogHelpSmoke,
   ]
@@ -2518,12 +2792,20 @@ function renderAuditDoc(audit) {
       ' |',
   )
   const gaps = audit.baseline.production_gaps || {}
+  const recipeBinding = gaps.recipe_production_binding || {
+    verified: false,
+    evidence_kind: 'static_wiring_with_test_references',
+    runtime_executed: false,
+    chain: [],
+    names: [],
+    problems: ['recipe_production_binding missing'],
+  }
   lines.push(
     '| 生产缺口 | 8.8 配方适配器 ' +
       (gaps.recipe_adapter_present ? '已存在' : '缺失') +
       '；配方测试 ' +
       (gaps.recipe_tests_present ? '已存在' : '缺失') +
-      '；生产 caller 绑定 ' +
+      '；生产 caller 绑定（五个锁定首方计划名静态接线）' +
       (gaps.recipe_production_caller_binding_present ? '已存在' : '缺失') +
       '；8.9 catalog-usability 测试 ' +
       (gaps.catalog_usability_test_present ? '已存在' : '缺失') +
@@ -2531,6 +2813,58 @@ function renderAuditDoc(audit) {
       (gaps.catalog_help_smoke_present ? '已存在' : '缺失') +
       ' |',
   )
+  lines.push('')
+  lines.push('### 受信 recipe 生产绑定（静态逐环核对）')
+  lines.push('')
+  lines.push(
+    '本审计只核对仓库内的固定生产接线与测试引用，不执行运行时、Blender、模型或网络调用；静态绑定不代表实际实跑或逐项替代验收通过。五个锁定首方计划名分别记录；未迁移车辆/装配/其它调用者仍保持阻断。',
+  )
+  lines.push('')
+  lines.push('| 链路 | 文件 | 核对 | 标记数 |')
+  lines.push('| --- | --- | --- | ---: |')
+  for (const row of recipeBinding.chain) {
+    lines.push(
+      '| ' +
+        code(row.link) +
+        ' | ' +
+        code(row.file) +
+        ' | ' +
+        (row.verified ? '通过' : '失败') +
+        ' | ' +
+        row.markers.length +
+        ' |',
+    )
+  }
+  lines.push('')
+  lines.push(
+    '| 计划名 | 旧项 | Host 锁定 | 固定 API 入口 | 入口锁定 | 静态绑定 | 运行时执行 | 测试引用（仅引用，未在本审计执行） |',
+  )
+  lines.push('| --- | --- | --- | --- | --- | --- | --- | --- |')
+  for (const row of recipeBinding.names) {
+    lines.push(
+      '| ' +
+        code(row.name) +
+        ' | ' +
+        code(row.legacy_id) +
+        ' | ' +
+        (row.host_locked ? '是' : '否') +
+        ' | ' +
+        code(row.entry_api) +
+        ' | ' +
+        (row.entry_locked ? '是' : '否') +
+        ' | ' +
+        (row.bound ? '已绑定' : '未绑定') +
+        ' | ' +
+        (row.runtime_executed ? '是' : '否') +
+        ' | ' +
+        codeList(row.tests) +
+        ' |',
+    )
+  }
+  if (recipeBinding.problems.length) {
+    lines.push('')
+    lines.push('绑定链问题：' + cell(recipeBinding.problems.join('；')))
+  }
   lines.push('')
   lines.push('### 来源指纹（SHA-256）')
   lines.push('')
@@ -2701,11 +3035,11 @@ function renderAuditDoc(audit) {
       (gaps.recipe_adapter_present && gaps.recipe_tests_present
         ? '与配方测试已存在'
         : '或配方测试缺失') +
-      '，生产 caller 绑定 ' +
-      code('bound_recipe_call') +
-      ' ' +
-      (gaps.recipe_production_caller_binding_present ? '已存在' : '缺失（生产入口仍回退旧路径）') +
-      '；' +
+      '，生产 caller 绑定（五个已锁定首方计划名静态逐环核对）' +
+      (gaps.recipe_production_caller_binding_present
+        ? '已存在，仅表示固定接线与测试引用齐备，不执行运行时实跑'
+        : '缺失（' + recipeBinding.problems.join('；') + '）') +
+      '；未迁移车辆/装配/其它调用者仍保持阻断；' +
       code('catalog-usability.test.ts') +
       ' ' +
       (gaps.catalog_usability_test_present ? '已存在' : '缺失') +
@@ -2847,6 +3181,11 @@ export function check() {
       legacy_removed: audit.legacy_retention.removed,
       recipe_production_caller_binding_missing:
         audit.baseline.production_gaps.recipe_production_caller_binding_missing,
+      recipe_production_binding_verified:
+        audit.baseline.production_gaps.recipe_production_binding.verified,
+      recipe_binding_names: audit.baseline.production_gaps.recipe_production_binding.names.map(
+        (row) => row.name,
+      ),
       help_actual_smoke_missing: audit.baseline.production_gaps.help_actual_smoke_missing,
     },
   }
