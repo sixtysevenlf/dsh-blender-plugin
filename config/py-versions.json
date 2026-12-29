@@ -34,8 +34,8 @@
       "sha256": "80304998ae6bc1d59a0305c47dede9f262ba2e6e9bc2eb2bb2b0bb3f841b3cab"
     },
     "deliver": {
-      "version": "3.0.4",
-      "sha256": "bcb984090ba6a4a361d74af31de2fe1d6978a5d24adc813d8e98e92e81fbd977"
+      "version": "3.0.5",
+      "sha256": "e539701f45fa607d02b6f4053393af928fec9d7028b7d310360fa2a085fc57ac"
     },
     "engine": {
       "version": "1.0.1",
@@ -50,8 +50,8 @@
       "sha256": "62de31c6cc660127941637c9503c6ba7af70917b23b26db5a6c8732e60a27874"
     },
     "gate": {
-      "version": "3.0.3",
-      "sha256": "029e41aff8273035ea44718112dda7372d2ffbf5325fae84481d70924ff13d31"
+      "version": "3.0.4",
+      "sha256": "72f90af1909b4a51dd603e4cbc05c192dc0efe3ae70d3042d48ebc8af4b35b10"
     },
     "generator": {
       "version": "2.0.1",
@@ -170,8 +170,8 @@
       "sha256": "4c90eb8788e36dd236f16be176e18d9d731a1590d45f5406e885d888c1300cf5"
     },
     "visualreport": {
-      "version": "3.0.5",
-      "sha256": "5dd1aa6fc951dc11e217282c51e7ef0dff56229bdbeb2c81c1e1cb6eda62b24d"
+      "version": "3.0.6",
+      "sha256": "cdc0e992e2071efdf08a5df129ad36cd1b22f3758a4b8c8bb3177f60da57c394"
     },
     "worker": {
       "version": "1.2.3",

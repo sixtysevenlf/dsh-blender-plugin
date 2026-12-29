@@ -2,7 +2,7 @@
 // Source: contracts/source/catalog.json + contracts/derived/ops.json
 // Regenerate: node scripts/gen-offline-help.mjs
 // catalog-sha256: 65bf9cb75e68db72d22d9a07984a95af163e8ccd5b4c7216d744e9dd34baffdf
-// ops-sha256: 9da3eba1b242285be26e0d8d45b224328173a553804f445ce94829aa0883046c
+// ops-sha256: 5a740affe035dbc8ae1a1031532c5577ebe45450a5aeed96ce47ce1916c76252
 
 export interface OfflineHelpOp {
   readonly name: string
@@ -174,7 +174,10 @@ export const OFFLINE_HELP_FAMILIES: readonly OfflineHelpFamily[] = [
         signature:
           '(dir=None, objects=None, scope=None, name="model", fmt="obj", normalize=True, target_half_extent=1.0, per_part_materials=True, manifest=True, units_note=True, include_hidden=False, require_gate=False, gate_spec=None, gate_preset=None, gate_overrides=None, force_gate=False, gate_reason="")',
       },
-      { name: 'deliver_verify', signature: '(path_or_dir=None, manifest="auto")' },
+      {
+        name: 'deliver_verify',
+        signature: '(path_or_dir=None, manifest="auto", external_checks=None, required_files=None)',
+      },
       { name: 'deliver_help', signature: '()' },
     ],
   },
@@ -253,18 +256,18 @@ export const OFFLINE_HELP_FAMILIES: readonly OfflineHelpFamily[] = [
       'op="gate_plan", args={spec_path:"D:/proj/gate.json"} → op="gate_run", args={spec_path:"D:/proj/gate.json", out_json:"D:/proj/gate_out.json"}；或 op="gate_run", args={preset:"assembly"}',
     key: 'verdict **三态**（pass/fail/degraded），**ok 只在 pass 时为 true**（degraded 不等于通过）；preflight=开工体检卡；checkpoint=拓扑改动前文件级回退点；deliver=先过门再导出（不过不写盘）；spec 支持 .json / .py / 内联 dict / preset',
     ops: [
-      { name: 'gate_plan', signature: '(spec=None, spec_path=None, preset=None)' },
+      { name: 'gate_plan', signature: '(spec=None, spec_path=None, preset=None, overrides=None)' },
       {
         name: 'gate_run',
         signature:
-          '(spec=None, spec_path=None, preset=None, detail=False, out_json=None, stop_on_fail=False, overrides=None)',
+          '(spec=None, spec_path=None, preset=None, detail=False, out_json=None, stop_on_fail=False, overrides=None, scope_lock=None, lock=None)',
       },
       { name: 'gate_preflight', signature: '()' },
       { name: 'gate_checkpoint', signature: '(label=None, note="")' },
       {
         name: 'gate_deliver',
         signature:
-          '(dir=None, objects=None, scope=None, name="model", fmt="obj", spec=None, spec_path=None, preset=None, overrides=None, allow_degraded=False, force=False, reason="", verify=True, **kw)',
+          '(dir=None, objects=None, scope=None, name="model", fmt="obj", spec=None, spec_path=None, preset=None, overrides=None, allow_degraded=False, force=False, reason="", verify=True, scope_lock=None, lock=None, **kw)',
       },
       { name: 'gate_selftest', signature: '()' },
       { name: 'gate_help', signature: '()' },
