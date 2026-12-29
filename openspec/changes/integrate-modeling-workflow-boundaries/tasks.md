@@ -334,6 +334,11 @@
   - Out: 不强启试用，不把声明目标当实测版本，不调整对端配置和旧兼容预设，不动正式知识正文、主流程审批和历史回放。
   - Verify: node node_modules/vitest/vitest.mjs run tests/integration/js/modeling/alpha3-workflow.test.ts tests/integration/js/modeling/activation.test.ts tests/unit/js/contract/docs-bilingual.test.ts 和 node scripts/check-doc-paths.mjs --enforce 退出 0，隔离运行两端帮助和批次验收。
 
+- [ ] 1.67 保留 dev 现有诊断与 Alpha 3 后台作业的合并结果
+  - Scope: config/function-budget-allowlist.json（仅移除合并后已不超行的 buildHeadlessReceipt）、docs/modeling/operator-retirement-audit.md、tests/fixtures/modeling/operator-retirement.json
+  - Out: 仅用原生成器同步合并后的来源指纹和引用。不删除已有诊断、日志和 Bridge 更新，不改审批、迁移决定、质量标准、历史样本或测试阈值，不新增豁免。
+  - Verify: node scripts/check-function-budget.mjs、node scripts/modeling-migration-audit.mjs --check、node scripts/gen.mjs --check 和 node tests/e2e/headless-script-failure.mjs 均退出 0。确认远端 dev 与已验收的 Alpha 3 均为待推送提交的祖先。
+
 ## Workflow follow-up
 
 - 原变更 `rebuild-agent-modeling-workflow` 的 4.0、4.3 任务描述保持有效；原 4.0 此次仅由集成 owner 扩展 `scripts/gen/python-registry.mjs`、`tests/contract/modeling/contract-generation.test.ts`、`tests/fixtures/modeling/contract-generation.json`，严格验证 `contracts/source/python.json` 新的 `target.internalDomains=['modeling']`，不增加旧可寻址域，单独登记生成的 `INTERNAL_DOMAINS`，保留旧基线摘要 `06ae144` 并独立复算开发后完整空集摘要，禁止删掉任何原对照，只有此次内容影响的 Python registry 变化；原 4.3 写现有范围内的 `contracts/source/python.json`、注册表和 Python 包、测试、`pyproject.toml`，仍由集成 owner 统一生成。
