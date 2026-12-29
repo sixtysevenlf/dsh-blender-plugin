@@ -290,7 +290,7 @@
   - Verify: python -m pytest -q tests/unit/python/test_modeling_batch.py 与 node scripts/modeling-bpy-fixture.mjs tests/integration/blender/modeling/headless_batch.py 退出 0。真实空场景下创建、可调效果、求值复查、固化和新文件输出均可核对，错误及越权不输出成品。
 
 - [ ] 1.58 将受控批次连接到 blender_run 正式后台队列
-  - Scope: src/tools/run/{index,batch,schema,execute,presenter}.ts、src/modeling/operators/headless-batch.ts、src/tools/index.ts、src/plugin.ts、src/plugin-surfaces.ts、src/contracts/exec-context.ts、src/modeling/rollout.ts、tests/unit/js/modeling/headless-batch.test.ts、tests/integration/js/modeling/headless-batch.test.ts
+  - Scope: blender/python/dsh_blender_runtime/modeling/actions/batch_entry.py、src/tools/run/{index,batch,schema,execute,presenter}.ts、src/modeling/operators/headless-batch.ts、src/tools/index.ts、src/plugin.ts、src/plugin-surfaces.ts、src/contracts/exec-context.ts、src/modeling/rollout.ts、tests/unit/js/modeling/headless-batch.test.ts、tests/integration/js/modeling/headless-batch.test.ts
   - Out: 不增加工具、op 枚举或路由，不以用户输入决定身份或绕过开关，保留旧脚本、渲染和可见 GUI 边界，不更改已批准回放协议。
   - Verify: node node_modules/vitest/vitest.mjs run tests/unit/js/modeling/headless-batch.test.ts 退出 0。正式归档经受控调用创建工厂场景并回读对象，验证无 GUI、禁用、无身份、未知动作、脚本注入、异常、只读回执及不覆盖源文件。
 
