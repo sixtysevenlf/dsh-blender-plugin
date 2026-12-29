@@ -101,15 +101,11 @@ DSH Web and DSH Desktop share this core and differ only in thin adapters: profil
 the read-only transport and view mount (`src/surfaces/web/modeling-tasks.ts`), and the trusted
 user-decision source (`src/modeling/tasks/host-user-source-web.ts` and
 `host-user-source-desktop.ts`, both currently `unavailable` so high-risk exemptions stay blocked).
-Evaluation observations and verdicts are kept separate from task delivery state; a pass does not
-complete a task or release delivery. `contracts/source/modeling.json` is the single declaration
-source and `scripts/gen.mjs` is the only generation entry — generated projections are never
-hand-edited, and the declared count (30 actions) is not a runtime registration count: 29 actions
-(8 host-local, 21 blender-session) are wired at runtime while `modeling_box_create` remains
-declaration-only. The formal replay is not finished, legacy operators are not approved for
-retirement, and the desktop read-only UI is not verified yet. See
-[docs/modeling/architecture.md](modeling/architecture.md) for the full boundaries, receipt and
-evidence versions, real-Blender validation and degradation rules.
+Keep geometry observations, quality verdicts and task completion separate. A completed task may still have a blocked delivery gate.
+The integration owner generates the projections from `contracts/source/modeling.json` with `node scripts/gen.mjs`. Never hand-edit them.
+The 62 actions (8 H + 48 P + 6 C) cover eight local ledger operations, 48 scene operations and six fixed computations. Slice 8.3 includes `modeling_box_create`.
+`blender_op` exposes only installed and enabled actions. `op=catalog` with `args={"family":"modeling"}` lists the current set. The five guarded recipe names retain their plan interface under slice 8.8.
+The formal replay and visible Desktop acceptance remain open. No operator retirement has been approved. See [modeling architecture](modeling/architecture.md) for receipt versions, evidence, validation and recovery.
 
 ## 3. Backend runtime (runtime/, built to lib/)
 
