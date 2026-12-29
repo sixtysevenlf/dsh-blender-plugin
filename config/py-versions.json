@@ -18,8 +18,8 @@
       "sha256": "eff2866574ad05f36517bacb4bee26873163df178eac8ad66ed7f942a842f035"
     },
     "blockout": {
-      "version": "3.0.7",
-      "sha256": "300f75f77c3207d3960db824266843a40109776a3b7ddcb29921e6ea7522be5b"
+      "version": "3.0.8",
+      "sha256": "95814df5cf531df304141ba9e52c7f7e97e5b6e42dd695b03c0d3cf0f637b819"
     },
     "calib": {
       "version": "2.1.1",
@@ -102,8 +102,8 @@
       "sha256": "c1e9ef3a9384254bebd5650eb1d80721906593fbaaede79dc867d18fe0c2ea13"
     },
     "pipeline": {
-      "version": "2.1.3",
-      "sha256": "6d52c59bdf07dbdf990a0eaaf552d278332df22c4ac789128b4bed9a41efea8e"
+      "version": "2.1.4",
+      "sha256": "0ba8f848d5d7e7ce1e51ef973f43953db0c8ff570fa3508875a7a648ba844cd6"
     },
     "plan": {
       "version": "2.1.3",
