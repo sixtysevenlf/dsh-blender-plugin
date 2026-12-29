@@ -7,12 +7,15 @@ residual localization, same-condition before/after iteration and single-agent
 holdout-view review through real PNG files saved and loaded by Blender.
 """
 
+import importlib
 import json
 import os
 import shutil
+import struct
 import sys
 import tempfile
 import time
+import zlib
 from pathlib import Path
 
 import bpy
@@ -21,8 +24,6 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[4]
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / "blender" / "python"))
-
-from dsh_blender_runtime.kernel import offline_bootstrap  # noqa: E402
 
 H, W = 150, 180
 CHECKS, FAILS, NUM = [], [], {}
@@ -59,6 +60,36 @@ def save_png(arr_rgb, path):
     return path
 
 
+def png_with_text_chunk(src, dst, key="Review", value="pixel-identical-copy"):
+    data = Path(src).read_bytes()
+    if not data.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise ValueError("not a PNG file: %s" % src)
+    pos = 8
+    if data[pos + 4:pos + 8] != b"IHDR":
+        raise ValueError("PNG missing IHDR: %s" % src)
+    length = struct.unpack(">I", data[pos:pos + 4])[0]
+    insert_at = pos + 12 + length
+    payload = key.encode("latin-1") + b"\x00" + value.encode("latin-1")
+    chunk = (struct.pack(">I", len(payload)) + b"tEXt" + payload
+             + struct.pack(">I", zlib.crc32(b"tEXt" + payload) & 0xFFFFFFFF))
+    Path(dst).write_bytes(data[:insert_at] + chunk + data[insert_at:])
+    return dst
+
+
+def load_pixels(path):
+    img = bpy.data.images.load(path, check_existing=False)
+    try:
+        w, h, channels = int(img.size[0]), int(img.size[1]), int(img.channels)
+        buf = np.empty(w * h * channels, dtype=np.float32)
+        img.pixels.foreach_get(buf)
+        return buf.copy()
+    finally:
+        try:
+            bpy.data.images.remove(img)
+        except Exception:
+            pass
+
+
 def front_panel(notch=0, dx=0, dy=0):
     a = np.ones((H, W, 3), dtype=np.float32)
     x0, y0, x1, y1 = 40, 30, 135, 112
@@ -66,6 +97,12 @@ def front_panel(notch=0, dx=0, dy=0):
     a[y0 + dy + 24:y0 + dy + 42, x0 + dx + 30:x0 + dx + 48] = 1.0
     if notch:
         a[y1 + dy - notch:y1 + dy, x1 + dx - notch:x1 + dx] = 1.0
+    return a
+
+
+def edge_extra_panel():
+    a = front_panel(dy=2)
+    a[0:2, 0:20] = 0.18
     return a
 
 
@@ -89,6 +126,7 @@ def blank_panel(shade=1.0):
 def main():
     t0 = time.perf_counter()
     work = tempfile.mkdtemp(prefix="visual_review_")
+    offline_bootstrap = importlib.import_module("dsh_blender_runtime.kernel.offline_bootstrap")
     offline_bootstrap.boot([])
     K = sys.modules["dsh_rt_kernel"]
     api = K.api("render.visualreport")
@@ -103,6 +141,9 @@ def main():
     side = save_png(side_panel(), os.path.join(work, "side.png"))
     small = save_png(small_panel(), os.path.join(work, "small.png"))
     blank = save_png(blank_panel(), os.path.join(work, "blank.png"))
+    edge = save_png(edge_extra_panel(), os.path.join(work, "edge_extra.png"))
+    fit_meta = os.path.join(work, "fit_meta.png")
+    png_with_text_chunk(front, fit_meta)
     dup_a = os.path.join(work, "dup_a.png")
     dup_b = os.path.join(work, "dup_b.png")
     shutil.copyfile(side, dup_a)
@@ -114,25 +155,25 @@ def main():
 
     # A. legacy interface remains usable
     h = api("help", {})
-    check("A1 help version=1 and ops unchanged",
+    check("help version=1 and ops unchanged",
           h.get("version") == 1 and set(h.get("ops") or {}) == {"report", "selftest", "help"},
           sorted((h.get("ops") or {}).keys()))
     plain_ok = api("report", {**base, "render": front, "label": "legacy_ok"})
     plain_bad = api("report", {**base, "render": shifted, "label": "legacy_bad"})
-    check("A2 legacy default report still passes matching and fails shifted",
+    check("legacy default report still passes matching and fails shifted",
           plain_ok.get("ok") is True and plain_ok.get("verdict") == "pass"
           and plain_bad.get("ok") is True and plain_bad.get("verdict") == "fail"
           and list(plain_ok.keys())[0] == "verdict",
           {"ok": plain_ok.get("verdict"), "bad": plain_bad.get("verdict")})
-    check("A3 default report has registration disabled",
+    check("default report has registration disabled",
           plain_ok["registration"]["enabled"] is False and plain_ok["review"] is None
           and plain_ok["iteration"] is None)
     try:
         json.dumps(plain_ok, allow_nan=False)
         json.dumps(plain_bad, allow_nan=False)
-        check("A4 legacy results are JSON serializable", True)
+        check("legacy results are JSON serializable", True)
     except Exception as exc:
-        check("A4 legacy results are JSON serializable", False, exc)
+        check("legacy results are JSON serializable", False, exc)
 
     # B. bounded reference registration recovers the measured offset
     reg = api("report", {
@@ -141,12 +182,12 @@ def main():
     })
     row = (reg.get("registration") or {}).get("views", [{}])[0]
     view = (reg.get("views") or [{}])[0]
-    check("B1 registration pass with raw and registered metrics separated",
+    check("registration pass with raw and registered metrics separated",
           reg.get("ok") is True and reg.get("verdict") == "pass"
           and reg["raw_metrics"]["iou_min"] < 0.85 and reg["metrics"]["iou_min"] > 0.99,
           {"raw": reg.get("raw_metrics", {}).get("iou_min"),
            "registered": reg.get("metrics", {}).get("iou_min")})
-    check("B2 measured offset and bounded translation-only correction",
+    check("measured offset and bounded translation-only correction",
           reg["registration"]["transform"] == "translation_only"
           and reg["registration"]["allow_perspective"] is False
           and reg["registration"]["allow_scale"] is False
@@ -154,11 +195,11 @@ def main():
           and row.get("offset_px") == [12, -4] and row.get("correction_px") == [-12, 4]
           and row.get("applied") is True and row.get("bound_hit") is False,
           row)
-    check("B3 view keeps raw_metrics and registration evidence",
+    check("view keeps raw_metrics and registration evidence",
           view.get("raw_metrics", {}).get("iou", 1.0) < 0.85
           and view.get("metrics", {}).get("iou", 0.0) > 0.99
           and view.get("registration", {}).get("offset_px") == [12, -4])
-    check("B4 claimed offset matched measurement", row.get("claim_ok") is True)
+    check("claimed offset matched measurement", row.get("claim_ok") is True)
     NUM["raw_iou"] = round(float(reg["raw_metrics"]["iou_min"]), 4)
     NUM["registered_iou"] = round(float(reg["metrics"]["iou_min"]), 4)
     NUM["measured_offset_px"] = row.get("offset_px")
@@ -169,7 +210,7 @@ def main():
         "registration": {"enabled": True, "max_shift_px": 10},
     })
     brow = (bounded.get("registration") or {}).get("views", [{}])[0]
-    check("B5 registration is bounded: shift 30 with bound 10 clamps at the bound",
+    check("registration is bounded: shift 30 with bound 10 clamps at the bound",
           bounded.get("ok") is True and brow.get("bound_hit") is True
           and brow.get("correction_px") == [-10, 0] and brow.get("applied") is True
           and 0.50 < brow.get("iou_registered", 1.0) < 0.85
@@ -186,7 +227,7 @@ def main():
         "registration": {"enabled": True, "max_shift_px": 16, "claimed_offset_px": [0, 0]},
     })
     lrow = (lie.get("registration") or {}).get("views", [{}])[0]
-    check("B6 claimed offset [0,0] is not trusted; measured [12,-4] degrades",
+    check("claimed offset [0,0] is not trusted; measured [12,-4] degrades",
           lie.get("ok") is True and lie.get("verdict") == "degraded"
           and lrow.get("claim_ok") is False and lrow.get("offset_px") == [12, -4]
           and any("claimed_offset_px" in r for r in (lie.get("degraded_reasons") or [])),
@@ -203,20 +244,35 @@ def main():
     for mode in cheat_modes:
         rr = api("report", {**base, "render": front, "label": "cheat", "registration": mode})
         cheat_rows.append({"mode": sorted(mode.keys()), "ok": rr.get("ok"), "error": rr.get("error")})
-    check("B7 perspective/scale/rotation/deformation options are rejected",
+    check("perspective/scale/rotation/deformation options are rejected",
           all(row["ok"] is False and row.get("error") for row in cheat_rows), cheat_rows)
+
+    edge_clip = api("report", {
+        **base, "render": edge, "label": "edge_clip",
+        "registration": {"enabled": True, "max_shift_px": 4},
+    })
+    clip_row = (edge_clip.get("registration") or {}).get("views", [{}])[0]
+    check("registration does not clip extra edge foreground into a clean pass",
+          edge_clip.get("ok") is True
+          and edge_clip.get("verdict") != "pass"
+          and edge_clip.get("raw_metrics", {}).get("iou_min", 1.0) < 0.95
+          and not (clip_row.get("applied") is True
+                   and float(clip_row.get("iou_registered", 0.0)) >= 0.999),
+          {"verdict": edge_clip.get("verdict"),
+           "raw": edge_clip.get("raw_metrics"), "registered": edge_clip.get("metrics"),
+           "row": clip_row})
 
     # C. residual localization and worst segment
     n = api("report", {**base, "render": notch, "label": "notch"})
     worst = (n.get("worst_segments") or [{}])[0]
-    check("C1 notch fails and worst segment localizes the missing corner",
+    check("notch fails and worst segment localizes the missing corner",
           n.get("ok") is True and n.get("verdict") == "fail"
           and worst.get("view") == "render" and worst.get("cell") == [2, 2]
           and worst.get("missing_px") == 625 and worst.get("extra_px") == 0
           and worst.get("error_px") == 625
           and worst.get("bbox_px") == [90, 75, 134, 111],
           worst)
-    check("C2 localization grid present and fix_hint gives worst segment + next step",
+    check("localization grid present and fix_hint gives worst segment + next step",
           (n.get("views") or [{}])[0].get("localization", {}).get("grid") == [4, 4]
           and "最差区段" in (n.get("fix_hint") or "") and "下一步" in (n.get("fix_hint") or ""),
           n.get("fix_hint"))
@@ -226,7 +282,7 @@ def main():
     # D. same-condition before/after iteration
     it = api("report", {**base, "render": front, "before": notch, "label": "iteration"})
     irow = ((it.get("iteration") or {}).get("views") or [{}])[0]
-    check("D1 before/after iteration measures improvement under the same conditions",
+    check("before/after iteration measures improvement under the same conditions",
           it.get("ok") is True and it.get("verdict") == "pass"
           and it["iteration"]["summary"]["status"] == "improved"
           and irow.get("status") == "improved" and irow.get("identical") is False
@@ -242,7 +298,7 @@ def main():
                         "after_missing_px": irow.get("after_metrics", {}).get("missing_px")}
 
     same_it = api("report", {**base, "render": front, "before": front, "label": "same_iter"})
-    check("D2 identical before/after is unchanged, not claimed as improvement",
+    check("identical before/after is unchanged, not claimed as improvement",
           same_it.get("ok") is True
           and same_it["iteration"]["views"][0]["identical"] is True
           and same_it["iteration"]["views"][0]["status"] == "unchanged"
@@ -251,7 +307,7 @@ def main():
            "status": same_it["iteration"]["views"][0]["status"],
            "warnings": same_it.get("warnings")})
     bad_it = api("report", {**base, "render": front, "before": small, "label": "bad_iter"})
-    check("D3 incompatible before size degrades and is not a clean pass",
+    check("incompatible before size degrades and is not a clean pass",
           bad_it.get("ok") is True and bad_it.get("verdict") == "degraded"
           and bad_it["iteration"]["views"][0]["compatible_size"] is False
           and bad_it["iteration"]["summary"]["status"] == "invalid"
@@ -259,7 +315,7 @@ def main():
           bad_it.get("degraded_reasons"))
     miss_it = api("report", {**base, "render": front, "before": os.path.join(work, "nope.png"),
                              "label": "missing_iter"})
-    check("D4 missing before image is rejected", miss_it.get("ok") is False and miss_it.get("error"))
+    check("missing before image is rejected", miss_it.get("ok") is False and miss_it.get("error"))
 
     # E. single-agent independent holdout-view review
     good_rev = api("report", {
@@ -270,7 +326,7 @@ def main():
         },
     })
     rv = good_rev.get("review") or {}
-    check("E1 declared holdout view passes with distinct content digests",
+    check("declared holdout view passes with distinct content digests",
           good_rev.get("ok") is True and good_rev.get("verdict") == "pass"
           and rv.get("verdict") == "pass" and rv.get("independence", {}).get("distinct") is True
           and rv.get("coverage", {}).get("complete") is True
@@ -279,7 +335,7 @@ def main():
               rv.get("digests", {}).get("ref"))
           and (rv.get("views") or [{}])[0].get("metrics", {}).get("iou", 0.0) > 0.99,
           {"review": rv.get("summary"), "digests": rv.get("digests")})
-    check("E2 review is single-agent and explicitly not a human blind review",
+    check("review is single-agent and explicitly not a human blind review",
           rv.get("single_agent") is True and rv.get("human_blind_review") is False
           and rv.get("kind") == "single_agent_holdout_check"
           and any("盲审" in text for text in (rv.get("limitations") or [])),
@@ -293,7 +349,7 @@ def main():
             "check_views": [{"name": "side", "path": front, "ref_box_px": left_box}],
         },
     })
-    check("E3 same fitted image as review view fails closed",
+    check("same fitted image as review view fails closed",
           fake_path.get("ok") is True and fake_path.get("verdict") == "fail"
           and fake_path["review"]["verdict"] == "fail"
           and "same_content_as_fitting" in fake_path["review"]["independence"]["codes"]
@@ -308,7 +364,7 @@ def main():
             "check_views": [{"name": "side", "path": copy_fit, "ref_box_px": left_box}],
         },
     })
-    check("E4 copied fitted content under a new path fails closed",
+    check("copied fitted content under a new path fails closed",
           fake_copy.get("verdict") == "fail"
           and "same_content_as_fitting" in fake_copy["review"]["independence"]["codes"])
     fake_ref = api("report", {
@@ -318,7 +374,7 @@ def main():
             "check_views": [{"name": "side", "path": ref, "ref_box_px": left_box}],
         },
     })
-    check("E5 reference image reused as review view fails closed",
+    check("reference image reused as review view fails closed",
           fake_ref.get("verdict") == "fail"
           and fake_ref["review"]["independence"]["same_as_ref"] == ["side"]
           and "same_content_as_reference" in fake_ref["review"]["independence"]["codes"])
@@ -332,7 +388,7 @@ def main():
             ],
         },
     })
-    check("E6 duplicate check views fail closed",
+    check("duplicate check views fail closed",
           dup.get("verdict") == "fail"
           and "duplicate_check_content" in dup["review"]["independence"]["codes"]
           and dup["review"]["independence"]["duplicates"][0]["names"] == ["side_a", "side_b"],
@@ -345,18 +401,37 @@ def main():
             "check_views": [{"name": "side", "path": side, "ref_box_px": right_box}],
         },
     })
-    check("E7 uncovered declared check view fails closed",
+    check("uncovered declared check view fails closed",
           uncovered.get("ok") is True and uncovered.get("verdict") == "fail"
           and uncovered["review"]["coverage"]["complete"] is False
           and uncovered["review"]["coverage"]["uncovered"] == ["back"],
           uncovered.get("review", {}).get("coverage"))
+
+    meta_pixels_ok = (Path(fit_meta).read_bytes() != Path(front).read_bytes()
+                      and np.array_equal(load_pixels(front), load_pixels(fit_meta)))
+    fake_meta = api("report", {
+        **base, "render": front, "label": "review_metadata_copy",
+        "review": {
+            "fitting_views": ["render"],
+            "check_views": [{"name": "side", "path": fit_meta, "ref_box_px": left_box}],
+        },
+    })
+    meta_review = fake_meta.get("review") or {}
+    check("pixel-identical metadata-tagged fitting copy cannot pass as holdout",
+          meta_pixels_ok
+          and fake_meta.get("ok") is True
+          and fake_meta.get("verdict") != "pass"
+          and meta_review.get("independence", {}).get("distinct") is False,
+          {"pixels_identical_bytes_differ": meta_pixels_ok,
+           "verdict": fake_meta.get("verdict"),
+           "independence": meta_review.get("independence")})
 
     # F. invalid evidence cannot cleanly pass
     blank_rev = api("report", {
         **base, "render": front, "label": "review_blank",
         "review": {"fitting_views": ["render"], "check_views": [{"name": "side", "path": blank}]},
     })
-    check("F1 degenerate mask in check view degrades",
+    check("degenerate mask in check view degrades",
           blank_rev.get("ok") is True and blank_rev.get("verdict") == "degraded"
           and blank_rev["review"]["verdict"] == "degraded"
           and blank_rev["review"]["views"][0]["verdict"] == "degraded",
@@ -365,7 +440,7 @@ def main():
         **base, "render": front, "label": "review_small",
         "review": {"fitting_views": ["render"], "check_views": [{"name": "side", "path": small}]},
     })
-    check("F2 incompatible check view size degrades and reports it",
+    check("incompatible check view size degrades and reports it",
           small_rev.get("ok") is True and small_rev.get("verdict") == "degraded"
           and small_rev["review"]["views"][0]["incompatible_size"] is True
           and small_rev["review"]["verdict"] == "degraded",
@@ -375,7 +450,7 @@ def main():
         **base, "render": front, "label": "review_fail",
         "review": {"fitting_views": ["render"], "check_views": [{"name": "side", "path": notch}]},
     })
-    check("F3 failing holdout check fails the review and the report",
+    check("failing holdout check fails the review and the report",
           fail_rev.get("verdict") == "fail"
           and fail_rev["review"]["views"][0]["verdict"] == "fail"
           and fail_rev["review"]["verdict"] == "fail")
@@ -385,7 +460,7 @@ def main():
             {"name": "side", "path": side, "ref_box_px": right_box,
              "claimed": {"iou": 0.5, "missing_px": 0}}]},
     })
-    check("F4 claimed review numbers are checked against measurement",
+    check("claimed review numbers are checked against measurement",
           lie_claim.get("verdict") == "fail" and lie_claim["review"]["verdict"] == "fail"
           and lie_claim["review"]["claim_checks"][0]["ok"] is False
           and any("声明" in r or "claim" in r for r in lie_claim["review"]["reasons"]),
@@ -396,7 +471,7 @@ def main():
             {"name": "side", "path": side, "ref_box_px": right_box,
              "claimed": {"iou": 1.0, "missing_px": 0}}]},
     })
-    check("F5 accurate claimed review numbers pass",
+    check("accurate claimed review numbers pass",
           true_claim.get("verdict") == "pass"
           and true_claim["review"]["claim_checks"][0]["ok"] is True)
     miss_check = api("report", {
@@ -404,19 +479,19 @@ def main():
         "review": {"fitting_views": ["render"],
                    "check_views": [{"name": "side", "path": os.path.join(work, "none.png")}]},
     })
-    check("F6 missing review image is rejected", miss_check.get("ok") is False and miss_check.get("error"))
+    check("missing review image is rejected", miss_check.get("ok") is False and miss_check.get("error"))
     empty_check = api("report", {
         **base, "render": front, "label": "review_empty",
         "review": {"fitting_views": ["render"], "check_views": []},
     })
-    check("F7 empty check set is rejected (cannot pass from fitted image alone)",
+    check("empty check set is rejected (cannot pass from fitted image alone)",
           empty_check.get("ok") is False and empty_check.get("error"))
     unknown_fit = api("report", {
         **base, "render": front, "label": "review_unknown_fit",
         "review": {"fitting_views": ["nope"],
                    "check_views": [{"name": "side", "path": side, "ref_box_px": right_box}]},
     })
-    check("F8 unknown fitting view is rejected", unknown_fit.get("ok") is False)
+    check("unknown fitting view is rejected", unknown_fit.get("ok") is False)
 
     elapsed = int(round((time.perf_counter() - t0) * 1000.0))
     summary = {"checks": len(CHECKS), "failed": len(FAILS), "fails": FAILS, "numbers": NUM,
