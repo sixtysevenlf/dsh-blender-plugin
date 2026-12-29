@@ -319,6 +319,21 @@
   - Out: 仅增加变动签名及当前整体摘要，原 23 件完整历史摘要和原断言均保留，不忽略签名文件，不降低测试要求。
   - Verify: node node_modules/vitest/vitest.mjs run tests/contract/modeling/contract-generation.test.ts tests/contract/modeling/python-boundary.test.ts 退出 0。只回退指定的签名变动便能重算原始完整摘要，任意其他变化仍失败。
 
+- [ ] 1.64 绑定验收、实际导出对象与最终归档清单
+  - Scope: blender/python/dsh_blender_runtime/workflow/gate/**、blender/python/dsh_blender_runtime/export/deliver/**、tests/unit/python/test_{gate_scope,delivery_consistency}.py、tests/integration/blender/modeling/{gate_scope,delivery_consistency}.py
+  - Out: 保留原位置参数。范围不一致和未执行不能用强制导出补齐。仅在公开 verify 增加尾部 required_files 参数，逐项只读核对用户明确列出的目录内文件，不运行外部命令，不改变导出格式和交付审批。
+  - Verify: python -m pytest -q tests/unit/python/test_gate_scope.py tests/unit/python/test_delivery_consistency.py 退出 0。真实 Blender 检查范围错配不写出、正确范围可复核、任意格式非空清单的内容与大小、遗漏、同尺寸替换和越界。
+
+- [ ] 1.65 复查像素重复和配准截边
+  - Scope: blender/python/dsh_blender_runtime/render/visualreport/**、tests/unit/python/test_visualreport_review.py、tests/integration/blender/modeling/visual_review.py
+  - Out: 保留原始指标、文件摘要和阈值。不允许通过平移裁掉多余前景，不将同一画面改编码后当成新证据，不改变 DNN、人工评审及历史结论。
+  - Verify: python -m pytest -q tests/unit/python/test_visualreport_review.py 和 node scripts/modeling-bpy-fixture.mjs tests/integration/blender/modeling/visual_review.py 退出 0，覆盖无损改编码和边缘前景。
+
+- [ ] 1.66 对齐配置参考、用户操作和可用能力提示
+  - Scope: docs/配置参考.md、docs/modeling/{user-guide,tasks-guide,evaluation-guide,rollout-and-rollback}.md、README.md、docs/zh/README.md、docs/操作教程.md、CHANGELOG.md、src/modeling/{activation,rollout}.ts、src/modeling/guidance/preset.ts、src/tools/run/{execute,schema}.ts、src/plugin.ts、tests/integration/js/modeling/{activation,alpha3-workflow,headless-batch}.test.ts、tests/unit/js/modeling/{activation,headless-batch}.test.ts
+  - Out: 不强启试用，不把声明目标当实测版本，不调整对端配置和旧兼容预设，不动正式知识正文、主流程审批和历史回放。
+  - Verify: node node_modules/vitest/vitest.mjs run tests/integration/js/modeling/alpha3-workflow.test.ts tests/integration/js/modeling/activation.test.ts tests/unit/js/contract/docs-bilingual.test.ts 和 node scripts/check-doc-paths.mjs --enforce 退出 0，隔离运行两端帮助和批次验收。
+
 ## Workflow follow-up
 
 - 原变更 `rebuild-agent-modeling-workflow` 的 4.0、4.3 任务描述保持有效；原 4.0 此次仅由集成 owner 扩展 `scripts/gen/python-registry.mjs`、`tests/contract/modeling/contract-generation.test.ts`、`tests/fixtures/modeling/contract-generation.json`，严格验证 `contracts/source/python.json` 新的 `target.internalDomains=['modeling']`，不增加旧可寻址域，单独登记生成的 `INTERNAL_DOMAINS`，保留旧基线摘要 `06ae144` 并独立复算开发后完整空集摘要，禁止删掉任何原对照，只有此次内容影响的 Python registry 变化；原 4.3 写现有范围内的 `contracts/source/python.json`、注册表和 Python 包、测试、`pyproject.toml`，仍由集成 owner 统一生成。
