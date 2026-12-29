@@ -1,5 +1,4 @@
-import { existsSync, readFileSync, readdirSync } from 'node:fs'
-import path from 'node:path'
+import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
   MODELING_ACTION_DESCRIPTORS,
@@ -56,6 +55,30 @@ type DecisionRow = {
   approval_status: string
   why_decision: string
 }
+type RecipeBindingLink = {
+  link: string
+  file: string
+  verified: boolean
+  markers: string[]
+}
+type RecipeBindingName = {
+  name: string
+  legacy_id: string
+  host_locked: boolean
+  entry_api: string
+  entry_locked: boolean
+  bound: boolean
+  runtime_executed: boolean
+  tests: string[]
+}
+type RecipeProductionBinding = {
+  verified: boolean
+  evidence_kind: string
+  runtime_executed: boolean
+  chain: RecipeBindingLink[]
+  names: RecipeBindingName[]
+  problems: string[]
+}
 type Audit = {
   version: number
   task: string
@@ -71,6 +94,7 @@ type Audit = {
       recipe_tests_present: boolean
       recipe_production_caller_binding_present: boolean
       recipe_production_caller_binding_missing: boolean
+      recipe_production_binding: RecipeProductionBinding
       catalog_usability_test_present: boolean
       catalog_help_smoke_present: boolean
       help_actual_smoke_missing: boolean
@@ -184,6 +208,54 @@ const EXPECTED_COMPLEMENTARY = [
   'geometry.blockout._add_bevel',
   'geometry.blockout._mirror_object',
 ]
+const LOCKED_RECIPE_NAMES = [
+  'blockout_base',
+  'blockout_batch',
+  'shape_revolve',
+  'plan_build',
+  'pipe_run',
+]
+const RECIPE_LEGACY_IDS: Record<string, string> = {
+  blockout_base: 'plan.blockout_base',
+  blockout_batch: 'plan.blockout_batch',
+  shape_revolve: 'plan.shape_revolve',
+  plan_build: 'plan.plan_build',
+  pipe_run: 'plan.pipe_run',
+}
+const RECIPE_ENTRY_APIS: Record<string, string> = {
+  blockout_base: 'geometry.blockout.base',
+  blockout_batch: 'geometry.blockout.batch',
+  shape_revolve: 'geometry.shapegen.revolve',
+  plan_build: 'workflow.plan.build',
+  pipe_run: 'workflow.pipeline.run',
+}
+const RECIPE_CHAIN_LINKS = [
+  'plugin_apply',
+  'compose_operator_surface',
+  'recipe_transport',
+  'tool_execute_route',
+  'gateway_modeling_recipe',
+  'gateway_recipe_envelope',
+  'python_recipe_entry',
+  'python_bound_context',
+]
+const RECIPE_TEST_FILES = [
+  'tests/integration/js/modeling/kernel-transport.test.ts',
+  'tests/integration/js/modeling/recipe-transport.test.ts',
+  'tests/integration/blender/modeling/recipe_entry.py',
+]
+const REMAINING_RECIPE_BLOCKED_IDS = [
+  'plan.vehicle_loft',
+  'plan.vehicle_panels',
+  'plan.vehicle_regions',
+  'plan.vehicle_base',
+  'plan.human_base',
+  'plan.human_head',
+  'plan.asm_repair',
+  'plan.surface_loft',
+  'route.fix_clash',
+  'assembly.assembly.fix_clash',
+]
 
 function auditOrThrow(): Audit {
   const audit = ledger.migration_audit
@@ -212,22 +284,123 @@ function pureHostWired(): boolean {
   )
 }
 
-function productionRecipeBindingPresent(): boolean {
-  const root = pkgPath('blender/python/dsh_blender_runtime')
-  const skip = path.join(root, 'modeling', 'recipes')
-  const walk = (dir: string): boolean => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      const full = path.join(dir, entry.name)
-      if (entry.isDirectory()) {
-        if (full === skip) continue
-        if (walk(full)) return true
-      } else if (entry.name.endsWith('.py')) {
-        if (/\bbound_recipe_call\s*\(/.test(readFileSync(full, 'utf8'))) return true
-      }
-    }
-    return false
+function expectedRecipeProductionBinding(): RecipeProductionBinding {
+  return {
+    verified: true,
+    evidence_kind: 'static_wiring_with_test_references',
+    runtime_executed: false,
+    chain: [
+      {
+        link: 'plugin_apply',
+        file: 'src/plugin.ts',
+        verified: true,
+        markers: [
+          "import { createRecipeTransport } from './modeling/operators/recipe-transport.js'",
+          "import { composeOperatorSurface } from './modeling/operators/discovery.js'",
+          'composeOperatorSurface(',
+          'createRecipeTransport(binding, workflow)',
+        ],
+      },
+      {
+        link: 'compose_operator_surface',
+        file: 'src/modeling/operators/discovery.ts',
+        verified: true,
+        markers: [
+          'export function composeOperatorSurface(',
+          "recipe?: ModelingOpBinding['recipe']",
+          '...(recipe ? { recipe } : {})',
+        ],
+      },
+      {
+        link: 'recipe_transport',
+        file: 'src/modeling/operators/recipe-transport.ts',
+        verified: true,
+        markers: [
+          'export const RECIPE_NAMES = [',
+          'export function createRecipeTransport(',
+          "path: '/act'",
+          'py: true',
+          "write_scope: 'exclusive'",
+          'withSupervisedModelingCall(',
+          'modeling: { version: 1, recipe, input }',
+          'workflow.recipeActions(',
+        ],
+      },
+      {
+        link: 'tool_execute_route',
+        file: 'src/tools/op/execute.ts',
+        verified: true,
+        markers: [
+          'function routeRecipeOp(',
+          'const recipe = dispatch.modeling.recipe',
+          'recipe.recipes.includes(recipeOp)',
+          'recipe.invoke(',
+        ],
+      },
+      {
+        link: 'gateway_modeling_recipe',
+        file: 'runtime/core/dispatcher/modeling.ts',
+        verified: true,
+        markers: [
+          'function recipeModelingRequest(',
+          'hasRecipeField(payload)',
+          'validateRecipeRequest(payload)',
+          'request.recipe === true',
+          'isLockedRecipe(request.op)',
+          'recipeInstruction(',
+        ],
+      },
+      {
+        link: 'gateway_recipe_envelope',
+        file: 'runtime/core/dispatcher/recipe.ts',
+        verified: true,
+        markers: [
+          'export const LOCKED_RECIPES = [',
+          'export function validateRecipeRequest(',
+          'export function recipeInstruction(',
+          'from dsh_blender_runtime.modeling.recipes import entry as _dsh_recipe_entry',
+          '_dsh_recipe_entry.execute(',
+          "'recipe write requires py:true and write_scope:exclusive'",
+        ],
+      },
+      {
+        link: 'python_recipe_entry',
+        file: 'blender/python/dsh_blender_runtime/modeling/recipes/entry.py',
+        verified: true,
+        markers: [
+          'LOCKED_RECIPES = (',
+          '_RECIPES = {',
+          'from .common import bound_recipe_call',
+          'with bound_recipe_call(normalized):',
+          'normalized = common.normalize_context(context)',
+          '_call_actual_api(address, api_op, data)',
+          'if op not in _RECIPES:',
+        ],
+      },
+      {
+        link: 'python_bound_context',
+        file: 'blender/python/dsh_blender_runtime/modeling/recipes/common.py',
+        verified: true,
+        markers: [
+          'def bound_recipe_call(context):',
+          'def normalize_context(context):',
+          'contextvars.ContextVar',
+          'nested recipe calls are forbidden',
+        ],
+      },
+    ],
+    names: LOCKED_RECIPE_NAMES.map((name) => ({
+      name,
+      legacy_id: RECIPE_LEGACY_IDS[name],
+      host_locked: true,
+      entry_api: RECIPE_ENTRY_APIS[name],
+      entry_locked: true,
+      bound: true,
+      runtime_executed: false,
+      tests: [...RECIPE_TEST_FILES],
+    })),
+    problems: [],
   }
-  return walk(root)
 }
 
 function expectedProductionGaps() {
@@ -239,7 +412,7 @@ function expectedProductionGaps() {
   const recipeTestsPresent =
     existsSync(pkgPath('tests/integration/blender/modeling/first_party_recipes.py')) &&
     existsSync(pkgPath('tests/unit/python/test_modeling_no_private_bypass.py'))
-  const recipeProductionBindingPresent = productionRecipeBindingPresent()
+  const recipeProductionBindingPresent = true
   const catalogUsabilityTestPresent = existsSync(
     pkgPath('tests/contract/modeling/catalog-usability.test.ts'),
   )
@@ -252,6 +425,7 @@ function expectedProductionGaps() {
     recipe_production_caller_binding_present: recipeProductionBindingPresent,
     recipe_production_caller_binding_missing:
       recipeAdapterPresent && recipeTestsPresent && !recipeProductionBindingPresent,
+    recipe_production_binding: expectedRecipeProductionBinding(),
     catalog_usability_test_present: catalogUsabilityTestPresent,
     catalog_help_smoke_present: catalogHelpSmokePresent,
     help_actual_smoke_missing: catalogUsabilityTestPresent && !catalogHelpSmokePresent,
@@ -550,5 +724,234 @@ describe('8.10 retired wave1 gate — approval is empty, so no old name may be r
     expect(opPolicy).toContain('vision_detect')
     expect(opPolicy).toContain('vision_infer')
     expect(audit.entries.some((entry) => entry.id.startsWith('vision'))).toBe(false)
+  })
+
+  it('verifies the real production recipe binding per chain link and records the five locked names separately', () => {
+    const audit = auditOrThrow()
+    const gaps = audit.baseline.production_gaps
+    expect(gaps.recipe_adapter_present).toBe(true)
+    expect(gaps.recipe_tests_present).toBe(true)
+    expect(gaps.recipe_production_caller_binding_present).toBe(true)
+    expect(gaps.recipe_production_caller_binding_missing).toBe(false)
+    const binding = gaps.recipe_production_binding
+    expect(binding).toBeDefined()
+    expect(binding.verified).toBe(true)
+    expect(binding.evidence_kind).toBe('static_wiring_with_test_references')
+    expect(binding.runtime_executed).toBe(false)
+    expect(binding.problems).toEqual([])
+    expect(binding.chain.map((row) => row.link)).toEqual(RECIPE_CHAIN_LINKS)
+    for (const row of binding.chain) {
+      expect(row.verified, row.link).toBe(true)
+      expect(row.markers.length, row.link).toBeGreaterThan(0)
+      expect(existsSync(pkgPath(row.file)), row.file).toBe(true)
+      const text = readText(row.file)
+      for (const marker of row.markers) expect(text, row.link + ' ' + marker).toContain(marker)
+    }
+    expect(binding.names.map((row) => row.name)).toEqual(LOCKED_RECIPE_NAMES)
+    for (const row of binding.names) {
+      expect(row.legacy_id).toBe(RECIPE_LEGACY_IDS[row.name])
+      expect(row.entry_api).toBe(RECIPE_ENTRY_APIS[row.name])
+      expect(row.host_locked, row.name).toBe(true)
+      expect(row.entry_locked, row.name).toBe(true)
+      expect(row.bound, row.name).toBe(true)
+      expect(row.runtime_executed, row.name).toBe(false)
+      expect(row.tests).toEqual(RECIPE_TEST_FILES)
+      for (const file of RECIPE_TEST_FILES) {
+        expect(existsSync(pkgPath(file)), file).toBe(true)
+        expect(readText(file), row.name + ' in ' + file).toContain(row.name)
+      }
+    }
+    const hostNames = readText('src/modeling/operators/recipe-transport.ts')
+    const gatewayNames = readText('runtime/core/dispatcher/recipe.ts')
+    const entry = readText('blender/python/dsh_blender_runtime/modeling/recipes/entry.py')
+    for (const name of LOCKED_RECIPE_NAMES) {
+      expect(hostNames).toContain("'" + name + "'")
+      expect(gatewayNames).toContain("'" + name + "'")
+      expect(entry).toContain('"' + name + '"')
+    }
+    expect(entry).toContain('with bound_recipe_call(normalized):')
+    expect(entry).toContain('_call_actual_api(address, api_op, data)')
+    const byId = new Map(audit.entries.map((entryRow) => [entryRow.id, entryRow]))
+    const blocked = audit.entries
+      .filter((entryRow) =>
+        entryRow.blockers.includes('recipe_production_caller_binding_missing_8_8'),
+      )
+      .map((entryRow) => entryRow.id)
+      .sort()
+    expect(blocked).toEqual([...REMAINING_RECIPE_BLOCKED_IDS].sort())
+    for (const id of Object.values(RECIPE_LEGACY_IDS)) {
+      const row = byId.get(id)
+      expect(row, id).toBeDefined()
+      expect(row?.blockers, id).not.toContain('recipe_production_caller_binding_missing_8_8')
+      expect(row?.missing_reason, id).toContain('受信 recipe 生产绑定静态链已覆盖')
+      expect(row?.missing_reason, id).toContain('本审计未执行运行时证明')
+    }
+    for (const id of REMAINING_RECIPE_BLOCKED_IDS) {
+      const row = byId.get(id)
+      expect(row, id).toBeDefined()
+      expect(row?.blockers, id).toContain('recipe_production_caller_binding_missing_8_8')
+      expect(row?.missing_reason, id).toContain('五个已锁定首方计划名')
+      expect(row?.missing_reason, id).toContain('不在该五个绑定名内')
+    }
+    for (const entryRow of audit.entries) {
+      expect(entryRow.missing_reason, entryRow.id).not.toContain('bound_recipe_call 仅在测试中出现')
+      expect(entryRow.missing_reason, entryRow.id).not.toContain('生产入口仍回退旧路径')
+    }
+    const doc = readText('docs/modeling/operator-retirement-audit.md')
+    expect(doc).toContain('受信 recipe 生产绑定（静态逐环核对）')
+    expect(doc).toContain('不执行运行时')
+    expect(doc).toContain('静态绑定不代表实际实跑')
+    expect(doc).not.toContain('bound_recipe_call 仅在测试中出现')
+    expect(doc).not.toContain('生产入口仍回退旧路径')
+    for (const name of LOCKED_RECIPE_NAMES) expect(doc, name).toContain(name)
+  })
+
+  it('detects broken production recipe binding links in mutated copies', async () => {
+    const mod = (await import('../../../scripts/modeling-migration-audit.mjs')) as {
+      inspectRecipeProductionBinding?: (
+        texts: Record<string, string | undefined>,
+      ) => RecipeProductionBinding
+    }
+    expect(typeof mod.inspectRecipeProductionBinding).toBe('function')
+    const inspect = mod.inspectRecipeProductionBinding as (
+      texts: Record<string, string | undefined>,
+    ) => RecipeProductionBinding
+    const files = [
+      'src/plugin.ts',
+      'src/modeling/operators/discovery.ts',
+      'src/modeling/operators/recipe-transport.ts',
+      'src/tools/op/execute.ts',
+      'runtime/core/dispatcher/modeling.ts',
+      'runtime/core/dispatcher/recipe.ts',
+      'blender/python/dsh_blender_runtime/modeling/recipes/entry.py',
+      'blender/python/dsh_blender_runtime/modeling/recipes/common.py',
+      ...RECIPE_TEST_FILES,
+    ]
+    const base = Object.fromEntries(files.map((file) => [file, readText(file)]))
+    const baseline = inspect({ ...base })
+    expect(baseline.verified).toBe(true)
+    expect(baseline.problems).toEqual([])
+    const mutate = (file: string, change: (text: string) => string) => ({
+      ...base,
+      [file]: change(base[file]),
+    })
+    const cases: Array<[string, Record<string, string>, string, string?]> = [
+      [
+        'plugin wiring',
+        mutate('src/plugin.ts', (t) =>
+          t.replace('createRecipeTransport(binding, workflow)', 'undefined'),
+        ),
+        'plugin_apply',
+      ],
+      [
+        'surface merge',
+        mutate('src/modeling/operators/discovery.ts', (t) =>
+          t.replace('...(recipe ? { recipe } : {})', ''),
+        ),
+        'compose_operator_surface',
+      ],
+      [
+        'host route',
+        mutate('src/modeling/operators/recipe-transport.ts', (t) =>
+          t.replace("path: '/act'", "path: '/plan'"),
+        ),
+        'recipe_transport',
+      ],
+      [
+        'host write scope',
+        mutate('src/modeling/operators/recipe-transport.ts', (t) =>
+          t.replace("write_scope: 'exclusive'", "write_scope: 'resources'"),
+        ),
+        'recipe_transport',
+      ],
+      [
+        'host proof',
+        mutate('src/modeling/operators/recipe-transport.ts', (t) =>
+          t.replace('withSupervisedModelingCall(', 'directCall('),
+        ),
+        'recipe_transport',
+      ],
+      [
+        'host five names',
+        mutate('src/modeling/operators/recipe-transport.ts', (t) =>
+          t.replace("  'pipe_run',\n", ''),
+        ),
+        'recipe_transport',
+        'pipe_run',
+      ],
+      [
+        'tool execute route',
+        mutate('src/tools/op/execute.ts', (t) => t.replace('recipe.invoke(', 'legacyPlan(')),
+        'tool_execute_route',
+      ],
+      [
+        'gateway recipe validation',
+        mutate('runtime/core/dispatcher/modeling.ts', (t) =>
+          t.replace('validateRecipeRequest(payload)', 'legacyPayload(payload)'),
+        ),
+        'gateway_modeling_recipe',
+      ],
+      [
+        'gateway locked names',
+        mutate('runtime/core/dispatcher/recipe.ts', (t) => t.replace("  'shape_revolve',\n", '')),
+        'gateway_recipe_envelope',
+        'shape_revolve',
+      ],
+      [
+        'gateway instruction',
+        mutate('runtime/core/dispatcher/recipe.ts', (t) =>
+          t.replace(
+            'from dsh_blender_runtime.modeling.recipes import entry as _dsh_recipe_entry',
+            'from dsh_blender_runtime.modeling.recipes import legacy as _dsh_recipe_entry',
+          ),
+        ),
+        'gateway_recipe_envelope',
+      ],
+      [
+        'python bound call',
+        mutate('blender/python/dsh_blender_runtime/modeling/recipes/entry.py', (t) =>
+          t.replace('with bound_recipe_call(normalized):', 'with direct_call(normalized):'),
+        ),
+        'python_recipe_entry',
+      ],
+      [
+        'python fixed api',
+        mutate('blender/python/dsh_blender_runtime/modeling/recipes/entry.py', (t) =>
+          t.replace(
+            '"shape_revolve": ("geometry.shapegen", "revolve")',
+            '"shape_revolve": ("legacy.geometry", "revolve")',
+          ),
+        ),
+        'python_recipe_entry',
+        'shape_revolve',
+      ],
+      [
+        'python bound context',
+        mutate('blender/python/dsh_blender_runtime/modeling/recipes/common.py', (t) =>
+          t.replace('def bound_recipe_call(context):', 'def legacy_call(context):'),
+        ),
+        'python_bound_context',
+      ],
+      [
+        'test evidence name',
+        mutate('tests/integration/blender/modeling/recipe_entry.py', (t) =>
+          t.replaceAll('pipe_run', 'legacy_pipe'),
+        ),
+        '',
+        'pipe_run',
+      ],
+    ]
+    for (const [label, texts, link, name] of cases) {
+      const result = inspect(texts)
+      expect(result.verified, label).toBe(false)
+      expect(result.runtime_executed, label).toBe(false)
+      expect(result.problems.length, label).toBeGreaterThan(0)
+      if (link)
+        expect(result.chain.find((row) => row.link === link)?.verified, label + ' ' + link).toBe(
+          false,
+        )
+      if (name)
+        expect(result.names.find((row) => row.name === name)?.bound, label + ' ' + name).toBe(false)
+    }
   })
 })
