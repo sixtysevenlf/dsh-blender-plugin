@@ -457,6 +457,8 @@ def validate_ledger(ledger, inventory, golden, generation):
     for op_id, path in expected_callers.items():
         assert path in {caller["path"] for caller in by_id[op_id]["callers"]}, f"missing real caller for {op_id}"
 
+    validate_migration_audit(ledger, inventory, golden, generation)
+
 
 def test_ledger_matches_inventory_and_has_no_retirement_without_approval():
     ledger, inventory, golden, generation = load_inputs()
@@ -692,3 +694,550 @@ def test_rejects_placeholder_callers_evidence_and_wave_without_approval():
     broken["status"] = "unknown"
     with pytest.raises(AssertionError):
         validate_entry(broken, inv[op_id], golden, ledger)
+
+AUDIT_RELATIONSHIPS = {
+    "public_replacement_candidate",
+    "kernel_replacement_candidate",
+    "partial_or_composed",
+    "none",
+}
+AUDIT_BLOCKERS = {
+    "no_direct_new_action",
+    "partial_coverage_only",
+    "public_kernel_path_gated_by_rollout_evidence",
+    "pure_compute_path_gated_by_rollout_worker",
+    "host_task_path_gated_by_rollout",
+    "public_dispatch_unwired",
+    "isolated_kernel_only",
+    "pure_compute_adapter_unwired",
+    "public_channel_unwired",
+    "complementary_retention",
+    "whole_stack_vs_single_effect",
+    "recipe_production_caller_binding_missing_8_8",
+    "help_actual_smoke_missing_8_9",
+    "legacy_short_address_bug",
+    "legacy_review_contains_failures",
+    "gui_viewport_dependency",
+    "selftest_helper",
+}
+AUDIT_REQUIRED_CHECKS = {
+    "semantic_comparison",
+    "result_equivalence",
+    "error_contract",
+    "side_effects",
+    "output_structure",
+    "caller_migration",
+    "user_approval",
+    "two_person_review",
+}
+AUDIT_ENTRY_KEYS = {
+    "id",
+    "channel",
+    "owner",
+    "new_actions",
+    "relationship",
+    "mapping_basis",
+    "complementary_difference",
+    "missing_checks",
+    "blockers",
+    "missing_reason",
+    "evidence_refs",
+    "legacy_presence",
+    "caller_migration",
+    "review",
+    "decision_required",
+}
+AUDIT_NEW_ACTION_KEYS = {
+    "op",
+    "owner",
+    "tier",
+    "effect",
+    "summary",
+    "wiring",
+    "wired_public",
+    "implementation",
+    "evidence_tests",
+}
+AUDIT_OWNED_FILES = {
+    "tests/unit/python/test_modeling_migration_ledger.py",
+    "tests/contract/modeling/retired-wave1.test.ts",
+    "tests/integration/blender/modeling/retired_names_runtime.py",
+}
+AUDIT_GENERIC_PHRASES = {"unknown", "todo", "tbd", "n/a", "重复", "duplicate", "待定", "同前", "略", "见上", "同上"}
+EXPECTED_DECISION_IDS = {
+    "plan.sculpt_apply",
+    "plan.sculpt_remesh",
+    "plan.fix_repair",
+    "plan.fix_decimate",
+    "plan.shape_draft",
+    "plan.shape_draft_check",
+    "plan.shape_plan",
+    "plan.shape_help",
+    "geometry.geo.apply_mods",
+    "geometry.geo.shade_auto",
+    "geometry.geo.shade_flat",
+    "geometry.geo.recalc_normals",
+    "geometry.geo.box",
+    "geometry.geo.cyl",
+    "geometry.geo.prism",
+    "geometry.geo.loft",
+    "geometry.geo.stack",
+    "geometry.geo.hole_cut",
+    "geometry.geo.slots_cut",
+    "geometry.geo.join",
+    "geometry.surface.surface_spec_normalize",
+    "geometry.surface.surface_mesh_data",
+}
+
+
+def audit_text(value, field, minimum=12):
+    assert isinstance(value, str), f"{field} must be a string"
+    text = value.strip()
+    assert len(text) >= minimum, f"{field} is too short to be specific: {value!r}"
+    assert text.lower() not in AUDIT_GENERIC_PHRASES, f"{field} uses generic placeholder: {value!r}"
+    return text
+
+
+def audit_path(value, field):
+    text = audit_text(value, field, 5)
+    assert "/" in text and not text.startswith("/") and ".." not in text and "\\" not in text, f"bad {field}: {text}"
+    assert re.match(r"^[A-Za-z0-9_./\-\u4e00-\u9fff]+\.(py|ts|mjs|json)$", text), f"{field} is not a repo file: {text}"
+    return text
+
+
+def validate_audit_entry(entry, ledger_entry, inventory_entry, catalog_by_op, audit):
+    assert isinstance(entry, dict), "audit entry must be an object"
+    assert AUDIT_ENTRY_KEYS <= set(entry), f"audit entry missing fields: {sorted(AUDIT_ENTRY_KEYS - set(entry))}"
+    op_id = entry["id"]
+    assert op_id == ledger_entry["id"] == inventory_entry["id"]
+    assert entry["channel"] == inventory_entry["channel"]
+    assert entry["owner"] == inventory_entry["owner"]
+    assert not op_id.startswith("vision") and "vision" not in op_id
+
+    actions = entry["new_actions"]
+    assert isinstance(actions, list) and all(isinstance(name, str) for name in actions)
+    assert len(actions) == len(set(actions)), f"duplicate new actions in {op_id}"
+    for name in actions:
+        assert name in catalog_by_op, f"unknown new action {name} for {op_id}"
+        assert "vision" not in name
+
+    relationship = entry["relationship"]
+    assert relationship in AUDIT_RELATIONSHIPS, f"unknown relationship {relationship!r} for {op_id}"
+    if relationship == "none":
+        assert actions == [], f"none relationship must not list new actions: {op_id}"
+    else:
+        assert actions, f"{relationship} requires concrete new actions: {op_id}"
+    if relationship == "public_replacement_candidate":
+        assert any(catalog_by_op[name]["wired_public"] for name in actions), f"public candidate has no wired action: {op_id}"
+    if relationship == "kernel_replacement_candidate":
+        assert all(not catalog_by_op[name]["wired_public"] for name in actions), f"kernel candidate uses wired action: {op_id}"
+
+    basis = audit_text(entry["mapping_basis"], f"{op_id}.mapping_basis", 24)
+    assert op_id in basis, f"mapping_basis must name the legacy id: {op_id}"
+    difference = entry["complementary_difference"]
+    if ledger_entry["category"] in {"complementary_retention", "semantic_correction"}:
+        assert isinstance(difference, str), f"{op_id} requires complementary/semantic difference"
+        audit_text(difference, f"{op_id}.complementary_difference", 20)
+    elif difference is not None:
+        audit_text(difference, f"{op_id}.complementary_difference", 20)
+
+    checks = entry["missing_checks"]
+    assert isinstance(checks, list) and len(checks) == len(set(checks))
+    assert set(checks) == AUDIT_REQUIRED_CHECKS, f"missing_checks must list all eight unfinished checks: {op_id}"
+    assert all(check in REQUIRED_RETIREMENT_CHECKS | {"user_approval", "two_person_review"} for check in checks)
+
+    blockers = entry["blockers"]
+    assert isinstance(blockers, list) and blockers, f"blockers must be non-empty: {op_id}"
+    assert len(blockers) == len(set(blockers)), f"duplicate blockers: {op_id}"
+    assert set(blockers) <= AUDIT_BLOCKERS, f"unknown blocker: {op_id}"
+    if relationship == "none":
+        assert "no_direct_new_action" in blockers
+    elif relationship == "partial_or_composed":
+        assert "partial_coverage_only" in blockers
+    elif relationship == "public_replacement_candidate":
+        tiers = {catalog_by_op[name]["tier"] for name in actions}
+        expected_gating = set()
+        if "blender-session" in tiers:
+            expected_gating.add("public_kernel_path_gated_by_rollout_evidence")
+        if "pure-compute" in tiers:
+            expected_gating.add("pure_compute_path_gated_by_rollout_worker")
+        if "host-local" in tiers:
+            expected_gating.add("host_task_path_gated_by_rollout")
+        assert expected_gating <= set(blockers), f"missing gating blockers: {op_id}"
+    elif relationship == "kernel_replacement_candidate":
+        pure = all(catalog_by_op[name]["tier"] == "pure-compute" for name in actions)
+        if pure:
+            assert {"pure_compute_adapter_unwired", "public_channel_unwired"} <= set(blockers)
+        else:
+            assert {"public_dispatch_unwired", "isolated_kernel_only"} <= set(blockers)
+    if ledger_entry["category"] == "complementary_retention":
+        assert "complementary_retention" in blockers
+
+    reason = audit_text(entry["missing_reason"], f"{op_id}.missing_reason", 40)
+    assert op_id in reason, f"missing_reason must name the legacy id: {op_id}"
+    assert "待整理" not in reason
+
+    refs = entry["evidence_refs"]
+    assert isinstance(refs, list) and refs, f"evidence_refs must be non-empty: {op_id}"
+    assert len(refs) == len(set(refs)), f"duplicate evidence_refs: {op_id}"
+    for ref in refs:
+        audit_path(ref, f"{op_id}.evidence_refs")
+        assert ref not in AUDIT_OWNED_FILES
+
+    presence = entry["legacy_presence"]
+    assert isinstance(presence, dict) and set(presence) == {"present", "surface", "artifact"}
+    assert presence["present"] is True, f"legacy record not present: {op_id}"
+    assert presence["surface"] in {"catalog", "ops", "dispatch", "source"}
+    audit_text(presence["artifact"], f"{op_id}.legacy_presence.artifact", 5)
+
+    migration = entry["caller_migration"]
+    assert isinstance(migration, dict)
+    callers = ledger_entry["callers"]
+    real = [caller for caller in callers if caller["kind"] in {"code", "host", "config"}]
+    assert migration["status"] == ("not_migrated" if callers else "no_callers_found")
+    assert migration["migrated"] is False, f"caller migration must not be claimed: {op_id}"
+    assert migration["unmigrated_real_caller_count"] == len(real)
+    assert migration["unmigrated_real_caller_paths"] == sorted({caller["path"] for caller in real})
+    assert migration["unmigrated_reference_count"] == len(callers) - len(real)
+    assert migration["callers_total"] == len(callers)
+
+    review = entry["review"]
+    assert isinstance(review, dict)
+    assert review["status"] == "not_submitted"
+    assert review["approval_status"] == ledger_entry["approval_status"] == "pending_user"
+    assert review["approval"] is None and ledger_entry["approval"] is None
+    assert review["deferral"] is None and ledger_entry["deferral"] is None
+    assert review["retired"] is False and ledger_entry["status"] == "pending_verification"
+    assert review["two_person_review"] == "not_started"
+    assert ledger_entry["wave"] in {"unassigned", "not_applicable"}
+
+    expected_decision = (
+        relationship in {"public_replacement_candidate", "kernel_replacement_candidate"}
+        and ledger_entry["category"] != "complementary_retention"
+        and review["approval_status"] == "pending_user"
+    )
+    assert entry["decision_required"] is expected_decision, f"decision_required mismatch: {op_id}"
+
+
+def validate_migration_audit(ledger, inventory, golden, generation):
+    audit = ledger.get("migration_audit")
+    assert isinstance(audit, dict), "migration_audit must be present"
+    assert audit.get("version") == 1
+    assert audit.get("task") == "1.33"
+    text_value(audit.get("title"), "migration_audit.title")
+    assert audit.get("generated_by") == "scripts/modeling-migration-audit.mjs"
+    text_value(audit.get("script_version"), "migration_audit.script_version")
+
+    baseline = audit["baseline"]
+    assert baseline["inventory"] == INVENTORY_REF
+    assert baseline["inventory_records"] == len(inventory["operators"]) == 218
+    assert baseline["declaration_source"] == "contracts/source/modeling.json"
+    assert baseline["declaration_actions"] == 62
+    assert baseline["declaration_tiers"] == {"host_local": 8, "blender_session": 48, "pure_compute": 6}
+    assert baseline["generated_enum_actions"] == 62
+    assert baseline["generated_registry_p_actions"] == 48
+    text_value(baseline["dispatch_source"], "baseline.dispatch_source")
+    assert baseline["wired_public_count"] == len(baseline["wired_public_actions"])
+    assert baseline["unwired_declared_count"] == len(baseline["unwired_declared_actions"])
+    assert baseline["wired_public_count"] + baseline["unwired_declared_count"] == 62
+    gaps = baseline["production_gaps"]
+    assert isinstance(gaps, dict)
+    for key in (
+        "recipe_adapter_present",
+        "recipe_tests_present",
+        "recipe_production_caller_binding_present",
+        "recipe_production_caller_binding_missing",
+        "catalog_usability_test_present",
+        "catalog_help_smoke_present",
+        "help_actual_smoke_missing",
+    ):
+        assert isinstance(gaps[key], bool), f"production_gaps.{key} must be bool"
+    assert gaps["recipe_production_caller_binding_missing"] == (
+        gaps["recipe_adapter_present"]
+        and gaps["recipe_tests_present"]
+        and not gaps["recipe_production_caller_binding_present"]
+    )
+    assert gaps["help_actual_smoke_missing"] == (
+        gaps["catalog_usability_test_present"] and not gaps["catalog_help_smoke_present"]
+    )
+    fingerprints = baseline["source_fingerprints"]
+    assert isinstance(fingerprints, dict) and INVENTORY_REF in fingerprints
+    assert all(re.match(r"^[0-9a-f]{64}$", digest) for digest in fingerprints.values())
+
+    catalog = audit["new_action_catalog"]
+    assert isinstance(catalog, list) and len(catalog) == 62
+    catalog_by_op = {}
+    for item in catalog:
+        assert isinstance(item, dict) and AUDIT_NEW_ACTION_KEYS <= set(item)
+        op = item["op"]
+        assert isinstance(op, str) and re.match(r"^modeling_[a-z0-9_]+$", op)
+        assert op not in catalog_by_op, f"duplicate new action in catalog: {op}"
+        expected_tier = {"H": "host-local", "P": "blender-session", "C": "pure-compute"}[item["owner"]]
+        assert item["tier"] == expected_tier
+        assert item["effect"] in {"read", "write"}
+        text_value(item["summary"], f"{op}.summary")
+        assert isinstance(item["wired_public"], bool)
+        wiring = item["wiring"]
+        if item["owner"] == "H":
+            assert wiring in {"public_host_action", "host_action_unregistered"}
+            assert item["wired_public"] == (wiring == "public_host_action")
+        elif item["owner"] == "P":
+            assert wiring in {"public_kernel_dispatch", "isolated_kernel_unwired"}
+            assert item["wired_public"] == (wiring == "public_kernel_dispatch")
+        else:
+            assert wiring in {"public_pure_compute_host", "pure_compute_adapter_unwired"}
+            assert item["wired_public"] == (wiring == "public_pure_compute_host")
+        assert isinstance(item["implementation"], list) and item["implementation"]
+        for path in item["implementation"]:
+            audit_path(path, f"{op}.implementation")
+        assert isinstance(item["evidence_tests"], list)
+        for path in item["evidence_tests"]:
+            audit_path(path, f"{op}.evidence_tests")
+        catalog_by_op[op] = item
+    assert len(catalog_by_op) == 62
+    assert sum(1 for item in catalog if item["owner"] == "H") == 8
+    assert sum(1 for item in catalog if item["owner"] == "P") == 48
+    assert sum(1 for item in catalog if item["owner"] == "C") == 6
+    wired_public = {item["op"] for item in catalog if item["wired_public"]}
+    unwired = {item["op"] for item in catalog if not item["wired_public"]}
+    assert set(baseline["wired_public_actions"]) == wired_public
+    assert set(baseline["unwired_declared_actions"]) == unwired
+    assert not (wired_public & unwired)
+    assert len(wired_public) == baseline["wired_public_count"]
+    assert len(unwired) == baseline["unwired_declared_count"]
+
+    retention = audit["legacy_retention"]
+    assert retention["total"] == 218
+    assert retention["present"] == 218
+    assert retention["removed"] == 0
+    assert retention["removed_ids"] == []
+    assert retention["by_surface"] == {"catalog": 149, "ops": 58, "dispatch": 7, "source": 4}
+
+    entries = audit["entries"]
+    assert isinstance(entries, list) and len(entries) == len(inventory["operators"]) == 218
+    inventory_by_id = {row["id"]: row for row in inventory["operators"]}
+    ledger_by_id = {row["id"]: row for row in ledger["operators"]}
+    assert [entry["id"] for entry in entries] == [row["id"] for row in inventory["operators"]]
+    assert len({entry["id"] for entry in entries}) == 218
+    assert all(not entry["id"].startswith("vision") for entry in entries)
+    for entry in entries:
+        op_id = entry["id"]
+        validate_audit_entry(entry, ledger_by_id[op_id], inventory_by_id[op_id], catalog_by_op, audit)
+        if "recipe_production_caller_binding_missing_8_8" in entry["blockers"]:
+            assert gaps["recipe_production_caller_binding_missing"] is True
+        if "help_actual_smoke_missing_8_9" in entry["blockers"]:
+            assert gaps["help_actual_smoke_missing"] is True
+
+    bases = [entry["mapping_basis"] for entry in entries]
+    assert len(bases) == len(set(bases)), "mapping_basis must be specific per entry, not batch copied"
+    reasons = [entry["missing_reason"] for entry in entries]
+    assert len(reasons) == len(set(reasons)), "missing_reason must be specific per entry, not batch copied"
+
+    relationship_counts = Counter(entry["relationship"] for entry in entries)
+    decision_ids = [row["id"] for row in audit["decision_required"]]
+    assert len(decision_ids) == len(set(decision_ids)) == 22
+    assert set(decision_ids) == EXPECTED_DECISION_IDS
+    entry_by_id = {entry["id"]: entry for entry in entries}
+    for row in audit["decision_required"]:
+        entry = entry_by_id[row["id"]]
+        assert entry["decision_required"] is True
+        assert row["relationship"] in {"public_replacement_candidate", "kernel_replacement_candidate"}
+        assert row["new_actions"] == entry["new_actions"] and row["new_actions"]
+        assert row["evidence_present"] == entry["evidence_refs"] and row["evidence_present"]
+        assert set(row["missing_checks"]) == AUDIT_REQUIRED_CHECKS
+        assert row["blockers"] == entry["blockers"]
+        assert row["approval_status"] == "pending_user"
+        audit_text(row["why_decision"], f"decision_required.{row['id']}.why_decision", 40)
+        assert ledger_by_id[row["id"]]["category"] != "complementary_retention"
+    assert {entry["id"] for entry in entries if entry["decision_required"]} == EXPECTED_DECISION_IDS
+
+    complementary = audit["complementary_retained"]
+    expected_complementary = {row["id"] for row in inventory["operators"] if row["classification"] == "complementary"}
+    assert len(complementary) == 10
+    assert {row["id"] for row in complementary} == expected_complementary
+    assert not (set(decision_ids) & expected_complementary)
+    for row in complementary:
+        entry = entry_by_id[row["id"]]
+        assert row["new_actions"] == entry["new_actions"]
+        assert row["relationship"] == entry["relationship"]
+        assert row["complementary_difference"] == entry["complementary_difference"]
+        audit_text(row["complementary_difference"], f"complementary_retained.{row['id']}", 20)
+
+    summary = audit["summary"]
+    assert summary["entries_total"] == 218
+    assert summary["by_relationship"] == {key: relationship_counts.get(key, 0) for key in AUDIT_RELATIONSHIPS}
+    assert summary["decision_required"] == len(decision_ids) == 22
+    assert summary["complementary_retained"] == len(complementary) == 10
+    assert summary["retired"] == 0
+    assert summary["approved"] == 0
+    assert summary["deferred"] == 0
+    assert summary["wave1"] == 0
+    assert summary["missing_evidence_all"] is True
+    assert summary["legacy_removed"] == 0
+    assert sum(relationship_counts.values()) == 218
+
+
+def test_migration_audit_covers_inventory_and_keeps_retirement_empty():
+    ledger, inventory, golden, generation = load_inputs()
+    validate_migration_audit(ledger, inventory, golden, generation)
+
+
+def test_audit_rejects_missing_or_duplicate_entry():
+    ledger, inventory, golden, generation = load_inputs()
+    broken = copy.deepcopy(ledger)
+    broken["migration_audit"]["entries"].pop()
+    with pytest.raises(AssertionError):
+        validate_migration_audit(broken, inventory, golden, generation)
+
+    broken = copy.deepcopy(ledger)
+    broken["migration_audit"]["entries"].append(copy.deepcopy(broken["migration_audit"]["entries"][0]))
+    with pytest.raises(AssertionError):
+        validate_migration_audit(broken, inventory, golden, generation)
+
+
+def test_audit_rejects_fabricated_approval_retirement_or_deferral():
+    ledger, inventory, golden, generation = load_inputs()
+    entry = next(row for row in ledger["migration_audit"]["entries"] if row["decision_required"])
+    op_id = entry["id"]
+
+    broken = copy.deepcopy(ledger)
+    target = next(row for row in broken["migration_audit"]["entries"] if row["id"] == op_id)
+    target["review"]["retired"] = True
+    with pytest.raises(AssertionError):
+        validate_migration_audit(broken, inventory, golden, generation)
+
+    broken = copy.deepcopy(ledger)
+    target = next(row for row in broken["migration_audit"]["entries"] if row["id"] == op_id)
+    target["review"]["approval"] = {"approver_kind": "model", "approver_id": "agent-worker"}
+    with pytest.raises(AssertionError):
+        validate_migration_audit(broken, inventory, golden, generation)
+
+    broken = copy.deepcopy(ledger)
+    target = next(row for row in broken["migration_audit"]["entries"] if row["id"] == op_id)
+    target["review"]["approval_status"] = "approved"
+    with pytest.raises(AssertionError):
+        validate_migration_audit(broken, inventory, golden, generation)
+
+    broken = copy.deepcopy(ledger)
+    target = next(row for row in broken["migration_audit"]["entries"] if row["id"] == op_id)
+    target["review"]["deferral"] = {"approver_kind": "real_developer", "approver_id": "dev-alice"}
+    with pytest.raises(AssertionError):
+        validate_migration_audit(broken, inventory, golden, generation)
+
+    broken = copy.deepcopy(ledger)
+    broken["migration_audit"]["summary"]["retired"] = 1
+    with pytest.raises(AssertionError):
+        validate_migration_audit(broken, inventory, golden, generation)
+
+    broken = copy.deepcopy(ledger)
+    complementary_id = broken["migration_audit"]["complementary_retained"][0]["id"]
+    target = next(row for row in broken["migration_audit"]["entries"] if row["id"] == complementary_id)
+    target["decision_required"] = True
+    with pytest.raises(AssertionError):
+        validate_migration_audit(broken, inventory, golden, generation)
+
+
+def test_audit_rejects_unknown_action_and_wiring_mismatch():
+    ledger, inventory, golden, generation = load_inputs()
+
+    broken = copy.deepcopy(ledger)
+    broken["migration_audit"]["entries"][0]["new_actions"] = ["modeling_unknown_op"]
+    broken["migration_audit"]["entries"][0]["relationship"] = "partial_or_composed"
+    with pytest.raises(AssertionError):
+        validate_migration_audit(broken, inventory, golden, generation)
+
+    broken = copy.deepcopy(ledger)
+    entry = next(row for row in broken["migration_audit"]["entries"] if row["relationship"] == "public_replacement_candidate")
+    entry["relationship"] = "kernel_replacement_candidate"
+    with pytest.raises(AssertionError):
+        validate_migration_audit(broken, inventory, golden, generation)
+
+    broken = copy.deepcopy(ledger)
+    entry = next(row for row in broken["migration_audit"]["entries"] if row["relationship"] == "partial_or_composed")
+    entry["relationship"] = "none"
+    with pytest.raises(AssertionError):
+        validate_migration_audit(broken, inventory, golden, generation)
+
+
+def test_audit_rejects_generic_batch_text_and_missing_difference():
+    ledger, inventory, golden, generation = load_inputs()
+
+    broken = copy.deepcopy(ledger)
+    broken["migration_audit"]["entries"][0]["mapping_basis"] = "重复"
+    with pytest.raises(AssertionError):
+        validate_migration_audit(broken, inventory, golden, generation)
+
+    broken = copy.deepcopy(ledger)
+    entries = broken["migration_audit"]["entries"]
+    entries[1]["mapping_basis"] = entries[0]["mapping_basis"]
+    with pytest.raises(AssertionError):
+        validate_migration_audit(broken, inventory, golden, generation)
+
+    broken = copy.deepcopy(ledger)
+    entries = broken["migration_audit"]["entries"]
+    entries[1]["missing_reason"] = entries[0]["missing_reason"]
+    with pytest.raises(AssertionError):
+        validate_migration_audit(broken, inventory, golden, generation)
+
+    broken = copy.deepcopy(ledger)
+    complementary_id = broken["migration_audit"]["complementary_retained"][0]["id"]
+    target = next(row for row in broken["migration_audit"]["entries"] if row["id"] == complementary_id)
+    target["complementary_difference"] = None
+    with pytest.raises(AssertionError):
+        validate_migration_audit(broken, inventory, golden, generation)
+
+    broken = copy.deepcopy(ledger)
+    broken["migration_audit"]["entries"][0]["blockers"] = []
+    with pytest.raises(AssertionError):
+        validate_migration_audit(broken, inventory, golden, generation)
+
+
+def test_audit_rejects_caller_migration_claims_and_drifted_decision_set():
+    ledger, inventory, golden, generation = load_inputs()
+
+    broken = copy.deepcopy(ledger)
+    broken["migration_audit"]["entries"][0]["caller_migration"]["migrated"] = True
+    with pytest.raises(AssertionError):
+        validate_migration_audit(broken, inventory, golden, generation)
+
+    broken = copy.deepcopy(ledger)
+    broken["migration_audit"]["entries"][0]["caller_migration"]["unmigrated_real_caller_paths"] = ["src/fake.ts"]
+    with pytest.raises(AssertionError):
+        validate_migration_audit(broken, inventory, golden, generation)
+
+    broken = copy.deepcopy(ledger)
+    broken["migration_audit"]["decision_required"].pop()
+    with pytest.raises(AssertionError):
+        validate_migration_audit(broken, inventory, golden, generation)
+
+    broken = copy.deepcopy(ledger)
+    complementary = copy.deepcopy(broken["migration_audit"]["complementary_retained"][0])
+    complementary["evidence_present"] = ["tests/unit/python/test_modeling_migration_ledger.py"]
+    complementary["missing_checks"] = sorted(AUDIT_REQUIRED_CHECKS)
+    complementary["blockers"] = ["complementary_retention"]
+    complementary["approval_status"] = "pending_user"
+    complementary["why_decision"] = "旧项 " + complementary["id"] + " 被错误列入决策集合的测试数据"
+    broken["migration_audit"]["decision_required"].append(complementary)
+    with pytest.raises(AssertionError):
+        validate_migration_audit(broken, inventory, golden, generation)
+
+
+def test_audit_rejects_catalog_drift_and_removed_legacy_names():
+    ledger, inventory, golden, generation = load_inputs()
+
+    broken = copy.deepcopy(ledger)
+    broken["migration_audit"]["new_action_catalog"].pop()
+    with pytest.raises(AssertionError):
+        validate_migration_audit(broken, inventory, golden, generation)
+
+    broken = copy.deepcopy(ledger)
+    item = next(row for row in broken["migration_audit"]["new_action_catalog"] if row["wired_public"])
+    item["wired_public"] = False
+    with pytest.raises(AssertionError):
+        validate_migration_audit(broken, inventory, golden, generation)
+
+    broken = copy.deepcopy(ledger)
+    broken["migration_audit"]["legacy_retention"]["removed"] = 1
+    broken["migration_audit"]["legacy_retention"]["removed_ids"] = ["plan.fix_repair"]
+    with pytest.raises(AssertionError):
+        validate_migration_audit(broken, inventory, golden, generation)
