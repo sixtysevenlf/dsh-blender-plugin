@@ -7,6 +7,8 @@
 import { PLUGIN_VERSION } from './constants.js'
 import { modelingSelectors, operatorSelectors, workflowSelectors } from './modeling/rollout.js'
 import { createTaskInvokerBridge } from './modeling/tasks/invoker-bridge.js'
+import { createPureBinding } from './modeling/operators/pure-transport.js'
+import { composeOperatorSurface } from './modeling/operators/discovery.js'
 import { createEvaluationRuntime } from './modeling/tasks/evaluation-runtime.js'
 import type { EvaluationProviderResolver } from './modeling/tasks/evaluation-provider-resolver.js'
 import {
@@ -268,7 +270,11 @@ function resolveModelingOp(
   if (runtime)
     ctx.effect(() => () => runtime.resolver.clear(), 'dsh-blender-plugin: evaluation archive')
   const host = createTaskInvokerBridge(ctx, hostProfile.home, selectors, runtime?.resolver)
-  const merged = mergeModelingOpBindings(host, runtime?.kernel ?? kernel)
+  const merged = composeOperatorSurface(
+    mergeModelingOpBindings(host, runtime?.kernel ?? kernel),
+    createPureBinding(workflow),
+    selectors,
+  )
   return {
     ...(merged ? { binding: merged } : {}),
     ...(runtime ? { resolver: runtime.resolver } : {}),
