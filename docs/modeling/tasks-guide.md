@@ -28,9 +28,9 @@
 | 项 | 要求 |
 | --- | --- |
 | 宿主 | DSH Web `0.4.0-alpha.2` 与 DSH Desktop `0.4.0-alpha.2`（Desktop 实测为 Electron `44.11.5`、Node `24.22.3`，官方标签 `dsh-v0.4.0-alpha.2` 固定提交 `22f5e5ba5fe4990824a6d5101e75d752763d9ac0`） |
-| 插件 | 本仓库打包的 `dsh-blender-plugin-3.1.0-alpha.2.tgz`，两端必须使用**同一个**归档（记录 SHA-256） |
+| 插件 | 本仓库打包的 `dsh-blender-plugin-3.1.0-alpha.3.tgz`，两端必须使用**同一个**归档（记录 SHA-256） |
 | Blender | 只读视图与 `modeling_task_*` 账本动作是 Host-local，不要求 Blender 连接或写租约；若同一会话还要做场景建模动作，另需 Blender `4.2.23` 与随包 addon（见[操作教程](../操作教程.md)） |
-| 开关 | 启动前在**该端进程**的环境变量 `DSH_BLENDER_MODELING_ROLLOUT` 中显式选择；默认关闭；`version` 必须精确等于 `0.4.0-alpha.2` |
+| 开关 | 默认关闭。该端插件配置 `modelingTrialVersion` 填入实际核对过的 `0.4.0-alpha.2` 可启用完整试用。只测试视图时可使用下方优先级更高的 `DSH_BLENDER_MODELING_ROLLOUT` 环境计划。 |
 
 打开标签需要该端累计启用 `4.1`、`4.2`、`3.6`、`3.7`、`3.8`、`3.9`、`3.10`：`taskTransport` 需要前六项，`taskPanel`（即 `status.panel`）再加 `3.10`。只开 `4.1`、`4.2`、`3.6`、`3.7` 可让真实会话调用 `blender_op` 账本动作，但没有只读传输；缺任一前置或版本不精确时保持旧路径且不挂载标签。要同时使用 `blender-modeling` 预设与软规范，可另行追加 `2.1`、`2.2`、`2.3`、`2.8`、`2.9`。目标端互相独立，另一端的计划不会生效。
 
@@ -46,7 +46,7 @@ Desktop 进程示例（仅本次进程）：
 $env:DSH_BLENDER_MODELING_ROLLOUT = '{"desktop":{"version":"0.4.0-alpha.2","enable":["4.1","4.2","3.6","3.7","3.8","3.9","3.10"]}}'
 ```
 
-格式非法、混入其它版本或把一端的计划写给另一端都会失败关闭。开关只读取环境变量，模型和页面没有开启入口；回退时删去对应端 `enable` 里的 `3.8`／`3.9`／`3.10`（或整个变量）并重启该端进程。详见[启用与回退](rollout-and-rollback.md)。
+环境计划格式非法、混入其它版本或只为另一端配置时，本端试用保持关闭。用 `blender_session(action="help")` 核实 `profile`、`plan`、`source` 与 `actions`。任务只读页与模型均不能自行启用。只停用视图时，从环境计划中删去 `3.8`、`3.9`、`3.10`。完全回退时同时清空插件试用设置、移除环境变量并重启该端。详见[启用与回退](rollout-and-rollback.md)。
 
 ## 3. 准备同一打包插件（两端共用）
 
@@ -57,10 +57,10 @@ npm ci --legacy-peer-deps
 npm run build
 New-Item -ItemType Directory -Path <新的空目录> | Out-Null
 npm pack --ignore-scripts --pack-destination <新的空目录>
-Get-FileHash <新的空目录>/dsh-blender-plugin-3.1.0-alpha.2.tgz -Algorithm SHA256
+Get-FileHash <新的空目录>/dsh-blender-plugin-3.1.0-alpha.3.tgz -Algorithm SHA256
 ```
 
-- 产物是 `dsh-blender-plugin-3.1.0-alpha.2.tgz`，其中 `package.json` 的 `exports["./client"]` 指向 `lib/client.js`（含视图与只读调用），`dsh.bundle.patch` 指向 `cordis.patch.yml`。`lib/` 为构建产物，不要手改。
+- 产物是 `dsh-blender-plugin-3.1.0-alpha.3.tgz`，其中 `package.json` 的 `exports["./client"]` 指向 `lib/client.js`（含视图与只读调用），`dsh.bundle.patch` 指向 `cordis.patch.yml`。`lib/` 为构建产物，不要手改。
 - 记录本次构建提交号与 tarball SHA-256；两端都用这一份归档解包/安装。归档摘要变化就必须重新开始该轮证据。
 - 离线环境可在同一次命令前加 `$env:npm_config_offline='true'`，但需已有 `node_modules` 与 npm 缓存；离线安装 profile 时要保证运行时依赖 `@napi-rs/keyring` 可被解析（可从本仓库 `node_modules/@napi-rs/` 复制到插件的 `node_modules/@napi-rs/`，只复制依赖，不触碰系统凭据）。
 - 包内不含用户配置、账户或凭据。不要把日常 DSH 的 `DSH_HOME`、用户数据目录或密钥环用于验证。

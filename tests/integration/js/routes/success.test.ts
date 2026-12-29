@@ -16,7 +16,9 @@
 import fs from 'node:fs'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { createApp } from '../../../../runtime/app.js'
+import { PLUGIN_VERSION as HOST_PLUGIN_VERSION } from '../../../../src/constants.js'
 import { createRuntimeEnv } from '../../../../runtime/app-context.js'
+import { PLUGIN_VERSION } from '../../../../runtime/core/evidence.js'
 import { CONTRACT_PATHS } from '../../../../runtime/http/routes.generated.js'
 
 type Row = {
@@ -95,7 +97,7 @@ const engine: any = {
   status: async () =>
     ok('status', {
       region: { window: null, views: [] },
-      plugin: { version: '3.1.0-alpha.1' },
+      plugin: { version: PLUGIN_VERSION },
       runs: [],
       jobs: [],
       ledger: { writable: true },
@@ -396,6 +398,7 @@ const NORMAL: Array<[string, () => Promise<string>]> = [
       const j = expectJson(await call('/status'), 200)
       expect(j.ok).toBe(true)
       expect(j.plugin.version).toBeTruthy()
+      expect(j.plugin.version).toBe(HOST_PLUGIN_VERSION)
       return '200 application/json · ok=true plugin.version=' + String(j.plugin.version)
     },
   ],
