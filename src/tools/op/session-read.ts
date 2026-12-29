@@ -6,6 +6,7 @@
  * blender_op must resolve a session even for dry_run, while the Gateway /plan
  * route sends them through sessionReadGate (leaseGate readOnly).
  */
+import { isRecord } from '../../contracts/dynamic.js'
 import {
   PLAN_SESSION_READ_OPS,
   planGateMode as generatedPlanGateMode,
@@ -45,4 +46,22 @@ export function opGateMode(
       : undefined
   const mode = generatedPlanGateMode(String(op ?? ''), dryRun, args)
   return { readOnly: mode.readOnly, sessionRead: mode.sessionRead, needsSession: mode.needsSession }
+}
+
+const OFFLINE_HELP_FALLBACK_CODES: ReadonlySet<string> = new Set([
+  'session_required',
+  'session_unavailable',
+  'gateway_unreachable',
+])
+
+/**
+ * True only when the original path failed because no usable Gateway/GUI session was
+ * available. Ambiguous or conflicting sessions keep their original failures so a
+ * session-aware call is never silently downgraded to static help.
+ */
+export function isNoReadySessionFailure(failure: unknown): boolean {
+  if (!isRecord(failure)) return false
+  const envelope = isRecord(failure.envelope) ? failure.envelope : failure
+  const code = envelope.code ?? envelope.error
+  return typeof code === 'string' && OFFLINE_HELP_FALLBACK_CODES.has(code)
 }

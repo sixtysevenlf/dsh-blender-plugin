@@ -5,7 +5,8 @@ export type Args = ToolArgs<typeof TOOL_NAME>
 export type Output = ToolOutput<typeof TOOL_NAME>
 
 export const DESCRIPTION = describePlan(
-  '执行型 op 需要 ready 的 GUI 会话；catalog / 只读 op / args.dry_run=true 不需要会话，也不会启动 Blender。',
+  '执行型 op 需要 ready 的 GUI 会话；catalog / 只读 op / args.dry_run=true 不需要会话，也不会启动 Blender。' +
+    '纯帮助 op（如 audit_help 等）在无 Gateway / 无 ready GUI 会话时返回本地静态离线帮助（目录/参数/示例），不执行场景操作；有会话时仍走原 Gateway 路径。',
 )
 
 function describePlan(usage: string) {
