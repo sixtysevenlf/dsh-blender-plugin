@@ -240,6 +240,12 @@ def test_module_imports_without_bpy_and_keeps_effect_args_contract():
     assert payload["has_execute"] is True
 
 
+def test_effect_rejections_are_isolated_from_the_session_stub(booted_runtime):
+    installed = sys.modules["bpy"]
+    test_unknown_op_and_bad_args_fail_closed_without_scene()
+    assert sys.modules["bpy"] is installed
+
+
 def test_unknown_op_and_bad_args_fail_closed_without_scene():
     target = ref("object")
     unknown = protected_effects.execute("modeling_effect_unknown", {}, write_trusted())
