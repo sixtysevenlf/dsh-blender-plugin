@@ -905,6 +905,115 @@ process.on('exit', () => {
     expect(failed2.status).toBe(1)
     expect(fs.statSync(outIsFile).isFile()).toBe(true)
   })
+
+  it('bounds queue jobs to newest entries and reports structured truncation in manifest', () => {
+    const home = tempDir()
+    const out = path.join(tempDir(), 'queue-bounds-out')
+    const jobs = Array.from({ length: 69 }, (_, i) => ({
+      id: `job-${i}`,
+      kind: i % 3 === 0 ? 'render' : 'headless',
+      state: i === 68 ? 'completed' : 'failed',
+      params: { label: `job-${i}` },
+      createdAt: i,
+      updatedAt: i + 1,
+      logs: {
+        stdout: i === 68 ? 'NEWEST_STDOUT_MARKER\n' : `stdout-${i}`,
+        stderr: '',
+      },
+      events: [],
+    }))
+    const queueFile = path.join(home, 'queue', 'queue.json')
+    writeFile(queueFile, JSON.stringify({ schema: 2, jobs }, null, 2) + '\n')
+
+    const r = runCli(['collect', '--home', home, '--out', out, '--json'])
+    expect(r.status, r.stderr).toBe(0)
+    const manifest = JSON.parse(fs.readFileSync(path.join(out, 'manifest.json'), 'utf8')) as Record<
+      string,
+      any
+    >
+    const entry = (manifest.sources as Array<Record<string, any>>).find(
+      (source) => source.source === 'queue',
+    )!
+    expect(entry.truncated).toBe(true)
+    expect(String(entry.truncatedReason)).toMatch(/array/i)
+    expect(entry.truncatedFields).toContain('jobs')
+    expect(entry.originalBytes).toBe(fs.statSync(queueFile).size)
+    const outFile = path.join(out, entry.outputFile)
+    expect(entry.bytesIncluded).toBe(fs.statSync(outFile).size)
+    expect(entry.bytes).toBe(fs.statSync(outFile).size)
+
+    const payload = JSON.parse(fs.readFileSync(outFile, 'utf8')) as Record<string, any>
+    expect(Array.isArray(payload.jobs)).toBe(true)
+    expect(payload.jobs.length).toBeLessThanOrEqual(51)
+    const jobsText = JSON.stringify(payload.jobs)
+    expect(jobsText).toContain('job-68')
+    expect(jobsText).toContain('NEWEST_STDOUT_MARKER')
+    expect(jobsText).toMatch(/…\[truncated 19 items\]/)
+    expect(payload.jobs.some((job: Record<string, any>) => job && job.id === 'job-0')).toBe(false)
+  })
+
+  it('redacts short params.script and reports nested structured truncation metadata', () => {
+    const home = tempDir()
+    const out = path.join(tempDir(), 'script-redaction-out')
+    const privateMarker = 'PRIVATE_SHORT_SCRIPT_MARKER_7f21c9'
+    const script = `import bpy\nprint("${privateMarker}")\n`
+    const manyKeys = Object.fromEntries(Array.from({ length: 105 }, (_, i) => [`k${i}`, `v${i}`]))
+    const queueFile = path.join(home, 'queue', 'queue.json')
+    writeFile(
+      queueFile,
+      JSON.stringify({
+        schema: 2,
+        jobs: [
+          {
+            id: 'job-script',
+            kind: 'headless',
+            state: 'completed',
+            params: {
+              script,
+              longNote: 'x'.repeat(9000),
+              values: Array.from({ length: 60 }, (_, i) => `v${i}`),
+              many: manyKeys,
+            },
+            createdAt: 1,
+            updatedAt: 2,
+            logs: { stdout: 'ok\n', stderr: '' },
+            events: [],
+          },
+        ],
+      }) + '\n',
+    )
+
+    const r = runCli(['collect', '--home', home, '--out', out, '--json'])
+    expect(r.status, r.stderr).toBe(0)
+    const manifestPath = path.join(out, 'manifest.json')
+    const manifestText = fs.readFileSync(manifestPath, 'utf8')
+    const manifest = JSON.parse(manifestText) as Record<string, any>
+    const entry = (manifest.sources as Array<Record<string, any>>).find(
+      (source) => source.source === 'queue',
+    )!
+    const outFile = path.join(out, entry.outputFile)
+    const queueText = fs.readFileSync(outFile, 'utf8')
+    expect(queueText).not.toContain(privateMarker)
+    expect(queueText).not.toContain('import bpy')
+    expect(manifestText).not.toContain(privateMarker)
+    expect(entry.truncated).toBe(true)
+    expect(String(entry.truncatedReason)).toMatch(/string|array|keys/i)
+    expect(entry.truncatedFields).toContain('jobs.0.params.longNote')
+    expect(entry.truncatedFields).toContain('jobs.0.params.values')
+    expect(entry.truncatedFields).toContain('jobs.0.params.many')
+    expect(Array.isArray(entry.redactedFields)).toBe(true)
+    expect(
+      (entry.redactedFields as string[]).some((field) => field.endsWith('.params.script')),
+    ).toBe(true)
+    expect(entry.originalBytes).toBe(fs.statSync(queueFile).size)
+    expect(entry.bytesIncluded).toBe(fs.statSync(outFile).size)
+
+    const payload = JSON.parse(queueText) as Record<string, any>
+    expect(payload.jobs[0].params.script).toBe('[REDACTED]')
+    expect(payload.jobs[0].params.values.length).toBeLessThanOrEqual(51)
+    expect(Object.keys(payload.jobs[0].params.many).length).toBeLessThanOrEqual(100)
+    expect(payload.jobs[0].params.longNote).toMatch(/…\[truncated \d+ chars\]/)
+  })
 })
 
 function pathToFileURLForImport(file: string): string {
