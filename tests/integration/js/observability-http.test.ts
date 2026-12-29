@@ -85,12 +85,20 @@ describe('Gateway local observability files and HTTP logs', () => {
         evidence: { requestId: 'req-proc-1' },
       })
       if (backend.child.exitCode === null) {
-        backend.child.kill('SIGTERM')
+        const child = backend.child as typeof backend.child & {
+          send?: (message: unknown) => boolean
+        }
+        expect(typeof child.send).toBe('function')
+        if (typeof child.send === 'function') child.send({ type: 'shutdown' })
         await Promise.race([
           new Promise((resolve) => backend.child.once('exit', resolve)),
           new Promise((resolve) => setTimeout(resolve, 3000)),
         ])
       }
+      // Windows child.kill('SIGTERM') force-terminates without invoking JS signal
+      // handlers, so graceful logging shutdown must be driven over the IPC control
+      // channel and the process must actually exit before logs are inspected.
+      expect(backend.child.exitCode).not.toBeNull()
       const logs = readAllLogs(gatewayLogPaths(backend.home).gatewayDir)
       expect(logs).toContain('gateway_started')
       expect(logs).toContain('gateway_listening')
