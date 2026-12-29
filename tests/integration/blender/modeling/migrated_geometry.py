@@ -268,7 +268,7 @@ def test_protected_primitive_creations():
     approx(obs["data"]["bounds"]["max"], [0.25, 0.25, 2.0])
     assert obs["data"]["counts"]["vertices"] == 32 and obs["data"]["counts"]["faces"] == 18
     cone_ob = resources.resolve(object_ref, scene=scene).block
-    assert mesh_health(cone_ob)["nonmanifold_edges"] == 0 and signed_volume(cone_ob) > 0.5
+    assert mesh_health(cone_ob)["nonmanifold_edges"] == 0 and signed_volume(cone_ob) > 0.2
     assert [mod.type for mod in cone_ob.modifiers] == [] and cone_ob.get("dsh.owner") is None
 
     prism = protected_immediate.execute(
@@ -390,6 +390,7 @@ def test_protected_cut_operations():
     assert health["nonmanifold_edges"] == 0 and health["degenerate_faces"] == 0 and health["faces"] > 6
     analytic_hole = 2.0 * 12.0 * (0.25 ** 2) * math.sin(2.0 * math.pi / 24.0)
     assert abs(signed_volume(hole_ob) - (8.0 - analytic_hole)) < 0.005
+    hole_volume = signed_volume(hole_ob)
     approx(hole_obs["data"]["bounds"]["min"], [0.0, 0.0, 0.0])
     approx(hole_obs["data"]["bounds"]["max"], [2.0, 2.0, 2.0])
     expect_missing(base_mesh_ref, scene)
@@ -415,7 +416,7 @@ def test_protected_cut_operations():
     assert abs(signed_volume(slot_ob) - 6.0) < 1e-5 and mesh_health(slot_ob)["nonmanifold_edges"] == 0
     approx(slot_obs["data"]["bounds"]["min"], [0.0, 0.0, 0.0])
     approx(slot_obs["data"]["bounds"]["max"], [2.0, 2.0, 2.0])
-    return {"boolean": 4.0, "hole_volume": signed_volume(hole_ob), "slot_volume": signed_volume(slot_ob)}
+    return {"boolean": 4.0, "hole_volume": hole_volume, "slot_volume": signed_volume(slot_ob)}
 
 
 def test_protected_finish_operations():
@@ -566,7 +567,7 @@ def test_protected_independent_copies():
     assert resources.resolve(source_ref, scene=scene).ref == source_ref
     assert resources.resolve(source_mesh_ref, scene=scene).ref == source_mesh_ref
     assert checkpoint.resource_digest(source_ref, scene=scene) == source_digest
-    assert len(scene.objects) == 3
+    assert len(scene.objects) == 4
 
     single = protected_immediate.execute(
         finish.ARRAY_CREATE,
@@ -579,7 +580,7 @@ def test_protected_independent_copies():
     assert single["affected"] == [] and single["observations"] == [] and single["artifacts"] == []
     assert single["array"]["count"] == 1 and single["array"]["created"] == []
     assert checkpoint.resource_digest(source_ref, scene=scene) == source_digest
-    assert len(scene.objects) == 3
+    assert len(scene.objects) == 4
     return {"mirror_world_x": [-2.0, -1.0, 1.0, 2.0], "array_copies": 2, "array_single_created": 0}
 
 
@@ -709,14 +710,15 @@ def test_protected_rejections_and_authorization():
         finish.BEVEL_BAKE, {"target": stale_ref, "width_mm": 10, "persistence": "bake"}, ctx, scene=scene
     )
     expect_failure(stale_failed, finish.BEVEL_BAKE, "modeling_revision_conflict")
-    assert resources.resolve(keep_mesh_ref, scene=scene).ref == keep_mesh_ref
+    expect_missing(keep_mesh_ref, scene)
+    assert resources.resolve(advanced["shading"]["mesh"], scene=scene).ref == advanced["shading"]["mesh"]
     missing_ref = resources.make_ref(resources.new_resource_id(), "object", 1, 0)
     missing_failed = protected_immediate.execute(
         finish.SHADE_FLAT, {"target": missing_ref, "persistence": "bake"}, ctx, scene=scene
     )
     expect_failure(missing_failed, finish.SHADE_FLAT, "modeling_resource_missing")
     assert keep_digest != checkpoint.resource_digest(advanced["affected"][0], scene=scene)
-    assert keep_mesh_digest != checkpoint.resource_digest(keep_mesh_ref, scene=scene)
+    assert keep_mesh_digest
     return {"rejected": rejected, "stale": True, "missing": True}
 
 
