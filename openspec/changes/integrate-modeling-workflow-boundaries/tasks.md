@@ -174,6 +174,16 @@
   - Out: 不扩大 exhaustive_ignores、不允许建模反向导入应用域、不添加豁免、不变更公开模块目录、不手改模块摘要。
   - Verify: npm run check:python-imports、node scripts/gen-py-versions.mjs --check、npm run test:python -- tests/integration/python/test_python_layers.py 均退出 0。顶层装配允许依赖实现层，各应用域依然相互隔离，原有公开名不变。
 
+- [ ] 1.35 在现有首方计划名的真实调用边界启用受保护配方
+  - Scope: src/modeling/operators/{recipe-transport,kernel-transport,discovery}.ts、src/modeling/rollout.ts、src/tools/op/{execute,plan}.ts、src/plugin.ts、runtime/core/dispatcher/{modeling,recipe}.ts、runtime/http/routes/act.ts、blender/python/dsh_blender_runtime/modeling/recipes/{__init__,common,entry}.py、blender/python/dsh_blender_runtime/geometry/blockout/ops.py、blender/python/dsh_blender_runtime/workflow/{pipeline,plan}.py、tests/integration/js/modeling/recipe-transport.test.ts、tests/integration/blender/modeling/recipe_entry.py、tests/contract/modeling/rollout-contract.test.ts、tests/unit/js/modeling/rollout.test.ts、eslint.config.mjs
+  - Out: 不让旧计划字段绕开现有授权，不从模型输入构造调用者，不增加工具或公开 Python 地址，不改未启用的旧计划，不降低其它动作的写入或证据要求。
+  - Verify: node node_modules/vitest/vitest.mjs run tests/integration/js/modeling/recipe-transport.test.ts 和 node scripts/modeling-bpy-fixture.mjs tests/integration/blender/modeling/recipe_entry.py 退出 0；实走签发、独占、真实 API、scope 清理、拒绝无授权、断连与未知结果，不把未接线内部函数记作成功。
+
+- [ ] 1.36 对照正式内核回执与宿主解析器，核实安装态发现及交付权限
+  - Scope: tests/integration/blender/modeling/migrated_dispatch.py、tests/integration/js/modeling/{migration-roundtrip,catalog-discovery,pure-transport,migration-transport,delivery-runtime}.test.ts、tests/unit/python/test_modeling_primitive_dispatch.py、tests/contract/modeling/{python-boundary,kernel-binding,contract-generation,catalog-usability}.test.ts、src/modeling/operators/{migration-input,migration-receipt,migration-readiness,discovery}.ts、src/modeling/tasks/{evaluation-runtime,delivery-provider}.ts、src/plugin.ts、docs/modeling/evaluation-guide.md、scripts/modeling-probes/migration-roundtrip.mjs
+  - Out: 不用桩替代真实 Blender 输出，不假借旧会话重验，不允许旧缓存直接放行，未安装的能力保持关闭，不修改角色、审批和旧测试范围。
+  - Verify: node scripts/modeling-probes/migration-roundtrip.mjs、node node_modules/vitest/vitest.mjs run tests/integration/js/modeling/migration-roundtrip.test.ts tests/integration/js/modeling/delivery-runtime.test.ts tests/integration/js/modeling/catalog-discovery.test.ts 退出 0。实际输入能走唯一路径、实际回执能被正式解析、篡改会被拒绝，未确认状态不作为有效交付。
+
 ## Workflow follow-up
 
 - 原变更 `rebuild-agent-modeling-workflow` 的 4.0、4.3 任务描述保持有效；原 4.0 此次仅由集成 owner 扩展 `scripts/gen/python-registry.mjs`、`tests/contract/modeling/contract-generation.test.ts`、`tests/fixtures/modeling/contract-generation.json`，严格验证 `contracts/source/python.json` 新的 `target.internalDomains=['modeling']`，不增加旧可寻址域，单独登记生成的 `INTERNAL_DOMAINS`，保留旧基线摘要 `06ae144` 并独立复算开发后完整空集摘要，禁止删掉任何原对照，只有此次内容影响的 Python registry 变化；原 4.3 写现有范围内的 `contracts/source/python.json`、注册表和 Python 包、测试、`pyproject.toml`，仍由集成 owner 统一生成。
