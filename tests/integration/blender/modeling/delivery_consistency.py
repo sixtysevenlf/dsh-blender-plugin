@@ -9,6 +9,7 @@ diagnostic states never pass cleanly. Verification never launches external comma
 never grants an authorization and never claims modeling quality.
 """
 import hashlib
+import importlib
 import json
 import os
 import sys
@@ -25,7 +26,7 @@ sys.path.insert(0, str(ROOT / "blender/python"))
 _kernel = types.ModuleType("dsh_rt_kernel")
 sys.modules["dsh_rt_kernel"] = _kernel
 
-from dsh_blender_runtime.export import deliver  # noqa: E402
+deliver = importlib.import_module("dsh_blender_runtime.export.deliver")
 
 
 def _j(value):
