@@ -8,6 +8,7 @@
 import type { ParameterSchemaSpec, ValueSchemaSpec } from '@deepseek-ai/dsh-tools'
 import { asRecord, isRecord, text } from '../../contracts/dynamic.js'
 import { legalModelingOps } from '../../contracts/modeling-op.js'
+import { modelingDirectory, modelingHelp } from '../../contracts/modeling-discovery.js'
 import type { HostContext } from '../../host/context.js'
 import { ensureGateway } from '../shared/gateway.js'
 import { jsonPayload } from '../../gateway-client/payload.js'
@@ -133,6 +134,7 @@ export interface KernelModelingBinding {
  */
 export interface ModelingOpBinding {
   readonly ops: string[]
+  availableOps?(): readonly string[]
   kernel?: KernelModelingBinding
   invoke(args: Record<string, unknown>, exec?: unknown): Promise<unknown>
   render(value: unknown): unknown
@@ -175,6 +177,29 @@ async function routeModelingOp(
   return { handled: false }
 }
 
+function activeNames(dispatch: ModelingDispatch) {
+  const current = dispatch.modeling.availableOps?.() ?? dispatch.legal
+  const enabled = new Set(current)
+  return dispatch.legal.filter((op) => enabled.has(op))
+}
+
+function modelingCatalog(args: Record<string, unknown>, dispatch: ModelingDispatch) {
+  const query = asRecord(jsonPayload(args.args))
+  if (query.family !== 'modeling') return undefined
+  if (
+    Object.keys(query).some((key) => key !== 'family' && key !== 'op') ||
+    (Object.hasOwn(query, 'op') && (typeof query.op !== 'string' || !query.op.trim()))
+  ) {
+    return toolError('invalid_params', {
+      message: '建模目录只接受 family 和可选的动作名 op',
+      next_action: '使用 op="catalog"，args={"family":"modeling"}',
+    })
+  }
+  const names = activeNames(dispatch)
+  const result = modelingDirectory(names, typeof query.op === 'string' ? query.op : undefined)
+  return { text: JSON.stringify(result) }
+}
+
 export async function executeOp(
   ctx: HostContext,
   binding: GatewayBinding,
@@ -186,7 +211,14 @@ export async function executeOp(
     if (routed.handled) return routed.value
   }
   const action = text(args.action).trim() || 'plan'
-  if (action === 'help') return { text: opHelp() }
+  if (action === 'help') {
+    const additional = modeling ? modelingHelp(activeNames(modeling)) : ''
+    return { text: additional ? opHelp() + '\n' + additional : opHelp() }
+  }
+  if (modeling && action === 'plan' && args.op === 'catalog') {
+    const local = modelingCatalog(args, modeling)
+    if (local) return local
+  }
   if (action === 'plan' || action === 'loop' || action === 'opt' || action === 'preset') {
     const bad = actionOpError(action, args.op)
     if (bad)
