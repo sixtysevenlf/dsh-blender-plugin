@@ -343,6 +343,17 @@ describe('observability documentation contract', () => {
     expect(text).toMatch(/exit code|退出码/i)
     expect(text).toMatch(/0.*1.*2/)
     expect(text).toMatch(/无网络|不发起网络|no network/i)
+    for (const token of [
+      'truncatedReason',
+      'truncatedFields',
+      'redactedFields',
+      'structuredPolicy',
+      'keep-newest',
+      'params.script',
+      '[REDACTED]',
+    ]) {
+      expect(text, token).toContain(token)
+    }
   })
   it('documents production dependency pins and clean-install smoke contract', () => {
     const arch = read('docs/architecture.md')

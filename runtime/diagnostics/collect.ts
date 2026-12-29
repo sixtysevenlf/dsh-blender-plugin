@@ -1,7 +1,8 @@
 import fs from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
-import { redactText, sanitizeValueWithMeta } from '#shared/observability/redact.js'
+import { redactText } from '#shared/observability/redact.js'
+import { DIAGNOSTICS_STRUCTURED_POLICY, sanitizeDiagnosticsValue } from './sanitize.js'
 import {
   boundRawTail,
   clipUtf8Tail,
@@ -9,7 +10,7 @@ import {
   joinBoundedLines,
   readTailFile,
   safeSegment,
-  sanitizeJsonLine,
+  sanitizeJsonLineWithMeta,
   tailLines,
 } from './fs-util.js'
 import { resolvePluginVersion } from './package-info.js'
@@ -40,6 +41,8 @@ export interface CollectSourceEntry {
   originalBytes: number
   truncated: boolean
   truncatedReason?: string
+  truncatedFields?: string[]
+  redactedFields?: string[]
   included: boolean
   skipped: boolean
   skippedReason?: string
@@ -60,6 +63,7 @@ export interface CollectManifest {
   home: string
   out: string
   policy: DiagnosticsPolicy
+  structuredPolicy: typeof DIAGNOSTICS_STRUCTURED_POLICY
   totals: { files: number; included: number; skipped: number; bytes: number }
   recentProblems: SummaryResult['recentProblems']
   sources: CollectSourceEntry[]
@@ -93,6 +97,8 @@ interface PlannedSource {
   originalBytes: number
   truncated: boolean
   truncatedReason?: string
+  truncatedFields?: string[]
+  redactedFields?: string[]
   mtime: string | null
   error?: string
 }
@@ -113,45 +119,93 @@ function outputPathFor(source: string, file: DiscoveredFile): string {
   return `${safeSegment(source)}/${safeSegment(file.name)}`
 }
 
-function sanitizeTextPayload(
-  readText: string,
-  format: CollectFormat,
-  maxBytes: number,
-): {
+interface SanitizedTextPayload {
   content: string
   extraTruncated: boolean
-} {
-  if (format === 'raw') {
-    const bounded = boundRawTail(readText, maxBytes)
-    return { content: bounded.text, extraTruncated: bounded.truncated }
+  structuredTruncated: boolean
+  truncatedFields: string[]
+  truncatedReasons: string[]
+  redactedFields: string[]
+}
+
+function emptyPayload(content: string, extraTruncated: boolean): SanitizedTextPayload {
+  return {
+    content,
+    extraTruncated,
+    structuredTruncated: false,
+    truncatedFields: [],
+    truncatedReasons: [],
+    redactedFields: [],
   }
-  if (format === 'json') {
-    try {
-      const parsed = JSON.parse(readText) as unknown
-      const sanitized = sanitizeValueWithMeta(parsed)
-      const serialized = JSON.stringify(sanitized.value) + '\n'
-      if (Buffer.byteLength(serialized, 'utf8') > maxBytes) {
-        return { content: clipUtf8Tail(redactText(serialized), maxBytes), extraTruncated: true }
-      }
-      return { content: serialized, extraTruncated: false }
-    } catch {
-      const redacted = redactText(readText)
-      return {
-        content: clipUtf8Tail(redacted, maxBytes),
-        extraTruncated: Buffer.byteLength(redacted, 'utf8') > maxBytes,
-      }
+}
+
+function jsonPayload(readText: string, maxBytes: number): SanitizedTextPayload {
+  try {
+    const parsed = JSON.parse(readText) as unknown
+    const sanitized = sanitizeDiagnosticsValue(parsed)
+    const serialized = JSON.stringify(sanitized.value) + '\n'
+    const oversized = Buffer.byteLength(serialized, 'utf8') > maxBytes
+    return {
+      content: oversized ? clipUtf8Tail(redactText(serialized), maxBytes) : serialized,
+      extraTruncated: oversized,
+      structuredTruncated: sanitized.truncated,
+      truncatedFields: sanitized.truncatedFields,
+      truncatedReasons: sanitized.truncatedReasons,
+      redactedFields: sanitized.redactedFields,
     }
+  } catch {
+    const redacted = redactText(readText)
+    return emptyPayload(
+      clipUtf8Tail(redacted, maxBytes),
+      Buffer.byteLength(redacted, 'utf8') > maxBytes,
+    )
   }
-  const lines = tailLines({
+}
+
+function jsonlPayload(readText: string, maxBytes: number): SanitizedTextPayload {
+  const metas = tailLines({
     ok: true,
     text: readText,
     originalBytes: Buffer.byteLength(readText, 'utf8'),
     bytesRead: Buffer.byteLength(readText, 'utf8'),
     truncated: false,
     mtimeMs: null,
-  }).map(sanitizeJsonLine)
-  const bounded = joinBoundedLines(lines, maxBytes)
-  return { content: bounded.text, extraTruncated: bounded.trimmed }
+  }).map(sanitizeJsonLineWithMeta)
+  const bounded = joinBoundedLines(
+    metas.map((meta) => meta.line),
+    maxBytes,
+  )
+  const fields = new Set<string>()
+  const reasons = new Set<string>()
+  const redacted = new Set<string>()
+  let structuredTruncated = false
+  for (const meta of metas) {
+    if (meta.truncated) structuredTruncated = true
+    for (const field of meta.truncatedFields) fields.add(field)
+    for (const reason of meta.truncatedReasons) reasons.add(reason)
+    for (const field of meta.redactedFields) redacted.add(field)
+  }
+  return {
+    content: bounded.text,
+    extraTruncated: bounded.trimmed,
+    structuredTruncated,
+    truncatedFields: [...fields],
+    truncatedReasons: [...reasons],
+    redactedFields: [...redacted],
+  }
+}
+
+function sanitizeTextPayload(
+  readText: string,
+  format: CollectFormat,
+  maxBytes: number,
+): SanitizedTextPayload {
+  if (format === 'raw') {
+    const bounded = boundRawTail(readText, maxBytes)
+    return emptyPayload(bounded.text, bounded.truncated)
+  }
+  if (format === 'json') return jsonPayload(readText, maxBytes)
+  return jsonlPayload(readText, maxBytes)
 }
 
 function planFile(source: string, file: DiscoveredFile, format: CollectFormat): PlannedSource {
@@ -177,6 +231,13 @@ function planFile(source: string, file: DiscoveredFile, format: CollectFormat): 
   const sourceText =
     format === 'jsonl' ? tailTextWithoutPartial(read.text, read.truncated) : read.text
   const payload = sanitizeTextPayload(sourceText, format, maxBytes)
+  const reasons = new Set<string>()
+  if (read.truncated) reasons.add(format === 'raw' ? 'raw_tail_bytes' : 'per_file_max_bytes')
+  if (payload.extraTruncated) reasons.add('output_bound')
+  for (const reason of payload.truncatedReasons) reasons.add(reason)
+  const truncated = read.truncated || payload.extraTruncated || payload.structuredTruncated
+  const truncatedFields = [...new Set(payload.truncatedFields)].sort()
+  const redactedFields = [...new Set(payload.redactedFields)].sort()
   return {
     source,
     path: file.path,
@@ -186,14 +247,10 @@ function planFile(source: string, file: DiscoveredFile, format: CollectFormat): 
     content: payload.content,
     bytes: Buffer.byteLength(payload.content, 'utf8'),
     originalBytes: read.originalBytes,
-    truncated: read.truncated || payload.extraTruncated,
-    truncatedReason: read.truncated
-      ? format === 'raw'
-        ? 'raw_tail_bytes'
-        : 'per_file_max_bytes'
-      : payload.extraTruncated
-        ? 'output_bound'
-        : undefined,
+    truncated,
+    ...(reasons.size ? { truncatedReason: [...reasons].sort().join(',') } : {}),
+    ...(truncatedFields.length ? { truncatedFields } : {}),
+    ...(redactedFields.length ? { redactedFields } : {}),
     mtime,
   }
 }
@@ -242,6 +299,8 @@ function makeEntry(
     originalBytes: plan.originalBytes,
     truncated: plan.truncated,
     ...(plan.truncatedReason ? { truncatedReason: plan.truncatedReason } : {}),
+    ...(plan.truncatedFields?.length ? { truncatedFields: plan.truncatedFields } : {}),
+    ...(plan.redactedFields?.length ? { redactedFields: plan.redactedFields } : {}),
     included,
     skipped,
     ...(skipped ? { skippedReason: reason ?? plan.error ?? 'skipped' } : {}),
@@ -279,6 +338,7 @@ function buildManifest(input: {
     home: input.home,
     out: input.out,
     policy: { ...DIAGNOSTICS_POLICY },
+    structuredPolicy: { ...DIAGNOSTICS_STRUCTURED_POLICY },
     totals: {
       files: sources.length,
       included: includedEntries.length,
