@@ -205,6 +205,16 @@ def _verify_scope_lock(lock_input, sp, src, md5, snapshot=None):
                 "lock_mismatch", None, [], phase="lock",
                 detail="锁定的门已不在当前 spec：%s" % gid))
     lock_snap = lock.get("snapshot") if isinstance(lock.get("snapshot"), dict) else {}
+    if lock_snap.get("available") and not snapshot.get("available"):
+        violations.append(_scope_finding("scope_changed", None, [], phase="lock",
+                                         detail="无法重新核对计划中的场景快照"))
+    effective = {gid: row.get("requested") for gid, row in current_targets.items()}
+    fresh = _scope_build_acceptance(sp, current_targets, effective, snapshot)
+    fixed = lock.get("acceptance")
+    if not isinstance(fixed, dict) or any(fixed.get(k) != fresh.get(k) for k in
+                                         ("declared", "source", "scope", "objects", "count", "digest")):
+        violations.append(_scope_finding("scope_changed", None, [], phase="lock",
+                                         detail="验收对象或选择集与原计划不一致"))
     if lock_snap.get("available") and snapshot.get("available"):
         violations.extend(_scope_snapshot_key_violations(lock_snap, snapshot))
         violations.extend(_scope_collection_violations(lock_snap, snapshot))
