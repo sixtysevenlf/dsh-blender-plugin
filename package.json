@@ -23,6 +23,7 @@
   "type": "module",
   "main": "./lib/index.js",
   "types": "./lib/types/index.d.ts",
+  "icon": "./icon.svg",
   "files": [
     "lib/index.js",
     "lib/client.js",
@@ -44,6 +45,7 @@
     "vendor/win-hidden-desktop/dsh-blender-hidden-desktop.exe",
     "vendor/win-hidden-desktop/build.json",
     "skills/**",
+    "icon.svg",
     "README.md",
     "LICENSE",
     "CHANGELOG.md",
