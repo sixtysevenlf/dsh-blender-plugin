@@ -30,7 +30,7 @@ const PROTECTED_PARAMS = new Set([
 ])
 const ROLES = new Set(['main', 'sub'])
 const EFFECTS = new Set(['read', 'write'])
-const OWNER_TIERS = { H: 'host-local', P: 'blender-session' }
+const OWNER_TIERS = { H: 'host-local', P: 'blender-session', C: 'pure-compute' }
 const HOST_PREFIX = 'modeling_task_'
 const TOP_KEYS = [
   'version',
@@ -180,7 +180,8 @@ function validateParameter(name, raw, at, types) {
 function validateParameters(action, at, types) {
   const parameters = objectAt(action.parameters, at + '.parameters')
   const names = Object.keys(parameters)
-  if (!names.length) fail(at + '.parameters must not be empty')
+  if (!names.length && action.op !== 'modeling_shape_help')
+    fail(at + '.parameters must not be empty')
   for (const name of names)
     validateParameter(name, parameters[name], at + '.parameters.' + name, types)
   return parameters
@@ -202,7 +203,9 @@ function validateOwnership(action, at, prefix) {
   const op = stringAt(action.op, at + '.op')
   if (!/^modeling_[a-z]+(?:_[a-z]+)*$/.test(op)) fail(at + '.op is invalid: ' + op)
   if (!op.startsWith(prefix)) fail(at + '.op must start with ' + prefix)
-  const owner = op.startsWith(HOST_PREFIX) ? 'H' : 'P'
+  const pure = /^modeling_(?:shape|surface)_/.test(op)
+  const owner = op.startsWith(HOST_PREFIX) ? 'H' : pure ? 'C' : 'P'
+  if (pure && action.effect !== 'read') fail(at + ' pure computations must be read-only')
   if (action.owner !== owner) fail(at + '.owner must be ' + owner + ' for ' + op)
   const tier = OWNER_TIERS[owner]
   if (action.tier !== tier) fail(at + '.tier must be ' + tier)
@@ -336,11 +339,13 @@ export function parseModeling(text, allowedCodes) {
       .filter((row) => row.owner === 'P')
       .map((row) => [row.op, { ...row, roles: [...row.roles], errors: [...row.errors] }]),
   )
+  const pureCompute = source.actions.filter((a) => a.tier === 'pure-compute').length
   const counts = {
     total: source.actions.length,
     hostLocal: source.actions.filter((a) => a.owner === 'H' && a.tier === 'host-local').length,
     blenderSession: source.actions.filter((a) => a.owner === 'P' && a.tier === 'blender-session')
       .length,
+    ...(pureCompute ? { pureCompute } : {}),
   }
   return {
     source,
