@@ -1,0 +1,157 @@
+{
+  "version": 1,
+  "status": "active",
+  "pack": {
+    "id": "evaluation-rules",
+    "version": "v1"
+  },
+  "units": [
+    {
+      "id": "count",
+      "dimension": "count",
+      "description": "非负整数计数（三角面、对象、实例等）"
+    },
+    {
+      "id": "length-mm",
+      "dimension": "length",
+      "description": "毫米长度"
+    },
+    {
+      "id": "duration-ms",
+      "dimension": "time",
+      "description": "毫秒耗时"
+    },
+    {
+      "id": "memory-mb",
+      "dimension": "memory",
+      "description": "兆字节内存占用"
+    }
+  ],
+  "purpose_profiles": [
+    {
+      "id": "realtime-prop",
+      "title": "实时道具",
+      "description": "用于实时渲染或交互场景、关注帧预算与实例成本的道具",
+      "calibration_status": "uncalibrated"
+    },
+    {
+      "id": "static-render",
+      "title": "静态渲染资产",
+      "description": "用于静帧或离线渲染、允许更高几何与贴图成本的主体资产",
+      "calibration_status": "uncalibrated"
+    },
+    {
+      "id": "print-manufacture",
+      "title": "打印与制造件",
+      "description": "用于 3D 打印或制造的封闭实体交付件",
+      "calibration_status": "uncalibrated"
+    }
+  ],
+  "rules": [
+    {
+      "id": "evaluated-view-required",
+      "version": "v1",
+      "kind": "deterministic",
+      "description": "最终判定必须基于完整求值栈观察；仅取得基础网格时输出覆盖缺口并降级。",
+      "requires_calibration": false,
+      "parameters": []
+    },
+    {
+      "id": "coverage-required",
+      "version": "v1",
+      "kind": "deterministic",
+      "description": "缺少必需规则或必需覆盖域时输出缺口并降级，不报告完整通过。",
+      "requires_calibration": false,
+      "parameters": []
+    },
+    {
+      "id": "hard-budget-limit",
+      "version": "v1",
+      "kind": "deterministic",
+      "description": "用户硬预算的 limit 与 unit 由任务要求提供；规则只核对口径与超限，不内置通用阈值。",
+      "requires_calibration": false,
+      "parameters": [
+        "limit",
+        "metric",
+        "unit"
+      ]
+    },
+    {
+      "id": "explicit-counterexample-dominates",
+      "version": "v1",
+      "kind": "deterministic",
+      "description": "可观察反例形成 finding 时判定为 fail，不被覆盖不足或缺失规则掩盖。",
+      "requires_calibration": false,
+      "parameters": []
+    }
+  ],
+  "calibration_slots": [
+    {
+      "id": "realtime-prop.triangle-count",
+      "purpose_profile": "realtime-prop",
+      "metric": "triangle-count",
+      "unit": "count",
+      "status": "uncalibrated",
+      "value": null,
+      "missing_reason": "pending-calibration-9.7",
+      "fallback": "general_guidance",
+      "evidence_ref": null
+    },
+    {
+      "id": "realtime-prop.instance-count",
+      "purpose_profile": "realtime-prop",
+      "metric": "instance-count",
+      "unit": "count",
+      "status": "uncalibrated",
+      "value": null,
+      "missing_reason": "pending-calibration-9.7",
+      "fallback": "degrade",
+      "evidence_ref": null
+    },
+    {
+      "id": "static-render.render-duration",
+      "purpose_profile": "static-render",
+      "metric": "render-duration",
+      "unit": "duration-ms",
+      "status": "uncalibrated",
+      "value": null,
+      "missing_reason": "pending-calibration-9.7",
+      "fallback": "degrade",
+      "evidence_ref": null
+    },
+    {
+      "id": "static-render.texture-memory",
+      "purpose_profile": "static-render",
+      "metric": "texture-memory",
+      "unit": "memory-mb",
+      "status": "uncalibrated",
+      "value": null,
+      "missing_reason": "pending-calibration-9.7",
+      "fallback": "degrade",
+      "evidence_ref": null
+    },
+    {
+      "id": "print-manufacture.triangle-count",
+      "purpose_profile": "print-manufacture",
+      "metric": "triangle-count",
+      "unit": "count",
+      "status": "uncalibrated",
+      "value": null,
+      "missing_reason": "pending-calibration-9.7",
+      "fallback": "general_guidance",
+      "evidence_ref": null
+    }
+  ],
+  "high_risk_policy": {
+    "rule_version": "high-risk-v1",
+    "fixture": "tests/fixtures/modeling/high-risk-v1.json",
+    "content_sha256": "3c99e22f55777c8f3f2586f157f8ac9ac3f532635eeffd374cdf74caa1223cce",
+    "classification_sha256": "76790be809adbff35b438dbb488c6a0bbba1586f8c7ec0350117f18c790215d4"
+  },
+  "unknown_disposition": {
+    "missing_calibration": "degrade",
+    "unknown_metric": "degrade",
+    "unknown_rule": "degrade",
+    "uncalibrated_shading_signal": "degrade"
+  }
+}

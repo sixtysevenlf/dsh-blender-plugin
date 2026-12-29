@@ -40,6 +40,15 @@ const logger = createGatewayLogger({ home })
 await logger.whenReady(5000)
 const { buildGatewayApp } = await import('./gateway/build.js')
 const app = buildGatewayApp({ runtime, port, host: '127.0.0.1', homeLayout, events: logger })
+if (process.send && process.connected) {
+  app.delegation.connect((data) =>
+    process.send?.(data, (error: Error | null) => {
+      if (error) app.delegation.close()
+    }),
+  )
+  process.on('message', (value) => app.delegation.receive(value))
+  process.once('disconnect', () => app.delegation.close())
+}
 const started = await app.start()
 if (!started.ok) {
   logger.error('gateway_start_failed', {

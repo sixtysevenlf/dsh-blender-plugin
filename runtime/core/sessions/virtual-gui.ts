@@ -8,6 +8,7 @@ import { AVAILABILITY_STAGES, availabilityFailure } from '../availability.js'
 import type { AvailabilityFailure, AvailabilityStage } from '../availability.js'
 import { isRecord } from '../json.js'
 import { startVirtualGuiGate } from './display-gate.js'
+import { isNativeRequest } from './native-delegation.js'
 import { callerKey, fail, ownerMatches, ownerOf, sessionView } from './types.js'
 import { touchAgent } from './presence.js'
 import type { CallerIdentity, InstanceRef, SessionRecord, SessionResult } from './types.js'
@@ -125,6 +126,22 @@ function handshakeFailure(
   })
 }
 
+function restrictedDelegate(caller: CallerIdentity) {
+  return (
+    isNativeRequest(caller) ||
+    (caller.role === 'subagent' && caller.agentId === caller.dshSessionId)
+  )
+}
+function virtualControlDenied(action: 'create' | 'stop') {
+  return fail(
+    'scope_forbidden',
+    'session',
+    `subagents cannot ${action} virtual sessions`,
+    'ask the main agent',
+    {},
+  )
+}
+
 export class VirtualGuiLifecycle {
   private readonly host: VirtualGuiHost
   private readonly selectProvider: ProviderSelector
@@ -145,6 +162,7 @@ export class VirtualGuiLifecycle {
     caller: CallerIdentity,
     opts: VirtualGuiStartOptions = {},
   ): Promise<SessionResult<{ session: Record<string, unknown> }>> {
+    if (restrictedDelegate(caller)) return virtualControlDenied('create')
     const capability = this.host.display()
     const gated = startVirtualGuiGate({
       caller,
@@ -230,6 +248,7 @@ export class VirtualGuiLifecycle {
         { sessionId: session.id },
       )
     }
+    if (restrictedDelegate(caller)) return virtualControlDenied('stop')
     const attached = session.agents.has(callerKey(caller))
     if (!ownerMatches(session.owner, caller) && !attached) {
       return fail(

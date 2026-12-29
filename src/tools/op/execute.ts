@@ -5,7 +5,10 @@
  * Gateway 只读路径，不需要会话，也不会启动 Blender。session-read op 必须
  * 解析会话（dry-run 也一样），但不需要写授权。
  */
-import { asRecord, text } from '../../contracts/dynamic.js'
+import type { ParameterSchemaSpec, ValueSchemaSpec } from '@deepseek-ai/dsh-tools'
+import { asRecord, isRecord, text } from '../../contracts/dynamic.js'
+import { legalModelingOps } from '../../contracts/modeling-op.js'
+import { modelingDirectory, modelingHelp } from '../../contracts/modeling-discovery.js'
 import type { HostContext } from '../../host/context.js'
 import { ensureGateway } from '../shared/gateway.js'
 import { jsonPayload } from '../../gateway-client/payload.js'
@@ -53,6 +56,25 @@ export interface RoutedOp {
 }
 
 const PLAN_OP_SET = new Set<string>(TOOL_OP_PLAN_OPS)
+const PROTECTED_MODEL_FIELDS = new Set(
+  (
+    'decision_grant decisionGrant grant grant_token grantToken human_decision humanDecision ' +
+    'decision decision_id request_sha256 public_key publicKey public_keys publicKeys ' +
+    'verification_key verificationKey verification_keys verificationKeys alg kid typ iss aud ' +
+    'sidecar decision_sidecar decisionSidecar trusted_context trustedContext user_accepted ' +
+    'userAccepted'
+  ).split(' '),
+)
+
+function stripModelTrustFields(args: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  for (const key of Object.keys(args)) {
+    if (PROTECTED_MODEL_FIELDS.has(key)) continue
+    const value = args[key]
+    out[key] = key === 'modeling' && isRecord(value) ? stripModelTrustFields(value) : value
+  }
+  return out
+}
 
 /** Returns null when op belongs to action (or is omitted and the action has a default). */
 export function actionOpError(
@@ -100,13 +122,151 @@ async function gate(
   }
 }
 
+/** 1.4：受控 P 内核动作的轻量 SDK 接口；生产注册在 1.8 接入，当前不暴露。 */
+export interface KernelModelingBinding {
+  legalOps(): string[]
+  parameters(hostOps?: readonly string[]): ParameterSchemaSpec
+  outputSchema(hostOps?: readonly string[]): ValueSchemaSpec
+}
+
+/** Controlled transport for locked first-party plans on the supervised write route. */
+export interface RecipeModelingBinding {
+  readonly recipes: readonly string[]
+  availableRecipes?(): readonly string[]
+  invoke(args: Record<string, unknown>, exec?: unknown): Promise<unknown>
+  render(value: unknown): unknown
+}
+
+/** blender_op 只依赖这个结构化接口，工具层不导入 src/modeling。 */
+export interface ModelingOpBinding {
+  readonly ops: string[]
+  availableOps?(): readonly string[]
+  kernel?: KernelModelingBinding
+  recipe?: RecipeModelingBinding
+  invoke(args: Record<string, unknown>, exec?: unknown): Promise<unknown>
+  render(value: unknown): unknown
+}
+
+export interface ModelingDispatch {
+  modeling: ModelingOpBinding
+  legal: readonly string[]
+  exec?: unknown
+}
+
+function mixedModelingFailure(op: string): unknown {
+  return toolError('invalid_params', {
+    message:
+      'blender_op 拒绝：modeling 只属于已启用的建模动作' +
+      (op ? '，op="' + op + '" 不支持 modeling 参数' : '，且必须提供顶层 op'),
+    next_action: '旧动作移除 modeling 按原参数调用；建模动作使用已启用的 op 与闭合 modeling 对象',
+  })
+}
+
+/** 路由新建模动作与混入 modeling 的旧动作；两者都不进入旧 executeOp 与 ensureGateway。 */
+async function routeModelingOp(
+  args: Record<string, unknown>,
+  dispatch: ModelingDispatch,
+): Promise<{ handled: boolean; value?: unknown }> {
+  const raw = isRecord(args) ? args : {}
+  const rawOp = typeof raw.op === 'string' ? raw.op : ''
+  const kernelOp =
+    rawOp !== '' &&
+    dispatch.legal.includes(rawOp) &&
+    !legalModelingOps(dispatch.modeling.ops).includes(rawOp)
+  const record = kernelOp ? raw : stripModelTrustFields(raw)
+  const op = typeof record.op === 'string' ? record.op : ''
+  if (op && dispatch.legal.includes(op)) {
+    return { handled: true, value: await dispatch.modeling.invoke(record, dispatch.exec) }
+  }
+  if (Object.hasOwn(record, 'modeling')) {
+    return { handled: true, value: mixedModelingFailure(op) }
+  }
+  return { handled: false }
+}
+
+function activeNames(dispatch: ModelingDispatch) {
+  const current = dispatch.modeling.availableOps?.() ?? dispatch.legal
+  const enabled = new Set(current)
+  return dispatch.legal.filter((op) => enabled.has(op))
+}
+
+function modelingCatalog(args: Record<string, unknown>, dispatch: ModelingDispatch) {
+  const query = asRecord(jsonPayload(args.args))
+  if (query.family !== 'modeling') return undefined
+  if (
+    Object.keys(query).some((key) => key !== 'family' && key !== 'op') ||
+    (Object.hasOwn(query, 'op') && (typeof query.op !== 'string' || !query.op.trim()))
+  ) {
+    return toolError('invalid_params', {
+      message: '建模目录只接受 family 和可选的动作名 op',
+      next_action: '使用 op="catalog"，args={"family":"modeling"}',
+    })
+  }
+  const names = activeNames(dispatch)
+  const result = modelingDirectory(names, typeof query.op === 'string' ? query.op : undefined)
+  return { text: JSON.stringify(result) }
+}
+
+const RECIPE_FIELDS = new Set(['action', 'op', 'args', 'session_id', 'write_scope'])
+
+function routeRecipeOp(
+  args: Record<string, unknown>,
+  dispatch: ModelingDispatch,
+): { handled: boolean; value?: unknown } {
+  const recipe = dispatch.modeling.recipe
+  const action = text(args.action).trim() || 'plan'
+  if (!recipe || action !== 'plan') return { handled: false }
+  const recipeOp = text(args.op).trim()
+  // Name ownership is fixed at registration. A lost capability must never route to /plan.
+  if (!recipeOp || !recipe.recipes.includes(recipeOp)) return { handled: false }
+  if (
+    Object.keys(args).some((key) => !RECIPE_FIELDS.has(key)) ||
+    (Object.hasOwn(args, 'write_scope') && args.write_scope !== 'exclusive') ||
+    typeof args.session_id !== 'string' ||
+    !args.session_id.trim() ||
+    (Object.hasOwn(args, 'args') && typeof args.args !== 'string' && !isRecord(args.args)) ||
+    argsLooksInvalid(args.args)
+  ) {
+    return {
+      handled: true,
+      value: toolError('invalid_params', {
+        message: '受保护配方需要指定已连接的会话，且只允许独占写入。',
+        next_action: '请传 op、session_id 和 JSON 对象 args，授权由宿主核验。',
+      }),
+    }
+  }
+  const input = jsonPayload(args.args)
+  return {
+    handled: true,
+    value: recipe.invoke(
+      { op: recipeOp, input, session_id: args.session_id.trim() },
+      dispatch.exec,
+    ),
+  }
+}
+
 export async function executeOp(
   ctx: HostContext,
   binding: GatewayBinding,
   args: Record<string, unknown>,
+  modeling?: ModelingDispatch,
 ): Promise<unknown> {
+  if (modeling) {
+    const routed = await routeModelingOp(args, modeling)
+    if (routed.handled) return routed.value
+    const recipe = routeRecipeOp(args, modeling)
+    if (recipe.handled) return recipe.value
+  }
   const action = text(args.action).trim() || 'plan'
-  if (action === 'help') return { text: opHelp() }
+  if (action === 'help') {
+    const named = asRecord(jsonPayload(args.args)).family === 'modeling'
+    const additional = modeling && named ? modelingHelp(activeNames(modeling)) : ''
+    return { text: additional ? opHelp() + '\n' + additional : opHelp() }
+  }
+  if (modeling && action === 'plan' && args.op === 'catalog') {
+    const local = modelingCatalog(args, modeling)
+    if (local) return local
+  }
   if (action === 'plan' || action === 'loop' || action === 'opt' || action === 'preset') {
     const bad = actionOpError(action, args.op)
     if (bad)

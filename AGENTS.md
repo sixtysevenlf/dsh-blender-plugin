@@ -68,14 +68,14 @@ Flow: DSH host → `src/` tools → backend HTTP → engine dispatch → Blender
 - **Not installed / not covered**: landmark and face (no cv2 or MediaPipe), OCR, DXF, Open3D / manifold3d / glTF-Validator. Never document them as supported.
 - **GUI first, headless jobs.** Work over one minute goes to `blender_run(action="submit", kind=render|headless)`; poll by job id — a client timeout is not a failed job.
 - **Verdicts are three-state** (`pass` / `fail` / `degraded`); `degraded` is not a pass; delivery gates use `gate_preflight` / `gate_checkpoint` / `gate_deliver` and `deliver_export(require_gate=true)`.
-- **Migrate in slices** ([architecture](docs/architecture.md)): one module or boundary per change,
-  no behavior change while moving code, and the old file is deleted in the same change.
+- **Migrate in slices** ([architecture](docs/architecture.md)). Move one module or boundary per change. Preserve behavior and remove the old file in the same change.
 - **Boundaries are explicit.** Every tracked `.py` must live under a declared ruff root (`blender/python/dsh_blender_runtime`, `tests`, `blender/addon/dsh_blender_bridge`, `scripts`, `docs/examples`) and respect the declared import-linter contracts; every `src` / `runtime` directory and root-file category is registered in `eslint.config.mjs`. New scope or a cross-element import updates the declaration, never a per-file waiver.
-- **Workspace hygiene.** Test artifacts go under `temp/test-artifacts` (gitignored, created on
-  demand, cleaned automatically) and must not be left at the repository root. Do not redirect the
-  product's own OS-temp/home behavior in tests. `local-workspace/` is disposable agent scratch; fix
-  generators rather than hiding junk in `.gitignore`.
+- **Workspace hygiene.** Use `temp/test-artifacts` for auto-cleaned test artifacts. Keep the root clean and preserve the product's own OS-temp/home behavior in tests. Treat `local-workspace/` as disposable scratch. Fix generators instead of hiding junk in `.gitignore`.
 - **No new rule files.** A lesson learned goes into this file or the architecture guide.
+- **Modeling kernel boundary.** Route Blender writes through `blender/python/dsh_blender_runtime/modeling/` with stable references, dependency revisions, WritePlan, coordination and scoped checkpoints. Operators discover, validate, dispatch and normalize versioned receipts. Keep geometry in the kernel.
+- **Modeling access.** Keep `blender_py` exclusive with an external-change fence. Load native Skills on demand. Only the developer approves knowledge content.
+- **Modeling flags and generation surface.** Use only lazy selectors in `src/modeling/rollout.ts`, default off for each Web and Desktop profile. The integration owner runs `node scripts/gen.mjs` from `contracts/source/modeling.json`. Never hand-edit projections or add per-file waivers. Advertise only enabled, registered actions.
+- **Evidence and delivery.** Require fresh evidence for the current acceptance and resource revisions before `done`. Keep observations, verdicts and delivery separate. Fail closed on missing evidence. Run `scripts/modeling-bpy-fixture.mjs` with Blender 4.2 for real semantics. Report missing prerequisites as unverified or degraded. Fake bpy covers isolated logic only.
 - **Asset library (`asset_*`)**: six ops (`asset_save/list/get/import/selftest/help`) share `AssetRef` over `dsh/user/essentials/current_file` (36 assetable ID types verified on Blender 4.2.23; KEY/LIBRARY/WINDOWMANAGER excluded); managed root is `<profile home>/assets` via `settings.assets.root`/`DSH_ASSET_ROOT` (no host `assetLibraryDir`); saves only create new atomic files with filename sanitization, Essentials are locally importable, `asset_get` attaches max 1 temp PNG and cleans it, `asset_not_local` is addon-send-only, current_file session-read applies even with `dry_run`; see [docs/配置参考.md](docs/配置参考.md) §14.
 
 ## 4. Task routing
@@ -90,6 +90,7 @@ Flow: DSH host → `src/` tools → backend HTTP → engine dispatch → Blender
 | Catalog, op, or route change             | section 1 count-sync commands → [tests/README.md](tests/README.md) contract tests                                             |
 | Tests, CI, coverage                      | [tests/README.md](tests/README.md)                                                                                            |
 | Architecture and invariants              | [docs/architecture.md](docs/architecture.md): read the relevant section first                                                 |
+| Modeling workflow (`src/modeling/`, kernel) | [docs/modeling/architecture.md](docs/modeling/architecture.md) → [tests/README.md](tests/README.md)                        |
 
 ## 5. Definition of done
 
@@ -106,13 +107,9 @@ Flow: DSH host → `src/` tools → backend HTTP → engine dispatch → Blender
 
 ## 6. Disclosure
 
-Agent-authored work must be disclosed in two places; hiding it, or presenting it as human work, is a
-review failure.
-
-- **Commit**: add the trailer `AI-Assisted: <assistant> (<model>)`, for example
-  `AI-Assisted: DeepSeek Harness (deepseek-flash)`. Keep an existing `Co-Authored-By:` trailer.
-- **Pull request**: fill the disclosure section of the template with the assistant, the model, and
-  which parts it wrote or reviewed. Write `none` when no agent was involved.
+Disclose agent work in both places. Concealing authorship fails review.
+- **Commit** with `AI-Assisted: <assistant> (<model>)`, for example `AI-Assisted: DeepSeek Harness (deepseek-flash)`. Preserve any `Co-Authored-By:` trailer.
+- **Pull request** templates require the assistant, model and parts written or reviewed. Write `none` if no agent participated.
 
 ## 7. Facts and where they live
 

@@ -12,6 +12,8 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
+import { loadModeling } from './gen/modeling.mjs'
+import { errorCodes } from './gen/tools.mjs'
 
 export const COUNTS_FILE = 'contracts/derived/counts.json'
 export const FIXTURE_FILE = 'tests/fixtures/public-contract.json'
@@ -61,7 +63,7 @@ function readLegacyAddon(root) {
   }
 }
 
-function derive(root) {
+function derive(root, modeling) {
   const tools = readJson(root, SOURCE + '/tools.json')
   const catalog = readJson(root, SOURCE + '/catalog.json')
   const routes = readJson(root, SOURCE + '/routes.json')
@@ -84,6 +86,7 @@ function derive(root) {
     addonVersion: protocol.addon.version,
     legacyAddonVersion: legacy.version,
     legacyAddonSha256: legacy.sha256,
+    ...(modeling.actions.length ? { modeling: modeling.counts } : {}),
   }
   const fixture = {
     tools: counts.tools,
@@ -103,8 +106,8 @@ function derive(root) {
   return { counts, fixture }
 }
 
-export function render(root) {
-  const { counts, fixture } = derive(root)
+export function render(root, modeling = loadModeling(root, new Set(errorCodes(root)))) {
+  const { counts, fixture } = derive(root, modeling)
   return {
     files: [
       { file: COUNTS_FILE, content: JSON.stringify(counts, null, 2) + '\n' },

@@ -1,5 +1,6 @@
 // Session-map maintenance extracted from the registry so the class stays inside
 // its module budget: pruning expired owners/grants and instance disconnects.
+import { attached, pruneMembers } from './native-delegation.js'
 import { callerKey, NOTICE_TTL_MS, OWNER_TTL_MS } from './types.js'
 import type { CallerIdentity, InstanceRef, SessionRecord } from './types.js'
 
@@ -11,6 +12,7 @@ export function pruneSessions(
   const instances = listInstances()
   for (const s of sessions.values()) {
     if (s.owner && now - s.owner.heartbeatAt > OWNER_TTL_MS) {
+      s.expiredOwner = s.owner
       s.owner = null
       s.orphanedAt = now
       // Keep activePy: a long-running Python call owns the lock until it ends.
@@ -32,6 +34,7 @@ export function pruneSessions(
         // A disconnected user-gui instance releases ownership immediately; a
         // reconnect claims fresh rather than inheriting a stale writer.
         s.owner = null
+        delete s.expiredOwner
         s.agents.clear()
         s.grants.clear()
         s.activePy = null
@@ -39,6 +42,7 @@ export function pruneSessions(
         s.status = inst ? 'starting' : 'stopped'
       }
     }
+    pruneMembers(s)
   }
   return instances
 }
@@ -49,7 +53,7 @@ export function findCallerSession(
 ): SessionRecord | null {
   for (const s of sessions.values()) {
     if (s.owner && s.owner.hostId === c.hostId && s.owner.dshSessionId === c.dshSessionId) return s
-    if (s.agents.has(callerKey(c))) return s
+    if (attached(s, c)) return s
   }
   return null
 }

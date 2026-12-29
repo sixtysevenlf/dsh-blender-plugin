@@ -7,6 +7,7 @@ from .build import surface_mesh_data
 
 # ────────────────────────────── 对象创建（bmesh，不碰 bpy.ops） ──────────────────────────────
 def _coll(name=None):
+    import bpy
     nm = str(name or DEFAULT_COLL).strip() or DEFAULT_COLL
     c = bpy.data.collections.get(nm)
     if c is None:
@@ -29,6 +30,7 @@ def _bbox_mm(verts_mm):
 def _create_object(mesh_data, kind, norm, name=None, collection=None):
     """内存网格（mm）→ bmesh 网格对象（Blender 单位）；返回 (object, info)。"""
     import bmesh
+    import bpy
     mmu = max(_mmu(), 1e-12)
     verts_u = np.asarray(mesh_data["verts_mm"], dtype=np.float64) / mmu
     faces = mesh_data["faces"]
@@ -161,6 +163,7 @@ def surface_patch(control_grid=None, degree_u=3, degree_v=3, tessellation=None, 
 
 def _object_eval_mesh(ob):
     """对象 → 求值后网格（顶点为 Blender 单位世界坐标，含对象变换与修改器）。"""
+    import bpy
     dg = bpy.context.evaluated_depsgraph_get()
     obe = ob.evaluated_get(dg)
     me = obe.to_mesh()
@@ -188,6 +191,7 @@ def _object_eval_mesh(ob):
 def surface_tessellate(spec_or_object=None, quality="normal", name=None, collection=None,
                        tessellation=None, spec=None):
     """曲面规格或对象 → 网格对象（规格走 M1 生成；对象=烘焙求值网格/应用修改器）。"""
+    import bpy
     t0 = time.perf_counter()
     src = spec if isinstance(spec, dict) else spec_or_object
     if isinstance(src, dict):

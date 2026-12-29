@@ -143,6 +143,70 @@ def _bo_extras(result, objs, nm, do_audit, ropt, eopt):
     return result
 
 
+def _recipe_spec(a, collection):
+    parts = []
+    for p in a["parsed"]:
+        row = {"id": p["id"], "prim": p["prim"], "at_bu": list(p["at_bu"]), "rot_deg": list(p["rot_deg"]),
+               "mirror": bool(p["mirror"]), "axis": p["axis"],
+               "size_mm": p.get("size_mm"), "radius_mm": p.get("radius_mm"), "depth_mm": p.get("depth_mm")}
+        if p["prim"] == "box":
+            row["size_bu"] = list(p["size_bu"])
+        elif p["prim"] == "cylinder":
+            row["radius_bu"] = p["radius_bu"]
+            row["depth_bu"] = p["depth_bu"]
+        else:
+            row["radius_bu"] = p["radius_bu"]
+        parts.append(row)
+    return {"name": a["nm"], "parts": parts, "collection": collection or DEFAULT_COLLECTION,
+            "material": DEFAULT_MATERIAL, "anchor": a["anc"], "bevel_mm": a["bevel_val"],
+            "persistence": "keep_live", "reset": bool(a["do_reset"])}
+
+
+def _blockout_base_recipe(a, collection, ctx, t_start):
+    from dsh_blender_runtime.modeling import recipes as _recipes
+
+    try:
+        spec = _recipe_spec(a, collection)
+    except Exception as e:
+        return _err("%s: %s" % (type(e).__name__, str(e)), op="base")
+    receipt = _recipes.dispatch(_recipes.OP_BLOCKOUT, spec, ctx)
+    if not receipt.get("ok"):
+        out = dict(receipt)
+        out["error"] = receipt.get("detail") or (receipt.get("failure") or {}).get("code") or "recipe failed"
+        out.setdefault("hint", "blockout recipe 走受信作用域与正式内核动作；失败前场景未改动或已补偿")
+        return out
+    domain = receipt["domain"]
+    objs = [bpy.data.objects.get(n) for n in domain["objects"]]
+    objs = [ob for ob in objs if ob is not None]
+    mn, mx = _bbox_bu(objs)
+    total_tris, per_tris = _tris_base(objs)
+    recs = domain["parts"]
+    for rec, t in zip(recs, per_tris):
+        rec["tris"] = int(t)
+    dz = float(domain.get("anchor_dz") or 0.0)
+    landmarks_out = {}
+    for lm_name, vals in a["lm_items"]:
+        landmarks_out[lm_name] = [round((vals[i] + (dz if i == 2 else 0.0)) * _mm_per_bu(), 4)
+                                  for i in range(3)]
+    result = dict(receipt)
+    result.update({
+        "version": BLOCKOUT_VERSION, "legacy_op": "base", "recipe_op": receipt.get("op"),
+        "name": a["nm"], "template": a["tmpl"], "units": a["un"], "anchor": a["anc"],
+        "collection": domain["collection"], "material": domain["material"],
+        "object_count": len(objs), "objects": [ob.name for ob in objs],
+        "parts": recs, "total_tris": int(total_tris), "total_tris_eval": _tris_eval(objs),
+        "bbox_mm": _bbox_mm(mn, mx), "landmarks": landmarks_out,
+        "bevel_mm": a["bevel_val"], "reset_removed": domain.get("reset_removed") or [],
+        "units_meta": {"mm_per_unit": round(_mm_per_bu(), 6), "input": a["un"],
+                       "input_mm_factor": a["un_mm"]},
+        "warnings": a["warnings"],
+        "ms": {"geom": int(round((time.perf_counter() - t_start) * 1000.0))},
+    })
+    result = _bo_extras(result, objs, a["nm"], a["do_audit"], a["ropt"], a["eopt"])
+    result["ms"]["total"] = int(round((time.perf_counter() - t_start) * 1000.0))
+    return result
+
+
 def blockout_base(name=None, template="none", units="mm", anchor="bottom", parts=None,
                   landmarks=None, collection=None, render=None, export=None, audit=False,
                   reset=False, bevel_mm=DEFAULT_BEVEL_MM, template_scale=1.0, outdir=None):
@@ -155,6 +219,13 @@ def blockout_base(name=None, template="none", units="mm", anchor="bottom", parts
                     op="base")
     except Exception as e:
         return _err("%s: %s" % (type(e).__name__, str(e)), hint="参数解析失败，场景未改动", op="base")
+    try:
+        from dsh_blender_runtime.modeling import recipes as _recipes
+        _ctx = _recipes.active_context()
+    except Exception:
+        _ctx = None
+    if _ctx is not None:
+        return _blockout_base_recipe(a, collection, _ctx, t_start)
     try:
         col = _ensure_collection(collection or DEFAULT_COLLECTION)
         removed = _clear_bo_objects(col) if a["do_reset"] else []

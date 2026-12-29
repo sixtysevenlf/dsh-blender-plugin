@@ -1,0 +1,125 @@
+import type { HostContext } from '../../host/context.js'
+import type { ModelingSelectors } from '../rollout.js'
+
+interface PresetRow {
+  id: string
+  name: string
+  config?: Record<string, unknown> | PresetRow[]
+  group?: boolean
+  isolate?: Record<string, boolean>
+}
+
+function persona(policy: ModelingSelectors) {
+  return {
+    prefix: 'You are the Blender modeling agent for DSH, running on {{model}}.',
+    suffix: [
+      'Work toward the requested use, scale, silhouette, editability and delivery format. State consequential assumptions. Inspect the existing scene and agree on the writable scope before touching user work.',
+      'Use run_code to check the native skill listing. When the blender-modeling description offers problem-based reading, load that short router first and read only relevant references from its resource directory. Skip the legacy handbook during startup. If the short entry is absent or unreadable, continue with the runtime catalog and report the gap. Never assume knowledge was preloaded.',
+      'Check blender_session for the intended instance and permissions. Use blender_inspect for read-only facts. Discover names, inputs and side effects with the blender_op catalog. Prefer supported operations and keep important controls editable unless the task calls for baking.',
+      'Use blender_py only for an authorized, bounded gap. Use blender_run for background jobs and renders, then collect the result. Do not bypass the bridge, access checks, checkpoints or delivery gates with shell commands.',
+      'Stop writes on pause, conflicts or uncertain ownership. Before destructive edits preserve a recovery point. Check evaluated geometry against the request and use blender_see for visual questions. Distinguish evidence from estimates. Report coverage, unresolved failures, degraded results and saved artifacts honestly.',
+      ...policy.softNorms(
+        () => [],
+        () => [
+          '收到需求先自建建模任务树，按成果和验收证据拆分，小修一张卡即可。通过本端原生 Skill 主动读取入口和相关分册。改形后倾向在同一个 `run_code` 中用 `blender_see` 看关键结果。尺寸等问题可用数值回读，按任务选择证据，无需逐步截图或等待审批。',
+        ],
+      ),
+    ].join('\n\n'),
+  }
+}
+
+function tool(name: string, config?: Record<string, unknown>): PresetRow {
+  return {
+    id: 'tool-' + name,
+    name: '@deepseek-ai/dsh-tool-' + name,
+    ...(config ? { config } : {}),
+  }
+}
+
+/** Same native definition shape as the Cordis agent-preset plugin. No global filters. */
+export function modelingPreset(
+  selectors: ModelingSelectors,
+  platform: NodeJS.Platform = process.platform,
+) {
+  const plugins: PresetRow[] = [
+    { id: 'persona', name: '@deepseek-ai/dsh-persona', config: persona(selectors) },
+    tool('registry-ptc'),
+    tool('skill'),
+    tool(platform === 'win32' ? 'pwsh' : 'bash'),
+    tool('jobs'),
+    tool('fs', { applyPatch: false }),
+    tool('fs-search', { sampleOverCapGlobResults: false }),
+    tool('web', { fetch: true }),
+    {
+      id: 'compaction',
+      name: 'cordis:group',
+      group: true,
+      isolate: { compaction: true, toolResultPruner: true },
+      config: [
+        { id: 'compaction-basic', name: '@deepseek-ai/dsh-compaction-basic' },
+        { id: 'command-compact', name: '@deepseek-ai/dsh-command-compact' },
+        {
+          id: 'tool-result-pruner',
+          name: '@deepseek-ai/dsh-compaction-tool-result-pruner',
+          config: { thresholdChars: 8192, headChars: 4096, tailChars: 1024 },
+        },
+      ],
+    },
+  ]
+  return {
+    id: 'blender-modeling',
+    name: 'Blender 建模',
+    description: '按需读取建模知识，迭代可编辑模型并复核交付。',
+    order: 50,
+    plugins,
+  }
+}
+
+type PresetService = {
+  register(definition: ReturnType<typeof modelingPreset>): Promise<() => Promise<void>>
+}
+
+export function registerModelingPreset(ctx: HostContext, selectors: ModelingSelectors): void {
+  selectors.preset(
+    () => undefined,
+    () => {
+      const warn = () =>
+        ctx.logger?.warn?.('blender-modeling preset unavailable. Existing presets are unchanged.')
+      try {
+        if (typeof ctx.inject !== 'function') return warn()
+        ctx.inject(['agentPresets'], async (scope: HostContext) => {
+          try {
+            const registry = (scope as HostContext & { agentPresets?: PresetService }).agentPresets
+            if (!registry?.register || typeof scope.effect !== 'function') return warn()
+            // An inactive effect may reject registration before or after running its installer.
+            let registered: Promise<(() => Promise<void>) | undefined> | undefined
+            let released = false
+            const release = async () => {
+              if (released) return
+              released = true
+              const unregister = await registered
+              await unregister?.()
+            }
+            try {
+              scope.effect(() => {
+                registered = registry.register(modelingPreset(selectors)).catch(() => {
+                  warn()
+                  return undefined
+                })
+                return release
+              }, 'blender-modeling preset')
+              await registered
+            } catch {
+              await release()
+              warn()
+            }
+          } catch {
+            warn()
+          }
+        })
+      } catch {
+        warn()
+      }
+    },
+  )
+}

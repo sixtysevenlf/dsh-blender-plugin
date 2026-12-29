@@ -1,4 +1,5 @@
 // Scope-grant operations extracted from the session registry (module budget).
+import { isMember } from './native-delegation.js'
 import { resolveGrantContext } from './grants.js'
 import { GRANT_TTL_MS, callerKey, fail, grantView, isMain, ownerMatches } from './types.js'
 import type { CallerIdentity, GrantRecord, SessionRecord, SessionResult } from './types.js'
@@ -84,7 +85,7 @@ export function listGrants(
   host.prune()
   const session = sessionId ? host.sessions.get(String(sessionId)) : host.findForCaller(c)
   if (!session) return { ok: true, grants: [] }
-  if (!ownerMatches(session.owner, c))
+  if (!ownerMatches(session.owner, c) && !isMember(session, c))
     return fail(
       'session_in_use',
       'session',

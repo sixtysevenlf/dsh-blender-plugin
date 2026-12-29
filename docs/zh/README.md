@@ -20,6 +20,7 @@ DSH × Blender 把 DeepSeek Harness 接到 Blender，让 AI 能在真实 Blender
 - [快速开始](#快速开始)
 - [工具](#工具)
 - [Agent 预设（`blender-all`）](#agent-预设blender-all)
+- [建模工作流（实验性，显式开启）](#建模工作流实验性显式开启)
 - [文档](#文档)
 - [常见问题](#常见问题)
 - [开发](#开发)
@@ -200,10 +201,23 @@ DSH Web 客户端在右侧栏提供 Blender Presence 标签页（右侧栏引导
 
 Windows 与 Linux 上 Gateway 可以为 agent 拉起一个隔离的 Blender GUI。Windows 在 V0 验收后默认 `auto`；Linux 是需要显式开启的 preview。agent 启动仍默认被拒绝：插件配置 `allowVirtualGui` 默认 `false`，人类需在 DSH Blender Presence 标签页打开开关（开关只在当前 DSH 进程生效，重载后回到配置值）；该标签页同时显示已连接的 user-gui Blender 数量。缺依赖时绝不静默启动：`blender_session start kind=virtual-gui` 返回 `stage=config` 和确切安装命令，`/blender doctor --fix`（或 addon 偏好设置按钮）只执行同一份安装计划。一键安装仅限 Ubuntu 22.04/24.04 与 Debian 12 的 `xvfb`（走 `pkexec`）；VirtualGL 必须来自官方仓库，GPU 驱动只检测不安装，不支持的平台给手动命令。详见 [配置参考 §5.7](../配置参考.md)。
 
+## 建模工作流（实验性，显式开启）
+
+新建模工作流（`blender-modeling` 预设与原生知识目录、任务账本与只读进度视图、最小内核与几何节点动作、评估证据）**默认关闭**，**尚未成为正式推荐入口**（9.11 未执行）。只能由操作者在**该端进程**的环境变量 `DSH_BLENDER_MODELING_ROLLOUT` 中显式开启；DSH Web 与 DSH Desktop 各自按 profile 独立判定，`version` 必须精确等于 `0.4.0-alpha.2`——`0.4.0-alpha.1`、非法 JSON、未知切片或把一端计划写给另一端都会失败关闭并回到旧路径。模型和页面没有开启入口。
+
+- **安装与启动：** 按上文安装（DSH Web：`dsh plugin --profile <profile> add dsh-blender-plugin@3.1.0-alpha.2` 后重启；DSH Desktop：Plugins 页面安装 bundle，无需重启），重新加载插件后**新建**会话并选择预设 `blender-modeling`（需切片 `2.1`；知识目录与短入口用 `2.2`／`2.3`，可选预载 `2.8` 可能不可用、继续主动读取即可，软指引 `2.9`）。账本动作与只读视图是 Host-local，不要求 Blender 连接；内核与几何节点动作需要 `doctor` 为 `ok` 的 ready GUI 会话。
+- **参数形状与恢复：** 建模动作都是 `blender_op` 的 op，带顶层闭合 `modeling` 对象：任务树 `modeling_task_*`（`modeling_task_create` 的 `requirements {goal, constraints, delivery, acceptance, parameters, budgets}`）、内核 `modeling_observe`／`modeling_bevel_*`／`modeling_boolean_add`、几何节点 `modeling_gn_*`（共享树写入需显式 `shared: true`）、只读评估 `modeling_evaluate`（证据经 `modeling_task_evidence` 登记后再 `modeling_task_complete`）。失败时检查 `failure {code, scene_changed, recovery}`。遇到 `needs_recovery` 先停写并核查现场。旧证据过期时，用 `modeling_task_reopen` 重开、重新评估并用当前 `acceptance_version` 完成。数值预算未标 `hard` 时是可覆盖的 `planned` 计划；截图是软规范，既不阻断也不产生 `pass`。
+- **查询可用动作**时，用 `blender_op` 传入 `op=catalog` 和 `args={"family":"modeling"}`。全部启用且运行依赖齐全时共 62 项（8 H + 48 P + 6 C），包括 8 个宿主任务动作、48 个场景动作、6 个无需会话的纯计算动作。8.3 包含 `modeling_box_create`。需要保留可调效果时，用 `modeling_effect_add` 配合 `keep_live`，固化须显式选择 `bake`。场景动作要传 `session_id`。8.8 的五个受保护计划仍用 `args`，预览也需要独占会话。`blockout_batch` 须传 `cleanup:false`。
+- **当前证据与限制。** 此前双端受控联测未调用推理，每端完成 45 次几何节点操作、1 次初始化脚本并记录 19 条账本事件。质量判定为 `degraded`，交付门保持 `blocked`。可见 Desktop 干净配置仍需本人登录验收。新动作保持显式开启，旧入口继续保留。DNN 由独立变更负责。
+
+完整说明见[建模工作流用户指南](../modeling/user-guide.md)、只读视图双端步骤见[建模任务只读视图说明](../modeling/tasks-guide.md)、开关与回退见[启用与回退](../modeling/rollout-and-rollback.md)、操作教程见[操作教程](../操作教程.md) §1.11。
+
 ## 文档
 
 - 曲面算法：[skills/blender-modeling/references/曲面算法.md](../../skills/blender-modeling/references/曲面算法.md)
 - 操作教程：[docs/操作教程.md](../操作教程.md)
+- 建模工作流（实验性，显式开启）：[docs/modeling/user-guide.md](../modeling/user-guide.md)
+- 建模任务只读视图（DSH Web / DSH Desktop 安装与打开）：[docs/modeling/tasks-guide.md](../modeling/tasks-guide.md)
 - 配置参考：[docs/配置参考.md](../配置参考.md)
 - AI 安装提示词：[docs/AI-安装提示词.md](../AI-安装提示词.md)
 - 部署 SOP：[docs/部署SOP.md](../部署SOP.md)

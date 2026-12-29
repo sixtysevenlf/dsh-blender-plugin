@@ -8,6 +8,7 @@ import { createObservationRegistry } from './http/observation.js'
 import type { FinalHttpObservation, ObservationRegistry } from './http/observation.js'
 import { createLegacyLoggerAdapter } from './core/observability/gateway-logger.js'
 import type { EventLogger } from '#shared/observability/types.js'
+import { DelegationChannel } from './http/delegation-channel.js'
 import { createRouteTable } from './http/route-handlers.js'
 import { createRouteGate } from './http/middleware.js'
 import { CONTRACT_PATHS } from './http/routes.generated.js'
@@ -88,6 +89,7 @@ export interface CreateAppDeps {
 }
 
 export interface App {
+  delegation: DelegationChannel
   start(): Promise<{ ok: boolean; port: number; error?: Record<string, unknown> }>
   stop(): Promise<void>
   close(): Promise<void>
@@ -433,6 +435,7 @@ function createAppHttpServer(
   observations: ObservationRegistry,
   events: EventLogger | undefined,
   metrics: GatewayMetrics,
+  delegation: DelegationChannel,
 ): Server {
   const E = routeDeps(
     { ...deps, metrics },
@@ -453,6 +456,7 @@ function createAppHttpServer(
       table,
       state: httpState,
       gate,
+      delegation,
       ...(events ? { events } : {}),
       observations,
       onFinalize: (obs: FinalHttpObservation) => {
@@ -499,6 +503,26 @@ function createAppContext(
   }
 }
 
+async function finishAppStop(
+  deps: CreateAppDeps,
+  health: HealthService | undefined,
+  healthMonitor: HealthMonitor | undefined,
+  unbindMetrics: () => void,
+): Promise<void> {
+  try {
+    await healthMonitor?.stop()
+    health?.dispose()
+  } catch {
+    /* ignore */
+  }
+  try {
+    unbindMetrics()
+  } catch {
+    /* ignore */
+  }
+  await deps.closeObservability?.()
+}
+
 function createAppFacade(
   deps: CreateAppDeps,
   server: Server,
@@ -509,6 +533,7 @@ function createAppFacade(
   observations: ObservationRegistry,
   events: EventLogger | undefined,
   metrics: GatewayMetrics,
+  delegation: DelegationChannel,
   health?: HealthService,
   healthMonitor?: HealthMonitor,
   bpyEvidence?: BpyEvidenceCache,
@@ -521,6 +546,7 @@ function createAppFacade(
   )
   let stopPromise: Promise<void> | null = null
   const app: App = {
+    delegation,
     server,
     context,
     routes: CONTRACT_PATHS,
@@ -569,6 +595,7 @@ function createAppFacade(
         } catch {
           /* logging must not block shutdown */
         }
+        delegation.close()
         stopPromise = stopApp(
           stoppedRef,
           context.port,
@@ -581,33 +608,9 @@ function createAppFacade(
           deps.vision,
           deps.supervisor,
         ).then(
-          async () => {
-            try {
-              await healthMonitor?.stop()
-              health?.dispose()
-            } catch {
-              /* ignore */
-            }
-            try {
-              unbindMetrics()
-            } catch {
-              /* ignore */
-            }
-            await deps.closeObservability?.()
-          },
+          () => finishAppStop(deps, health, healthMonitor, unbindMetrics),
           async (error: unknown) => {
-            try {
-              await healthMonitor?.stop()
-              health?.dispose()
-            } catch {
-              /* ignore */
-            }
-            try {
-              unbindMetrics()
-            } catch {
-              /* ignore */
-            }
-            await deps.closeObservability?.()
+            await finishAppStop(deps, health, healthMonitor, unbindMetrics)
             throw error
           },
         )
@@ -665,6 +668,7 @@ export function createApp(deps: CreateAppDeps): App {
       intervalMs: health.policy.monitorIntervalMs,
     })
   const withMetrics = { ...deps, metrics, health, healthMonitor, bpyEvidence }
+  const delegation = new DelegationChannel()
   const server = createAppHttpServer(
     withMetrics,
     httpState,
@@ -676,6 +680,7 @@ export function createApp(deps: CreateAppDeps): App {
     observations,
     events,
     metrics,
+    delegation,
   )
   const context = createAppContext(withMetrics, sessions, leases, httpState, selectionStore)
   return createAppFacade(
@@ -688,6 +693,7 @@ export function createApp(deps: CreateAppDeps): App {
     observations,
     events,
     metrics,
+    delegation,
     health,
     healthMonitor,
     bpyEvidence,

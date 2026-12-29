@@ -9,6 +9,30 @@ import { toolError } from '../errors.js'
 import { finishPlanResponse } from './plan-response.js'
 import { planGateMode } from '#shared/protocol/op-policy.generated.js'
 import type { GatewayBinding } from '../../host/gateway-binding.js'
+import { existsSync } from 'node:fs'
+import path from 'node:path'
+import { HERE, resolveGatewayPath } from '../../constants.js'
+
+export const KERNEL_PLAN_TIMEOUT_MS = T.plan
+export const KERNEL_ACT_TIMEOUT_MS = T.act
+
+/** 1.8: resolve the packaged Gateway runtime and Python kernel dispatch paths. */
+export function kernelRuntimePaths(
+  env: NodeJS.ProcessEnv = process.env,
+  exists: (file: string) => boolean = existsSync,
+): { gatewayPath: string; kernelPath: string } {
+  const gatewayPath = resolveGatewayPath(HERE, env, exists)
+  const kernelPath = path.join(
+    path.resolve(HERE, '..'),
+    'blender',
+    'python',
+    'dsh_blender_runtime',
+    'modeling',
+    'actions',
+    'dispatch.py',
+  )
+  return { gatewayPath, kernelPath }
+}
 
 /**
  * Build the /plan body. Session-read ops (animation_report/help) must not

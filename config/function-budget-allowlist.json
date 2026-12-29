@@ -1471,15 +1471,6 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "runtime/app.ts",
-      "name": "createAppFacade",
-      "lines": 114,
-      "classification": "orchestration",
-      "reason": "App facade lifecycle: start/stop rollback, health monitor and closeObservability are one stateful orchestration.",
-      "owner": "runtime",
-      "reviewBy": "2027-06-30"
-    },
-    {
       "file": "runtime/core/engine/lifecycle.ts",
       "name": "recordAddonSendFailure",
       "lines": 114,
@@ -1540,6 +1531,33 @@
       "classification": "formatting",
       "reason": "Host state response formatter: stable legacy field order plus diagnostics block.",
       "owner": "host",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "src/host/backend/spawn.ts",
+      "name": "spawnGatewayChild",
+      "lines": 81,
+      "classification": "orchestration",
+      "reason": "Gateway process spawn: bootstrap capture, stdio IPC wiring, failure fallback and child channel binding are one process lifecycle.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/http/router.ts",
+      "name": "handleMatched",
+      "lines": 106,
+      "classification": "linear-pipeline",
+      "reason": "Single-route request pipeline: bounded body read, explicit JSON parse, modeling proof, context creation, gate and handler exception boundary.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/app.ts",
+      "name": "createAppFacade",
+      "lines": 98,
+      "classification": "orchestration",
+      "reason": "App facade lifecycle: start/stop rollback, health monitor and observability close remain one stateful orchestration.",
+      "owner": "runtime",
       "reviewBy": "2027-06-30"
     }
   ]
