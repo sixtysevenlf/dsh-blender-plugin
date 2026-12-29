@@ -12,6 +12,22 @@ import { createOperatorInvoker } from '../../../../src/modeling/operators/invoke
 import {
   createOperatorRegistry,
   resolveRegistered,
+  isAnyCreationOp,
+  isCopyOp,
+  isCreationOp,
+  isEffectOp,
+  isEffectReadOp,
+  isEffectWriteOp,
+  isExtendedCreationOp,
+  isImmediateEditOp,
+  isImmediateOp,
+  isJoinOp,
+  isMeshFixOp,
+  isMigratedOp,
+  isMigratedSceneOp,
+  isPureComputeOp,
+  isSculptOp,
+  requiresExclusiveScope,
 } from '../../../../src/modeling/operators/registry.js'
 import type {
   OperatorArtifact,
@@ -2217,4 +2233,675 @@ describe('protected base-primitive creation receipts', () => {
     )
     expectFailure(receipt, BEVEL_ADD, RECOVERY, true, NEEDS, forged, 'old target still required')
   })
+})
+
+const NEW_SCENE_OPS = [
+  'modeling_effect_list',
+  'modeling_effect_add',
+  'modeling_effect_set',
+  'modeling_effect_move',
+  'modeling_effect_enable',
+  'modeling_effect_remove',
+  'modeling_effect_bake',
+  'modeling_cylinder_create',
+  'modeling_prism_create',
+  'modeling_loft_create',
+  'modeling_stack_create',
+  'modeling_boolean_cut',
+  'modeling_hole_cut',
+  'modeling_slots_cut',
+  'modeling_bevel_bake',
+  'modeling_shade_auto',
+  'modeling_shade_flat',
+  'modeling_normals_recalc',
+  'modeling_mirror_create',
+  'modeling_array_create',
+  'modeling_join_world_space',
+  'modeling_mesh_repair',
+  'modeling_mesh_decimate',
+  'modeling_sculpt_remesh',
+  'modeling_sculpt_multires',
+  'modeling_sculpt_displace',
+]
+const PURE_OPS = [
+  'modeling_surface_spec_normalize',
+  'modeling_surface_mesh_data',
+  'modeling_shape_plan',
+  'modeling_shape_draft',
+  'modeling_shape_draft_check',
+  'modeling_shape_help',
+]
+const PURE_PREFIX: Record<string, string> = {
+  modeling_surface_spec_normalize: 'surface-spec',
+  modeling_surface_mesh_data: 'surface-mesh',
+  modeling_shape_plan: 'shape-plan',
+  modeling_shape_draft: 'shape-draft',
+  modeling_shape_draft_check: 'shape-draft-check',
+  modeling_shape_help: 'shape-help',
+}
+const PURE_VALID: Record<string, JsonObject> = {
+  modeling_surface_spec_normalize: { spec: { kind: 'loft' } },
+  modeling_surface_mesh_data: { spec: { kind: 'loft' } },
+  modeling_shape_plan: {},
+  modeling_shape_draft: {},
+  modeling_shape_draft_check: { record: {} },
+  modeling_shape_help: {},
+}
+const CALLER_ONLY = { caller: MAIN } as OperatorContext
+function mm(value: number): number {
+  return value / 1000
+}
+function axisIndex(axis: string): number {
+  return axis === 'X' ? 0 : axis === 'Y' ? 1 : 2
+}
+function perpAxes(axis: string): [number, number] {
+  if (axis === 'X') return [1, 2]
+  if (axis === 'Y') return [0, 2]
+  return [0, 1]
+}
+function boundsOf(points: number[][]): { min: number[]; max: number[]; size: number[] } {
+  const min = [0, 1, 2].map((axis) => Math.min(...points.map((point) => point[axis])))
+  const max = [0, 1, 2].map((axis) => Math.max(...points.map((point) => point[axis])))
+  return { min, max, size: [0, 1, 2].map((axis) => max[axis] - min[axis]) }
+}
+function cylinderExpected(args: JsonObject) {
+  const p0 = (args.p0_mm as number[]).map(mm)
+  const p1 = (args.p1_mm as number[]).map(mm)
+  const radius = mm(args.radius_mm as number)
+  const radius2 = args.radius2_mm === undefined ? radius : mm(args.radius2_mm as number)
+  const segments = (args.segments as number | undefined) ?? 24
+  const delta = [0, 1, 2].map((axis) => p1[axis] - p0[axis])
+  const length = Math.hypot(delta[0], delta[1], delta[2])
+  const unit = delta.map((value) => value / length)
+  const min = [0, 0, 0]
+  const max = [0, 0, 0]
+  for (let axis = 0; axis < 3; axis += 1) {
+    const spread = Math.sqrt(Math.max(0, 1 - unit[axis] * unit[axis]))
+    min[axis] = Math.min(p0[axis] - radius * spread, p1[axis] - radius2 * spread)
+    max[axis] = Math.max(p0[axis] + radius * spread, p1[axis] + radius2 * spread)
+  }
+  return {
+    kind: 'cylinder',
+    bounds: { min, max, size: [0, 1, 2].map((axis) => max[axis] - min[axis]) },
+    counts: { vertices: 2 * segments, edges: 3 * segments, faces: segments + 2, triangles: 4 * segments - 4 },
+  }
+}
+function prismExpected(args: JsonObject) {
+  const axis = axisIndex(args.axis as string)
+  const [uAxis, vAxis] = perpAxes(args.axis as string)
+  const profile = (args.profile_mm as number[][]).map(([u, v]) => [mm(u), mm(v)])
+  const min = [0, 0, 0]
+  const max = [0, 0, 0]
+  const a0 = mm(args.a0_mm as number)
+  const a1 = mm(args.a1_mm as number)
+  min[axis] = Math.min(a0, a1)
+  max[axis] = Math.max(a0, a1)
+  min[uAxis] = Math.min(...profile.map((point) => point[0]))
+  max[uAxis] = Math.max(...profile.map((point) => point[0]))
+  min[vAxis] = Math.min(...profile.map((point) => point[1]))
+  max[vAxis] = Math.max(...profile.map((point) => point[1]))
+  const count = profile.length
+  return {
+    kind: 'prism',
+    bounds: { min, max, size: [0, 1, 2].map((i) => max[i] - min[i]) },
+    counts: { vertices: 2 * count, edges: 3 * count, faces: count + 2, triangles: 4 * count - 4 },
+  }
+}
+function loftExpected(args: JsonObject) {
+  const rings = (args.rings_mm as number[][][]).map((ring) => ring.map((point) => point.map(mm)))
+  const points = rings.flat()
+  const ringsCount = rings.length
+  const pointCount = rings[0].length
+  const cap = args.cap === undefined ? true : args.cap === true
+  return {
+    kind: 'loft',
+    bounds: boundsOf(points),
+    counts: {
+      vertices: ringsCount * pointCount,
+      edges: (2 * ringsCount - 1) * pointCount,
+      faces: (ringsCount - 1) * pointCount + (cap ? 2 : 0),
+      triangles: (ringsCount - 1) * pointCount * 2 + (cap ? 2 * (pointCount - 2) : 0),
+    },
+  }
+}
+function stackExpected(args: JsonObject) {
+  const sections = (args.sections_mm as Array<{ at: number; points: number[][] }>).map((section) => ({
+    at: mm(section.at),
+    points: section.points.map(([u, v]) => [mm(u), mm(v)]),
+  }))
+  const axis = axisIndex((args.axis as string | undefined) ?? 'X')
+  const [uAxis, vAxis] = perpAxes((args.axis as string | undefined) ?? 'X')
+  const min = [0, 0, 0]
+  const max = [0, 0, 0]
+  min[axis] = Math.min(...sections.map((section) => section.at))
+  max[axis] = Math.max(...sections.map((section) => section.at))
+  const points = sections.flatMap((section) => section.points)
+  min[uAxis] = Math.min(...points.map((point) => point[0]))
+  max[uAxis] = Math.max(...points.map((point) => point[0]))
+  min[vAxis] = Math.min(...points.map((point) => point[1]))
+  max[vAxis] = Math.max(...points.map((point) => point[1]))
+  const count = sections.length
+  const pointCount = sections[0].points.length
+  const cap = args.cap === undefined ? true : args.cap === true
+  return {
+    kind: 'stack',
+    bounds: { min, max, size: [0, 1, 2].map((i) => max[i] - min[i]) },
+    counts: {
+      vertices: count * pointCount,
+      edges: (2 * count - 1) * pointCount,
+      faces: (count - 1) * pointCount + (cap ? 2 : 0),
+      triangles: (count - 1) * pointCount * 2 + (cap ? 2 * (pointCount - 2) : 0),
+    },
+  }
+}
+function primitiveExpected(op: string, args: JsonObject) {
+  if (op === 'modeling_cylinder_create') return cylinderExpected(args)
+  if (op === 'modeling_prism_create') return prismExpected(args)
+  if (op === 'modeling_loft_create') return loftExpected(args)
+  return stackExpected(args)
+}
+function primitiveDomain(op: string, args: JsonObject): OperatorDomainResult {
+  const expected = primitiveExpected(op, args)
+  const observation: OperatorObservation = {
+    target: CREATED_OBJECT,
+    view: 'evaluated',
+    revisions: { [ID1]: 1, [ID2]: 1 },
+    digest: CREATED_DIGEST,
+    coverage: 'complete',
+    data: {
+      space: 'world',
+      counts: { ...expected.counts, boundary_edges: 0, loose_edges: 0, objects: 1, instances: 0 },
+      bounds: expected.bounds,
+      empty: false,
+    },
+  }
+  return {
+    ok: true,
+    committed: true,
+    complete: true,
+    persistence: 'bake',
+    targets: [],
+    affected: [CREATED_OBJECT, CREATED_MESH],
+    observations: [observation],
+    artifacts: [{ id: 'obs-' + ID1, kind: 'observation', reference: CREATED_DIGEST }],
+    failure: null,
+    created: { kind: expected.kind, object: CREATED_OBJECT, mesh: CREATED_MESH },
+  }
+}
+function operatorSetup(op: string, domain: unknown) {
+  const registry = createOperatorRegistry()
+  const handler = vi.fn(async () => domain as OperatorDomainResult)
+  registry.register(op, handler)
+  return { invoker: createOperatorInvoker(registry), handler }
+}
+
+describe('pure-compute C read operators', () => {
+  const pureDomain = (op: string, extra: JsonObject = {}): OperatorDomainResult => {
+    const reference = op.startsWith('modeling_surface_') ? 'a'.repeat(64) : 'b'.repeat(64)
+    return {
+      ok: true,
+      committed: false,
+      complete: true,
+      persistence: null,
+      targets: [],
+      affected: [],
+      observations: [],
+      artifacts: [{ id: PURE_PREFIX[op] + '-' + reference.slice(0, 12), kind: 'artifact', reference }],
+      failure: null,
+      ...extra,
+    }
+  }
+  it.each(PURE_OPS)('accepts %s as a session-free read with caller only and one validated artifact', async (op) => {
+    const domain = pureDomain(op)
+    const { invoker, handler } = operatorSetup(op, domain)
+    for (const caller of [MAIN, SUB]) {
+      const receipt = await invoker.invoke(op, clone(PURE_VALID[op]), { caller })
+      expectSuccess(receipt, op, null, domain, op + ' ' + caller.role)
+      expect(receipt.targets).toStrictEqual([])
+      expect(receipt.affected).toStrictEqual([])
+      expect(receipt.observations).toStrictEqual([])
+      expect(receipt.artifacts).toStrictEqual(domain.artifacts)
+    }
+    expect(handler).toHaveBeenCalledTimes(2)
+  })
+  it.each(PURE_OPS)('rejects %s without caller identity before dispatch', async (op) => {
+    const { invoker, handler } = operatorSetup(op, pureDomain(op))
+    const receipt = await invoker.invoke(
+      op,
+      clone(PURE_VALID[op]),
+      { session: SESSION, scope: EXCLUSIVE } as unknown as OperatorContext,
+    )
+    expectFailure(receipt, op, 'caller_identity_required', false, REJECTED, null)
+    expect(handler).not.toHaveBeenCalled()
+  })
+  const forgedPure: Array<[string, (domain: OperatorDomainResult, op: string) => void]> = [
+    ['committed true', (d) => (d.committed = true)],
+    ['targets nonempty', (d) => (d.targets = [ref()])],
+    ['affected nonempty', (d) => (d.affected = [ref()])],
+    ['observations nonempty', (d) => (d.observations = [OBSERVATION])],
+    ['persistence bake', (d) => (d.persistence = 'bake')],
+    ['missing artifact', (d) => (d.artifacts = [])],
+    ['second artifact', (d) => d.artifacts!.push(clone(d.artifacts![0]))],
+    ['artifact kind observation', (d) => (d.artifacts![0].kind = 'observation')],
+    ['artifact uppercase digest', (d) => (d.artifacts![0].reference = 'A'.repeat(64))],
+    ['artifact short digest', (d) => (d.artifacts![0].reference = 'a'.repeat(32))],
+    ['artifact wrong id', (d, op) => (d.artifacts![0].id = PURE_PREFIX[op] + '-000000000000')],
+    ['ok false', (d) => (d.ok = false)],
+    ['complete false', (d) => (d.complete = false)],
+  ]
+  it.each(forgedPure)('rejects forged pure receipt: %s', async (name, mutate) => {
+    for (const op of PURE_OPS) {
+      const domain = pureDomain(op)
+      mutate(domain, op)
+      const { invoker, handler } = operatorSetup(op, domain)
+      const receipt = await invoker.invoke(op, clone(PURE_VALID[op]), CALLER_ONLY)
+      const changed = name === 'affected nonempty'
+      expectFailure(receipt, op, 'unsupported', changed, changed ? NEEDS : REJECTED, domain, name + ' ' + op)
+      expect(handler, name).toHaveBeenCalledTimes(1)
+    }
+  })
+  it('keeps declared pure failure codes and rejects invalid or unsafe arguments', async () => {
+    const op = 'modeling_surface_spec_normalize'
+    const failed = pureDomain(op, {
+      ok: false,
+      complete: false,
+      artifacts: [],
+      failure: { code: 'invalid_params', scene_changed: false, recovery: REJECTED },
+    })
+    const first = operatorSetup(op, failed)
+    const receipt = await first.invoker.invoke(op, { spec: {} }, CALLER_ONLY)
+    expectFailure(receipt, op, 'invalid_params', false, REJECTED, failed)
+    const { invoker, handler } = operatorSetup(op, pureDomain(op))
+    const deep = JSON.parse('{"a":'.repeat(20) + '1' + '}'.repeat(20)) as unknown
+    const badArgs: Array<[string, unknown]> = [
+      ['missing spec', {}],
+      ['spec array', { spec: [] }],
+      ['spec null', { spec: null }],
+      ['extra field', { spec: {}, owner: 'main' }],
+      ['unsafe number', { spec: { value: 1e20 } }],
+      ['nan number', { spec: { value: Number.NaN } }],
+      ['deep spec', { spec: deep }],
+      ['dangerous key', JSON.parse('{"spec":{"constructor":{"x":1}}}') as unknown],
+    ]
+    for (const [name, args] of badArgs) {
+      await reject(invoker, op, args, CALLER_ONLY, 'invalid_params', name)
+    }
+    expect(handler).not.toHaveBeenCalled()
+    const help = operatorSetup('modeling_shape_help', pureDomain('modeling_shape_help'))
+    await reject(help.invoker, 'modeling_shape_help', { extra: true }, CALLER_ONLY, 'invalid_params', 'shape help extra')
+    expect(help.handler).not.toHaveBeenCalled()
+    const plan = operatorSetup('modeling_shape_plan', pureDomain('modeling_shape_plan'))
+    await reject(plan.invoker, 'modeling_shape_plan', { object_class: '' }, CALLER_ONLY, 'invalid_params', 'empty class')
+    expect(plan.handler).not.toHaveBeenCalled()
+  })
+})
+
+describe('migrated operator classifications', () => {
+  it('preserves original H8/P22 and classifies new families with independent helpers', () => {
+    const rows = MODELING_ACTION_DESCRIPTORS.map((entry) => entry.op)
+    expect(rows.slice(0, 30).filter((op) => descriptors.get(op)!.owner === 'H')).toHaveLength(8)
+    expect(rows.slice(0, 30).filter((op) => descriptors.get(op)!.owner === 'P')).toHaveLength(22)
+    expect(rows.slice(30, 56)).toStrictEqual(NEW_SCENE_OPS)
+    expect(rows.slice(56)).toStrictEqual(PURE_OPS)
+    for (const op of NEW_SCENE_OPS) {
+      const descriptor = descriptors.get(op)!
+      expect(descriptor, op).toMatchObject({ owner: 'P', tier: 'blender-session' })
+      expect(descriptor.effect, op).toBe(op === 'modeling_effect_list' ? 'read' : 'write')
+    }
+    for (const op of PURE_OPS) {
+      expect(descriptors.get(op), op).toMatchObject({ owner: 'C', tier: 'pure-compute', effect: 'read' })
+      expect(isPureComputeOp(op), op).toBe(true)
+    }
+    expect(isCreationOp('modeling_box_create')).toBe(true)
+    for (const op of [...NEW_SCENE_OPS, ...PURE_OPS]) expect(isCreationOp(op), op).toBe(false)
+    const extended = [
+      'modeling_cylinder_create',
+      'modeling_prism_create',
+      'modeling_loft_create',
+      'modeling_stack_create',
+    ]
+    const copy = ['modeling_mirror_create', 'modeling_array_create']
+    const immediateEdits = [
+      'modeling_boolean_cut',
+      'modeling_hole_cut',
+      'modeling_slots_cut',
+      'modeling_bevel_bake',
+      'modeling_shade_auto',
+      'modeling_shade_flat',
+      'modeling_normals_recalc',
+    ]
+    const immediate = [...extended, ...immediateEdits, ...copy]
+    const effects = [
+      'modeling_effect_list',
+      'modeling_effect_add',
+      'modeling_effect_set',
+      'modeling_effect_move',
+      'modeling_effect_enable',
+      'modeling_effect_remove',
+      'modeling_effect_bake',
+    ]
+    const mesh = ['modeling_mesh_repair', 'modeling_mesh_decimate']
+    const sculpt = [
+      'modeling_sculpt_remesh',
+      'modeling_sculpt_multires',
+      'modeling_sculpt_displace',
+    ]
+    for (const op of NEW_SCENE_OPS) {
+      expect(isExtendedCreationOp(op), op).toBe(extended.includes(op))
+      expect(isCopyOp(op), op).toBe(copy.includes(op))
+      expect(isJoinOp(op), op).toBe(op === 'modeling_join_world_space')
+      expect(isEffectOp(op), op).toBe(effects.includes(op))
+      expect(isEffectReadOp(op), op).toBe(op === 'modeling_effect_list')
+      expect(isEffectWriteOp(op), op).toBe(effects.includes(op) && op !== 'modeling_effect_list')
+      expect(isImmediateOp(op), op).toBe(immediate.includes(op))
+      expect(isImmediateEditOp(op), op).toBe(immediateEdits.includes(op))
+      expect(isMeshFixOp(op), op).toBe(mesh.includes(op))
+      expect(isSculptOp(op), op).toBe(sculpt.includes(op))
+      expect(isMigratedSceneOp(op), op).toBe(true)
+      expect(isMigratedOp(op), op).toBe(true)
+      expect(isAnyCreationOp(op), op).toBe(extended.includes(op))
+      const exclusive = extended.includes(op) || immediate.includes(op) || op === 'modeling_join_world_space'
+      expect(requiresExclusiveScope(op), op).toBe(exclusive)
+    }
+    for (const op of PURE_OPS) {
+      expect(isMigratedSceneOp(op)).toBe(false)
+      expect(isMigratedOp(op)).toBe(true)
+      expect(requiresExclusiveScope(op)).toBe(false)
+      expect(isAnyCreationOp(op)).toBe(false)
+    }
+    expect(requiresExclusiveScope('modeling_box_create')).toBe(true)
+    expect(isAnyCreationOp('modeling_box_create')).toBe(true)
+  })
+})
+
+describe('migrated primitive creation receipts', () => {
+  const PRIMITIVE_VALID: Record<string, JsonObject> = {
+    modeling_cylinder_create: {
+      p0_mm: [0, 0, 0],
+      p1_mm: [0, 0, 2000],
+      radius_mm: 500,
+      radius2_mm: 250,
+      segments: 16,
+      name: 'Cone',
+      persistence: 'bake',
+    },
+    modeling_prism_create: {
+      profile_mm: [
+        [0, 0],
+        [1000, 0],
+        [1000, 1000],
+        [0, 1000],
+      ],
+      axis: 'Z',
+      a0_mm: 0,
+      a1_mm: 2000,
+      name: 'Prism',
+      persistence: 'bake',
+    },
+    modeling_loft_create: {
+      rings_mm: [
+        [
+          [-500, -500, 0],
+          [500, -500, 0],
+          [500, 500, 0],
+          [-500, 500, 0],
+        ],
+        [
+          [-500, -500, 1000],
+          [500, -500, 1000],
+          [500, 500, 1000],
+          [-500, 500, 1000],
+        ],
+        [
+          [-250, -250, 2000],
+          [250, -250, 2000],
+          [250, 250, 2000],
+          [-250, 250, 2000],
+        ],
+      ],
+      cap: true,
+      name: 'Loft',
+      persistence: 'bake',
+    },
+    modeling_stack_create: {
+      sections_mm: [
+        {
+          at: 0,
+          points: [
+            [0, 0],
+            [1000, 0],
+            [1000, 1000],
+            [0, 1000],
+          ],
+        },
+        {
+          at: 2000,
+          points: [
+            [0, 0],
+            [1000, 0],
+            [1000, 1000],
+            [0, 1000],
+          ],
+        },
+      ],
+      axis: 'X',
+      cap: true,
+      name: 'Stack',
+      persistence: 'bake',
+    },
+  }
+  it.each(Object.keys(PRIMITIVE_VALID))(
+    'accepts %s creation with new object and mesh and matching evaluated geometry',
+    async (op) => {
+      const args = PRIMITIVE_VALID[op]
+      const domain = primitiveDomain(op, args)
+      for (const caller of [MAIN, SUB]) {
+        const { invoker, handler } = operatorSetup(op, domain)
+        const receipt = await invoker.invoke(op, clone(args), ctx(caller))
+        expectSuccess(receipt, op, 'bake', domain, op + ' ' + caller.role)
+        expect(receipt.targets).toStrictEqual([])
+        expect(receipt.affected).toStrictEqual([CREATED_OBJECT, CREATED_MESH])
+        expect(handler).toHaveBeenCalledTimes(1)
+      }
+    },
+  )
+  it.each(Object.keys(PRIMITIVE_VALID))(
+    'rejects %s without exclusive scope or session before dispatch',
+    async (op) => {
+      const cases: Array<[string, OperatorContext, string]> = [
+        ['no session', { caller: MAIN, scope: EXCLUSIVE }, 'session_required'],
+        ['resource scope', ctx(MAIN, { scope: scopeFor(ID1, ID2) }), 'scope_forbidden'],
+        ['no scope', { caller: MAIN, session: SESSION }, 'scope_forbidden'],
+      ]
+      for (const [name, context, code] of cases) {
+        const { invoker, handler } = operatorSetup(op, primitiveDomain(op, PRIMITIVE_VALID[op]))
+        const receipt = await invoker.invoke(op, clone(PRIMITIVE_VALID[op]), context)
+        expectFailure(receipt, op, code, false, REJECTED, null, name)
+        expect(handler, name).not.toHaveBeenCalled()
+      }
+    },
+  )
+  it.each(Object.keys(PRIMITIVE_VALID))(
+    'rejects forged %s geometry and receipt fields',
+    async (op) => {
+      const args = PRIMITIVE_VALID[op]
+      const base = primitiveDomain(op, args)
+      const cases: Array<[string, (domain: OperatorDomainResult) => void]> = [
+        ['targets nonempty', (d) => (d.targets = [CREATED_OBJECT])],
+        ['affected missing mesh', (d) => (d.affected = [CREATED_OBJECT])],
+        ['affected swapped', (d) => (d.affected = [CREATED_MESH, CREATED_OBJECT])],
+        ['affected revision 2', (d) => (d.affected = [{ ...CREATED_OBJECT, revision: 2 }, CREATED_MESH])],
+        ['created kind wrong', (d) => ((d.created as JsonObject).kind = 'box')],
+        ['created missing', (d) => delete d.created],
+        ['observation base view', (d) => (d.observations![0].view = 'base')],
+        ['observation wrong target', (d) => (d.observations![0].target = CREATED_MESH)],
+        ['observation partial coverage', (d) => (d.observations![0].coverage = 'partial')],
+        ['observation wrong revision', (d) => (d.observations![0].revisions = { [ID1]: 1, [ID2]: 2 })],
+        ['geometry empty', (d) => ((d.observations![0].data as JsonObject).empty = true)],
+        ['geometry bounds missing', (d) => delete (d.observations![0].data as JsonObject).bounds],
+        [
+          'geometry size wrong',
+          (d) => (((d.observations![0].data as JsonObject).bounds as JsonObject).size = [9, 9, 9]),
+        ],
+        [
+          'geometry center shifted',
+          (d) => {
+            const bounds = (d.observations![0].data as JsonObject).bounds as JsonObject
+            bounds.min = (bounds.min as number[]).map((value) => value + 1)
+            bounds.max = (bounds.max as number[]).map((value) => value + 1)
+          },
+        ],
+        [
+          'geometry vertices wrong',
+          (d) => (((d.observations![0].data as JsonObject).counts as JsonObject).vertices = 1),
+        ],
+        [
+          'geometry faces wrong',
+          (d) => (((d.observations![0].data as JsonObject).counts as JsonObject).faces = 1),
+        ],
+        [
+          'geometry boundary edge',
+          (d) => (((d.observations![0].data as JsonObject).counts as JsonObject).boundary_edges = 1),
+        ],
+        ['artifact wrong digest', (d) => (d.artifacts![0].reference = 'd'.repeat(64))],
+        ['persistence keep_live', (d) => (d.persistence = 'keep_live')],
+        ['complete false', (d) => (d.complete = false)],
+      ]
+      for (const [name, mutate] of cases) {
+        const domain = clone(base)
+        mutate(domain)
+        const { invoker, handler } = operatorSetup(op, domain)
+        const receipt = await invoker.invoke(op, clone(args), ctx(MAIN))
+        expectFailure(receipt, op, RECOVERY, true, NEEDS, domain, name)
+        expect(handler, name).toHaveBeenCalledTimes(1)
+      }
+    },
+  )
+  const rings = PRIMITIVE_VALID.modeling_loft_create.rings_mm as number[][][]
+  const sections = PRIMITIVE_VALID.modeling_stack_create.sections_mm as Array<{
+    at: number
+    points: number[][]
+  }>
+  const invalidPrimitiveCases: Array<[string, string, unknown]> = []
+  for (const op of Object.keys(PRIMITIVE_VALID)) {
+    const base = PRIMITIVE_VALID[op]
+    const missing = clone(base)
+    delete missing.persistence
+    invalidPrimitiveCases.push([op + ' missing persistence', op, missing])
+    invalidPrimitiveCases.push([op + ' keep_live', op, { ...clone(base), persistence: 'keep_live' }])
+    invalidPrimitiveCases.push([op + ' extra owner', op, { ...clone(base), owner: 'main' }])
+    const unsafe = clone(base)
+    if (op === 'modeling_cylinder_create') unsafe.radius_mm = 1e20
+    else if (op === 'modeling_prism_create') unsafe.a0_mm = 1e20
+    else if (op === 'modeling_loft_create') (unsafe.rings_mm as number[][][])[0][0][0] = 1e20
+    else (unsafe.sections_mm as Array<{ points: number[][] }>)[0].points[0][0] = 1e20
+    invalidPrimitiveCases.push([op + ' unsafe number', op, unsafe])
+  }
+  invalidPrimitiveCases.push(
+    [
+      'cylinder equal endpoints',
+      'modeling_cylinder_create',
+      { ...PRIMITIVE_VALID.modeling_cylinder_create, p1_mm: [0, 0, 0] },
+    ],
+    [
+      'cylinder zero radius',
+      'modeling_cylinder_create',
+      { ...PRIMITIVE_VALID.modeling_cylinder_create, radius_mm: 0 },
+    ],
+    [
+      'cylinder zero radius2',
+      'modeling_cylinder_create',
+      { ...PRIMITIVE_VALID.modeling_cylinder_create, radius2_mm: 0 },
+    ],
+    [
+      'cylinder segments 2',
+      'modeling_cylinder_create',
+      { ...PRIMITIVE_VALID.modeling_cylinder_create, segments: 2 },
+    ],
+    [
+      'cylinder segments 257',
+      'modeling_cylinder_create',
+      { ...PRIMITIVE_VALID.modeling_cylinder_create, segments: 257 },
+    ],
+    [
+      'cylinder bad p0',
+      'modeling_cylinder_create',
+      { ...PRIMITIVE_VALID.modeling_cylinder_create, p0_mm: [0, 0] },
+    ],
+    [
+      'cylinder string radius',
+      'modeling_cylinder_create',
+      { ...PRIMITIVE_VALID.modeling_cylinder_create, radius_mm: '500' },
+    ],
+    [
+      'prism short profile',
+      'modeling_prism_create',
+      { ...PRIMITIVE_VALID.modeling_prism_create, profile_mm: [[0, 0], [1000, 0]] },
+    ],
+    [
+      'prism bad point',
+      'modeling_prism_create',
+      { ...PRIMITIVE_VALID.modeling_prism_create, profile_mm: [[0, 0], [1000, 0], [0, 0, 0]] },
+    ],
+    ['prism lower axis', 'modeling_prism_create', { ...PRIMITIVE_VALID.modeling_prism_create, axis: 'z' }],
+    ['prism equal ends', 'modeling_prism_create', { ...PRIMITIVE_VALID.modeling_prism_create, a1_mm: 0 }],
+    ['prism empty name', 'modeling_prism_create', { ...PRIMITIVE_VALID.modeling_prism_create, name: '' }],
+    ['loft one ring', 'modeling_loft_create', { ...PRIMITIVE_VALID.modeling_loft_create, rings_mm: [rings[0]] }],
+    [
+      'loft short ring',
+      'modeling_loft_create',
+      { ...PRIMITIVE_VALID.modeling_loft_create, rings_mm: [rings[0].slice(0, 2), rings[1].slice(0, 2)] },
+    ],
+    [
+      'loft mismatched rings',
+      'modeling_loft_create',
+      { ...PRIMITIVE_VALID.modeling_loft_create, rings_mm: [rings[0], rings[1].slice(0, 3)] },
+    ],
+    ['loft cap string', 'modeling_loft_create', { ...PRIMITIVE_VALID.modeling_loft_create, cap: 'yes' }],
+    [
+      'stack one section',
+      'modeling_stack_create',
+      { ...PRIMITIVE_VALID.modeling_stack_create, sections_mm: [sections[0]] },
+    ],
+    [
+      'stack mismatched sections',
+      'modeling_stack_create',
+      {
+        ...PRIMITIVE_VALID.modeling_stack_create,
+        sections_mm: [sections[0], { at: 2000, points: sections[1].points.slice(0, 3) }],
+      },
+    ],
+    [
+      'stack bad at',
+      'modeling_stack_create',
+      {
+        ...PRIMITIVE_VALID.modeling_stack_create,
+        sections_mm: [{ at: '0', points: sections[0].points }, sections[1]],
+      },
+    ],
+    ['stack lower axis', 'modeling_stack_create', { ...PRIMITIVE_VALID.modeling_stack_create, axis: 'x' }],
+    [
+      'stack nested extra key',
+      'modeling_stack_create',
+      {
+        ...PRIMITIVE_VALID.modeling_stack_create,
+        sections_mm: [{ ...sections[0], extra: 1 }, sections[1]],
+      },
+    ],
+    [
+      'stack dangerous key',
+      'modeling_stack_create',
+      JSON.parse(
+        '{"sections_mm":[{"at":0,"points":[[0,0],[1,0],[1,1]],"constructor":{}},{"at":1,"points":[[0,0],[1,0],[1,1]]}],"persistence":"bake"}',
+      ) as unknown,
+    ],
+  )
+  it.each(invalidPrimitiveCases)(
+    'rejects primitive arguments %s with invalid_params before dispatch',
+    async (name, op, args) => {
+      const { invoker, handler } = operatorSetup(op, primitiveDomain(op, PRIMITIVE_VALID[op]))
+      await reject(invoker, op, args, ctx(MAIN), 'invalid_params', name)
+      expect(handler, name).not.toHaveBeenCalled()
+    },
+  )
 })
