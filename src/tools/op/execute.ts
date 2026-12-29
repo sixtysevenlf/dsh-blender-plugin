@@ -212,7 +212,8 @@ export async function executeOp(
   }
   const action = text(args.action).trim() || 'plan'
   if (action === 'help') {
-    const additional = modeling ? modelingHelp(activeNames(modeling)) : ''
+    const named = asRecord(jsonPayload(args.args)).family === 'modeling'
+    const additional = modeling && named ? modelingHelp(activeNames(modeling)) : ''
     return { text: additional ? opHelp() + '\n' + additional : opHelp() }
   }
   if (modeling && action === 'plan' && args.op === 'catalog') {
