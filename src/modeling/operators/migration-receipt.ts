@@ -47,27 +47,16 @@ export interface PureReceiptInput {
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const HEX64 = /^[0-9a-f]{64}$/
 const RESOURCE_KINDS = new Set('object mesh material modifier node_tree scene_setting'.split(' '))
-const COUNT_KEYS = [
-  'vertices',
-  'edges',
-  'faces',
-  'triangles',
-  'boundary_edges',
-  'loose_edges',
-  'objects',
-  'instances',
-]
+const COUNT_KEYS =
+  'vertices edges faces triangles boundary_edges loose_edges objects instances'.split(' ')
 const zeroCounts = { boundary_edges: 0, loose_edges: 0, objects: 1, instances: 0 }
 const nonBlank = (value: unknown): boolean => typeof value === 'string' && value.trim().length > 0
-const sameRef = (left: OperatorResourceRef, right: OperatorResourceRef): boolean =>
-  left.id === right.id &&
-  left.kind === right.kind &&
-  left.revision === right.revision &&
-  left.generation === right.generation
-const sameRefFields = (value: unknown, ref: OperatorResourceRef): boolean =>
-  isResourceRef(value) && sameRef(value, ref)
 const sameIdentity = (left: OperatorResourceRef, right: OperatorResourceRef): boolean =>
   left.id === right.id && left.kind === right.kind && left.generation === right.generation
+const sameRef = (left: OperatorResourceRef, right: OperatorResourceRef): boolean =>
+  sameIdentity(left, right) && left.revision === right.revision
+const sameRefFields = (value: unknown, ref: OperatorResourceRef): boolean =>
+  isResourceRef(value) && sameRef(value, ref)
 const advancedRef = (ref: OperatorResourceRef): OperatorResourceRef => ({
   ...ref,
   revision: ref.revision + 1,
@@ -95,45 +84,32 @@ const artifactMatches = (
   artifact.id === 'obs-' + target.id &&
   artifact.kind === 'observation' &&
   artifact.reference === observation.digest
+const REF_KEYS = ['id', 'kind', 'revision', 'generation']
+const isSafeInt = (value: unknown, min: number): boolean =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= min
 function isResourceRef(value: unknown): value is OperatorResourceRef {
-  if (!isRecord(value)) return false
-  const keys = Object.keys(value)
-  if (
-    keys.length !== 4 ||
-    !['id', 'kind', 'revision', 'generation'].every((key) => Object.hasOwn(value, key))
-  ) {
-    return false
-  }
+  if (!isRecord(value) || Object.keys(value).length !== 4) return false
+  if (!REF_KEYS.every((key) => Object.hasOwn(value, key))) return false
+  const { id, kind, revision, generation } = value
   return (
-    typeof value.id === 'string' &&
-    UUID_PATTERN.test(value.id) &&
-    typeof value.kind === 'string' &&
-    RESOURCE_KINDS.has(value.kind) &&
-    typeof value.revision === 'number' &&
-    Number.isSafeInteger(value.revision) &&
-    value.revision >= 1 &&
-    typeof value.generation === 'number' &&
-    Number.isSafeInteger(value.generation) &&
-    value.generation >= 0
+    typeof id === 'string' &&
+    UUID_PATTERN.test(id) &&
+    typeof kind === 'string' &&
+    RESOURCE_KINDS.has(kind) &&
+    isSafeInt(revision, 1) &&
+    isSafeInt(generation, 0)
   )
 }
-function resourceList(entries: OperatorTargetRef[]): OperatorResourceRef[] | null {
-  const out: OperatorResourceRef[] = []
-  for (const entry of entries) {
-    if (!isResourceRef(entry)) return null
-    out.push(entry)
-  }
-  return out
-}
+const resourceList = (entries: OperatorTargetRef[]): OperatorResourceRef[] | null =>
+  entries.every(isResourceRef) ? (entries as OperatorResourceRef[]) : null
 const near = (actual: number, expected: number, tolerance = 1e-5): boolean =>
   Math.abs(actual - expected) <= tolerance * Math.max(1, Math.abs(expected))
 type Vec3 = [number, number, number]
-const readVec3 = (value: unknown): Vec3 | null =>
-  Array.isArray(value) &&
-  value.length === 3 &&
-  value.every((entry) => typeof entry === 'number' && Number.isFinite(entry))
-    ? [value[0], value[1], value[2]]
-    : null
+const readVec3 = (value: unknown): Vec3 | null => {
+  if (!Array.isArray(value) || value.length !== 3) return null
+  if (!value.every((entry) => typeof entry === 'number' && Number.isFinite(entry))) return null
+  return [value[0], value[1], value[2]]
+}
 interface Bounds {
   min: Vec3
   max: Vec3
@@ -486,13 +462,7 @@ function migrationTargetsMatch(
   if (op === 'modeling_effect_add') {
     return sameRefList(targets, request.cutter ? [primary, request.cutter] : [primary])
   }
-  if (
-    op === 'modeling_effect_set' ||
-    op === 'modeling_effect_move' ||
-    op === 'modeling_effect_enable' ||
-    op === 'modeling_effect_remove' ||
-    op === 'modeling_effect_bake'
-  ) {
+  if (isEffectOp(op) && op !== 'modeling_effect_add') {
     return !!request.modifier && sameRefList(targets, [primary, request.modifier])
   }
   if (op === 'modeling_boolean_cut') {
@@ -525,13 +495,6 @@ function migrationAffectedMatch(
     return sameRef(affected[0], advanced) && sameRef(affected[1], modifier)
   }
   if (isImmediateEditOp(op)) return affected.length === 1 && sameRef(affected[0], advanced)
-  if (isMeshFixOp(op)) {
-    const primary = request.primary as OperatorResourceRef
-    if (affected.length !== 2) return false
-    const mesh = affected[0]
-    if (mesh.kind !== 'mesh' || mesh.id === primary.id || mesh.revision < 2) return false
-    return sameRef(affected[1], primary)
-  }
   if (isSculptOp(op)) {
     if (affected.length !== 2 || !sameRef(affected[0], advanced)) return false
     const created = affected[1]
@@ -540,6 +503,49 @@ function migrationAffectedMatch(
     return created.kind === 'mesh'
   }
   return false
+}
+const sameIds = (value: unknown, expected: string[]): boolean =>
+  Array.isArray(value) &&
+  value.length === expected.length &&
+  expected.every((id, index) => value[index] === id)
+function meshFixReceiptCovered(
+  op: string,
+  primary: OperatorResourceRef,
+  affected: OperatorResourceRef[],
+  arrays: MigrationReceiptArrays,
+  domain: OperatorDomainResult,
+): boolean {
+  if (affected.length !== 2 || !sameRef(affected[1], primary)) return false
+  const mesh = isRecord(domain.mesh) ? domain.mesh : null
+  const plan = isRecord(domain.plan) ? domain.plan : null
+  if (!mesh || !plan) return false
+  const previous = mesh.previous
+  const ref = mesh.ref
+  if (!isResourceRef(previous) || !isResourceRef(ref) || !sameIdentity(previous, ref)) return false
+  if (ref.kind !== 'mesh' || ref.revision !== previous.revision + 1) return false
+  if (ref.id === primary.id || mesh.revision !== ref.revision || mesh.baked !== true) return false
+  if (!sameRef(affected[0], ref)) return false
+  if (plan.verb !== op || !sameIds(plan.writes, [ref.id])) return false
+  if (!sameIds(plan.affected, [primary.id, ref.id]) || !sameIds(plan.consumes, [])) return false
+  if (!sameIds(plan.deletes, [])) return false
+  if (
+    !Array.isArray(plan.reads) ||
+    !plan.reads.includes(primary.id) ||
+    !plan.reads.includes(ref.id)
+  ) {
+    return false
+  }
+  const scope = isRecord(plan.scope) ? plan.scope : null
+  if (!scope || scope.kind !== 'exclusive') return false
+  const intent = isRecord(plan.intent) ? plan.intent : null
+  if (!intent || intent.verb !== op || intent.persistence !== 'bake') return false
+  if (!Array.isArray(intent.targets) || intent.targets.length !== 1) return false
+  if (!sameRefFields(intent.targets[0], primary)) return false
+  if (arrays.observations.length !== 1 || arrays.artifacts.length !== 1) return false
+  const observation = arrays.observations[0]
+  if (!observationCovers(observation, primary)) return false
+  if (observation.revisions[ref.id] !== ref.revision) return false
+  return artifactMatches(arrays.artifacts[0], primary, observation)
 }
 export function migratedSceneWriteCovered(input: MigrationReceiptInput): boolean {
   if (isExtendedCreationOp(input.op)) return primitiveCreationReceiptCovered(input)
@@ -582,16 +588,11 @@ export function migrationWriteReceiptCovered(input: MigrationReceiptInput): bool
   }
   const targets = resourceList(arrays.targets)
   if (!targets || !migrationTargetsMatch(op, request, targets)) return false
+  if (isMeshFixOp(op)) return meshFixReceiptCovered(op, primary, affected, arrays, domain)
   const advanced = advancedRef(primary)
   if (!migrationAffectedMatch(op, request, affected, advanced)) return false
   if (arrays.observations.length !== 1 || arrays.artifacts.length !== 1) return false
   const observation = arrays.observations[0]
-  if (isMeshFixOp(op)) {
-    const mesh = affected[0]
-    if (observation.revisions[mesh.id] !== mesh.revision) return false
-    if (!observationCovers(observation, primary)) return false
-    return artifactMatches(arrays.artifacts[0], primary, observation)
-  }
   if (!observationCovers(observation, advanced)) return false
   return artifactMatches(arrays.artifacts[0], advanced, observation)
 }
