@@ -85,20 +85,23 @@ describe('readProcessStartedAt', () => {
   it('reads Windows StartTime through the process API and floors fractional seconds', async () => {
     const mod = await loadProcessStart()
     expect(mod).toBeTruthy()
-    const calls: Array<{ file: string; args: string[] }> = []
+    const calls: Array<{ file: string; args: string[]; timeout?: number }> = []
     const adapter: Adapter = {
       platform: 'win32',
       readFileSync: () => {
         throw new Error('unexpected read on win32')
       },
-      execFileSync: (file, args) => {
-        calls.push({ file, args })
+      execFileSync: (file, args, options) => {
+        calls.push({ file, args, timeout: options?.timeout })
         return '2025-11-05T10:00:00.9876543Z\n'
       },
     }
     expect(mod.readProcessStartedAt(123, adapter)).toBe(Date.UTC(2025, 10, 5, 10, 0, 0))
     expect(calls[0].args.join(' ')).toContain('123')
     expect(calls[0].args.join(' ')).toContain('Get-Process')
+    // Heavy CI parallel unit runs can make PowerShell startup slow; keep a
+    // generous timeout so process-start lookup does not flake into fail-closed.
+    expect(calls[0].timeout).toBeGreaterThanOrEqual(15000)
   })
 
   it('fails closed (null) on invalid pid, malformed output or query failure', async () => {

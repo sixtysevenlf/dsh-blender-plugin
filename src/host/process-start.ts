@@ -19,7 +19,7 @@ export interface ProcessStartAdapter {
   clockTicksPerSecond?: number
 }
 
-const EXEC_TIMEOUT_MS = 5000
+const EXEC_TIMEOUT_MS = 15000
 
 function defaultAdapter(): ProcessStartAdapter {
   return {
