@@ -164,7 +164,7 @@ describe('python private modeling boundary', () => {
     }
   })
 
-  it('declares the four-layer import contract and keeps the other three-layer restrictions', () => {
+  it('declares the five-layer import contract with pure_modeling outermost and keeps the other restrictions', () => {
     const text = fs.readFileSync(pkgPath('pyproject.toml'), 'utf8')
     expect(text).toContain('root_packages = ["dsh_blender_runtime", "dsh_blender_bridge"]')
     expect(text).toContain('include_external_packages = true')
@@ -172,6 +172,9 @@ describe('python private modeling boundary', () => {
       counts.importlinterContracts,
     )
     expect(text).toContain(
+      'layers = ["pure_modeling", "animation | assembly | export | geometry | render", "modeling", "workflow", "kernel"]',
+    )
+    expect(text).not.toContain(
       'layers = ["animation | assembly | export | geometry | render", "modeling", "workflow", "kernel"]',
     )
     expect(text).toContain('exhaustive = true')
