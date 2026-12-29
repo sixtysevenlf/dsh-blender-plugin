@@ -104,7 +104,7 @@ def expect_unified_success(receipt, op, persistence):
     assert receipt["observations"], receipt
     assert receipt["artifacts"], receipt
     for ref in receipt["affected"]:
-        assert resources.resolve(ref)["ref"] == ref, ref
+        assert resources.resolve(ref).ref == ref, ref
     return receipt
 
 
@@ -184,7 +184,7 @@ def blockout_recipe():
     assert result["failure"] is None, result["failure"]
     assert len(result["affected"]) == 3, result["affected"]
     for ref in result["affected"]:
-        assert resources.resolve(ref)["ref"] == ref, ref
+        assert resources.resolve(ref).ref == ref, ref
     rows = []
     for name in result["objects"]:
         ob = bpy.data.objects[name]
@@ -279,8 +279,11 @@ def test_shape_revolve_recipe_equivalence_and_guards():
         conflict = json.loads(shapegen.shape_revolve(profile=profile, name="RevDup"))
     expect_failure(conflict, "scope_conflict")
     assert bpy.data.objects.get("RevDup") is sentinel and len(bpy.data.objects) == 1
-    with recipes.bound_recipe_call(ctx(authorized=False)):
-        denied = json.loads(shapegen.shape_revolve(profile=profile, name="RevDenied"))
+    denied = recipes.dispatch(
+        "modeling_recipe_revolve",
+        {"profile": profile, "name": "RevDenied", "axis": "Z", "segments": 48, "angle_deg": 360.0, "parts": None},
+        ctx(authorized=False),
+    )
     expect_failure(denied, "scope_forbidden")
     assert bpy.data.objects.get("RevDenied") is None
 
@@ -332,9 +335,11 @@ def test_plan_build_recipe_equivalence_unsupported_and_guards():
 
     reset()
     assert json.loads(workflow_plan.p_load(plan))["ok"] is True
-    with recipes.bound_recipe_call(ctx(authorized=False)):
-        denied = json.loads(workflow_plan.p_build(dry_run=False))
-    expect_failure(denied, "scope_forbidden")
+    try:
+        with recipes.bound_recipe_call(ctx(authorized=False)):
+            raise AssertionError("unauthorized recipe scope must be rejected")
+    except resources.ModelingError as error:
+        assert error.code == "scope_forbidden", error.code
     assert scene_objects() == [], scene_objects()
 
 
