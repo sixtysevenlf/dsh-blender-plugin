@@ -32,6 +32,7 @@ import {
   resolveKernelReadiness,
   type KernelReadinessOptions,
 } from '../../../../src/modeling/operators/kernel-transport.js'
+import { migrationCategoryOf } from '../../../../src/modeling/operators/migration-readiness.js'
 import type { OperatorContext, OperatorHandler } from '../../../../src/modeling/operators/types.js'
 import { operatorSelectors, workflowSelectors } from '../../../../src/modeling/rollout.js'
 import { MODELING_ACTION_DESCRIPTORS } from '../../../../shared/protocol/tool-surface.generated.js'
@@ -50,9 +51,16 @@ const BOX_OP = 'modeling_box_create'
 const ID1 = '11111111-2222-4333-8444-555555555555'
 const ID2 = '22222222-3333-4444-8555-666666666666'
 const ID3 = '33333333-4444-4555-8666-777777777777'
+const ID4 = '44444444-4444-4444-8444-444444444444'
+const ID5 = '55555555-5555-4555-8555-555555555555'
+const ID6 = '66666666-6666-4666-8666-666666666666'
 const RES = { id: ID1, kind: 'object', revision: 3, generation: 0 }
 const MOD = { id: ID2, kind: 'modifier', revision: 2, generation: 0 }
 const CUT = { id: ID3, kind: 'object', revision: 1, generation: 0 }
+const NEW_OBJECT = { id: ID4, kind: 'object', revision: 1, generation: 0 }
+const NEW_MESH = { id: ID5, kind: 'mesh', revision: 1, generation: 0 }
+const NEW_MODIFIER = { id: ID6, kind: 'modifier', revision: 1, generation: 0 }
+const SHA = 'a'.repeat(64)
 const SECRET = 'sk-live-secret-1234567890'
 const RAW_PATH = 'C:\\Users\\secret\\car.blend'
 const SESSION_ID = 'user-gui:inst-1'
@@ -67,7 +75,6 @@ const descriptors = MODELING_ACTION_DESCRIPTORS as readonly {
   roles: readonly string[]
 }[]
 const descriptorMap = new Map(descriptors.map((entry) => [entry.op, entry]))
-const BOX_INDEX = descriptors.findIndex((entry) => entry.op === BOX_OP)
 const P_OPS = descriptors
   .filter(
     (entry) =>
@@ -76,35 +83,38 @@ const P_OPS = descriptors
       (entry.effect === 'read' || entry.effect === 'write'),
   )
   .map((entry) => entry.op)
-const BASE_OPS = descriptors
-  .filter(
-    (entry, index) =>
-      index < BOX_INDEX &&
-      entry.owner === 'P' &&
-      entry.tier === 'blender-session' &&
-      entry.op !== 'modeling_evaluate' &&
-      !entry.op.startsWith('modeling_gn_'),
-  )
-  .map((entry) => entry.op)
-const GRAPH_OPS = descriptors
-  .filter((entry) => entry.owner === 'P' && entry.op.startsWith('modeling_gn_'))
-  .map((entry) => entry.op)
-const NEW_SCENE_OPS = descriptors
-  .filter(
-    (entry, index) => index > BOX_INDEX && entry.owner === 'P' && entry.tier === 'blender-session',
-  )
-  .map((entry) => entry.op)
-const EFFECT_OPS = NEW_SCENE_OPS.filter((op) => op.startsWith('modeling_effect_'))
-const JOIN_OPS = NEW_SCENE_OPS.filter((op) => op.startsWith('modeling_join_'))
-const MESH_OPS = NEW_SCENE_OPS.filter((op) => op.startsWith('modeling_mesh_'))
-const SCULPT_OPS = NEW_SCENE_OPS.filter((op) => op.startsWith('modeling_sculpt_'))
-const IMMEDIATE_OPS = NEW_SCENE_OPS.filter(
-  (op) =>
-    !op.startsWith('modeling_effect_') &&
-    !op.startsWith('modeling_join_') &&
-    !op.startsWith('modeling_mesh_') &&
-    !op.startsWith('modeling_sculpt_'),
-)
+const BASE_OPS = [
+  'modeling_observe',
+  'modeling_modifier_list',
+  'modeling_bevel_add',
+  'modeling_bevel_set',
+  'modeling_modifier_move',
+  'modeling_modifier_enable',
+  'modeling_modifier_remove',
+  'modeling_modifier_bake',
+  'modeling_boolean_add',
+].filter((op) => P_OPS.includes(op))
+const GRAPH_OPS = P_OPS.filter((op) => op.startsWith('modeling_gn_'))
+const EFFECT_OPS = P_OPS.filter((op) => op.startsWith('modeling_effect_'))
+const JOIN_OPS = ['modeling_join_world_space'].filter((op) => P_OPS.includes(op))
+const MESH_OPS = P_OPS.filter((op) => op.startsWith('modeling_mesh_'))
+const SCULPT_OPS = P_OPS.filter((op) => op.startsWith('modeling_sculpt_'))
+const IMMEDIATE_OPS = [
+  'modeling_cylinder_create',
+  'modeling_prism_create',
+  'modeling_loft_create',
+  'modeling_stack_create',
+  'modeling_boolean_cut',
+  'modeling_hole_cut',
+  'modeling_slots_cut',
+  'modeling_bevel_bake',
+  'modeling_shade_auto',
+  'modeling_shade_flat',
+  'modeling_normals_recalc',
+  'modeling_mirror_create',
+  'modeling_array_create',
+].filter((op) => P_OPS.includes(op))
+const NEW_SCENE_OPS = [...EFFECT_OPS, ...IMMEDIATE_OPS, ...JOIN_OPS, ...MESH_OPS, ...SCULPT_OPS]
 const PRIMITIVE_OPS = [BOX_OP, ...IMMEDIATE_OPS]
 const PURE_OPS = descriptors
   .filter((entry) => entry.owner === 'C' && entry.tier === 'pure-compute')
@@ -310,49 +320,612 @@ function contextFor(role: 'main' | 'sub' = 'main'): OperatorContext {
   }
 }
 
+function isRecord(value: unknown): value is JsonRecord {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function advance(ref: JsonRecord): JsonRecord {
+  return { ...ref, revision: Number(ref.revision) + 1 }
+}
+
+function defaultData(): JsonRecord {
+  return {
+    space: 'world',
+    counts: {
+      vertices: 8,
+      edges: 12,
+      faces: 6,
+      triangles: 12,
+      boundary_edges: 0,
+      loose_edges: 0,
+      objects: 1,
+      instances: 0,
+    },
+    bounds: { min: [0, 0, 0], max: [1, 1, 1], size: [1, 1, 1] },
+    empty: false,
+  }
+}
+
+function geometryData(min: number[], max: number[], counts: JsonRecord): JsonRecord {
+  const size = [0, 1, 2].map((axis) => max[axis] - min[axis])
+  return {
+    space: 'world',
+    counts: {
+      ...counts,
+      boundary_edges: 0,
+      loose_edges: 0,
+      objects: 1,
+      instances: 0,
+    },
+    bounds: { min, max, size },
+    empty: false,
+  }
+}
+
+function observation(
+  target: JsonRecord,
+  extra: Record<string, number> = {},
+  data: JsonRecord = defaultData(),
+): JsonRecord {
+  return {
+    target,
+    view: 'evaluated',
+    revisions: { [String(target.id)]: Number(target.revision), ...extra },
+    digest: SHA,
+    coverage: 'complete',
+    data,
+  }
+}
+
+function artifact(target: JsonRecord, digest = SHA): JsonRecord {
+  return { id: 'obs-' + String(target.id), kind: 'observation', reference: digest }
+}
+
+function creationData(op: string, input: JsonRecord): JsonRecord {
+  const toMeters = (value: unknown): number => Number(value) / 1000
+  if (op === 'modeling_cylinder_create') {
+    const p0 = (input.p0_mm as number[]).map(toMeters)
+    const p1 = (input.p1_mm as number[]).map(toMeters)
+    const radius = toMeters(input.radius_mm)
+    const radius2 = input.radius2_mm === undefined ? radius : toMeters(input.radius2_mm)
+    const segments = typeof input.segments === 'number' ? input.segments : 24
+    const delta = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]]
+    const length = Math.hypot(delta[0], delta[1], delta[2])
+    const unit = delta.map((value) => value / length)
+    const min = [0, 0, 0]
+    const max = [0, 0, 0]
+    for (let axis = 0; axis < 3; axis += 1) {
+      const spread = Math.sqrt(Math.max(0, 1 - unit[axis] * unit[axis]))
+      min[axis] = Math.min(p0[axis] - radius * spread, p1[axis] - radius2 * spread)
+      max[axis] = Math.max(p0[axis] + radius * spread, p1[axis] + radius2 * spread)
+    }
+    return geometryData(min, max, {
+      vertices: 2 * segments,
+      edges: 3 * segments,
+      faces: segments + 2,
+      triangles: 4 * segments - 4,
+    })
+  }
+  if (op === 'modeling_prism_create') {
+    const profile = (input.profile_mm as number[][]).map((point) => point.map(toMeters))
+    const axis = input.axis === 'X' ? 0 : input.axis === 'Y' ? 1 : 2
+    const [uAxis, vAxis] = axis === 0 ? [1, 2] : axis === 1 ? [0, 2] : [0, 1]
+    const a0 = toMeters(input.a0_mm)
+    const a1 = toMeters(input.a1_mm)
+    const min = [0, 0, 0]
+    const max = [0, 0, 0]
+    min[axis] = Math.min(a0, a1)
+    max[axis] = Math.max(a0, a1)
+    min[uAxis] = Math.min(...profile.map((point) => point[0]))
+    max[uAxis] = Math.max(...profile.map((point) => point[0]))
+    min[vAxis] = Math.min(...profile.map((point) => point[1]))
+    max[vAxis] = Math.max(...profile.map((point) => point[1]))
+    const count = profile.length
+    return geometryData(min, max, {
+      vertices: 2 * count,
+      edges: 3 * count,
+      faces: count + 2,
+      triangles: 4 * count - 4,
+    })
+  }
+  if (op === 'modeling_loft_create') {
+    const rings = (input.rings_mm as number[][][]).map((ring) =>
+      ring.map((point) => point.map(toMeters)),
+    )
+    const ringCount = rings.length
+    const pointCount = rings[0].length
+    const cap = input.cap === undefined || input.cap === true
+    const points = rings.flat()
+    const min = [0, 1, 2].map((axis) => Math.min(...points.map((point) => point[axis])))
+    const max = [0, 1, 2].map((axis) => Math.max(...points.map((point) => point[axis])))
+    return geometryData(min, max, {
+      vertices: ringCount * pointCount,
+      edges: (2 * ringCount - 1) * pointCount,
+      faces: (ringCount - 1) * pointCount + (cap ? 2 : 0),
+      triangles: (ringCount - 1) * pointCount * 2 + (cap ? 2 * (pointCount - 2) : 0),
+    })
+  }
+  const sections = input.sections_mm as Array<{ at: number; points: number[][] }>
+  const axis = input.axis === 'Y' ? 1 : input.axis === 'Z' ? 2 : 0
+  const [uAxis, vAxis] = axis === 0 ? [1, 2] : axis === 1 ? [0, 2] : [0, 1]
+  const cap = input.cap === undefined || input.cap === true
+  const ats = sections.map((section) => toMeters(section.at))
+  const points = sections.flatMap((section) => section.points.map((point) => point.map(toMeters)))
+  const min = [0, 0, 0]
+  const max = [0, 0, 0]
+  min[axis] = Math.min(...ats)
+  max[axis] = Math.max(...ats)
+  min[uAxis] = Math.min(...points.map((point) => point[0]))
+  max[uAxis] = Math.max(...points.map((point) => point[0]))
+  min[vAxis] = Math.min(...points.map((point) => point[1]))
+  max[vAxis] = Math.max(...points.map((point) => point[1]))
+  const count = sections.length
+  const pointCount = sections[0].points.length
+  return geometryData(min, max, {
+    vertices: count * pointCount,
+    edges: (2 * count - 1) * pointCount,
+    faces: (count - 1) * pointCount + (cap ? 2 : 0),
+    triangles: (count - 1) * pointCount * 2 + (cap ? 2 * (pointCount - 2) : 0),
+  })
+}
+
+function sampleArgsFor(op: string): JsonRecord {
+  const samples: Record<string, JsonRecord> = {
+    modeling_effect_list: { target: RES },
+    modeling_effect_add: {
+      target: RES,
+      effect: 'bevel',
+      parameters: { width_mm: 2.5, segments: 2, angle_deg: 30 },
+      persistence: 'keep_live',
+    },
+    modeling_effect_set: { target: RES, modifier: MOD, parameters: { width_mm: 1.5 } },
+    modeling_effect_move: { target: RES, modifier: MOD, index: 0 },
+    modeling_effect_enable: { target: RES, modifier: MOD, enabled: true },
+    modeling_effect_remove: { target: RES, modifier: MOD },
+    modeling_effect_bake: { target: RES, modifier: MOD, persistence: 'bake' },
+    modeling_cylinder_create: {
+      p0_mm: [0, 0, 0],
+      p1_mm: [0, 0, 1000],
+      radius_mm: 500,
+      segments: 8,
+      persistence: 'bake',
+    },
+    modeling_prism_create: {
+      profile_mm: [
+        [0, 0],
+        [1000, 0],
+        [0, 1000],
+      ],
+      axis: 'Z',
+      a0_mm: 0,
+      a1_mm: 1000,
+      persistence: 'bake',
+    },
+    modeling_loft_create: {
+      rings_mm: [
+        [
+          [0, 0, 0],
+          [1000, 0, 0],
+          [0, 1000, 0],
+        ],
+        [
+          [0, 0, 1000],
+          [1000, 0, 1000],
+          [0, 1000, 1000],
+        ],
+      ],
+      cap: true,
+      persistence: 'bake',
+    },
+    modeling_stack_create: {
+      sections_mm: [
+        {
+          at: 0,
+          points: [
+            [0, 0],
+            [1000, 0],
+            [0, 1000],
+          ],
+        },
+        {
+          at: 1000,
+          points: [
+            [0, 0],
+            [1000, 0],
+            [0, 1000],
+          ],
+        },
+      ],
+      axis: 'X',
+      cap: true,
+      persistence: 'bake',
+    },
+    modeling_boolean_cut: {
+      target: RES,
+      cutter: CUT,
+      operation: 'difference',
+      solver: 'exact',
+      persistence: 'bake',
+    },
+    modeling_hole_cut: {
+      target: RES,
+      holes_mm: [{ center: [0, 0, 0], axis: 'Z', r: 100, length: 2000 }],
+      persistence: 'bake',
+    },
+    modeling_slots_cut: {
+      target: RES,
+      slots_mm: [
+        [
+          [-100, 100],
+          [-100, 100],
+          [-100, 100],
+        ],
+      ],
+      persistence: 'bake',
+    },
+    modeling_bevel_bake: { target: RES, width_mm: 2.5, persistence: 'bake' },
+    modeling_shade_auto: { target: RES, angle_deg: 35, persistence: 'bake' },
+    modeling_shade_flat: { target: RES, persistence: 'bake' },
+    modeling_normals_recalc: { target: RES, persistence: 'bake' },
+    modeling_mirror_create: { target: RES, axis: 'X', name: 'Mirror', persistence: 'bake' },
+    modeling_array_create: {
+      target: RES,
+      count: 2,
+      offset_mm: [3000, 0, 0],
+      name: 'Array',
+      persistence: 'bake',
+    },
+    modeling_join_world_space: {
+      targets: [RES, CUT],
+      name: 'Joined',
+      consume_sources: true,
+      persistence: 'bake',
+    },
+    modeling_mesh_repair: {
+      target: RES,
+      actions: ['merge_doubles', 'recalc_normals'],
+      merge_threshold: 0.0001,
+      eps_area: 1e-9,
+      max_hole_edges: 64,
+      persistence: 'bake',
+    },
+    modeling_mesh_decimate: {
+      target: RES,
+      ratio: 0.5,
+      mode: 'COLLAPSE',
+      persistence: 'bake',
+    },
+    modeling_sculpt_remesh: {
+      target: RES,
+      mode: 'voxel',
+      voxel_size: 0.5,
+      max_cells: 10000,
+      persistence: 'bake',
+    },
+    modeling_sculpt_multires: { target: RES, levels: 2, persistence: 'keep_live' },
+    modeling_sculpt_displace: {
+      target: RES,
+      strokes: [{ brush: 'draw', points: [[0, 0, 0]], radius: 0.1, strength: 0.5 }],
+      use_mask: true,
+      persistence: 'bake',
+    },
+  }
+  const sample = samples[op]
+  if (!sample) throw new Error('missing sample args for ' + op)
+  return JSON.parse(JSON.stringify(sample)) as JsonRecord
+}
+
 function domainFor(op: string, input: JsonRecord): JsonRecord {
-  const descriptor = descriptorMap.get(op)
-  if (descriptor?.effect === 'read') {
-    const targets = Array.isArray(input.targets)
-      ? input.targets
-      : input.target && typeof input.target === 'object'
-        ? [input.target]
-        : []
+  if (op === 'modeling_effect_list') {
+    const target = asRecord(input.target)
     return {
       ok: true,
       committed: false,
       complete: true,
-      targets,
+      op,
+      targets: [target],
       affected: [],
+      persistence: null,
       observations: [],
       artifacts: [],
       failure: null,
+      stack: [],
+      count: 0,
     }
   }
-  const target = input.target && typeof input.target === 'object' ? asRecord(input.target) : null
-  if (!target)
+  if (
+    op === 'modeling_cylinder_create' ||
+    op === 'modeling_prism_create' ||
+    op === 'modeling_loft_create' ||
+    op === 'modeling_stack_create'
+  ) {
+    const data = creationData(op, input)
+    const obs = observation(NEW_OBJECT, { [ID5]: 1 }, data)
+    return {
+      ok: true,
+      committed: true,
+      complete: true,
+      op,
+      targets: [],
+      affected: [NEW_OBJECT, NEW_MESH],
+      persistence: 'bake',
+      observations: [obs],
+      artifacts: [artifact(NEW_OBJECT)],
+      failure: null,
+      created: {
+        kind: op.replace('modeling_', '').replace('_create', ''),
+        object: NEW_OBJECT,
+        mesh: NEW_MESH,
+        name: typeof input.name === 'string' ? input.name : 'Created',
+        owner: null,
+        parameters: {},
+      },
+    }
+  }
+  if (op === 'modeling_mirror_create') {
+    const source = asRecord(input.target)
+    const obs = observation(NEW_OBJECT, { [ID5]: 1 })
+    const intent = { verb: op, targets: [source], persistence: 'bake' }
+    return {
+      ok: true,
+      committed: true,
+      complete: true,
+      op,
+      targets: [source],
+      affected: [NEW_OBJECT],
+      persistence: 'bake',
+      observations: [obs],
+      artifacts: [artifact(NEW_OBJECT)],
+      failure: null,
+      intent,
+      plan: { verb: op, validated: true, exclusive_scope: true, intent },
+      mirror: {
+        source,
+        object: NEW_OBJECT,
+        mesh: NEW_MESH,
+        axis: typeof input.axis === 'string' ? input.axis : 'X',
+        name: typeof input.name === 'string' ? input.name : 'Mirror',
+      },
+    }
+  }
+  if (op === 'modeling_array_create') {
+    const source = asRecord(input.target)
+    const count = Number(input.count)
+    const offset = Array.isArray(input.offset_mm)
+      ? input.offset_mm.map((value) => Number(value) / 1000)
+      : [0, 0, 0]
+    const created: JsonRecord[] = []
+    const affected: JsonRecord[] = []
+    const observations: JsonRecord[] = []
+    const artifacts: JsonRecord[] = []
+    for (let index = 1; index < count; index += 1) {
+      const object = {
+        id: 'dddddddd-dddd-4ddd-8ddd-' + String(index).padStart(12, '0'),
+        kind: 'object',
+        revision: 1,
+        generation: 0,
+      }
+      const mesh = {
+        id: 'eeeeeeee-eeee-4eee-8eee-' + String(index).padStart(12, '0'),
+        kind: 'mesh',
+        revision: 1,
+        generation: 0,
+      }
+      created.push({ object, mesh, name: 'Array' + String(index) })
+      affected.push(object)
+      observations.push(observation(object, { [mesh.id]: 1 }))
+      artifacts.push(artifact(object))
+    }
+    const intent = { verb: op, targets: [source], persistence: 'bake' }
+    return {
+      ok: true,
+      committed: true,
+      complete: true,
+      op,
+      targets: [source],
+      affected,
+      persistence: 'bake',
+      observations,
+      artifacts,
+      failure: null,
+      intent,
+      plan: { verb: op, validated: true, exclusive_scope: true, intent },
+      array: { count, offset, source, created },
+    }
+  }
+  if (op === 'modeling_join_world_space') {
+    const targets = (input.targets as unknown[]).map((entry) => asRecord(entry))
+    const base = advance(targets[0])
+    const consumed = targets.slice(1)
+    const obs = observation(base, { [ID5]: 1 })
+    const intent = { verb: op, targets, persistence: 'bake' }
+    return {
+      ok: true,
+      committed: true,
+      complete: true,
+      op,
+      targets,
+      affected: [base, ...consumed],
+      persistence: 'bake',
+      observations: [obs],
+      artifacts: [artifact(base)],
+      failure: null,
+      intent,
+      plan: { verb: op, validated: true, exclusive_scope: true, intent },
+      joined: {
+        base,
+        mesh: NEW_MESH,
+        consumed,
+        consumed_meshes: consumed.map(() => null),
+        name: typeof input.name === 'string' ? input.name : null,
+        owner: null,
+        materials: [],
+        world_space: true,
+        sources: targets.map((ref) => ({ target: ref })),
+      },
+    }
+  }
+  const target = isRecord(input.target) ? input.target : null
+  if (!target) {
     return {
       ok: false,
       committed: false,
       complete: false,
       targets: [],
       affected: [],
+      observations: [],
+      artifacts: [],
+      persistence: null,
       failure: { code: 'unsupported', scene_changed: false, recovery: 'rejected_before_write' },
     }
-  const result: JsonRecord = {
+  }
+  const advanced = advance(target)
+  if (op.startsWith('modeling_effect_')) {
+    if (op === 'modeling_effect_add') {
+      const persistence = input.persistence as string
+      const parameters = isRecord(input.parameters) ? input.parameters : {}
+      const cutter = isRecord(parameters.cutter) ? parameters.cutter : null
+      const targets = cutter ? [target, cutter] : [target]
+      const obs = observation(advanced)
+      return {
+        ok: true,
+        committed: true,
+        complete: true,
+        op,
+        targets,
+        affected: [advanced],
+        persistence,
+        observations: [obs],
+        artifacts: [artifact(advanced)],
+        failure: null,
+        effect: input.effect,
+        modifier: NEW_MODIFIER,
+        stack: [
+          {
+            modifier: NEW_MODIFIER,
+            effect: input.effect,
+            type: String(input.effect).toUpperCase(),
+            enabled: true,
+            supported: true,
+          },
+        ],
+        count: 1,
+      }
+    }
+    const modifier = asRecord(input.modifier)
+    const obs = observation(advanced)
+    if (op === 'modeling_effect_remove' || op === 'modeling_effect_bake') {
+      const persistence = op === 'modeling_effect_bake' ? 'bake' : null
+      return {
+        ok: true,
+        committed: true,
+        complete: true,
+        op,
+        targets: [target, modifier],
+        affected: [advanced, modifier],
+        persistence,
+        observations: [obs],
+        artifacts: [artifact(advanced)],
+        failure: null,
+        modifier: null,
+        ...(op === 'modeling_effect_remove'
+          ? { removed_modifier: modifier }
+          : { baked_modifier: modifier }),
+        stack: [],
+      }
+    }
+    const changed = advance(modifier)
+    return {
+      ok: true,
+      committed: true,
+      complete: true,
+      op,
+      targets: [target, modifier],
+      affected: [advanced, changed],
+      persistence: null,
+      observations: [obs],
+      artifacts: [artifact(advanced)],
+      failure: null,
+      modifier: changed,
+      ...(op === 'modeling_effect_move' ? { order: [Number(input.index)] } : {}),
+    }
+  }
+  if (op.startsWith('modeling_mesh_')) {
+    const obs = observation(advanced, { [ID5]: 1 })
+    const intent = { verb: op, targets: [target], persistence: 'bake' }
+    return {
+      ok: true,
+      committed: true,
+      complete: true,
+      op,
+      targets: [target],
+      affected: [NEW_MESH, advanced],
+      persistence: 'bake',
+      observations: [obs],
+      artifacts: [artifact(advanced)],
+      failure: null,
+      intent,
+      plan: { verb: op, validated: true, exclusive_scope: true, intent },
+      mesh: {
+        ref: NEW_MESH,
+        previous: { id: ID4, kind: 'mesh', revision: 1, generation: 0 },
+        revision: 1,
+        baked: true,
+        before: { vertices: 8, edges: 12, faces: 6 },
+        after: { vertices: 8, edges: 12, faces: 6 },
+      },
+      result: { ok: true },
+    }
+  }
+  if (op.startsWith('modeling_sculpt_')) {
+    const multires = op === 'modeling_sculpt_multires'
+    const extra = multires ? NEW_MODIFIER : NEW_MESH
+    const persistence = multires ? 'keep_live' : 'bake'
+    const obs = observation(advanced, { [String(extra.id)]: 1 })
+    const intent = { verb: op, targets: [target], persistence }
+    return {
+      ok: true,
+      committed: true,
+      complete: true,
+      op,
+      targets: [target],
+      affected: [advanced, extra],
+      persistence,
+      observations: [obs],
+      artifacts: [artifact(advanced)],
+      failure: null,
+      intent,
+      plan: { verb: op, validated: true, exclusive_scope: true, intent },
+      sculpt: { op, persistence },
+      verification: { ok: true },
+    }
+  }
+  const targets =
+    op === 'modeling_boolean_cut' && isRecord(input.cutter) ? [target, input.cutter] : [target]
+  const obs = observation(advanced)
+  const intent = { verb: op, targets, persistence: 'bake' }
+  return {
     ok: true,
     committed: true,
     complete: true,
-    targets: [target],
-    affected: [{ ...target, revision: Number(target.revision) + 1 }],
-    observations: [],
-    artifacts: [],
+    op,
+    targets,
+    affected: [advanced],
+    persistence: 'bake',
+    observations: [obs],
+    artifacts: [artifact(advanced)],
     failure: null,
+    intent,
+    plan: { verb: op, validated: true, exclusive_scope: true, intent },
+    ...(op === 'modeling_boolean_cut'
+      ? {
+          boolean: {
+            operation: typeof input.operation === 'string' ? input.operation : 'difference',
+            solver: typeof input.solver === 'string' ? input.solver : 'exact',
+          },
+        }
+      : {}),
   }
-  if (input.persistence === 'keep_live' || input.persistence === 'bake') {
-    result.persistence = input.persistence
-  }
-  return result
 }
 
 function buildAdapter(environment: NodeJS.ProcessEnv, profile: 'web' | 'desktop' = 'web') {
@@ -455,6 +1028,24 @@ describe('migrated scene descriptors and independent selectors', () => {
       expect(descriptorMap.get(op)?.effect, op).toBe('read')
     }
   })
+
+  it('derives semantic categories from generated descriptors without positional guessing', () => {
+    expect(migrationCategoryOf('modeling_unknown')).toBeNull()
+    expect(migrationCategoryOf('modeling_effect_unknown')).toBeNull()
+    expect(migrationCategoryOf('modeling_immediate_unknown')).toBeNull()
+    for (const op of [BOX_OP, 'modeling_observe', 'modeling_evaluate', 'modeling_gn_catalog']) {
+      expect(migrationCategoryOf(op), op).toBeNull()
+    }
+    for (const op of PURE_OPS) expect(migrationCategoryOf(op), op).toBeNull()
+    for (const op of EFFECT_OPS) expect(migrationCategoryOf(op), op).toBe('effect')
+    for (const op of IMMEDIATE_OPS) expect(migrationCategoryOf(op), op).toBe('immediate')
+    for (const op of JOIN_OPS) expect(migrationCategoryOf(op), op).toBe('join')
+    for (const op of MESH_OPS) expect(migrationCategoryOf(op), op).toBe('mesh')
+    for (const op of SCULPT_OPS) expect(migrationCategoryOf(op), op).toBe('sculpt')
+    expect(new Set(NEW_SCENE_OPS)).toEqual(
+      new Set([...EFFECT_OPS, ...IMMEDIATE_OPS, ...JOIN_OPS, ...MESH_OPS, ...SCULPT_OPS]),
+    )
+  })
 })
 
 describe('migrated scene adapter gating', () => {
@@ -518,37 +1109,12 @@ describe('migrated scene adapter gating', () => {
   )
 
   it('rechecks every migrated slice on the next call and revokes without replay', async () => {
-    const cases: Array<{
-      slice: string
-      op: string
-      input: JsonRecord
-      success: boolean
-    }> = [
-      { slice: '8.2', op: 'modeling_effect_list', input: { target: RES }, success: true },
-      {
-        slice: '8.3',
-        op: 'modeling_shade_flat',
-        input: { target: RES, persistence: 'bake' },
-        success: true,
-      },
-      {
-        slice: '8.4',
-        op: 'modeling_join_world_space',
-        input: { targets: [RES, CUT], consume_sources: true, persistence: 'bake' },
-        success: false,
-      },
-      {
-        slice: '8.5',
-        op: 'modeling_mesh_repair',
-        input: { target: RES, persistence: 'bake' },
-        success: true,
-      },
-      {
-        slice: '8.6',
-        op: 'modeling_sculpt_multires',
-        input: { target: RES, levels: 2, persistence: 'keep_live' },
-        success: true,
-      },
+    const cases: Array<{ slice: string; op: string }> = [
+      { slice: '8.2', op: 'modeling_effect_list' },
+      { slice: '8.3', op: 'modeling_shade_flat' },
+      { slice: '8.4', op: 'modeling_join_world_space' },
+      { slice: '8.5', op: 'modeling_mesh_repair' },
+      { slice: '8.6', op: 'modeling_sculpt_multires' },
     ]
     for (const entry of cases) {
       const env = envFor('web', [...KERNEL_ENABLE, entry.slice])
@@ -558,17 +1124,19 @@ describe('migrated scene adapter gating', () => {
         adapter!.kernel!.outputSchema(),
         (args, exec) => adapter!.invoke(asRecord(args), exec),
       )
-      const args = { op: entry.op, modeling: entry.input, session_id: 'sess-1' }
-      expect(
-        violations(tool.parameters, { op: entry.op, modeling: entry.input }),
-        entry.op,
-      ).toEqual([])
+      const input = sampleArgsFor(entry.op)
+      const expected = domainFor(entry.op, input)
+      const args = { op: entry.op, modeling: input, session_id: 'sess-1' }
+      expect(violations(tool.parameters, { op: entry.op, modeling: input }), entry.op).toEqual([])
       const first = asRecord(await tool.execute(args, {}))
-      if (entry.success) {
-        expect(first.ok, entry.op).toBe(true)
-        expect(first.op, entry.op).toBe(entry.op)
-        expect(handlers[entry.op], entry.op).toHaveBeenCalledTimes(1)
-      }
+      expect(first.ok, entry.op).toBe(true)
+      expect(first.op, entry.op).toBe(entry.op)
+      expect(first.failure, entry.op).toBeNull()
+      expect(first.persistence, entry.op).toBe(expected.persistence ?? null)
+      expect(first.targets, entry.op).toEqual(expected.targets ?? [])
+      expect(first.affected, entry.op).toEqual(expected.affected ?? [])
+      expect(violations(tool.output.schema, first), entry.op).toEqual([])
+      expect(handlers[entry.op], entry.op).toHaveBeenCalledTimes(1)
       const before = handlers[entry.op].mock.calls.length
       env[KEY] = JSON.stringify({ web: { version: ALPHA2, enable: [...KERNEL_ENABLE] } })
       expect(adapter!.kernel!.legalOps(), entry.op).not.toContain(entry.op)
@@ -580,31 +1148,87 @@ describe('migrated scene adapter gating', () => {
         web: { version: ALPHA2, enable: [...KERNEL_ENABLE, entry.slice] },
       })
       const restored = asRecord(await tool.execute(args, {}))
-      expect(restored.ok, entry.op).toBe(entry.success)
+      expect(restored.ok, entry.op).toBe(true)
+      expect(restored.op, entry.op).toBe(entry.op)
+      expect(restored.failure, entry.op).toBeNull()
+      expect(violations(tool.output.schema, restored), entry.op).toEqual([])
       expect(handlers[entry.op], entry.op).toHaveBeenCalledTimes(before + 1)
+    }
+  })
+
+  it('accepts every migrated scene action through real SDK validation and strict receipts', async () => {
+    const env = envFor('web', [...KERNEL_ENABLE, '8.2', '8.3', '8.4', '8.5', '8.6'])
+    const { adapter, handlers } = buildAdapter(env)
+    const tool = defineTestTool(
+      adapter!.kernel!.parameters(),
+      adapter!.kernel!.outputSchema(),
+      (args, exec) => adapter!.invoke(asRecord(args), exec),
+    )
+    const props = asRecord(asRecord(tool.parameters).properties)
+    const enumOps = asRecord(props.op).enum as string[]
+    for (const op of NEW_SCENE_OPS) {
+      expect(enumOps, op).toContain(op)
+      const input = sampleArgsFor(op)
+      expect(violations(tool.parameters, { op, modeling: input }), op).toEqual([])
+      const result = asRecord(await tool.execute({ op, modeling: input, session_id: 'sess-1' }, {}))
+      const expected = domainFor(op, input)
+      expect(result.ok, op).toBe(true)
+      expect(result.op, op).toBe(op)
+      expect(result.failure, op).toBeNull()
+      expect(result.persistence, op).toBe(expected.persistence ?? null)
+      expect(result.targets, op).toEqual(expected.targets ?? [])
+      expect(result.affected, op).toEqual(expected.affected ?? [])
+      expect(result.observations, op).toEqual(expected.observations ?? [])
+      expect(result.artifacts, op).toEqual(expected.artifacts ?? [])
+      expect(violations(tool.output.schema, result), op).toEqual([])
+      expect(handlers[op], op).toHaveBeenCalledTimes(1)
     }
   })
 })
 
 describe('migrated scene readiness', () => {
-  it('exposes only real installed modules and never hides existing base actions when migration is absent', () => {
+  it('exposes every migrated action from the real installed python modules and fails closed when a real dependency is missing', () => {
     const readiness = resolveKernelReadiness()
     expect(readiness.gateway).toBe(true)
     expect(readiness.kernel).toBe(true)
     expect(readiness.ready).toBe(true)
-    for (const op of BASE_OPS) expect(readiness.ops, op).toContain(op)
+    expect(readiness.ops).toEqual(P_OPS)
     const domain = path.dirname(path.dirname(kernelDispatchPath()))
-    const dispatchText = existsSync(kernelDispatchPath())
-      ? readFileSync(kernelDispatchPath(), 'utf8')
-      : ''
-    const filesPresent = MIGRATION_FILES.every((relative) =>
-      existsSync(path.resolve(domain, relative)),
-    )
-    const routed =
-      dispatchText.includes('from . import migration') &&
-      /migration\.execute\(op,\s*value,\s*trusted\)/.test(dispatchText)
-    const expectedNew = filesPresent && routed ? NEW_SCENE_OPS : []
-    expect(readiness.ops.filter((op) => NEW_SCENE_OPS.includes(op))).toEqual(expectedNew)
+    for (const op of MIGRATION_FILES) {
+      expect(existsSync(path.resolve(domain, op)), op).toBe(true)
+    }
+    const normalized = (file: string) => file.replace(/\\/g, '/')
+    const missingAdapters = resolveKernelReadiness({
+      exists: (file) =>
+        existsSync(file) && !normalized(file).endsWith('actions/protected_adapters.py'),
+    })
+    expect(missingAdapters.kernel).toBe(true)
+    expect(missingAdapters.ready).toBe(true)
+    for (const op of BASE_OPS) expect(missingAdapters.ops, op).toContain(op)
+    for (const op of [...MESH_OPS, ...SCULPT_OPS]) {
+      expect(missingAdapters.ops, op).not.toContain(op)
+    }
+    for (const op of [...EFFECT_OPS, ...IMMEDIATE_OPS, ...JOIN_OPS]) {
+      expect(missingAdapters.ops, op).toContain(op)
+    }
+    const missingCompensation = resolveKernelReadiness({
+      exists: (file) => existsSync(file) && !normalized(file).endsWith('immediate/compensation.py'),
+    })
+    for (const op of IMMEDIATE_OPS) expect(missingCompensation.ops, op).not.toContain(op)
+    for (const op of [...EFFECT_OPS, ...JOIN_OPS, ...MESH_OPS, ...SCULPT_OPS]) {
+      expect(missingCompensation.ops, op).toContain(op)
+    }
+    const commentedRoute = resolveKernelReadiness({
+      readText: (file) =>
+        normalized(file).endsWith('actions/dispatch.py')
+          ? readFileSync(file, 'utf8').replace(
+              'from . import migration',
+              '# from . import migration',
+            )
+          : readFileSync(file, 'utf8'),
+    })
+    for (const op of NEW_SCENE_OPS) expect(commentedRoute.ops, op).not.toContain(op)
+    for (const op of BASE_OPS) expect(commentedRoute.ops, op).toContain(op)
   })
 
   it('includes all migrated categories only when dispatch, migration routing, protected modules and dependencies exist', () => {
@@ -814,6 +1438,108 @@ describe('migrated scene kernel transport wiring', () => {
       }),
     )
     expect(stillWorks.ok).toBe(true)
+  })
+
+  it('wires the real installed readiness through the kernel transport and rejects missing real modules', async () => {
+    const env = envFor('web', [...KERNEL_ENABLE, '8.2', '8.3', '8.4', '8.5', '8.6'])
+    const gateway = fakeGatewayBinding((_path, body) => {
+      const modeling = asRecord(body.modeling)
+      return domainFor(String(modeling.op), asRecord(modeling.input))
+    })
+    const binding = createKernelTransportBinding({
+      binding: gateway.binding,
+      selectors: operatorSelectors('web', env),
+      workflow: workflowSelectors('web', env),
+    })
+    const expected = P_OPS.filter(
+      (op) => BASE_OPS.includes(op) || op === BOX_OP || NEW_SCENE_OPS.includes(op),
+    )
+    expect(binding?.ops).toEqual(expected)
+    expect(binding?.kernel?.legalOps()).toEqual(expected)
+    const exec = execMain()
+    const run = (op: string) =>
+      EXEC_CTX.run(
+        {
+          caller: { hostId: 'host-a', dshSessionId: 'root', agentId: 'root', role: 'main' },
+          signal: new AbortController().signal,
+        },
+        () => binding!.invoke({ op, modeling: sampleArgsFor(op), session_id: SESSION_ID }, exec),
+      )
+    for (const op of NEW_SCENE_OPS) {
+      const expectedDomain = domainFor(op, sampleArgsFor(op))
+      const before = gateway.calls.length
+      const result = asRecord(await run(op))
+      expect(result.ok, op).toBe(true)
+      expect(result.op, op).toBe(op)
+      expect(result.failure, op).toBeNull()
+      expect(result.persistence, op).toBe(expectedDomain.persistence ?? null)
+      expect(result.targets, op).toEqual(expectedDomain.targets ?? [])
+      expect(result.affected, op).toEqual(expectedDomain.affected ?? [])
+      const calls = gateway.calls.slice(before)
+      const transportCall = calls.find((entry) => entry.path === '/plan' || entry.path === '/act')
+      expect(transportCall?.path, op).toBe(
+        descriptorMap.get(op)?.effect === 'read' ? '/plan' : '/act',
+      )
+      if (descriptorMap.get(op)?.effect === 'write') {
+        expect(asRecord(transportCall?.body).write_scope, op).toBe('exclusive')
+        expect(asRecord(transportCall?.body).py, op).toBe(true)
+      }
+    }
+    const partialGateway = fakeGatewayBinding((_path, body) => {
+      const modeling = asRecord(body.modeling)
+      return domainFor(String(modeling.op), asRecord(modeling.input))
+    })
+    const partial = createKernelTransportBinding({
+      binding: partialGateway.binding,
+      selectors: operatorSelectors('web', env),
+      workflow: workflowSelectors('web', env),
+      readiness: {
+        exists: (file) =>
+          existsSync(file) && !file.replace(/\\/g, '/').endsWith('actions/protected_adapters.py'),
+      },
+    })
+    expect(partial?.ops).not.toContain('modeling_mesh_repair')
+    expect(partial?.ops).not.toContain('modeling_sculpt_multires')
+    expect(partial?.ops).toContain('modeling_effect_list')
+    const denied = asRecord(
+      await EXEC_CTX.run(
+        {
+          caller: { hostId: 'host-a', dshSessionId: 'root', agentId: 'root', role: 'main' },
+          signal: new AbortController().signal,
+        },
+        () =>
+          partial!.invoke(
+            {
+              op: 'modeling_mesh_repair',
+              modeling: sampleArgsFor('modeling_mesh_repair'),
+              session_id: SESSION_ID,
+            },
+            exec,
+          ),
+      ),
+    )
+    expect(denied.ok).toBe(false)
+    expect(
+      partialGateway.calls.filter((entry) => entry.path === '/plan' || entry.path === '/act'),
+    ).toHaveLength(0)
+    const allowed = asRecord(
+      await EXEC_CTX.run(
+        {
+          caller: { hostId: 'host-a', dshSessionId: 'root', agentId: 'root', role: 'main' },
+          signal: new AbortController().signal,
+        },
+        () =>
+          partial!.invoke(
+            {
+              op: 'modeling_effect_list',
+              modeling: sampleArgsFor('modeling_effect_list'),
+              session_id: SESSION_ID,
+            },
+            exec,
+          ),
+      ),
+    )
+    expect(allowed.ok).toBe(true)
   })
 
   it('keeps base transport working when migration modules are absent', async () => {
