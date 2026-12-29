@@ -96,7 +96,7 @@
 
 ## 8. 本地诊断 CLI 与人/Agent 呈现
 
-- [ ] 8.1 [再次重开·真实 profile collect 的脱敏字段路径错位且 JSONL 截断漏原因] 实现打包可执行的 `runtime/diagnostics` CLI：`summary` 离线摘要、`trace <id>` 跨日志/JobStore/trajectory 时间线、`collect` 有界脱敏证据包，含明确的退出码、缺失/轮转说明、manifest 与文档/契约测试。
+- [x] 8.1 [再次重开·真实 profile collect 的脱敏字段路径错位且 JSONL 截断漏原因] 实现打包可执行的 `runtime/diagnostics` CLI：`summary` 离线摘要、`trace <id>` 跨日志/JobStore/trajectory 时间线、`collect` 有界脱敏证据包，含明确的退出码、缺失/轮转说明、manifest 与文档/契约测试。
   - Red: 先创建 `tests/unit/js/diagnostics-cli.test.ts` 并更新 `tests/contract/docs-observability.test.ts` 的 CLI/文档断言，运行 `npm run test:unit -- -- tests/unit/js/diagnostics-cli.test.ts`（实现前 CLI 入口/模块缺失必须失败）；确认红灯后再实现并重建 CLI。
   - Scope: `runtime/diagnostics/**`、`package.json`、`eslint.config.mjs`、`config/function-budget-allowlist.json`、`tests/unit/js/diagnostics-cli.test.ts`、`tests/contract/docs-observability.test.ts`、`docs/操作教程.md`、`docs/配置参考.md`、`tests/integration/js/contract/release-consistency.test.ts`。
   - Out: 不新增 HTTP 路由、工具、命令或 package 运行时依赖；不改日志 writer/health/metrics/业务写入方；不发起网络请求、不调用 Gateway、不上传遥测；collect 不写任意目标（仅本地 --out）且不包含原始图片/完整脚本/凭证。

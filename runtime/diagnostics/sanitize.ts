@@ -102,8 +102,12 @@ function sanitizeArray(
     noteTruncation(state, path, 'max_array_items')
     out.push(`…[truncated ${omitted} items]`)
   }
+  const offset = omitted > 0 ? 1 : 0
   for (let i = 0; i < kept.length; i++) {
-    const childPath = path ? `${path}.${i}` : String(i)
+    // Paths use output coordinates (after the placeholder at index 0), so
+    // manifest fields resolve directly against the serialized evidence.
+    const outputIndex = i + offset
+    const childPath = path ? `${path}.${outputIndex}` : String(outputIndex)
     out.push(sanitizeNode(kept[i], childPath, depth + 1, '', seen, state))
   }
   return out
