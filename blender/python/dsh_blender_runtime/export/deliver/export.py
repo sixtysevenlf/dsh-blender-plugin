@@ -60,7 +60,12 @@ def _dv_export_gate(require_gate, force_gate, gate_reason, gate_spec, gate_prese
     except Exception as e:
         return None, {"ok": False, "blocked": True,
                       "error": "gate_run 失败：%s: %s" % (type(e).__name__, str(e)[:220])}
-    _gv = (gate_rec or {}).get("verdict")
+    from dsh_blender_runtime.workflow.gate.delivery_scope import gate_objects
+    try:
+        gate_objects(gate_rec)
+    except ValueError as exc:
+        return None, {"ok": False, "blocked": True, "gate": gate_rec, "error": str(exc)}
+    _gv = gate_rec.get("verdict")
     if _gv != "pass" and not force_gate:
         return None, {"ok": False, "blocked": True, "verdict": _gv, "gate": gate_rec,
                       "error": "安全门未通过（verdict=%s）：拒绝导出" % _gv,
@@ -304,6 +309,12 @@ def deliver_export(dir=None, objects=None, scope=None, name="model", fmt="obj", 
     if not parts:
         return _dv_dump({"ok": False, "error": "挑到的对象里 0 个有三角面 —— 空产出不接受（求值失败/空网格）",
                       "objects": [o.name for o in objs], "failed": failed, "empty": empty, "dir": out_dir})
+    if gate_rec is not None:
+        from dsh_blender_runtime.workflow.gate.delivery_scope import gate_objects
+        expected = gate_objects(gate_rec)
+        if failed or empty or missing or (expected is not None and sorted(p["name"] for p in parts) != expected):
+            return _dv_dump({"ok": False, "blocked": True, "gate": gate_rec, "missing_objects": missing,
+                             "failed": failed, "skipped_empty": empty, "error": "实际导出对象未覆盖验收范围"})
     mats, by_src, guessed = _dv_part_materials(parts)
     norm, center, nerr = _dv_normalize(parts, the, normalize)
     if nerr:
