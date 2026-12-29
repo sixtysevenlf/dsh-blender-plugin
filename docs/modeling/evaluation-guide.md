@@ -4,6 +4,14 @@
 
 相关契约：[高风险缺陷分类策略 v1](high-risk-policy.md) · [高风险分类 fixture](../../tests/fixtures/modeling/high-risk-v1.json) · [规则包 fixture](../../tests/fixtures/modeling/evaluation-rules-v1.json) · [可信决定契约 fixture](../../tests/fixtures/modeling/human-decision-contract.json) · [交付聚合实现](../../src/modeling/tasks/delivery-gate.ts) · [评估判定转换](../../src/modeling/tasks/evaluation-delivery.ts) · [交付上下文提供器](../../src/modeling/tasks/delivery-provider.ts) · [评估运行时](../../src/modeling/tasks/evaluation-runtime.ts) · [投影实现](../../src/modeling/tasks/projection.ts) · [单元测试](../../tests/unit/js/modeling/delivery-gate.test.ts) · [评估交付单测](../../tests/unit/js/modeling/evaluation-delivery.test.ts) · [联合夹具](../../tests/integration/js/modeling/delivery-runtime.test.ts)。
 
+## Alpha 3 现场复核流程
+
+1. 在验收前明确对象和判据。让 `gate_plan` 接收同一个 `spec`，例如 `{"scope":{"objects":["Body","Lid"]},"gates":[{"id":"mesh","op":"audit_mesh","args":{"objects":["Body","Lid"]},"pass_if":"clean == True"}]}`。保存计划原样返回的 `scope_lock`，检查 `scope_audit`。复查时用原 `spec` 和原锁调用 `gate_run` 或 `gate_deliver`。若从 50 件筛到 40 件，列出原始失败项并重测全部 50 件。`exceptions` 中的对象、理由 `reason`、证据 `evidence` 和来源 `source` 只说明例外，无法授予审批。范围锁能核对同一份计划，不能识别调用者丢掉原锁后另起的独立计划。
+2. 固定相机、分辨率、参考裁框和阈值，用 `visualreport_report` 同时提交 `ref`、当前 `render` 和上版 `before`。用 `registration={"max_shift_px":8}` 允许小幅整数平移，上限 48 像素。一起查看 `raw_metrics`、`metrics`、偏移、缺失与多余像素、`views[].localization` 及 `iteration.summary`。根据最差区域修正几何后同条件重测。混合变化、无变化或无法比较时如实记录。
+3. 提前留出检查视角。若参考图左半为正面、右半为侧面，各 180×150 像素，可用 `ref_box_px=[0,0,180,150]` 和 `review={"fitting_views":["render"],"declared_check_views":["side"],"check_views":[{"name":"side","path":"D:/Blender/side.png","ref_box_px":[180,0,360,150]}]}` 检查独立侧视图。缺少视角、复用图或声明和实测不符时检查 `review.coverage` 与 `review.independence`。单 Agent 只能做客观自检，无法证明此前未看过这张图，也不能替代真人盲评。以 `verdict` 判断质量，`ok` 仅说明报告是否成功生成。
+4. 文件定稿时从可信产出记录固定预期清单，交付前重新读取。OBJ/STL 导出使用 `deliver_verify(path_or_dir=交付目录,manifest=本次清单路径)`，连同 OBJ 引用的 MTL 一起核实。其他格式用 `deliver_verify(path_or_dir=交付目录,required_files=预期清单)`，清单中每一项均为 `{"path":"预览/front.png","bytes":正整数字节数,"sha256":"64 位十六进制摘要"}` 这种结构。可同时列出 `.blend`、`.glb`、`.fbx`、图片和报告。只传目录内相对路径，勿与显式 `manifest` 混用。逐项看 `consistency` 和 `rejected`。清单遗漏的文件不在这次证明范围，重算一份清单覆盖旧预期也无法发现替换。
+5. 另有校验命令时要读取其真实退出状态。可经 `external_checks` 留下诊断，例如 `[{"name":"final-check","status":"failed","exit_code":1}]`。该入口不执行命令。超时、非零、缺失结果和手填成功都不能作为通过证据。核对文件成功只说明本次比对一致，模型质量、人工决定和发布授权仍要单独确认。
+
 ## 1. 职责与边界
 
 - **6.0** 已批准 `high-risk-v1` 五类高风险分类；交付聚合只消费该稳定版本，不私改分类或阈值。改类必须评审、递增规则版本并同步批准 fixture。

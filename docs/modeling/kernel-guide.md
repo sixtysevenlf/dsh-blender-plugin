@@ -13,7 +13,7 @@
 | 项 | 实测值 |
 | --- | --- |
 | DSH 宿主 | DSH Web `0.4.0-alpha.2`；DSH Desktop `0.4.0-alpha.2`（Electron `44.11.5`，Node `24.22.3`） |
-| 插件包 | `3.1.0-alpha.2` |
+| 插件包 | 当前试用包 `3.1.0-alpha.3`，下文历史联测用 `3.1.0-alpha.2` |
 | Blender / 运行方式 | `4.2.23`，非后台 GUI 会话；addon protocol 13；`doctor` 为 `ok` |
 | 目标 profile | `web` 与 `desktop` 分别独立判定 |
 

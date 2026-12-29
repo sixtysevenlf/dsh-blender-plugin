@@ -516,7 +516,7 @@
       "op": "verify",
       "full_name": "deliver_verify",
       "address": "export.deliver",
-      "signature": "(path_or_dir=None, manifest=\"auto\")",
+      "signature": "(path_or_dir=None, manifest=\"auto\", external_checks=None, required_files=None)",
       "target": "deliver_verify",
       "kind": "api",
       "catalog": true
@@ -2677,7 +2677,7 @@
       "op": "report",
       "full_name": "visualreport_report",
       "address": "render.visualreport",
-      "signature": "(ref=None, render=None, views=None, px_per_mm=None, targets=None, out_dir=None, max_defects=DEFAULT_MAX_DEFECTS, ref_box_px=None, render_box_px=None, label=None, iou_pass=0.95, iou_fail=0.85, max_missing_frac=0.02, max_extra_frac=0.02, save_images=True)",
+      "signature": "(ref=None, render=None, views=None, px_per_mm=None, targets=None, out_dir=None, max_defects=DEFAULT_MAX_DEFECTS, ref_box_px=None, render_box_px=None, label=None, iou_pass=0.95, iou_fail=0.85, max_missing_frac=0.02, max_extra_frac=0.02, save_images=True, registration=None, before=None, review=None)",
       "target": "visualreport_report",
       "kind": "api",
       "catalog": true
@@ -3137,7 +3137,7 @@
       "op": "deliver",
       "full_name": "gate_deliver",
       "address": "workflow.gate",
-      "signature": "(dir=None, objects=None, scope=None, name=\"model\", fmt=\"obj\", spec=None, spec_path=None, preset=None, overrides=None, allow_degraded=False, force=False, reason=\"\", verify=True, **kw)",
+      "signature": "(dir=None, objects=None, scope=None, name=\"model\", fmt=\"obj\", spec=None, spec_path=None, preset=None, overrides=None, allow_degraded=False, force=False, reason=\"\", verify=True, scope_lock=None, lock=None, **kw)",
       "target": "gate_deliver",
       "kind": "api",
       "catalog": true
@@ -3157,7 +3157,7 @@
       "op": "plan",
       "full_name": "gate_plan",
       "address": "workflow.gate",
-      "signature": "(spec=None, spec_path=None, preset=None)",
+      "signature": "(spec=None, spec_path=None, preset=None, overrides=None)",
       "target": "gate_plan",
       "kind": "api",
       "catalog": true
@@ -3177,7 +3177,7 @@
       "op": "run",
       "full_name": "gate_run",
       "address": "workflow.gate",
-      "signature": "(spec=None, spec_path=None, preset=None, detail=False, out_json=None, stop_on_fail=False, overrides=None)",
+      "signature": "(spec=None, spec_path=None, preset=None, detail=False, out_json=None, stop_on_fail=False, overrides=None, scope_lock=None, lock=None)",
       "target": "gate_run",
       "kind": "api",
       "catalog": true

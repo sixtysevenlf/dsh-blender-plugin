@@ -3,6 +3,8 @@
 """Split from gate.py; behavior preserved by the facade."""
 from . import common as _common_mod
 globals().update({_k: _v for _k, _v in vars(_common_mod).items() if not _k.startswith('__')})
+from .scope import (_build_scope_lock, _norm_acceptance, _norm_exceptions, _scope_plan_audit,
+                    _scope_snapshot)
 
 def _load_spec(spec=None, spec_path=None, preset=None):
     """返回 (spec_dict, source, md5)。.py 模块、.json、内联 dict 三种都给。"""
@@ -46,8 +48,12 @@ def _norm_spec(data):
     gates = data.get("gates")
     if not isinstance(gates, list) or not gates:
         raise ValueError("spec.gates 必须是非空数组")
+    acceptance = _norm_acceptance(data)
     out = {"name": str(data.get("name") or "unnamed"), "units": str(data.get("units") or "mm"),
-           "tolerance_mm": data.get("tolerance_mm"), "gates": []}
+           "tolerance_mm": data.get("tolerance_mm"), "gates": [],
+           "group_id": acceptance["group_id"], "acceptance_scope": acceptance["scope"],
+           "exceptions": []}
+    per_gate_exceptions = []
     for i, g in enumerate(gates):
         if not isinstance(g, dict):
             raise ValueError("gates[%d] 必须是对象" % i)
@@ -55,7 +61,10 @@ def _norm_spec(data):
         if op not in OP_MAP:
             near = sorted(OP_MAP)
             raise ValueError("gates[%d].op 不认识：%s（允许：%s）" % (i, op, ", ".join(near)))
-        out["gates"].append({"id": str(g.get("id") or ("g%d" % i)), "op": op,
+        gid = str(g.get("id") or ("g%d" % i))
+        if g.get("exceptions") is not None:
+            per_gate_exceptions.append((gid, g.get("exceptions")))
+        out["gates"].append({"id": gid, "op": op,
                              "args": g.get("args") or {}, "pass_if": str(g.get("pass_if") or ""),
                              "note": g.get("note"),
                              # v0.9.6：这些键"一个都没给"⇒ 该门 skipped（未配置/不适用），
@@ -64,7 +73,34 @@ def _norm_spec(data):
                              # v3：判据为真但证据不可信 ⇒ 降级；echo 把真实字段带进回执做证据。
                              "degrade_if": str(g.get("degrade_if") or ""),
                              "echo": _norm_str_list(g.get("echo"))})
+    gate_ids = [g["id"] for g in out["gates"]]
+    out["exceptions"] = _norm_exceptions(data.get("exceptions"), None, gate_ids)
+    for gid, raw_exc in per_gate_exceptions:
+        out["exceptions"].extend(_norm_exceptions(raw_exc, gid, gate_ids))
     return out
+
+
+def _norm_overrides(overrides):
+    """overrides={门id: {args键: 值}}（v0.9.6）：给 preset 里"现场才知道"的 args 补来源。
+    例：gate_run(preset="assembly", overrides={"no_clash":{"objects_a":[…],"objects_b":[…]}})。"""
+    if not overrides:
+        return {}
+    if isinstance(overrides, str):
+        overrides = json.loads(overrides) if overrides.strip() else {}
+    if not isinstance(overrides, dict):
+        raise ValueError("overrides 必须是 {门id: {args键: 值}}")
+    out = {}
+    for k, v in overrides.items():
+        if not isinstance(v, dict):
+            raise ValueError("overrides[%s] 必须是对象（args 键值）" % k)
+        out[str(k)] = v
+    return out
+
+
+def _apply_overrides(sp, ov):
+    for g in sp["gates"]:
+        if g["id"] in ov:
+            g["args"] = dict(g["args"] or {}, **ov[g["id"]])
 
 
 def _norm_str_list(raw):
@@ -345,10 +381,12 @@ def _status_of(receipt):
 
 # ---------------------------------------------------------------- ops
 
-def gate_plan(spec=None, spec_path=None, preset=None):
-    """只读：解析 spec、列出将要跑的门与判据（不执行）。"""
+def gate_plan(spec=None, spec_path=None, preset=None, overrides=None):
+    """只读：解析 spec、列出将要跑的门与判据（不执行），并生成执行前 scope_lock。"""
     data, src, md5 = _load_spec(spec, spec_path, preset)
     sp = _norm_spec(data)
+    ov = _norm_overrides(overrides)
+    _apply_overrides(sp, ov)
     rows = []
     for g in sp["gates"]:
         rows.append({"id": g["id"], "op": g["op"], "args": g["args"], "pass_if": g["pass_if"],
@@ -356,11 +394,23 @@ def gate_plan(spec=None, spec_path=None, preset=None):
                      "skip_if_missing": g["skip_if_missing"] or None,
                      "degrade_if": g["degrade_if"] or None, "echo": g["echo"] or None,
                      "module": OP_MAP[g["op"]][0].rsplit(".", 1)[-1]})
-    return _dump({"ok": True, "name": sp["name"], "units": sp["units"], "tolerance_mm": sp["tolerance_mm"],
+    snapshot = _scope_snapshot()
+    scope_lock = _build_scope_lock(sp, src, md5, snapshot)
+    scope_audit = _scope_plan_audit(sp, snapshot)
+    payload = {"ok": True, "name": sp["name"], "units": sp["units"], "tolerance_mm": sp["tolerance_mm"],
                "spec_source": src, "spec_md5": md5, "gate_count": len(rows), "gates": rows,
                "presets": sorted(PRESETS),
+               "scope_lock": scope_lock, "scope_lock_id": scope_lock["lock_id"],
+               "scope_audit": scope_audit,
+               "scope_state": scope_audit["state"], "scope_verdict": scope_audit["verdict"],
+               "scope_violations": scope_audit["violations"],
+               "unverified_objects": scope_audit["unverified"]["objects"],
                "note": "gate_run 才真跑；verdict 三态（pass/fail/degraded），ok 只在 pass 时为 true；"
                        "声明 skip_if_missing 的门在「这些键一个都没给」时记 skipped（未跑；v3 起 skipped 会把"
-                       "顶层压成 degraded —— 跳过 ≠ 通过）；degrade_if 命中 ⇒ 该门 degraded（证据不可信）"})
+                       "顶层压成 degraded —— 跳过 ≠ 通过）；degrade_if 命中 ⇒ 该门 degraded（证据不可信）；"
+                       "scope_lock 锁定执行前验收范围，gate_run(scope_lock=…) 会先校验再执行"}
+    if ov:
+        payload["overrides_applied"] = {k: sorted(v.keys()) for k, v in ov.items()}
+    return _dump(payload)
 
 from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer

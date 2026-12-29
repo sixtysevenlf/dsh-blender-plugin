@@ -74,58 +74,46 @@ def gate_checkpoint(label=None, note=""):
 
 def gate_deliver(dir=None, objects=None, scope=None, name="model", fmt="obj",
                  spec=None, spec_path=None, preset=None, overrides=None,
-                 allow_degraded=False, force=False, reason="", verify=True, **kw):
-    """先过门再导出：verdict != pass（或非显式 allow_degraded）⇒ blocked，不写文件。
+                 allow_degraded=False, force=False, reason="", verify=True,
+                 scope_lock=None, lock=None, **kw):
+    """Check the original acceptance scope before export and verify this export's manifest."""
+    from .delivery_scope import delivery_receipt, export_selection, receipt_matches
 
-    这是“门只存在不强制”的修复点：deliver_export 自身仍可单独调用（兼容旧流程），
-    但本 op 是给弱模型/交付流程的一键强制路径。
-    """
+    out = {"ok": False, "op": "deliver", "blocked": True, "export_allowed": False,
+           "forced": bool(force), "allow_degraded": bool(allow_degraded)}
     if force and not str(reason or "").strip():
-        return _dump({"ok": False, "op": "deliver", "blocked": True,
-                   "error": "force=true 必须给 reason（写进回执，供审计）"})
-    gate_spec = {"spec": spec, "spec_path": spec_path, "preset": preset, "overrides": overrides}
+        return _dump({**out, "error": "force=true 必须给 reason（写进回执，供审计）"})
+    if force:
+        out["reason"] = str(reason)
     try:
-        gr = gate_run(**gate_spec)
+        gr = gate_run(spec=spec, spec_path=spec_path, preset=preset, overrides=overrides,
+                      scope_lock=scope_lock, lock=lock)
         if isinstance(gr, str):
             gr = json.loads(gr)
-    except Exception as e:
-        return _dump({"ok": False, "op": "deliver", "blocked": True,
-                   "error": "gate_run 失败：%s: %s" % (type(e).__name__, str(e)[:240])})
-    verdict = (gr or {}).get("verdict")
-    pass_ok = (verdict == "pass") or (allow_degraded and verdict == "degraded") or bool(force)
-    if not pass_ok:
-        return _dump({"ok": False, "op": "deliver", "blocked": True, "verdict": verdict,
-                   "gate": gr,
-                   "error": "门未通过（verdict=%s）：不导出" % verdict,
-                   "hint": "看 gate.failed/degraded/skipped；要降级交付显式 allow_degraded=true；真要强导必须 force=true+reason"})
-    try:
-        api = K.api("export.deliver")
-    except Exception as e:
-        return _dump({"ok": False, "op": "deliver", "verdict": verdict,
-                   "error": "K.api(\"export.deliver\") 不可用：%s" % str(e)[:160],
-                   "hint": "headless 预热：preload=\"export.deliver\""})
-    try:
-        dr = api("export", {"dir": dir, "objects": objects, "scope": scope, "name": name, "fmt": fmt,
-                            "require_gate": False})
-        if isinstance(dr, str):
-            dr = json.loads(dr)
-    except Exception as e:
-        return _dump({"ok": False, "op": "deliver", "verdict": verdict,
-                   "error": "deliver_export 失败：%s: %s" % (type(e).__name__, str(e)[:240]), "gate": gr})
-    out = {"ok": bool(dr.get("ok") is not False), "op": "deliver", "verdict": verdict,
-           "gate": gr, "delivery": dr,
-           "export_allowed": pass_ok, "forced": bool(force), "allow_degraded": bool(allow_degraded)}
-    if verify and dr.get("ok") is not False:
-        try:
-            vr = api("verify", {"path_or_dir": dir})
-            if isinstance(vr, str):
-                vr = json.loads(vr)
-            out["verification"] = vr
-            out["ok"] = out["ok"] and bool(vr.get("ok") is not False)
-        except Exception as e:
-            out["verification"] = {"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:200])}
-            out["ok"] = False
-    return _dump(out)
+        verdict = gr.get("verdict")
+        out.update(gate=gr, verdict=verdict)
+        requested = export_selection(gr, objects, scope)
+        if not (verdict == "pass" or (allow_degraded and verdict == "degraded") or force):
+            return _dump({**out, "error": "门未通过（verdict=%s）：不导出" % verdict,
+                          "hint": "检查 gate.failed、degraded、skipped 与 scope_audit"})
+        api = _kernel().api("export.deliver")
+    except Exception as exc:
+        return _dump({**out, "error": "%s: %s" % (type(exc).__name__, str(exc)[:240])})
+    dr = delivery_receipt(api, "export", {"dir": dir, "objects": requested, "scope": scope,
+                                           "name": name, "fmt": fmt, "require_gate": False})
+    out.update(blocked=False, delivery=dr)
+    if not receipt_matches(dr, requested):
+        return _dump({**out, "error": dr.get("error") or "导出失败或实际导出对象与验收集不一致"})
+    if verify:
+        manifest = dr.get("manifest")
+        path = manifest.get("path") if isinstance(manifest, dict) else None
+        if not isinstance(path, str) or not path:
+            return _dump({**out, "error": "导出回执缺少本次清单，不能验证"})
+        vr = delivery_receipt(api, "verify", {"path_or_dir": dir or dr.get("dir"), "manifest": path})
+        out["verification"] = vr
+        if vr.get("ok") is not True:
+            return _dump({**out, "error": vr.get("error") or "最终文件核对未通过"})
+    return _dump({**out, "ok": True, "export_allowed": True})
 
 
 def gate_dispatch(op, args_json):

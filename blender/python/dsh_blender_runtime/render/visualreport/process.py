@@ -4,6 +4,8 @@
 from . import common as _common_mod
 globals().update({_k: _v for _k, _v in vars(_common_mod).items() if not _k.startswith('__')})
 from .image import _bbox_of, _components, _load_rgb_alpha, _make_overlay, _make_sheet, _mask_auto_own, _metrics_own, _resize_mask, _resize_rgb, _rgba_from_rgb, _save_png_rgba
+from .review import (_check_claims, _file_digest, _measure_translation, _pixel_digest,
+                     _shift_mask, _shift_rgb, _worst_segments)
 
 
 # ────────────────────────────── 参数校验 ──────────────────────────────
@@ -297,6 +299,40 @@ def _pv_crosscheck(qc, img, ref_path, ref_box, view_path, opts, run_dir, tag, rm
     return cross
 
 
+def _pv_register(rm, rn, reg, warnings):
+    if not reg or not reg.get("enabled"):
+        return rn, {"enabled": False, "transform": "translation_only",
+                    "allow_perspective": False, "allow_scale": False, "allow_rotation": False}, False
+    info = _measure_translation(rm, rn, reg.get("max_shift_px", 8), reg.get("min_gain", 0.0))
+    shifted = _shift_mask(rn, *info["correction_px"]) if info["applied"] else rn
+    info.update({"enabled": True, "allow_perspective": False, "allow_scale": False,
+                 "allow_rotation": False})
+    claim, mismatch = None, False
+    claimed = reg.get("claimed_offset_px")
+    if claimed is not None:
+        claim = _check_claims({"offset_px": claimed}, {"iou": info["iou_raw"]},
+                              offset_px=info["offset_px"], claim_tol_px=reg.get("claim_tol_px", 1.0))
+        mismatch = not claim["ok"]
+        if mismatch:
+            warnings.append("claimed_offset_px 与实测偏移不一致（声明 %s，实测 %s）：已按实测，不采信声明"
+                            % (claimed, info["offset_px"]))
+    info["claim"] = claim
+    info["claim_ok"] = None if claim is None else bool(claim["ok"])
+    info["claim_mismatch"] = bool(mismatch)
+    return shifted, info, mismatch
+
+
+def _pv_metric_pair(qc, rm, rn_raw, rn_final, reg_info, warnings):
+    if not reg_info.get("enabled"):
+        metrics, source = _pv_metrics(qc, rm, rn_raw, warnings)
+        return metrics, metrics, source
+    raw, source_raw = _pv_metrics(qc, rm, rn_raw, warnings)
+    if not reg_info.get("applied"):
+        return raw, raw, source_raw
+    final, source_final = _pv_metrics(qc, rm, rn_final, warnings)
+    return final, raw, source_final
+
+
 def _process_view(ref_srgb, ref_alpha, ref_path, ref_box, view, run_dir, tag, qc, img, opts):
     t0 = time.perf_counter()
     warnings = []
@@ -307,17 +343,26 @@ def _process_view(ref_srgb, ref_alpha, ref_path, ref_box, view, run_dir, tag, qc
     rm, rn, rinfo, ninfo, mask_source = even
     canvas = [int(rn.shape[0]), int(rn.shape[1])]
     rm, resized = _pv_align(rm, rn, qc, warnings, ref_c)
-    metrics, metrics_source = _pv_metrics(qc, rm, rn, warnings)
-    defects = _pv_defects(rm, rn, view, canvas)
-    target_rows = _measure_targets(rn, opts.get("targets") or [], opts.get("px_per_mm"))
-    overlay, ov_rec, sh_rec = _pv_images(ref_c, ren_c, rm, rn, canvas, run_dir, tag)
-    cross = _pv_crosscheck(qc, img, ref_path, ref_box, view_path, opts, run_dir, tag, rm, rn, metrics, warnings)
+    rn_final, reg_info, reg_mismatch = _pv_register(rm, rn, opts.get("registration"), warnings)
+    metrics, raw_metrics, metrics_source = _pv_metric_pair(qc, rm, rn, rn_final, reg_info, warnings)
+    defects = _pv_defects(rm, rn_final, view, canvas)
+    localization = _worst_segments(rm, rn_final)
+    for seg in localization["segments"]:
+        seg["view"] = view["name"]
+    target_rows = _measure_targets(rn_final, opts.get("targets") or [], opts.get("px_per_mm"))
+    ren_final = _shift_rgb(ren_c, *reg_info["correction_px"]) if reg_info.get("applied") else ren_c
+    overlay, ov_rec, sh_rec = _pv_images(ref_c, ren_final, rm, rn_final, canvas, run_dir, tag)
+    cross = _pv_crosscheck(qc, img, ref_path, ref_box, view_path, opts, run_dir, tag, rm, rn_final,
+                           metrics, warnings)
     verdict, reasons, degraded = _judge(metrics, target_rows,
                                         {"resized": resized,
-                                         "masks_empty": (not bool(rm.any())) or (not bool(rn.any()))},
+                                         "masks_empty": (not bool(rm.any())) or (not bool(rn_final.any())),
+                                         "registration_claim_mismatch": reg_mismatch},
                                         opts)
     detail = {"name": view["name"], "ref": ref_path, "render": view_path,
-              "metrics": metrics, "metrics_source": metrics_source, "mask_source": mask_source,
+              "metrics": metrics, "raw_metrics": raw_metrics, "metrics_source": metrics_source,
+              "mask_source": mask_source, "registration": reg_info, "localization": localization,
+              "digest": _file_digest(view_path), "pixel_digest": _pixel_digest(ren_srgb, ren_alpha),
               "alignment": {"canvas": canvas,
                             "ref_crop": [int(ref_c.shape[1]), int(ref_c.shape[0])],
                             "render_crop": [int(ren_c.shape[1]), int(ren_c.shape[0])],
@@ -362,6 +407,8 @@ def _judge(metrics, target_rows, flags, opts):
         degraded.append("targets 因缺 px_per_mm（或掩膜为空）未判")
     if flags.get("resized"):
         degraded.append("参考/渲染尺寸不同：参考掩膜已缩放对齐")
+    if flags.get("registration_claim_mismatch"):
+        degraded.append("registration.claimed_offset_px 与实测偏移不一致：已按实测偏移，不采信声明")
     if reasons:
         return "fail", reasons, degraded
     if degraded:
