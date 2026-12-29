@@ -254,7 +254,7 @@ class Harness:
         return result
 
 
-def test_dispatch_declares_box_create_and_keeps_remaining_immediate_actions_closed():
+def test_dispatch_declares_all_immediate_actions_and_rejects_empty_parameters():
     assert BOX in kernel_dispatch.IMPLEMENTED_ACTIONS
     assert kernel_dispatch.EXPECTED_EFFECTS[BOX] == "write"
     assert BOX in kernel_dispatch.SUPPORTED_ACTIONS
@@ -262,13 +262,15 @@ def test_dispatch_declares_box_create_and_keeps_remaining_immediate_actions_clos
     remaining = set(immediate_dispatch.ACTION_NAMES) - {BOX}
     assert len(immediate_dispatch.ACTION_NAMES) == 14 and len(remaining) == 13
     for op in remaining:
-        assert op not in kernel_dispatch.IMPLEMENTED_ACTIONS
-        assert op not in kernel_dispatch.EXPECTED_EFFECTS
-        assert op not in kernel_dispatch.SUPPORTED_ACTIONS
-        assert op not in kernel_dispatch.DECLARED_ACTIONS
+        assert op in kernel_dispatch.IMPLEMENTED_ACTIONS
+        assert kernel_dispatch.EXPECTED_EFFECTS[op] == "write"
+        assert op in kernel_dispatch.SUPPORTED_ACTIONS
+        assert kernel_dispatch.DECLARED_ACTIONS[op]["effect"] == "write"
         with kernel_dispatch.bound_call(context()):
             rejected = kernel_dispatch.execute(op, {})
-        expect_failure("unsupported", rejected)
+        expect_failure("invalid_params", rejected)
+    with kernel_dispatch.bound_call(context()):
+        expect_failure("unsupported", kernel_dispatch.execute("modeling_undefined_create", {}))
 
 
 def test_dispatch_imports_lazily_without_bpy_or_primitive_implementation():
@@ -296,7 +298,8 @@ def test_dispatch_imports_lazily_without_bpy_or_primitive_implementation():
     assert result.returncode == 0, result.stderr
     payload = json.loads([line for line in result.stdout.splitlines() if line.strip()][-1])
     assert payload["actions"] == payload["supported"]
-    assert BOX in payload["actions"] and len(payload["actions"]) == 22
+    assert BOX in payload["actions"] and len(payload["actions"]) == 48
+    assert payload["actions"].index(BOX) == 21
 
 
 def test_dispatch_routes_box_create_through_bound_trusted_context_and_normalizes_receipt(monkeypatch):
