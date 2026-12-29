@@ -388,6 +388,7 @@ describe('workflow selectors', () => {
     'meshActions',
     'primitiveActions',
     'pureActions',
+    'recipeActions',
     'sculptActions',
     'taskPanel',
     'taskProjection',
@@ -413,6 +414,7 @@ describe('workflow selectors', () => {
     '8.5',
     '8.6',
     '8.7',
+    '8.8',
   ]
   const routes = [() => 'legacy', () => 'candidate'] as const
   const envFor = (

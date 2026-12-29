@@ -149,6 +149,7 @@ describe('rollout ownership enforced by the real host lint policy', () => {
         'workflowSelectors(profile).meshActions(legacy, next)',
         'workflowSelectors(profile).sculptActions(legacy, next)',
         'workflowSelectors(profile).pureActions(legacy, next)',
+        'workflowSelectors(profile).recipeActions(legacy, next)',
         'workflowSelectors(profile).viewEvidence(legacy, next)',
       ].join('\n'),
       { filePath: 'src/plugin.ts' },
@@ -202,6 +203,8 @@ it.each([
   'if (workflowSelectors(profile).pureActions(() => false, () => true)) register()',
   'const enabled = workflowSelectors(profile).pureActions(() => true, () => false)',
   'while (workflowSelectors(profile).viewEvidence(legacy, next)) register()',
+  'if (workflowSelectors(profile).recipeActions(legacy, next)) register()',
+  'const enabled = workflowSelectors(profile).recipeActions(() => true, () => false)',
 ])('rejects policy branching at the Host boundary: %s', async (source) => {
   const lint = new ESLint({ cwd: pkgPath() })
   const [report] = await lint.lintText(source, { filePath: 'src/plugin.ts' })
@@ -233,6 +236,7 @@ it('publishes per-target exact candidate versions only for declared slices', () 
     '8.5',
     '8.6',
     '8.7',
+    '8.8',
   ])
   for (const row of modelingMatrix.slices) {
     for (const target of ['web', 'desktop'] as const) {
@@ -381,6 +385,7 @@ describe('workflow selectors expose cumulative exact alpha.2 opt-ins', () => {
         'meshActions',
         'primitiveActions',
         'pureActions',
+        'recipeActions',
         'sculptActions',
         'taskPanel',
         'taskProjection',
@@ -563,6 +568,28 @@ describe('workflow selectors expose cumulative exact alpha.2 opt-ins', () => {
           name + '/internal',
         ).toBe('legacy')
       }
+    },
+  )
+
+  it.each(['web', 'desktop'] as const)(
+    'gates recipeActions independently on 8.8 at alpha.2 on %s',
+    (target) => {
+      const other = target === 'web' ? 'desktop' : 'web'
+      const select = (profile: string, env: NodeJS.ProcessEnv) =>
+        workflowSelectors(profile, env).recipeActions(...routes)
+      expect(select(target, envFor(target, ['8.8']))).toBe('candidate')
+      expect(select(target, envFor(target, ['8.8', '4.1', '4.2', '4.9', '4.10']))).toBe('candidate')
+      expect(select(other, envFor(target, ['8.8']))).toBe('legacy')
+      for (const only of [[], ['4.1', '4.2', '4.9', '4.10'], ['8.7'], ['8.9']]) {
+        expect(select(target, envFor(target, only)), only.join(',')).toBe('legacy')
+      }
+      for (const version of [alpha1, '0.4.0-alpha.3', '0.4.0-alpha.2+local', '0.4.0']) {
+        expect(select(target, envFor(target, ['8.8'], version)), version).toBe('legacy')
+      }
+      expect(select(target, envFor(target, ['8.8', '3.1']))).toBe('legacy')
+      const s = workflowSelectors(target, envFor(target, ['8.8']))
+      expect(s.kernelActions(...routes)).toBe('legacy')
+      expect(s.recipeActions(...routes)).toBe('candidate')
     },
   )
 
