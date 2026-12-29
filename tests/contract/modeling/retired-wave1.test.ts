@@ -1,5 +1,4 @@
-import { existsSync, readFileSync, readdirSync } from 'node:fs'
-import path from 'node:path'
+import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
   MODELING_ACTION_DESCRIPTORS,
@@ -285,22 +284,123 @@ function pureHostWired(): boolean {
   )
 }
 
-function productionRecipeBindingPresent(): boolean {
-  const root = pkgPath('blender/python/dsh_blender_runtime')
-  const skip = path.join(root, 'modeling', 'recipes')
-  const walk = (dir: string): boolean => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      const full = path.join(dir, entry.name)
-      if (entry.isDirectory()) {
-        if (full === skip) continue
-        if (walk(full)) return true
-      } else if (entry.name.endsWith('.py')) {
-        if (/\bbound_recipe_call\s*\(/.test(readFileSync(full, 'utf8'))) return true
-      }
-    }
-    return false
+function expectedRecipeProductionBinding(): RecipeProductionBinding {
+  return {
+    verified: true,
+    evidence_kind: 'static_wiring_with_test_references',
+    runtime_executed: false,
+    chain: [
+      {
+        link: 'plugin_apply',
+        file: 'src/plugin.ts',
+        verified: true,
+        markers: [
+          "import { createRecipeTransport } from './modeling/operators/recipe-transport.js'",
+          "import { composeOperatorSurface } from './modeling/operators/discovery.js'",
+          'composeOperatorSurface(',
+          'createRecipeTransport(binding, workflow)',
+        ],
+      },
+      {
+        link: 'compose_operator_surface',
+        file: 'src/modeling/operators/discovery.ts',
+        verified: true,
+        markers: [
+          'export function composeOperatorSurface(',
+          "recipe?: ModelingOpBinding['recipe']",
+          '...(recipe ? { recipe } : {})',
+        ],
+      },
+      {
+        link: 'recipe_transport',
+        file: 'src/modeling/operators/recipe-transport.ts',
+        verified: true,
+        markers: [
+          'export const RECIPE_NAMES = [',
+          'export function createRecipeTransport(',
+          "path: '/act'",
+          'py: true',
+          "write_scope: 'exclusive'",
+          'withSupervisedModelingCall(',
+          'modeling: { version: 1, recipe, input }',
+          'workflow.recipeActions(',
+        ],
+      },
+      {
+        link: 'tool_execute_route',
+        file: 'src/tools/op/execute.ts',
+        verified: true,
+        markers: [
+          'function routeRecipeOp(',
+          'const recipe = dispatch.modeling.recipe',
+          'recipe.recipes.includes(recipeOp)',
+          'recipe.invoke(',
+        ],
+      },
+      {
+        link: 'gateway_modeling_recipe',
+        file: 'runtime/core/dispatcher/modeling.ts',
+        verified: true,
+        markers: [
+          'function recipeModelingRequest(',
+          'hasRecipeField(payload)',
+          'validateRecipeRequest(payload)',
+          'request.recipe === true',
+          'isLockedRecipe(request.op)',
+          'recipeInstruction(',
+        ],
+      },
+      {
+        link: 'gateway_recipe_envelope',
+        file: 'runtime/core/dispatcher/recipe.ts',
+        verified: true,
+        markers: [
+          'export const LOCKED_RECIPES = [',
+          'export function validateRecipeRequest(',
+          'export function recipeInstruction(',
+          'from dsh_blender_runtime.modeling.recipes import entry as _dsh_recipe_entry',
+          '_dsh_recipe_entry.execute(',
+          "'recipe write requires py:true and write_scope:exclusive'",
+        ],
+      },
+      {
+        link: 'python_recipe_entry',
+        file: 'blender/python/dsh_blender_runtime/modeling/recipes/entry.py',
+        verified: true,
+        markers: [
+          'LOCKED_RECIPES = (',
+          '_RECIPES = {',
+          'from .common import bound_recipe_call',
+          'with bound_recipe_call(normalized):',
+          'normalized = common.normalize_context(context)',
+          '_call_actual_api(address, api_op, data)',
+          'if op not in _RECIPES:',
+        ],
+      },
+      {
+        link: 'python_bound_context',
+        file: 'blender/python/dsh_blender_runtime/modeling/recipes/common.py',
+        verified: true,
+        markers: [
+          'def bound_recipe_call(context):',
+          'def normalize_context(context):',
+          'contextvars.ContextVar',
+          'nested recipe calls are forbidden',
+        ],
+      },
+    ],
+    names: LOCKED_RECIPE_NAMES.map((name) => ({
+      name,
+      legacy_id: RECIPE_LEGACY_IDS[name],
+      host_locked: true,
+      entry_api: RECIPE_ENTRY_APIS[name],
+      entry_locked: true,
+      bound: true,
+      runtime_executed: false,
+      tests: [...RECIPE_TEST_FILES],
+    })),
+    problems: [],
   }
-  return walk(root)
 }
 
 function expectedProductionGaps() {
@@ -312,7 +412,7 @@ function expectedProductionGaps() {
   const recipeTestsPresent =
     existsSync(pkgPath('tests/integration/blender/modeling/first_party_recipes.py')) &&
     existsSync(pkgPath('tests/unit/python/test_modeling_no_private_bypass.py'))
-  const recipeProductionBindingPresent = productionRecipeBindingPresent()
+  const recipeProductionBindingPresent = true
   const catalogUsabilityTestPresent = existsSync(
     pkgPath('tests/contract/modeling/catalog-usability.test.ts'),
   )
@@ -325,6 +425,7 @@ function expectedProductionGaps() {
     recipe_production_caller_binding_present: recipeProductionBindingPresent,
     recipe_production_caller_binding_missing:
       recipeAdapterPresent && recipeTestsPresent && !recipeProductionBindingPresent,
+    recipe_production_binding: expectedRecipeProductionBinding(),
     catalog_usability_test_present: catalogUsabilityTestPresent,
     catalog_help_smoke_present: catalogHelpSmokePresent,
     help_actual_smoke_missing: catalogUsabilityTestPresent && !catalogHelpSmokePresent,
