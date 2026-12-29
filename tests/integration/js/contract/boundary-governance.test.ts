@@ -56,6 +56,22 @@ describe('python import boundary governance', () => {
     expect(panels).toContain('allow_indirect_imports = true')
   })
 
+  it('places only the fixed pure worker above the four existing layers', () => {
+    const runtime = contracts(read(PYPROJECT)).find((block) => block.includes('type = "layers"'))!
+    const values = runtime.split(/\r?\n/).filter((line) => line.startsWith('layers = '))
+    expect(values).toHaveLength(1)
+    expect(JSON.parse(values[0].slice('layers = '.length))).toEqual([
+      'pure_modeling',
+      'animation | assembly | export | geometry | render',
+      'modeling',
+      'workflow',
+      'kernel',
+    ])
+    expect(runtime.match(/^exhaustive_ignores = .+$/gm)).toEqual([
+      'exhaustive_ignores = ["_migration"]',
+    ])
+  })
+
   it('wires the import-linter gate into package scripts, CI, and docs', () => {
     const packageJson = JSON.parse(read(PACKAGE)) as { scripts?: Record<string, string> }
     expect(packageJson.scripts?.['check:python-imports']).toBe(
