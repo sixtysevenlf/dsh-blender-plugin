@@ -401,7 +401,7 @@ describe('Gateway HTTP observation', () => {
     })
   })
 
-  it('classifies HTTP 200 ok:false as business_error', async () => {
+  it('classifies HTTP 200 ok:false as business_error and keeps errorCode machine-stable', async () => {
     const { logger, events } = fakeEvents()
     const { url } = await startRouter(
       [
@@ -409,13 +409,40 @@ describe('Gateway HTTP observation', () => {
           spec: spec('test.biz', 'GET', '/biz'),
           fn: (ctx) => ctx.json(200, { ok: false, code: 'business_code', error: 'no' }),
         },
+        {
+          spec: spec('test.legacy', 'GET', '/legacy'),
+          fn: (ctx) =>
+            ctx.json(200, {
+              ok: false,
+              error:
+                'RuntimeError: OBS_LEGACY_FAILURE\nTraceback (most recent call last): private frame',
+            }),
+        },
       ],
       { events: logger },
     )
-    const res = await fetch(url + '/biz')
+    const res = await fetch(url + '/biz', { headers: { 'x-request-id': 'req-biz-code' } })
     expect(res.status).toBe(200)
-    const row = events.find((e) => e.event === 'http_request_completed')
-    expect(row?.fields).toMatchObject({ outcome: 'business_error', status: 200 })
+    const canonical = events.find(
+      (e) => e.event === 'http_request_completed' && e.fields.requestId === 'req-biz-code',
+    )
+    expect(canonical?.fields).toMatchObject({
+      outcome: 'business_error',
+      status: 200,
+      errorCode: 'business_code',
+    })
+
+    const legacyRes = await fetch(url + '/legacy', {
+      headers: { 'x-request-id': 'req-legacy-error' },
+    })
+    expect(legacyRes.status).toBe(200)
+    const legacy = events.find(
+      (e) => e.event === 'http_request_completed' && e.fields.requestId === 'req-legacy-error',
+    )
+    expect(legacy?.fields).toMatchObject({ outcome: 'business_error', status: 200 })
+    expect(legacy?.fields.errorCode).toBeUndefined()
+    expect(JSON.stringify(legacy)).not.toContain('OBS_LEGACY_FAILURE')
+    expect(JSON.stringify(legacy)).not.toContain('Traceback')
   })
   it('keeps legacy AppDeps logger callback and avoids dual-write with events', async () => {
     const runtimeEnv = {

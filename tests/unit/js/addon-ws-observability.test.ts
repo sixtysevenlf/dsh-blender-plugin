@@ -339,6 +339,117 @@ describe('AddonGateway public structured observability', () => {
     expect(empty.addonRequestId).toBeTruthy()
   })
 
+  async function openEarlyAddon(gatewayPort: number, instanceId: string) {
+    const addon = openAddon(gatewayPort, { autoHandshake: false, instanceId })
+    closers.push(async () => addon.close())
+    await waitUntil(() => addon.ws.readyState === 1)
+    addon.ws.send(
+      JSON.stringify({
+        type: 'handshake',
+        instanceId,
+        kind: 'user-gui',
+        version: '2.2.0',
+        protocol: 13,
+        project: '',
+        capabilities: ['viewport.capture'],
+      }),
+    )
+    const messages = await addon.waitFor((msgs) => msgs.some((m) => m.type === 'handshake_ok'))
+    const hs = messages.find((m) => m.type === 'handshake_ok')
+    return { addon, handshakeOk: hs }
+  }
+
+  function logStateEvent(instanceId: string, overrides: Record<string, unknown> = {}) {
+    const payload = {
+      logDir: 'C:\\logs\\addon',
+      logPath: 'C:\\logs\\addon\\' + instanceId + '\\addon-4242.log',
+      pid: 4242,
+      level: 'info',
+      maxBytes: 5000000,
+      keep: 3,
+      degraded: false,
+      lastError: null,
+      instanceId,
+      ...overrides,
+    }
+    return { frame: { type: 'event', name: 'log_state', payload }, payload }
+  }
+
+  it('retains log_state received before settings_ack and replaces it on later updates', async () => {
+    const started = await startGateway()
+    closers.push(started.close)
+    const { addon, handshakeOk } = await openEarlyAddon(started.port, 'inst-early')
+    const initial = logStateEvent('inst-early')
+    addon.ws.send(JSON.stringify(initial.frame))
+    addon.ws.send(
+      JSON.stringify({ type: 'settings_ack', settings: settingsAck(handshakeOk.settings) }),
+    )
+    await waitUntil(() =>
+      started.gateway.list().some((x) => x.instanceId === 'inst-early' && x.ready),
+    )
+    expect(started.gateway.list().find((x) => x.instanceId === 'inst-early')?.logState).toEqual(
+      initial.payload,
+    )
+
+    const updated = logStateEvent('inst-early', {
+      logPath: 'C:\\logs\\addon\\inst-early\\addon-4242.log.1',
+      level: 'debug',
+      degraded: true,
+      lastError: 'disk full',
+    })
+    addon.ws.send(JSON.stringify(updated.frame))
+    await waitUntil(
+      () =>
+        started.gateway.list().find((x) => x.instanceId === 'inst-early')?.logState?.level ===
+        'debug',
+    )
+    expect(started.gateway.list().find((x) => x.instanceId === 'inst-early')?.logState).toEqual(
+      updated.payload,
+    )
+  })
+
+  it('exposes a degraded log_state received before registration and logs addon_log_degraded once', async () => {
+    const { logger, events: logEvents } = fakeLogger()
+    const onEvents: Array<Record<string, unknown>> = []
+    const started = await startGateway({ logger, onEvent: (e) => onEvents.push(e) })
+    closers.push(started.close)
+    const { addon, handshakeOk } = await openEarlyAddon(started.port, 'inst-degraded')
+    const degraded = logStateEvent('inst-degraded', { degraded: true, lastError: 'disk full' })
+    addon.ws.send(JSON.stringify(degraded.frame))
+    addon.ws.send(
+      JSON.stringify({ type: 'settings_ack', settings: settingsAck(handshakeOk.settings) }),
+    )
+    await waitUntil(() =>
+      started.gateway.list().some((x) => x.instanceId === 'inst-degraded' && x.ready),
+    )
+    expect(started.gateway.list().find((x) => x.instanceId === 'inst-degraded')?.logState).toEqual(
+      degraded.payload,
+    )
+    expect(logEvents.filter((e) => e.event === 'addon_log_degraded')).toHaveLength(1)
+    expect(onEvents.filter((e) => e.type === 'addon_log_degraded')).toHaveLength(1)
+  })
+
+  it('does not leak pending log_state from a connection that closed before registration', async () => {
+    const started = await startGateway()
+    closers.push(started.close)
+    const stale = await openEarlyAddon(started.port, 'inst-reuse')
+    stale.addon.ws.send(
+      JSON.stringify(
+        logStateEvent('inst-reuse', { logPath: 'C:\\stale.log', degraded: true }).frame,
+      ),
+    )
+    await new Promise((resolve) => setTimeout(resolve, 40))
+    stale.addon.close()
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    const fresh = openAddon(started.port, { instanceId: 'inst-reuse' })
+    closers.push(async () => fresh.close())
+    await waitUntil(() =>
+      started.gateway.list().some((x) => x.instanceId === 'inst-reuse' && x.ready),
+    )
+    expect(
+      started.gateway.list().find((x) => x.instanceId === 'inst-reuse')?.logState ?? null,
+    ).toBeNull()
+  })
   it('records handshake rejections in history/view/events and clears sticky state on success', async () => {
     const { logger, events: logEvents } = fakeLogger()
     const onEvents: Array<Record<string, unknown>> = []

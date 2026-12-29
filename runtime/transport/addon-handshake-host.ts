@@ -43,7 +43,7 @@ export interface HandshakeHost<C extends HandshakeConnection> {
   /** The registered instance view, if the instance is ready. */
   view(instanceId: string): AddonInstanceView | null
   /** Register a ready instance and retire the connection it replaced. */
-  register(view: AddonInstanceView, superseded: C | null): void
+  register(view: AddonInstanceView, superseded: C | null, conn: C): void
   /** Record (or clear) the last rejected handshake for /doctor. */
   error(error: AddonHandshakeError | null): void
   event(event: Record<string, unknown>): void
@@ -235,7 +235,7 @@ export class AddonHandshakeHost<C extends HandshakeConnection> {
     }
     // No second `handshake_ok`: the add-on already has the payload and starts
     // serving right after its ack. This call emits the readiness event.
-    this.host.register(view, flight.superseded)
+    this.host.register(view, flight.superseded, conn)
   }
 
   private onSettingsUpdateAck(conn: C, msg: Record<string, unknown>): void {
