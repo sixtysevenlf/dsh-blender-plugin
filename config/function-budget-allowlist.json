@@ -1408,15 +1408,6 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "runtime/execution/headless/receipt.ts",
-      "name": "buildHeadlessReceipt",
-      "lines": 82,
-      "classification": "formatting",
-      "reason": "Receipt formatter: field order is the public headless receipt contract.",
-      "owner": "host",
-      "reviewBy": "2027-06-30"
-    },
-    {
       "file": "runtime/execution/workers/api.ts",
       "name": "workerCall",
       "lines": 109,
