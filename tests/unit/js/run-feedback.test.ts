@@ -158,6 +158,59 @@ describe('blender_run wait terminal feedback (1.56)', () => {
     expect(text.length).toBeLessThan(6000)
   })
 
+  it('long logs and large parsed keep failure evidence after path and secret redaction', () => {
+    const secret = 'sk-abcdefghijklmnopqrstuv'
+    const failed = job({
+      id: 'job-long-fail',
+      state: 'failed',
+      slot: null,
+      result: {
+        exitCode: 1,
+        signal: null,
+        ms: 99,
+        parsed: {
+          ok: false,
+          error: 'Missing texture C:\\Users\\alice\\proj\\tex.png',
+          token: secret,
+          blob: 'z'.repeat(5000),
+          detail: 'render failed at frame 1',
+        },
+      },
+      logs: {
+        stdout: 'ok\n' + 'a'.repeat(40000),
+        stderr:
+          'HEAD\n' +
+          'b'.repeat(30000) +
+          '\nFATAL: missing texture C:\\Users\\alice\\proj\\tex.png\n',
+      },
+      error: {
+        code: 'job_exit_nonzero',
+        stage: 'spawn',
+        root_cause:
+          'Blender exited with code 1: FATAL missing texture C:\\Users\\alice\\proj\\tex.png',
+        fix: 'Fix the missing texture and resubmit.',
+      },
+    })
+    const text = formatWait(failed, 100, false)
+    expect(text).toContain('到达终态 failed')
+    expect(text).toContain('error   job_exit_nonzero · stage=spawn')
+    expect(text).toContain('FATAL missing texture')
+    expect(text).toContain('fix     Fix the missing texture and resubmit.')
+    expect(text).toContain('FATAL: missing texture')
+    expect(text).toContain('action=collect')
+    expect(text.length).toBeLessThan(6000)
+    expect(text).not.toContain('alice')
+    expect(text).not.toContain(secret)
+    expect(text).toContain('[secret]')
+    const parsed = parsedOf(text) as Record<string, unknown>
+    expect(parsed._truncated).toBe(true)
+    expect(parsed.ok).toBe(false)
+    expect(parsed.token).toBe('[secret]')
+    expect(parsed.detail).toBe('render failed at frame 1')
+    expect(String(parsed.error)).toContain('Missing texture')
+    expect(String(parsed.error)).toContain('~\\proj\\tex.png')
+  })
+
   it('timeout, malformed and non-terminal jobs never claim terminal completion', () => {
     const running = job({
       id: 'job-run',
