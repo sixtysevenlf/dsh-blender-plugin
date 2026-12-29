@@ -1521,13 +1521,52 @@ describe('kernel P action SDK binding contract', () => {
     const registry = createOperatorRegistry()
     const handlers: Record<string, ReturnType<typeof vi.fn>> = {}
     const allOps = [...EXPANDED_P_OPS, ...COMPUTE_C_OPS]
+    const DIGEST = 'b'.repeat(64)
+    const createdObject = {
+      id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      kind: 'object',
+      revision: 1,
+      generation: 0,
+    }
+    const createdMesh = {
+      id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      kind: 'mesh',
+      revision: 1,
+      generation: 0,
+    }
+    const joinMesh = {
+      id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      kind: 'mesh',
+      revision: 1,
+      generation: 0,
+    }
+    const advanced = (ref: JsonRecord): JsonRecord => ({
+      ...ref,
+      revision: Number(ref.revision) + 1,
+    })
+    const observationFor = (target: JsonRecord, data: JsonRecord = {}) => ({
+      target,
+      view: 'evaluated',
+      revisions: { [String(target.id)]: Number(target.revision) },
+      digest: DIGEST,
+      coverage: 'complete',
+      data,
+    })
+    const artifactFor = (target: JsonRecord) => ({
+      id: 'obs-' + String(target.id),
+      kind: 'observation',
+      reference: DIGEST,
+    })
+    const PURE_PREFIX: Record<string, string> = {
+      modeling_surface_spec_normalize: 'surface-spec',
+      modeling_surface_mesh_data: 'surface-mesh',
+      modeling_shape_plan: 'shape-plan',
+      modeling_shape_draft: 'shape-draft',
+      modeling_shape_draft_check: 'shape-draft-check',
+      modeling_shape_help: 'shape-help',
+    }
     for (const op of allOps) {
       const handler = vi.fn(async (input: JsonRecord) => {
-        const rawTarget = input.target
-        const target =
-          rawTarget && typeof rawTarget === 'object' && !Array.isArray(rawTarget)
-            ? (rawTarget as JsonRecord)
-            : (RES as JsonRecord)
         if ((COMPUTE_C_OPS as readonly string[]).includes(op)) {
           return {
             ok: true,
@@ -1535,12 +1574,19 @@ describe('kernel P action SDK binding contract', () => {
             targets: [],
             affected: [],
             observations: [],
-            artifacts: [],
+            artifacts: [
+              {
+                id: PURE_PREFIX[op] + '-' + DIGEST.slice(0, 12),
+                kind: 'artifact',
+                reference: DIGEST,
+              },
+            ],
             failure: null,
             persistence: null,
           }
         }
         if (op === 'modeling_effect_list') {
+          const target = asRecord(input.target)
           return {
             ok: true,
             complete: true,
@@ -1549,19 +1595,73 @@ describe('kernel P action SDK binding contract', () => {
             observations: [],
             artifacts: [],
             failure: null,
+            persistence: null,
           }
         }
-        return {
-          ok: true,
-          committed: true,
-          complete: true,
-          targets: [target],
-          affected: [{ ...target, revision: Number(target.revision) + 1 }],
-          observations: [],
-          artifacts: [],
-          failure: null,
-          persistence: input.persistence,
+        if (op === 'modeling_effect_add') {
+          const target = asRecord(input.target)
+          const advancedTarget = advanced(target)
+          return {
+            ok: true,
+            committed: true,
+            complete: true,
+            targets: [target],
+            affected: [advancedTarget],
+            observations: [observationFor(advancedTarget, { space: 'world', empty: false })],
+            artifacts: [artifactFor(advancedTarget)],
+            failure: null,
+            persistence: input.persistence,
+          }
         }
+        if (op === 'modeling_loft_create') {
+          return {
+            ok: true,
+            committed: true,
+            complete: true,
+            targets: [],
+            affected: [createdObject, createdMesh],
+            observations: [
+              {
+                target: createdObject,
+                view: 'evaluated',
+                revisions: { [createdObject.id]: 1, [createdMesh.id]: 1 },
+                digest: DIGEST,
+                coverage: 'complete',
+                data: {
+                  space: 'world',
+                  empty: false,
+                  bounds: {
+                    min: [0, 0, 0],
+                    max: [0.001, 0.001, 0.001],
+                    size: [0.001, 0.001, 0.001],
+                  },
+                  counts: { vertices: 6, edges: 9, faces: 5, triangles: 8 },
+                },
+              },
+            ],
+            artifacts: [artifactFor(createdObject)],
+            failure: null,
+            persistence: 'bake',
+            created: { kind: 'loft', object: createdObject, mesh: createdMesh },
+          }
+        }
+        if (op === 'modeling_join_world_space') {
+          const targets = (input.targets as JsonRecord[]).map((entry) => asRecord(entry))
+          const base = advanced(targets[0])
+          return {
+            ok: true,
+            committed: true,
+            complete: true,
+            targets,
+            affected: [base, targets[1]],
+            observations: [observationFor(base, { space: 'world', empty: false })],
+            artifacts: [artifactFor(base)],
+            failure: null,
+            persistence: 'bake',
+            joined: { base, consumed: [targets[1]], mesh: joinMesh },
+          }
+        }
+        throw new Error('unexpected handler op: ' + op)
       })
       handlers[op] = handler
       registry.register(op, handler as unknown as OperatorHandler)
@@ -1742,14 +1842,14 @@ describe('kernel P action SDK binding contract', () => {
       ctx,
     )
     expect(handlers.modeling_loft_create).toHaveBeenCalledTimes(1)
-    expect(validLoft.ok).toBe(false)
+    expect(validLoft.ok, JSON.stringify(validLoft)).toBe(true)
     const validJoin = await invoker.invoke(
       'modeling_join_world_space',
       sampleFor('modeling_join_world_space'),
       ctx,
     )
     expect(handlers.modeling_join_world_space).toHaveBeenCalledTimes(1)
-    expect(validJoin.ok).toBe(false)
+    expect(validJoin.ok, JSON.stringify(validJoin)).toBe(true)
     const noSession = await invoker.invoke(
       'modeling_effect_add',
       sampleFor('modeling_effect_add'),
