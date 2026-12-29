@@ -43,7 +43,9 @@ function buildOpTool(ctx: HostContext, binding: GatewayBinding, modeling?: Model
     })
   }
   return vModelingOpTool(legal, {
-    description: modelingDescription(legal.length > 0, modeling.recipe?.recipes),
+    description: modeling.recipe
+      ? modelingDescription(legal.length > 0, modeling.recipe.recipes)
+      : DESCRIPTION,
     render: (args, value) => renderOpValue(args, value, modeling, legal),
     isConcurrencySafe: () => false,
     timeoutMs: T.opt,
