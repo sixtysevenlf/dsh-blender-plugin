@@ -195,7 +195,7 @@ function recipeDomain(
             {
               target: RES,
               view: 'evaluated',
-              revisions: { [RES.id]: 2 },
+              revisions: { [RES.id]: RES.revision },
               digest: SHA,
               coverage: 'complete',
               data: {
@@ -836,10 +836,22 @@ describe('recipe authorization, rejection and recovery', () => {
   it('handles dry_run safely, missing runtime and unsupported recipe without legacy fallback', async () => {
     const gateway = await startGateway()
     const surface = createSurface(gateway, 'web', rolloutEnv('web', RECIPE_PREREQS))
+    const planPreview = {
+      ok: true,
+      committed: false,
+      complete: true,
+      op: 'plan_build',
+      targets: [],
+      affected: [],
+      persistence: null,
+      observations: [],
+      artifacts: [],
+      failure: null,
+      domain: { ok: true, dry_run: true, would_create: [], skipped: [], diagnostics: [] },
+    }
     gateway.setActImpl(async (call) => {
       const payload = recipePayloadOf(call.code)
-      if (payload.recipe === 'plan_build')
-        return markerReply('plan_build', recipeDomain('plan_build', null))
+      if (payload.recipe === 'plan_build') return markerReply('plan_build', planPreview)
       return defaultActReply()
     })
     const dry = await surface.run(
@@ -1011,15 +1023,13 @@ describe('recipe receipt integrity and bound input checks', () => {
     ]
     for (const receipt of invalid) {
       gateway.setActImpl(async () => markerReply('blockout_base', receipt))
-      const result = await surface.run(
-        'blender_op',
-        recipeArgs('blockout_base', input),
-        execMain(),
-      )
+      const result = await surface.run('blender_op', recipeArgs('blockout_base', input), execMain())
       expect(violations(surface.tool('blender_op').output.schema, result)).toEqual([])
       expectConservative(receiptOf(result), 'blockout_base')
     }
-    gateway.setActImpl(async () => markerReply('blockout_base', recipeDomain('blockout_base', 'keep_live')))
+    gateway.setActImpl(async () =>
+      markerReply('blockout_base', recipeDomain('blockout_base', 'keep_live')),
+    )
     const valid = receiptOf(
       await surface.run('blender_op', recipeArgs('blockout_base', input), execMain()),
     )
@@ -1070,7 +1080,11 @@ describe('recipe receipt integrity and bound input checks', () => {
       input: Record<string, unknown>
       receipt: Record<string, unknown>
     }> = [
-      { recipe: 'plan_build', input: { dry_run: true }, receipt: recipeDomain('plan_build', 'bake') },
+      {
+        recipe: 'plan_build',
+        input: { dry_run: true },
+        receipt: recipeDomain('plan_build', 'bake'),
+      },
       {
         recipe: 'plan_build',
         input: { dry_run: true },
@@ -1085,7 +1099,9 @@ describe('recipe receipt integrity and bound input checks', () => {
     for (const entry of invalidCases) {
       gateway.setActImpl(async () => markerReply(entry.recipe, entry.receipt))
       expectConservative(
-        receiptOf(await surface.run('blender_op', recipeArgs(entry.recipe, entry.input), execMain())),
+        receiptOf(
+          await surface.run('blender_op', recipeArgs(entry.recipe, entry.input), execMain()),
+        ),
         entry.recipe,
       )
     }
@@ -1154,17 +1170,87 @@ describe('recipe receipt integrity and bound input checks', () => {
         count: 1,
         built: 1,
         failed: [],
+        cleanup: false,
         items: [recipeDomain('modeling_recipe_blockout', 'keep_live')],
       },
     }
     gateway.setActImpl(async () => markerReply('blockout_batch', batchReceipt))
     const batch = receiptOf(
-      await surface.run('blender_op', recipeArgs('blockout_batch', { models: [] }), execMain()),
+      await surface.run(
+        'blender_op',
+        recipeArgs('blockout_batch', { models: [], cleanup: false }),
+        execMain(),
+      ),
     )
     expect(batch).toMatchObject({ ok: true, committed: true, op: 'blockout_batch' })
     expect(batch.affected).toEqual([RES])
     expect(batch.observations).toHaveLength(1)
     expect(batch.artifacts).toHaveLength(1)
+  })
+
+  it('rejects batch cleanup and trust fields before /act and defaults plan_build to preview', async () => {
+    const gateway = await startGateway()
+    const surface = createSurface(gateway, 'web', rolloutEnv('web', RECIPE_PREREQS))
+    const rejectedInputs: Array<{ recipe: string; input: Record<string, unknown> }> = [
+      { recipe: 'blockout_batch', input: { models: [] } },
+      { recipe: 'blockout_batch', input: { models: [], cleanup: true } },
+      { recipe: 'blockout_batch', input: { models: [], cleanup: 'false' } },
+      { recipe: 'blockout_base', input: { ...baseInput(), owner: 'agent' } },
+      { recipe: 'blockout_base', input: { ...baseInput(), callback: 'run' } },
+      {
+        recipe: 'plan_build',
+        input: { dry_run: true, meta: { callback_url: 'x' } },
+      },
+      {
+        recipe: 'pipe_run',
+        input: { steps: [{ api: 'workflow.plan', op: 'status', args: { owner: 'a' } }] },
+      },
+    ]
+    for (const entry of rejectedInputs) {
+      const receipt = receiptOf(
+        await surface.run('blender_op', recipeArgs(entry.recipe, entry.input), execMain()),
+      )
+      expect(receipt.ok).toBe(false)
+      expect(receipt.op).toBe(entry.recipe)
+      expect(receipt.failure).toMatchObject({
+        code: 'invalid_params',
+        scene_changed: false,
+        recovery: 'rejected_before_write',
+      })
+    }
+    expect(gateway.actCalls).toHaveLength(0)
+    const minimalPreview = {
+      ok: true,
+      committed: false,
+      complete: true,
+      op: 'plan_build',
+      targets: [],
+      affected: [],
+      persistence: null,
+      observations: [],
+      artifacts: [],
+      failure: null,
+      domain: { ok: true, dry_run: true },
+    }
+    gateway.setActImpl(async () => markerReply('plan_build', minimalPreview))
+    const preview = receiptOf(
+      await surface.run('blender_op', recipeArgs('plan_build', {}), execMain()),
+    )
+    expect(preview).toMatchObject({
+      ok: true,
+      committed: false,
+      complete: true,
+      op: 'plan_build',
+      persistence: null,
+    })
+    expect(preview.affected).toEqual([])
+    const writeReceipt = recipeDomain('plan_build', 'bake')
+    gateway.setActImpl(async () => markerReply('plan_build', writeReceipt))
+    expectConservative(
+      receiptOf(await surface.run('blender_op', recipeArgs('plan_build', {}), execMain())),
+      'plan_build',
+    )
+    expect(gateway.actCalls).toHaveLength(2)
   })
 
   it('rejects incomplete or inconsistent structured failure receipts conservatively', async () => {
@@ -1182,13 +1268,25 @@ describe('recipe receipt integrity and bound input checks', () => {
       observations: [],
       artifacts: [],
     }
-    const missingOp = { ...base }
-    delete missingOp.op
+    const missingOp = {
+      ok: false,
+      committed: false,
+      complete: false,
+      targets: [],
+      affected: [],
+      persistence: null,
+      observations: [],
+      artifacts: [],
+    }
     const invalid = [
       { ...base, failure: { code: 'scope_conflict' } },
       {
         ...base,
-        failure: { code: 'scope_conflict', scene_changed: 'unknown', recovery: 'rejected_before_write' },
+        failure: {
+          code: 'scope_conflict',
+          scene_changed: 'unknown',
+          recovery: 'rejected_before_write',
+        },
       },
       {
         ...base,
@@ -1196,11 +1294,19 @@ describe('recipe receipt integrity and bound input checks', () => {
       },
       {
         ...missingOp,
-        failure: { code: 'scope_conflict', scene_changed: false, recovery: 'rejected_before_write' },
+        failure: {
+          code: 'scope_conflict',
+          scene_changed: false,
+          recovery: 'rejected_before_write',
+        },
       },
       {
         ...base,
-        failure: { code: 'scope_conflict', scene_changed: false, recovery: 'rejected_before_write' },
+        failure: {
+          code: 'scope_conflict',
+          scene_changed: false,
+          recovery: 'rejected_before_write',
+        },
         committed: true,
       },
     ]
@@ -1214,7 +1320,11 @@ describe('recipe receipt integrity and bound input checks', () => {
     gateway.setActImpl(async () =>
       markerReply('blockout_base', {
         ...base,
-        failure: { code: 'scope_conflict', scene_changed: false, recovery: 'rejected_before_write' },
+        failure: {
+          code: 'scope_conflict',
+          scene_changed: false,
+          recovery: 'rejected_before_write',
+        },
       }),
     )
     const valid = receiptOf(
