@@ -14,6 +14,7 @@ Revised safety contract pinned here:
   issues an authorization.
 """
 import hashlib
+import importlib
 import json
 import os
 import struct
@@ -21,17 +22,36 @@ import sys
 import types
 from pathlib import Path
 
-import bpy_stub
 import pytest
-
-bpy_stub.install()
 
 ROOT = Path(__file__).resolve().parents[3]
 PACKAGE_ROOT = ROOT / "blender" / "python"
-if str(PACKAGE_ROOT) not in sys.path:
-    sys.path.insert(0, str(PACKAGE_ROOT))
+_deliver = None
 
-from dsh_blender_runtime.export import deliver as deliver_mod  # noqa: E402
+
+@pytest.fixture(scope="module", autouse=True)
+def _deliver_module():
+    """Load deliver with a local bpy stub; restore modules so other tests stay clean."""
+    global _deliver
+    saved_modules = dict(sys.modules)
+    saved_path = list(sys.path)
+    try:
+        import bpy_stub
+
+        bpy_stub.install()
+        if str(PACKAGE_ROOT) not in sys.path:
+            sys.path.insert(0, str(PACKAGE_ROOT))
+        _deliver = importlib.import_module("dsh_blender_runtime.export.deliver")
+        yield _deliver
+    finally:
+        _deliver = None
+        sys.path[:] = saved_path
+        for name in list(sys.modules):
+            if name in saved_modules:
+                continue
+            if name == "bpy" or name.startswith(("bpy.", "mathutils", "bmesh", "dsh_blender_runtime", "requests")):
+                del sys.modules[name]
+        sys.modules.update(saved_modules)
 
 OBJ_TEXT = """# DSH deliver v1  name=part  fmt=obj
 # objects=1 triangles=1 vertices=4
@@ -156,7 +176,7 @@ def _write_manifest(delivery, manifest=None):
 def _verify(target, **kwargs):
     args = {"path_or_dir": str(target)}
     args.update(kwargs)
-    return json.loads(deliver_mod.d_dispatch("verify", args))
+    return json.loads(_deliver.d_dispatch("verify", args))
 
 
 def _failed(payload):
@@ -568,7 +588,7 @@ def test_verify_is_read_only_and_cannot_grant_authorization(tmp_path):
     for bad in ({"force": True}, {"authorize": True}, {"allow_degraded": True}, {"ok": True}):
         args = {"path_or_dir": str(delivery["root"])}
         args.update(bad)
-        rejected = json.loads(deliver_mod.d_dispatch("verify", args))
+        rejected = json.loads(_deliver.d_dispatch("verify", args))
         assert rejected["ok"] is False
         assert "参数不匹配" in str(rejected.get("error"))
 
