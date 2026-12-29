@@ -12,6 +12,7 @@ import {
   type EvaluationRevisionSource,
   type RecordedEvaluationEvidence,
 } from './evaluation-evidence.js'
+import type { DeliveryProjectionContext } from './delivery-gate-types.js'
 import type { RevisionProvider } from './freshness.js'
 import type { RecoveryProvider } from './rollup.js'
 
@@ -21,6 +22,7 @@ export interface EvaluationProviderResolver {
     scope: EvaluationEvidenceScope,
     exec: unknown,
   ): Promise<RevisionProvider | undefined>
+  deliveryFor?(scope: EvaluationEvidenceScope): DeliveryProjectionContext | undefined
   recordExecution(
     scope: EvaluationEvidenceScope,
     taskId: string,

@@ -4,6 +4,8 @@
  * host-read-transport-contract.ts（无 node: 依赖）。
  */
 import type { HostContext } from '../../host/context.js'
+import { resolveDeliveryContext } from '../tasks/delivery-provider.js'
+import type { DeliveryProjectionContext } from '../tasks/delivery-gate-types.js'
 import type { RevisionProvider } from '../tasks/freshness.js'
 import { isProjectionCursor } from '../tasks/projection.js'
 import { readTaskProjection } from '../tasks/read-api.js'
@@ -82,6 +84,17 @@ function readProviderFor(state: TransportState, sessionId: string): RevisionProv
   return provider as unknown as RevisionProvider
 }
 
+function readDeliveryFor(
+  state: TransportState,
+  sessionId: string,
+): DeliveryProjectionContext | undefined {
+  const resolver = state.options.evidenceResolver
+  if (!resolver) return undefined
+  const profile = state.options.profile
+  if (profile !== 'web' && profile !== 'desktop') return undefined
+  return resolveDeliveryContext(resolver, { profile, sessionId, rootId: sessionId })
+}
+
 function mapReadFailure(code: string): ModelingReadFailure {
   if (code === 'task_not_found') return failure('task_unavailable', 'task is not available')
   if (code === 'ledger_missing') {
@@ -101,6 +114,7 @@ function readBoundSnapshot(
   cursor: ModelingReadCursor | undefined,
 ): SnapshotRead {
   const provider = readProviderFor(state, scope.sessionId)
+  const delivery = readDeliveryFor(state, scope.sessionId)
   const result = readTaskProjection({
     home: state.options.home,
     scope: {
@@ -110,6 +124,7 @@ function readBoundSnapshot(
       ...(scope.taskId === null ? {} : { taskId: scope.taskId }),
     },
     ...(provider === undefined ? {} : { provider }),
+    ...(delivery === undefined ? {} : { delivery }),
     ...(cursor === undefined ? {} : { cursor }),
   })
   if (!result.ok) return mapReadFailure(result.code)
