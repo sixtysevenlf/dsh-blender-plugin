@@ -1913,7 +1913,7 @@ function parseRegistryModelingActions(text) {
   const start = text.indexOf('MODELING_ACTIONS = {')
   if (start < 0) return []
   const body = text.slice(start)
-  return [...body.matchAll(/^    "(modeling_[a-z0-9_]+)": \{/gm)].map((row) => row[1])
+  return [...body.matchAll(/^ {4}"(modeling_[a-z0-9_]+)": \{/gm)].map((row) => row[1])
 }
 function parsePlanCatalog(text) {
   const families = new Map()
