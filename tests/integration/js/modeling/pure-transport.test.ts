@@ -124,7 +124,9 @@ function successDomain(op: string): OperatorDomainResult {
     affected: [],
     persistence: null,
     observations: [],
-    artifacts: [{ id: 'shape-help-123456789012', kind: 'artifact', reference: 'a'.repeat(64) }],
+    artifacts: [
+      { id: 'shape-help-' + 'a'.repeat(12), kind: 'artifact', reference: 'a'.repeat(64) },
+    ],
     failure: null,
     help: 'shape methods',
     plan: { steps: [1, 2] },
@@ -259,7 +261,9 @@ describe('pure binding exposure, validation and render', () => {
       affected: [],
       persistence: null,
       observations: [],
-      artifacts: [{ id: 'shape-help-123456789012', kind: 'artifact', reference: 'a'.repeat(64) }],
+      artifacts: [
+        { id: 'shape-help-' + 'a'.repeat(12), kind: 'artifact', reference: 'a'.repeat(64) },
+      ],
       failure: null,
       domain: successDomain(PURE_OPS[0]),
       summary: {
