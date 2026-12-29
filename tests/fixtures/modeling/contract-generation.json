@@ -70,6 +70,42 @@
     "aggregateSha256": "da4bf62f67503a6cb2a3304cba95ab9827939048d5c6246c3f5991b8a17e5a7c",
     "internalSha256": "5de642dbfc668902762c0a6ad3d89bd6a43bcfd94d0867ae5930177b8f950e7f"
   },
+  "signatureBaseline": {
+    "opsFile": "contracts/derived/ops.json",
+    "fileCount": 23,
+    "aggregateSha256": "b2f03bf3053d993eefb58bfcb06a6518ed64eb8e36b0b7d94f29be28cd85ce3b",
+    "internalSha256": "cd439fc4c730f05f84c97d0a2e426ec36f147e58f40d95b7c41a7d55efb7c2bc",
+    "oldOpsSha256": "9da3eba1b242285be26e0d8d45b224328173a553804f445ce94829aa0883046c",
+    "newOpsSha256": "5a740affe035dbc8ae1a1031532c5577ebe45450a5aeed96ce47ce1916c76252",
+    "method": "rows = files.map(e=>[e.file,sha256(e.content)]).sort(([a],[b])=>a<b?-1:a>b?1:0); sha256(JSON.stringify(rows))",
+    "changes": [
+      {
+        "full_name": "deliver_verify",
+        "oldSignature": "(path_or_dir=None, manifest=\"auto\")",
+        "newSignature": "(path_or_dir=None, manifest=\"auto\", external_checks=None, required_files=None)"
+      },
+      {
+        "full_name": "gate_deliver",
+        "oldSignature": "(dir=None, objects=None, scope=None, name=\"model\", fmt=\"obj\", spec=None, spec_path=None, preset=None, overrides=None, allow_degraded=False, force=False, reason=\"\", verify=True, **kw)",
+        "newSignature": "(dir=None, objects=None, scope=None, name=\"model\", fmt=\"obj\", spec=None, spec_path=None, preset=None, overrides=None, allow_degraded=False, force=False, reason=\"\", verify=True, scope_lock=None, lock=None, **kw)"
+      },
+      {
+        "full_name": "gate_plan",
+        "oldSignature": "(spec=None, spec_path=None, preset=None)",
+        "newSignature": "(spec=None, spec_path=None, preset=None, overrides=None)"
+      },
+      {
+        "full_name": "gate_run",
+        "oldSignature": "(spec=None, spec_path=None, preset=None, detail=False, out_json=None, stop_on_fail=False, overrides=None)",
+        "newSignature": "(spec=None, spec_path=None, preset=None, detail=False, out_json=None, stop_on_fail=False, overrides=None, scope_lock=None, lock=None)"
+      },
+      {
+        "full_name": "visualreport_report",
+        "oldSignature": "(ref=None, render=None, views=None, px_per_mm=None, targets=None, out_dir=None, max_defects=DEFAULT_MAX_DEFECTS, ref_box_px=None, render_box_px=None, label=None, iou_pass=0.95, iou_fail=0.85, max_missing_frac=0.02, max_extra_frac=0.02, save_images=True)",
+        "newSignature": "(ref=None, render=None, views=None, px_per_mm=None, targets=None, out_dir=None, max_defects=DEFAULT_MAX_DEFECTS, ref_box_px=None, render_box_px=None, label=None, iou_pass=0.95, iou_fail=0.85, max_missing_frac=0.02, max_extra_frac=0.02, save_images=True, registration=None, before=None, review=None)"
+      }
+    ]
+  },
   "previousBaseline": {
     "fileCount": 22,
     "aggregateSha256": "2374a05c1b308dbfc8db61e9efd84848dd1ca4178115c685063c16ef2faafe33",
