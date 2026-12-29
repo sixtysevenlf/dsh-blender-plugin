@@ -1008,7 +1008,7 @@ def test_sculpt_coordination_rejects_when_exclusive_lease_is_held(monkeypatch):
     assert harness["calls"]["apply"] == []
 
 
-def test_public_modeling_dispatch_keeps_sculpt_actions_unwired():
+def test_public_sculpt_dispatch_requires_an_explicit_persistence_policy():
     context = {
         "caller": {"id": "actor-main", "role": "main"},
         "session": {"id": "session-1", "active": True, "authorized": True},
@@ -1018,6 +1018,7 @@ def test_public_modeling_dispatch_keeps_sculpt_actions_unwired():
         for op in ACTIONS:
             result = kernel_dispatch.execute(op, {"target": ref("object")})
             assert result["ok"] is False and result["committed"] is False
-            assert result["failure"]["code"] == "unsupported"
+            assert op in kernel_dispatch.SUPPORTED_ACTIONS
+            assert result["failure"]["code"] == "invalid_params"
             assert result["failure"]["recovery"] == "rejected_before_write"
             assert result["failure"]["scene_changed"] is False
