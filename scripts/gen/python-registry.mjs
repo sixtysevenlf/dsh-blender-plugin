@@ -879,7 +879,15 @@ function renderRegistry(config, hash, opsDoc, modeling) {
     lines.push(
       ...modelingProvenance(modeling, '#'),
       '',
-      'MODELING_ACTIONS = ' + JSON.stringify(modeling.pythonActions, null, 4),
+      'MODELING_ACTIONS = {',
+      ...Object.entries(modeling.pythonActions).map(([op, row], index, entries) => {
+        const fields = Object.entries(row).map(
+          ([key, value]) => '        ' + JSON.stringify(key) + ': ' + JSON.stringify(value),
+        )
+        const comma = index + 1 < entries.length ? ',' : ''
+        return '    ' + JSON.stringify(op) + ': {\n' + fields.join(',\n') + '\n    }' + comma
+      }),
+      '}',
       '',
     )
   }
