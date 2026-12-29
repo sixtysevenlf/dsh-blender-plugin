@@ -11,7 +11,7 @@ PACKAGE_ROOT = ROOT / "blender" / "python"
 if str(PACKAGE_ROOT) not in sys.path:
     sys.path.insert(0, str(PACKAGE_ROOT))
 
-from dsh_blender_runtime.modeling import effects, recovery, resources, writesets  # noqa: E402
+from dsh_blender_runtime.modeling import effects, resources  # noqa: E402
 from dsh_blender_runtime.modeling.actions import guarded_write, protected_effects  # noqa: E402
 
 TX_ID = "11111111-2222-4333-8444-555555555555"
@@ -345,7 +345,7 @@ def test_add_success_derives_real_plan_shares_coordinated_submit_and_verifies(mo
     target = ref("object", 1)
     new_target = resources.make_ref(target["id"], "object", 2, target["generation"])
     modifier = ref("modifier", 1)
-    args = add_args("subdivision_surface", {"levels": 1})
+    args = {"target": target, "effect": "subdivision_surface", "parameters": {"levels": 1}, "persistence": "keep_live"}
     post = [{"ref": target, "post_status": "live", "post_ref": new_target, "post_digest": DIGEST}]
     tx = FakeTransaction(post)
     harness = WriteHarness(
@@ -447,7 +447,7 @@ def test_set_and_bake_plans_follow_effect_args_and_verify_deleted_modifier(monke
 
 def test_handler_rejection_releases_checkpoint_without_compensation(monkeypatch):
     target = ref("object", 1)
-    args = add_args()
+    args = {"target": target, "effect": "subdivision_surface", "parameters": {"levels": 1}, "persistence": "keep_live"}
     post = [{"ref": target, "post_status": "live", "post_ref": target, "post_digest": DIGEST}]
     tx = FakeTransaction(post)
 
@@ -476,7 +476,7 @@ def test_handler_rejection_releases_checkpoint_without_compensation(monkeypatch)
 def test_handler_exception_compensates_and_lost_or_failed_verification_is_conservative(monkeypatch):
     target = ref("object", 1)
     new_target = resources.make_ref(target["id"], "object", 2, target["generation"])
-    args = add_args()
+    args = {"target": target, "effect": "subdivision_surface", "parameters": {"levels": 1}, "persistence": "keep_live"}
     post = [{"ref": target, "post_status": "live", "post_ref": new_target, "post_digest": DIGEST}]
 
     tx = FakeTransaction(post)
