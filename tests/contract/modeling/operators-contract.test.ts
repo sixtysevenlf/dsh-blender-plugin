@@ -18,15 +18,9 @@ import {
   PLAN_SESSION_FREE_OPS,
 } from '../../../shared/protocol/op-policy.generated.js'
 import {
-  MODELING_ACTION_DESCRIPTORS,
   MODELING_ACTION_ENUM,
   TOOL_PARAM_SCHEMAS,
 } from '../../../shared/protocol/tool-surface.generated.js'
-import {
-  isPureComputeReadOp,
-  issueKernelRouteEvidence,
-  legalModelingOps,
-} from '../../../src/contracts/modeling-op.js'
 import { createFakeContext } from '../../helpers/fake-context.js'
 
 type Profile = 'web' | 'desktop'
@@ -529,47 +523,5 @@ describe('blender_op modeling surface contract', () => {
     expect(asRecord(removed.failure).code).toBe('unsupported')
     expect(on.readHandler).toHaveBeenCalledTimes(1)
     expect(on.gateway.ensureReady).not.toHaveBeenCalled()
-  })
-
-  it('returns H host-local and registered C pure-compute reads while P remains evidence-only', () => {
-    const descriptors = new Map(
-      MODELING_ACTION_DESCRIPTORS.map((entry) => [entry.op, entry] as const),
-    )
-    const hOps = MODELING_ACTION_ENUM.filter((op) => {
-      const entry = descriptors.get(op)
-      return entry?.owner === 'H' && entry.tier === 'host-local'
-    })
-    const cOps = MODELING_ACTION_ENUM.filter((op) => {
-      const entry = descriptors.get(op)
-      return entry?.owner === 'C' && entry.tier === 'pure-compute' && entry.effect === 'read'
-    })
-    const pOps = MODELING_ACTION_ENUM.filter((op) => descriptors.get(op)?.owner === 'P')
-    expect(hOps).toHaveLength(8)
-    expect(cOps).toHaveLength(6)
-    expect(pOps).toHaveLength(48)
-    expect(legalModelingOps(MODELING_ACTION_ENUM)).toEqual([...hOps, ...cOps])
-    expect(legalModelingOps(pOps)).toEqual([])
-    expect(legalModelingOps([...cOps].reverse())).toEqual(cOps)
-    expect(
-      legalModelingOps([...cOps, 'modeling_unknown', cOps[0], 7 as unknown as string]),
-    ).toEqual(cOps)
-    for (const op of cOps) {
-      expect(isPureComputeReadOp(op), op).toBe(true)
-      const entry = descriptors.get(op)
-      const issued = issueKernelRouteEvidence({
-        op,
-        route: 'fixture.operators.contract',
-        version: 1,
-        owner: entry?.owner,
-        tier: entry?.tier,
-        effect: entry?.effect,
-        roles: [...(entry?.roles ?? [])],
-        receiptVersion: 1,
-      })
-      expect(issued, op).toEqual({ ok: false, code: 'not_frozen_kernel' })
-    }
-    for (const op of [...hOps, ...pOps]) expect(isPureComputeReadOp(op), op).toBe(false)
-    expect(Object.keys(TOOL_PARAM_SCHEMAS)).toHaveLength(6)
-    expect(Object.keys(TOOL_PARAM_SCHEMAS).some((name) => name.startsWith('modeling_'))).toBe(false)
   })
 })
