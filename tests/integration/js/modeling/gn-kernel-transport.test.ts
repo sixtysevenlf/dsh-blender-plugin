@@ -72,9 +72,9 @@ const P_OPS = MODELING_ACTION_DESCRIPTORS.filter(
 ).map((entry) => entry.op)
 const CREATION_OPS = P_OPS.filter((op) => op === CREATION_OP)
 const BOX_INDEX = MODELING_ACTION_DESCRIPTORS.findIndex((entry) => entry.op === CREATION_OP)
-const NEW_SCENE_OPS = MODELING_ACTION_DESCRIPTORS.filter(
+const NEW_SCENE_OPS: string[] = MODELING_ACTION_DESCRIPTORS.filter(
   (entry, index) => index > BOX_INDEX && entry.owner === 'P' && entry.tier === 'blender-session',
-).map((entry) => entry.op)
+).map((entry): string => entry.op)
 const BASE_OPS = P_OPS.filter(
   (op) =>
     !op.startsWith(GRAPH_PREFIX) &&

@@ -63,9 +63,8 @@ const P_OPS = MODELING_ACTION_DESCRIPTORS.filter(
   (entry) => entry.owner === 'P' && entry.tier === 'blender-session',
 ).map((entry) => entry.op)
 const BOX_INDEX = MODELING_ACTION_DESCRIPTORS.findIndex((entry) => entry.op === CREATION_OP)
-const NEW_SCENE_OPS = MODELING_ACTION_DESCRIPTORS.filter(
-  (entry, index) =>
-    index > BOX_INDEX && entry.owner === 'P' && entry.tier === 'blender-session',
+const NEW_SCENE_OPS: string[] = MODELING_ACTION_DESCRIPTORS.filter(
+  (entry, index) => index > BOX_INDEX && entry.owner === 'P' && entry.tier === 'blender-session',
 ).map((entry) => entry.op)
 const ORIGINAL_OPS = P_OPS.filter(
   (op) =>
@@ -666,7 +665,7 @@ describe('kernel transport readiness and registration', () => {
       'immediate/join.py',
       'adapters/mesh_fix.py',
       'adapters/sculpt.py',
-      '../modeling_providers.py',
+      '../kernel/kit.py',
     ]
     const migrationInstalled =
       migrationFiles.every((relative) => existsSync(path.resolve(domain, relative))) &&
@@ -675,7 +674,8 @@ describe('kernel transport readiness and registration', () => {
     const expectedRealOps = [
       ...P_OPS.filter(
         (op) =>
-          !NEW_SCENE_OPS.includes(op) && (op !== CREATION_OP || (creationFiles && creationDeclared)),
+          !NEW_SCENE_OPS.includes(op) &&
+          (op !== CREATION_OP || (creationFiles && creationDeclared)),
       ),
       ...(migrationInstalled ? NEW_SCENE_OPS : []),
     ]

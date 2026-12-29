@@ -614,7 +614,8 @@ describe('workflow selectors', () => {
         const env = envFor(target, [...kernel, slice])
         expect(pick(target, env)[index], name).toBe('candidate')
         for (const [otherIndex, [otherName]] of slices.entries()) {
-          if (otherIndex !== index) expect(pick(target, env)[otherIndex], name + '/' + otherName).toBe('legacy')
+          if (otherIndex !== index)
+            expect(pick(target, env)[otherIndex], name + '/' + otherName).toBe('legacy')
         }
         expect(pick(target, env)[4], name + '/primitive').toBe('legacy')
         expect(pick(other, env)[index], name + '/other').toBe('legacy')
@@ -627,9 +628,14 @@ describe('workflow selectors', () => {
           expect(pick(target, partial)[index], name + '/' + omitted).toBe('legacy')
         }
         for (const extra of allSlices.filter((entry) => entry !== slice)) {
-          expect(pick(target, envFor(target, [...kernel, extra]))[index], name + '/' + extra).toBe('legacy')
+          expect(pick(target, envFor(target, [...kernel, extra]))[index], name + '/' + extra).toBe(
+            'legacy',
+          )
         }
-        expect(pick(target, envFor(target, [...kernel, slice], alpha1))[index], name + '/alpha1').toBe('legacy')
+        expect(
+          pick(target, envFor(target, [...kernel, slice], alpha1))[index],
+          name + '/alpha1',
+        ).toBe('legacy')
         for (const version of [
           '0.4.0-alpha.20',
           '0.4.0-alpha.3',
@@ -637,11 +643,15 @@ describe('workflow selectors', () => {
           '0.4.0',
           '0.4.0-alpha.2 ',
         ]) {
-          expect(pick(target, envFor(target, [...kernel, slice], version))[index], name + '/' + version).toBe(
-            'legacy',
-          )
+          expect(
+            pick(target, envFor(target, [...kernel, slice], version))[index],
+            name + '/' + version,
+          ).toBe('legacy')
         }
-        expect(pick(target, envFor(target, [...kernel, slice, '3.1']))[index], name + '/internal').toBe('legacy')
+        expect(
+          pick(target, envFor(target, [...kernel, slice, '3.1']))[index],
+          name + '/internal',
+        ).toBe('legacy')
       }
       for (const extra of [['5.10'], ['3.6', '3.7', '6.9']]) {
         expect(pick(target, envFor(target, [...kernel, ...extra]))).toEqual([
@@ -685,7 +695,9 @@ describe('workflow selectors', () => {
         ['6.7'],
         ['8.3'],
       ]) {
-        expect(select(target, envFor(target, [...required, ...extra])), extra.join(',')).toBe('candidate')
+        expect(select(target, envFor(target, [...required, ...extra])), extra.join(',')).toBe(
+          'candidate',
+        )
       }
       for (const only of [
         ['4.1', '4.2', '4.9', '4.10'],

@@ -70,7 +70,7 @@ const P_OPS = MODELING_ACTION_DESCRIPTORS.filter(
   (entry) => entry.owner === 'P' && entry.tier === 'blender-session',
 ).map((entry) => entry.op)
 const BOX_INDEX = MODELING_ACTION_DESCRIPTORS.findIndex((entry) => entry.op === CREATION_OP)
-const NEW_SCENE_OPS = MODELING_ACTION_DESCRIPTORS.filter(
+const NEW_SCENE_OPS: string[] = MODELING_ACTION_DESCRIPTORS.filter(
   (entry, index) => index > BOX_INDEX && entry.owner === 'P' && entry.tier === 'blender-session',
 ).map((entry) => entry.op)
 const ORIGINAL_OPS = P_OPS.filter(
