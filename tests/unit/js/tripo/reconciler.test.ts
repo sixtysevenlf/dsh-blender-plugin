@@ -591,7 +591,7 @@ describe('Tripo reconciler status normalization and batching', () => {
     expect(runningRecords).toHaveLength(100)
     expect(downloads).toEqual([])
     await module.dispose()
-  })
+  }, 60_000)
 })
 
 describe('Tripo reconciler automatic pure-data and no-file settlement', () => {

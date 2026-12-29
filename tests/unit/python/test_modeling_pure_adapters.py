@@ -40,9 +40,9 @@ RECEIPT_KEYS = {
     "failure",
 }
 FAILURE_KEYS = {"code", "scene_changed", "recovery"}
-LOFT_SPEC_HASH = "9c8bbf91fbc0c390b066f194b9e01565e6454b7fb58649664d70b3170edad799"
-SWEEP_SPEC_HASH = "235969e8e3b64d6803f3b2a1b7721cfd282c60cda4698d64908134a90b86fdfb"
-PATCH_SPEC_HASH = "1e588cec7bf60956769b69de3f097a2bda220c8128d90e1319e8d133cb409b72"
+LOFT_SPEC_HASH = "1376eac42c332ed8381faae4e818fdabdf4451acf9c5b0b803615e5d37e561e1"
+SWEEP_SPEC_HASH = "107db9851e1aa21bb2736b5cbb34ad11a363c2cdffe947d4ed5878f063fb39e0"
+PATCH_SPEC_HASH = "02111a9cafdf0a3d6fd279a66ba0bccff2994f08530fc265b618b751d97c3d31"
 SURFACE_GOLDEN = {
     "loft": {
         "hash": LOFT_SPEC_HASH,
@@ -142,14 +142,19 @@ DRAFT_RICH = {
 
 
 def _circle(count, radius):
-    return [[radius * math.cos(2.0 * math.pi * k / count), radius * math.sin(2.0 * math.pi * k / count)] for k in range(count)]
+    return [
+        [round(radius * math.cos(2.0 * math.pi * k / count), 6), round(radius * math.sin(2.0 * math.pi * k / count), 6)]
+        for k in range(count)
+    ]
 
 
 def _loft_spec():
     sections = []
     for k in range(8):
         t = k / 7.0
-        sections.append({"z_mm": 160.0 * t, "points_mm": _circle(24, 30.0 + 8.0 * math.sin(math.pi * t))})
+        sections.append(
+            {"z_mm": round(160.0 * t, 6), "points_mm": _circle(24, round(30.0 + 8.0 * math.sin(math.pi * t), 6))}
+        )
     return {
         "kind": "loft",
         "units": "mm",
@@ -165,7 +170,7 @@ def _sweep_spec():
     profile = []
     for k in range(24):
         angle = math.pi / 2.0 + 2.0 * math.pi * k / 24.0
-        profile.append([30.0 * math.cos(angle), 14.0 * math.sin(angle)])
+        profile.append([round(30.0 * math.cos(angle), 6), round(14.0 * math.sin(angle), 6)])
     return {
         "kind": "sweep",
         "units": "mm",
@@ -187,7 +192,7 @@ def _patch_spec():
         for j in range(4):
             y = -40.0 + 80.0 * j / 3.0
             z = 55.0 - 20.0 * (x / 40.0) ** 2 - 15.0 * (y / 40.0) ** 2
-            row.append([x, y, z])
+            row.append([round(x, 6), round(y, 6), round(z, 6)])
         grid.append(row)
     return {
         "kind": "patch",
@@ -414,7 +419,9 @@ def test_surface_rejects_invalid_specs_and_untrusted_input(booted_runtime):
     def boom(_spec):
         raise ValueError("boom")
 
-    broken = surface.dispatch(surface.OP_SPEC_NORMALIZE, {"spec": _loft_spec()}, trusted={"surface_spec_normalize": boom})
+    broken = surface.dispatch(
+        surface.OP_SPEC_NORMALIZE, {"spec": _loft_spec()}, trusted={"surface_spec_normalize": boom}
+    )
     _assert_pure_receipt(broken, surface.OP_SPEC_NORMALIZE, success=False)
     assert broken["failure"]["code"] == "unsupported"
     wrong_shape = surface.dispatch(surface.OP_MESH_DATA, {"spec": _loft_spec()}, trusted=trusted)
@@ -522,7 +529,9 @@ def test_shape_plan_and_draft_match_legacy_outputs(booted_runtime):
     assert furniture["fidelity"] == "draft" and furniture["revisable"] is True
     assert sorted(furniture["tables"]) == ["T1_object", "T2_parts", "T3_form", "T4_features"]
     assert len(furniture["rules"]) == 3 and len(furniture["forbidden_ops_this_stage"]) == 9
-    assert [len(furniture["enums"][key]) for key in ("size_class", "form_class", "feature_kind", "role", "confidence")] == [
+    assert [
+        len(furniture["enums"][key]) for key in ("size_class", "form_class", "feature_kind", "role", "confidence")
+    ] == [
         6,
         7,
         6,
@@ -659,7 +668,6 @@ def test_surface_validation_errors_preserve_legacy_list(booted_runtime):
         assert result["errors"] == old_errors
 
 
-
 def test_geometry_surface_and_shapegen_import_without_bpy():
     code = "\n".join(
         [
@@ -685,7 +693,9 @@ def test_geometry_surface_and_shapegen_import_without_bpy():
             "                  'bpy_loaded': 'bpy' in sys.modules, 'bmesh_loaded': 'bmesh' in sys.modules}))",
         ]
     )
-    done = subprocess.run([sys.executable, "-I", "-B", "-c", code], cwd=str(ROOT), capture_output=True, text=True, encoding="utf-8")
+    done = subprocess.run(
+        [sys.executable, "-I", "-B", "-c", code], cwd=str(ROOT), capture_output=True, text=True, encoding="utf-8"
+    )
     assert done.returncode == 0, done.stderr
     payload = json.loads(done.stdout.strip().splitlines()[-1])
     assert payload["plan_ok"] is True
@@ -717,7 +727,9 @@ def test_pure_modeling_module_is_dependency_lazy_and_fails_closed_without_numpy(
             "                  'surface_detail': surface.get('detail', ''), 'bpy_loaded': 'bpy' in sys.modules}))",
         ]
     )
-    done = subprocess.run([sys.executable, "-I", "-B", "-c", code], cwd=str(ROOT), capture_output=True, text=True, encoding="utf-8")
+    done = subprocess.run(
+        [sys.executable, "-I", "-B", "-c", code], cwd=str(ROOT), capture_output=True, text=True, encoding="utf-8"
+    )
     assert done.returncode == 0, done.stderr
     payload = json.loads(done.stdout.strip().splitlines()[-1])
     assert payload["after_import"] == []
