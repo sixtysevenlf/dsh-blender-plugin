@@ -219,6 +219,11 @@
   - Out: 不修改实际版本、文档或发布检查器，不删除任何原始文档或反例，不新增跳过、重试、排除或白名单。
   - Verify: node node_modules/vitest/vitest.mjs run tests/integration/js/contract/release-consistency.test.ts 和 node scripts/checks/release-consistency.mjs 退出 0。原有 8 个上下文逐个唯一命中，单项版本被改成 2.1.0 后仍逐个失败，段落平移时仍检查原句。
 
+- [ ] 1.44 消除迁移后仍声称基体不可用的用户和开发说明，恢复原有文档预算
+  - Scope: AGENTS.md、tests/README.md、docs/architecture.md、README.md、docs/zh/README.md、docs/操作教程.md、CHANGELOG.md、tests/unit/js/contract/agents-doc.test.ts
+  - Out: 仅同步建模和既有文档预算，不改安装动作、版本、资产库、DNN、已批准知识正文和生成的计数块；不放宽现有预算、版本断言、路由与权限约束。
+  - Verify: node node_modules/vitest/vitest.mjs run tests/unit/js/contract/agents-doc.test.ts tests/integration/js/contract/release-consistency.test.ts、node scripts/check-doc-paths.mjs --enforce、node scripts/gen.mjs --check 退出 0。中英文声明区分任务、真实场景与仅计算三类动作，真实运行证据与正式宿主验收分列，AGENTS 正文不超过 120 行、测试指南不超过 140 行。
+
 ## Workflow follow-up
 
 - 原变更 `rebuild-agent-modeling-workflow` 的 4.0、4.3 任务描述保持有效；原 4.0 此次仅由集成 owner 扩展 `scripts/gen/python-registry.mjs`、`tests/contract/modeling/contract-generation.test.ts`、`tests/fixtures/modeling/contract-generation.json`，严格验证 `contracts/source/python.json` 新的 `target.internalDomains=['modeling']`，不增加旧可寻址域，单独登记生成的 `INTERNAL_DOMAINS`，保留旧基线摘要 `06ae144` 并独立复算开发后完整空集摘要，禁止删掉任何原对照，只有此次内容影响的 Python registry 变化；原 4.3 写现有范围内的 `contracts/source/python.json`、注册表和 Python 包、测试、`pyproject.toml`，仍由集成 owner 统一生成。
