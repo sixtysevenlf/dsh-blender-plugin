@@ -12,8 +12,8 @@ ROOT = Path(__file__).resolve().parents[4]
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / "blender/python"))
 
-from dsh_blender_runtime.modeling import resources  # noqa: E402
-from dsh_blender_runtime.modeling.actions import batch  # noqa: E402
+from dsh_blender_runtime.modeling import resources
+from dsh_blender_runtime.modeling.actions import batch
 
 CALLER_ID = "agent-main-real-batch"
 ALLOWED_OPS = [

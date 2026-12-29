@@ -12,9 +12,9 @@ PACKAGE_ROOT = ROOT / "blender" / "python"
 if str(PACKAGE_ROOT) not in sys.path:
     sys.path.insert(0, str(PACKAGE_ROOT))
 
-from dsh_blender_runtime.modeling import resources  # noqa: E402
-from dsh_blender_runtime.modeling.actions import batch  # noqa: E402
-from dsh_blender_runtime.modeling.actions import dispatch as kernel_dispatch  # noqa: E402
+from dsh_blender_runtime.modeling import resources
+from dsh_blender_runtime.modeling.actions import batch
+from dsh_blender_runtime.modeling.actions import dispatch as kernel_dispatch
 
 CALLER = "agent-main-real"
 ALL_OPS = [
