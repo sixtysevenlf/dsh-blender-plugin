@@ -1014,6 +1014,159 @@ process.on('exit', () => {
     expect(Object.keys(payload.jobs[0].params.many).length).toBeLessThanOrEqual(100)
     expect(payload.jobs[0].params.longNote).toMatch(/…\[truncated \d+ chars\]/)
   })
+
+  it('resolves redaction and nested truncation paths against output array coordinates', () => {
+    const home = tempDir()
+    const out = path.join(tempDir(), 'output-coordinate-paths-out')
+    const jobs = Array.from({ length: 55 }, (_, i) => ({
+      id: `job-${i}`,
+      kind: 'headless',
+      state: i >= 50 ? 'completed' : 'failed',
+      params:
+        i >= 50
+          ? {
+              script: `PRIVATE_TAIL_SCRIPT_${i}_MARKER`,
+              longNote: 'x'.repeat(9000),
+              values: Array.from({ length: 60 }, (_, j) => `value-${j}`),
+            }
+          : { label: `old-${i}` },
+      createdAt: i,
+      updatedAt: i + 1,
+      logs: { stdout: '', stderr: '' },
+      events: [],
+    }))
+    const queueFile = path.join(home, 'queue', 'queue.json')
+    writeFile(queueFile, JSON.stringify({ schema: 2, jobs }, null, 2) + '\n')
+
+    const r = runCli(['collect', '--home', home, '--out', out, '--json'])
+    expect(r.status, r.stderr).toBe(0)
+    const manifest = JSON.parse(fs.readFileSync(path.join(out, 'manifest.json'), 'utf8')) as Record<
+      string,
+      any
+    >
+    const entry = (manifest.sources as Array<Record<string, any>>).find(
+      (source) => source.source === 'queue',
+    )!
+    const payload = JSON.parse(fs.readFileSync(path.join(out, entry.outputFile), 'utf8')) as Record<
+      string,
+      any
+    >
+    const resolvePath = (root: unknown, field: string): unknown => {
+      let current: any = root
+      for (const part of field.split('.')) current = current?.[part]
+      return current
+    }
+
+    expect(payload.jobs[0]).toMatch(/^…\[truncated 5 items\]$/)
+    expect(entry.truncatedFields).toContain('jobs')
+    expect(entry.redactedFields).toContain('jobs.46.params.script')
+    expect(entry.redactedFields).toContain('jobs.50.params.script')
+    expect(entry.redactedFields).not.toContain('jobs.45.params.script')
+    expect(entry.redactedFields).not.toContain('jobs.0.params.script')
+    for (const field of entry.redactedFields as string[]) {
+      expect(field, 'path must skip marker coordinate').not.toMatch(/^jobs\.0\./)
+      expect(resolvePath(payload, field), field).toBe('[REDACTED]')
+    }
+    for (const outputIndex of [46, 47, 48, 49, 50]) {
+      expect(entry.truncatedFields).toContain(`jobs.${outputIndex}.params.longNote`)
+      expect(entry.truncatedFields).toContain(`jobs.${outputIndex}.params.values`)
+      const longValue = resolvePath(payload, `jobs.${outputIndex}.params.longNote`)
+      expect(longValue, `jobs.${outputIndex}.params.longNote`).toMatch(/…\[truncated \d+ chars\]/)
+      const values = resolvePath(payload, `jobs.${outputIndex}.params.values`)
+      expect(Array.isArray(values), `jobs.${outputIndex}.params.values`).toBe(true)
+      expect(JSON.stringify(values), `jobs.${outputIndex}.params.values`).toMatch(
+        /…\[truncated 10 items\]/,
+      )
+    }
+    for (const field of entry.truncatedFields as string[]) {
+      if (field === 'jobs') continue
+      const value = resolvePath(payload, field)
+      expect(value, field).toBeDefined()
+      expect(JSON.stringify(value), field).toMatch(/…\[truncated /)
+    }
+    expect(fs.readFileSync(path.join(out, entry.outputFile), 'utf8')).not.toContain(
+      'PRIVATE_TAIL_SCRIPT_',
+    )
+  })
+
+  it('records source_payload_truncated reason for JSONL rows with upstream truncation flags', () => {
+    const home = tempDir()
+    const out = path.join(tempDir(), 'jsonl-source-reason-out')
+    const trajectoryFile = path.join(home, 'trajectory', 'blender_rt-20261229.jsonl')
+    writeJsonl(trajectoryFile, [
+      {
+        t: '2026-12-29T04:00:00.000Z',
+        route: 'plan',
+        op: 'render',
+        ok: true,
+        requestId: 'req-source-truncated',
+        args_head: 'a'.repeat(300),
+        args_truncated: true,
+        log_payload_truncated: true,
+        truncatedFields: ['args_head'],
+      },
+    ])
+
+    const r = runCli(['collect', '--home', home, '--out', out, '--json'])
+    expect(r.status, r.stderr).toBe(0)
+    const manifest = JSON.parse(fs.readFileSync(path.join(out, 'manifest.json'), 'utf8')) as Record<
+      string,
+      any
+    >
+    const entry = (manifest.sources as Array<Record<string, any>>).find(
+      (source) => source.source === 'trajectory',
+    )!
+    expect(entry.truncated).toBe(true)
+    expect(String(entry.truncatedReason)).toContain('source_payload_truncated')
+    expect(entry.truncatedFields).toContain('args_head')
+    expect(entry.originalBytes).toBe(fs.statSync(trajectoryFile).size)
+    expect(entry.bytesIncluded).toBe(fs.statSync(path.join(out, entry.outputFile)).size)
+    const outLine = JSON.parse(
+      fs.readFileSync(path.join(out, entry.outputFile), 'utf8').trim().split('\n')[0],
+    ) as Record<string, any>
+    expect(outLine.log_payload_truncated).toBe(true)
+    expect(outLine.truncatedFields).toContain('args_head')
+    expect(String(outLine.args_head)).toHaveLength(300)
+  })
+
+  it('records event_budget reason when enforceEventBudget trims a JSONL row', () => {
+    const home = tempDir()
+    const out = path.join(tempDir(), 'jsonl-event-budget-out')
+    const trajectoryFile = path.join(home, 'trajectory', 'blender_rt-20261229.jsonl')
+    const largeFields: Record<string, string> = {}
+    for (let i = 0; i < 40; i++)
+      largeFields[`field${i}`] = String(i).padStart(2, '0') + 'b'.repeat(1200)
+    writeJsonl(trajectoryFile, [
+      {
+        t: '2026-12-29T04:00:01.000Z',
+        route: 'plan',
+        op: 'render',
+        ok: true,
+        requestId: 'req-event-budget',
+        ...largeFields,
+      },
+    ])
+
+    const r = runCli(['collect', '--home', home, '--out', out, '--json'])
+    expect(r.status, r.stderr).toBe(0)
+    const manifest = JSON.parse(fs.readFileSync(path.join(out, 'manifest.json'), 'utf8')) as Record<
+      string,
+      any
+    >
+    const entry = (manifest.sources as Array<Record<string, any>>).find(
+      (source) => source.source === 'trajectory',
+    )!
+    expect(entry.truncated).toBe(true)
+    expect(String(entry.truncatedReason)).toContain('event_budget')
+    expect(Array.isArray(entry.truncatedFields)).toBe(true)
+    expect((entry.truncatedFields as string[]).length).toBeGreaterThan(0)
+    const outputText = fs.readFileSync(path.join(out, entry.outputFile), 'utf8').trim()
+    expect(Buffer.byteLength(outputText, 'utf8')).toBeLessThanOrEqual(32768)
+    const outLine = JSON.parse(outputText.split('\n')[0]) as Record<string, any>
+    expect(outLine.log_payload_truncated).toBe(true)
+    expect(Array.isArray(outLine.truncatedFields)).toBe(true)
+    expect((outLine.truncatedFields as string[]).length).toBeGreaterThan(0)
+  })
 })
 
 function pathToFileURLForImport(file: string): string {
