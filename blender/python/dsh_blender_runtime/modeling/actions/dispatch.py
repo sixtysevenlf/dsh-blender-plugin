@@ -37,6 +37,32 @@ IMPLEMENTED_ACTIONS = (
     "modeling_gn_value",
     "modeling_evaluate",
     "modeling_box_create",
+    "modeling_effect_list",
+    "modeling_effect_add",
+    "modeling_effect_set",
+    "modeling_effect_move",
+    "modeling_effect_enable",
+    "modeling_effect_remove",
+    "modeling_effect_bake",
+    "modeling_cylinder_create",
+    "modeling_prism_create",
+    "modeling_loft_create",
+    "modeling_stack_create",
+    "modeling_boolean_cut",
+    "modeling_hole_cut",
+    "modeling_slots_cut",
+    "modeling_bevel_bake",
+    "modeling_shade_auto",
+    "modeling_shade_flat",
+    "modeling_normals_recalc",
+    "modeling_mirror_create",
+    "modeling_array_create",
+    "modeling_join_world_space",
+    "modeling_mesh_repair",
+    "modeling_mesh_decimate",
+    "modeling_sculpt_remesh",
+    "modeling_sculpt_multires",
+    "modeling_sculpt_displace",
 )
 EXPECTED_EFFECTS = {
     "modeling_observe": "read",
@@ -61,6 +87,32 @@ EXPECTED_EFFECTS = {
     "modeling_gn_value": "write",
     "modeling_evaluate": "read",
     "modeling_box_create": "write",
+    "modeling_effect_list": "read",
+    "modeling_effect_add": "write",
+    "modeling_effect_set": "write",
+    "modeling_effect_move": "write",
+    "modeling_effect_enable": "write",
+    "modeling_effect_remove": "write",
+    "modeling_effect_bake": "write",
+    "modeling_cylinder_create": "write",
+    "modeling_prism_create": "write",
+    "modeling_loft_create": "write",
+    "modeling_stack_create": "write",
+    "modeling_boolean_cut": "write",
+    "modeling_hole_cut": "write",
+    "modeling_slots_cut": "write",
+    "modeling_bevel_bake": "write",
+    "modeling_shade_auto": "write",
+    "modeling_shade_flat": "write",
+    "modeling_normals_recalc": "write",
+    "modeling_mirror_create": "write",
+    "modeling_array_create": "write",
+    "modeling_join_world_space": "write",
+    "modeling_mesh_repair": "write",
+    "modeling_mesh_decimate": "write",
+    "modeling_sculpt_remesh": "write",
+    "modeling_sculpt_multires": "write",
+    "modeling_sculpt_displace": "write",
 }
 _WRITE_ACTIONS = frozenset(op for op, effect in EXPECTED_EFFECTS.items() if effect == "write")
 _CONTEXT_KEYS = frozenset(("caller", "session", "scope"))
@@ -615,6 +667,36 @@ def _execute_primitive(op, value, trusted):
     return _json_safe(out)
 
 
+def _execute_migrated(op, value, trusted, effect):
+    from . import migration
+    try:
+        result = migration.execute(op, value, trusted)
+        if not isinstance(result, dict) or not isinstance(result.get("ok"), bool):
+            raise ValueError("invalid action result")
+        out = dict(result)
+        if result["ok"] is False:
+            failure = result.get("failure")
+            if not isinstance(failure, dict) or failure.get("recovery") not in (
+                "rejected_before_write", "compensated", "needs_recovery"
+            ):
+                raise ValueError("invalid recovery result")
+            out["failure"] = dict(failure, code=_declared_failure_code(op, failure.get("code")))
+        elif result.get("complete") is not True or result.get("committed") is not (effect == "write"):
+            raise ValueError("incomplete action")
+        out["observations"] = [_normalize_operator_observation(item) for item in result.get("observations", [])]
+        return _json_safe(out)
+    except migration.RejectedBeforeExecution as error:
+        return _failure_result(op, error.code)
+    except Exception:
+        if effect == "read":
+            return _failure_result(op, "unsupported")
+        return _failure_result(op, "modeling_recovery_required", extra={
+            "failure": {
+                "code": "modeling_recovery_required", "scene_changed": "unknown", "recovery": "needs_recovery",
+            },
+        })
+
+
 def execute(op, value):
     """Execute one generated P modeling action under the active bound call."""
     binding = _CURRENT.get()
@@ -653,5 +735,5 @@ def execute(op, value):
     if op == "modeling_box_create":
         return _execute_primitive(op, value, trusted)
     if op not in modifier_stack.P_ACTION_HANDLERS:
-        return _failure_result(op, "unsupported", detail="modeling action is not implemented")
+        return _execute_migrated(op, value, trusted, declared["effect"])
     return _execute_modifier(op, value, trusted, declared, declared["effect"])
