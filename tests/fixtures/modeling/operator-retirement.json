@@ -20047,7 +20047,7 @@
         "blender/python/dsh_blender_runtime/modeling/recipes/__init__.py": "e8f78d34bf9bc3a6585e51a75129405fcc7c7d8647110475595c89ca23cad44a",
         "tests/integration/blender/modeling/first_party_recipes.py": "a128121899d75db8f8d16eb67e65e75dcf3476e24a763114bf88900dc83c7627",
         "tests/unit/python/test_modeling_no_private_bypass.py": "879cdf0bc94ac92f5629fa134b28012b1a0262b6e9461fa68b2fe454f57fedc3",
-        "src/plugin.ts": "63567c9f9dbdf0c8ce7e885d6fc0fad8e44e5dc2a786e0012600cba5b607462f",
+        "src/plugin.ts": "29871ad8bd0303eef71018b284a031891ae7eb7697586f17dbc845d8f46a76ff",
         "src/modeling/operators/discovery.ts": "51bf473d03ac8d6729671096596f3669967b80af31bed4758e90da5b90d8d1e8",
         "src/modeling/operators/recipe-transport.ts": "0530824b1bdb0186694a3c14a1a67c825c6879b631c1045a0d1b1b75a9bc3419",
         "src/tools/op/execute.ts": "5b125f31365ca635954418e6bc0bffdc40a66aad57342d400770cd243ebf4c4b",
