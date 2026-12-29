@@ -84,6 +84,12 @@ def _validate_target(args):
     return ref
 
 
+def _validate_persistence(value, required):
+    if value != required:
+        _invalid("persistence must be " + required, persistence=value)
+    return required
+
+
 def _validate_voxel_size(value):
     if isinstance(value, str):
         if value.lower() != "auto":
@@ -98,8 +104,9 @@ def _validate_voxel_size(value):
 
 
 def _validate_remesh(args):
-    _check_keys(args, ("target",), ("mode", "voxel_size", "max_cells", "octree_depth"))
+    _check_keys(args, ("target", "persistence"), ("mode", "voxel_size", "max_cells", "octree_depth"))
     target = _validate_target(args)
+    persistence = _validate_persistence(args.get("persistence"), SCULPT_PERSISTENCE[SCULPT_REMESH])
     mode = args.get("mode", "voxel")
     if not isinstance(mode, str) or mode.lower() not in _REMESH_MODES:
         _invalid("mode must be voxel, sharp, smooth or blocks")
@@ -111,22 +118,29 @@ def _validate_remesh(args):
         max_cells = args.get("max_cells")
         if max_cells is not None and not _is_int(max_cells, _MAX_CELLS_MIN, _MAX_CELLS_MAX):
             _invalid("max_cells must be an integer between 1000 and 2000000000")
-        return {"target": target, "mode": mode, "voxel_size": voxel_size, "max_cells": max_cells, "octree_depth": None}
+        return {
+            "target": target, "persistence": persistence, "mode": mode,
+            "voxel_size": voxel_size, "max_cells": max_cells, "octree_depth": None,
+        }
     if "voxel_size" in args or "max_cells" in args:
         _invalid("voxel_size and max_cells are only valid for voxel remesh")
     octree_depth = args.get("octree_depth", 6)
     if not _is_int(octree_depth, _OCTREE_MIN, _OCTREE_MAX):
         _invalid("octree_depth must be an integer between 1 and 12")
-    return {"target": target, "mode": mode, "voxel_size": None, "max_cells": None, "octree_depth": octree_depth}
+    return {
+        "target": target, "persistence": persistence, "mode": mode,
+        "voxel_size": None, "max_cells": None, "octree_depth": octree_depth,
+    }
 
 
 def _validate_multires(args):
-    _check_keys(args, ("target", "levels"))
+    _check_keys(args, ("target", "levels", "persistence"))
     target = _validate_target(args)
+    persistence = _validate_persistence(args.get("persistence"), SCULPT_PERSISTENCE[SCULPT_MULTIRES])
     levels = args.get("levels")
     if not _is_int(levels, _LEVELS_MIN, _LEVELS_MAX):
         _invalid("levels must be an integer between 1 and 6")
-    return {"target": target, "levels": levels}
+    return {"target": target, "persistence": persistence, "levels": levels}
 
 
 def _validate_points(points):
@@ -189,8 +203,9 @@ def _validate_stroke(stroke):
 
 
 def _validate_displace(args):
-    _check_keys(args, ("target", "strokes"), ("use_mask",))
+    _check_keys(args, ("target", "strokes", "persistence"), ("use_mask",))
     target = _validate_target(args)
+    persistence = _validate_persistence(args.get("persistence"), SCULPT_PERSISTENCE[SCULPT_DISPLACE])
     use_mask = args.get("use_mask", True)
     if not isinstance(use_mask, bool):
         _invalid("use_mask must be a boolean")
@@ -198,7 +213,7 @@ def _validate_displace(args):
     if not isinstance(raw_strokes, list) or not raw_strokes:
         _invalid("strokes must be a non-empty list")
     strokes = [_validate_stroke(stroke) for stroke in raw_strokes]
-    return {"target": target, "use_mask": use_mask, "strokes": strokes}
+    return {"target": target, "persistence": persistence, "use_mask": use_mask, "strokes": strokes}
 
 
 def validate_sculpt_args(op, args):

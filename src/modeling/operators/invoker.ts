@@ -6,13 +6,17 @@
 import {
   creationFactsFromArgs,
   deepFreeze,
+  isCopyOp,
   isCreationOp,
+  isExtendedCreationOp,
+  isJoinOp,
   validateArguments,
   isPlainRecord,
   policyFor,
   resolveRegistered,
   type RegisteredOperator,
 } from './registry.js'
+import { joinTargetRefs, migrationScopeError, nestedEffectCutter, primitiveCreationFactsFromArgs } from './migration-input.js'
 import {
   classifyOutcome,
   handlerFailureReceipt,
@@ -135,7 +139,9 @@ function snapshotJson(value: unknown, stack = new Set<object>(), depth = 0): Sna
   if (value === null || typeof value === 'boolean' || typeof value === 'string')
     return { ok: true, value }
   if (typeof value === 'number')
-    return Number.isFinite(value) && !Object.is(value, -0) ? { ok: true, value } : { ok: false }
+    return Number.isFinite(value) && !Object.is(value, -0) && Math.abs(value) <= Number.MAX_SAFE_INTEGER
+      ? { ok: true, value }
+      : { ok: false }
   if (typeof value !== 'object' || stack.has(value)) return { ok: false }
   stack.add(value)
   try {
@@ -274,19 +280,24 @@ function parseReadTargets(args: JsonRecord): OperatorResourceRef[] {
   const target = readResourceRef(args.target)
   return target ? [target] : []
 }
-function analyzeRequest(args: JsonRecord): OperatorRequestFacts {
+function analyzeRequest(op: string, args: JsonRecord): OperatorRequestFacts {
   const target = readResourceRef(args.target)
   const taskId = typeof args.task_id === 'string' ? args.task_id : null
   const version = typeof args.acceptance_version === 'number' ? args.acceptance_version : null
+  const orderedTargets = isJoinOp(op) ? joinTargetRefs(args) : []
+  const nestedCutter = op === 'modeling_effect_add' ? nestedEffectCutter(args) : null
   const write: OperatorWriteRequest = {
-    primary: target,
+    primary: isJoinOp(op) ? orderedTargets[0] ?? null : target,
     modifier: readResourceRef(args.modifier),
-    cutter: readResourceRef(args.cutter),
+    cutter: readResourceRef(args.cutter) ?? nestedCutter,
     consuming: args.consume_cutter === true,
     persistence: args.persistence,
     taskId,
     acceptanceVersion: version,
     revises: taskId !== null && isPlainRecord(args.requirements),
+    orderedTargets,
+    consumesSources: args.consume_sources === true,
+    copySource: isCopyOp(op) ? target : null,
   }
   const read: OperatorReadRequest = {
     targets: parseReadTargets(args),
@@ -309,22 +320,21 @@ function checkWriteScope(
 ): string | null {
   const scope = context.scope
   if (!scope) return 'scope_forbidden'
-  if (isCreationOp(descriptor.op)) {
+  const op = descriptor.op
+  if (isCreationOp(op)) {
     if (scope.kind !== 'exclusive') return 'scope_forbidden'
     if (request.persistence !== 'bake') return 'invalid_params'
-    if (request.primary || request.modifier || request.cutter || request.consuming) {
-      return 'invalid_params'
-    }
+    if (request.primary || request.modifier || request.cutter || request.consuming) return 'invalid_params'
     return null
   }
+  const migration = migrationScopeError(op, request, scope)
+  if (migration !== undefined) return migration
   const ids = writeScopeResourceIds(request)
-  if (scope.kind === 'resources' && !ids.every((id) => scope.resources.includes(id)))
-    return 'scope_forbidden'
+  if (scope.kind === 'resources' && !ids.every((id) => scope.resources.includes(id))) return 'scope_forbidden'
   if (!request.consuming) return null
-  const rule = policyFor(descriptor.op)?.requiresWhenConsuming
+  const rule = policyFor(op)?.requiresWhenConsuming
   if (!isPlainRecord(rule)) return null
-  if (typeof rule.persistence === 'string' && request.persistence !== rule.persistence)
-    return 'invalid_params'
+  if (typeof rule.persistence === 'string' && request.persistence !== rule.persistence) return 'invalid_params'
   if (rule.requiresCheckpoint === true && !validCheckpoint(context.checkpoint)) return 'unsupported'
   return null
 }
@@ -336,6 +346,10 @@ function checkAccess(
   request: OperatorRequestFacts,
   context: OperatorTrustedContext,
 ): string | null {
+  if (descriptor.tier === 'pure-compute') {
+    if (descriptor.effect !== 'read') return 'unsupported'
+    return null
+  }
   if (descriptor.tier !== 'blender-session') return null
   const session = context.session
   if (!session) return 'session_required'
@@ -517,7 +531,11 @@ async function dispatch(
   if (!validateArguments(opName, argsSnap)) return rejectedReceipt(opName, 'invalid_params')
   const creation = isCreationOp(opName) ? creationFactsFromArgs(argsSnap) : null
   if (isCreationOp(opName) && !creation) return rejectedReceipt(opName, 'invalid_params')
-  const request = analyzeRequest(argsSnap)
+  const primitiveCreation = isExtendedCreationOp(opName)
+    ? primitiveCreationFactsFromArgs(opName, argsSnap)
+    : null
+  if (isExtendedCreationOp(opName) && !primitiveCreation) return rejectedReceipt(opName, 'invalid_params')
+  const request = analyzeRequest(opName, argsSnap)
   const accessError = checkAccess(entry.descriptor, request, contextSnap)
   if (accessError) return rejectedReceipt(opName, accessError)
   const sidecar = buildInvocationSidecar(options, contextSnap.decision)
@@ -561,6 +579,7 @@ async function dispatch(
       context: activeContext,
       domain,
       creation,
+      primitiveCreation,
     })
   } finally {
     if (lease) lease.release()

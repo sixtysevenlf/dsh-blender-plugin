@@ -7,6 +7,7 @@ from .build import surface_mesh_data
 from .objects import _SpecError, _bbox_mm, _faces_to_tris, _object_eval_mesh
 def _resolve_source(src):
     """spec(dict) 或 mesh 对象名 → 分析上下文 {verts_mm, tris, faces, spec, source}；坏输入抛异常。"""
+    import bpy
     mmu = max(_mmu(), 1e-12)
     if isinstance(src, dict) and "kind" not in src and src.get("object"):
         src = str(src.get("object"))
@@ -504,6 +505,7 @@ def surface_validate(spec_or_object=None, continuity=True, curvature=True, self_
             return _r
 # ────────────────────────────── M4：selftest / help / 注册 ──────────────────────────────
 def _cleanup_objects(names):
+    import bpy
     removed = []
     for nm in list(names or []):
         ob = bpy.data.objects.get(str(nm))
@@ -530,6 +532,7 @@ def _circle_pts(n, rx, ry=None, cx=0.0, cy=0.0):
 
 
 def _meshes_equal(ob_a, ob_b, n=64):
+    import bpy
     if not ob_a or not ob_b:
         return False, _legacy_error("object_missing", a=ob_a, b=ob_b)
     a, b = bpy.data.objects.get(str(ob_a)), bpy.data.objects.get(str(ob_b))

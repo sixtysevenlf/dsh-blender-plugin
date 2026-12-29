@@ -86,6 +86,96 @@ const primitiveSignatures: Record<string, string> = {
     'length_mm:length_mm width_mm:length_mm height_mm:length_mm x_mm?:gn_number y_mm?:gn_number z_mm?:gn_number name?:text persistence:persistence',
 }
 
+const effectSignatures: Record<string, string> = {
+  effect_list: 'target:resource',
+  effect_add:
+    'target:resource effect:effect_kind parameters:effect_options persistence:persistence',
+  effect_set: 'target:resource modifier:resource parameters:effect_options',
+  effect_move: 'target:resource modifier:resource index:index',
+  effect_enable: 'target:resource modifier:resource enabled:bool',
+  effect_remove: 'target:resource modifier:resource',
+  effect_bake: 'target:resource modifier:resource persistence:persistence',
+}
+
+const immediateSignatures: Record<string, string> = {
+  cylinder_create:
+    'p0_mm:point_data p1_mm:point_data radius_mm:length_mm radius2_mm?:gn_number segments?:segments name?:text persistence:persistence',
+  prism_create:
+    'profile_mm:profile_data axis:upper_axis a0_mm:gn_number a1_mm:gn_number name?:text persistence:persistence',
+  loft_create: 'rings_mm:rings_data cap?:bool name?:text persistence:persistence',
+  stack_create:
+    'sections_mm:sections_data axis?:upper_axis cap?:bool name?:text persistence:persistence',
+  boolean_cut:
+    'target:resource cutter:resource operation?:boolean_operation solver?:solver_mode persistence:persistence',
+  hole_cut: 'target:resource holes_mm:holes_data persistence:persistence',
+  slots_cut: 'target:resource slots_mm:slots_data persistence:persistence',
+  bevel_bake:
+    'target:resource width_mm:length_mm segments?:segments angle_deg?:angle_deg persistence:persistence',
+  shade_auto: 'target:resource angle_deg?:angle_deg persistence:persistence',
+  shade_flat: 'target:resource persistence:persistence',
+  normals_recalc: 'target:resource persistence:persistence',
+  mirror_create: 'target:resource axis?:upper_axis name?:text persistence:persistence',
+  array_create:
+    'target:resource count:segments offset_mm:point_data name?:text persistence:persistence',
+}
+
+const joinSignatures: Record<string, string> = {
+  join_world_space: 'targets:join_targets name?:text consume_sources:bool persistence:persistence',
+}
+
+const meshSignatures: Record<string, string> = {
+  mesh_repair:
+    'target:resource actions?:repair_list merge_threshold?:gn_number eps_area?:gn_number max_hole_edges?:index persistence:persistence',
+  mesh_decimate:
+    'target:resource ratio?:gn_number target_tris?:segments mode?:decimate_mode persistence:persistence',
+}
+
+const sculptSignatures: Record<string, string> = {
+  sculpt_remesh:
+    'target:resource mode?:remesh_mode voxel_size?:gn_number max_cells?:segments octree_depth?:index persistence:persistence',
+  sculpt_multires: 'target:resource levels:segments persistence:persistence',
+  sculpt_displace: 'target:resource strokes:sculpt_strokes use_mask?:bool persistence:persistence',
+}
+
+const surfaceSignatures: Record<string, string> = {
+  surface_spec_normalize: 'spec:formula_input',
+  surface_mesh_data: 'spec:formula_input',
+}
+
+const shapeSignatures: Record<string, string> = {
+  shape_plan: 'object_class?:text family?:text',
+  shape_draft: 'object_class?:text hint?:text',
+  shape_draft_check: 'record:formula_input',
+  shape_help: '',
+}
+
+const appendedSignatures = [
+  ...Object.keys(effectSignatures),
+  ...Object.keys(immediateSignatures),
+  ...Object.keys(joinSignatures),
+  ...Object.keys(meshSignatures),
+  ...Object.keys(sculptSignatures),
+  ...Object.keys(surfaceSignatures),
+  ...Object.keys(shapeSignatures),
+]
+
+const appendedSignatureTables: Record<string, string>[] = [
+  effectSignatures,
+  immediateSignatures,
+  joinSignatures,
+  meshSignatures,
+  sculptSignatures,
+  surfaceSignatures,
+  shapeSignatures,
+]
+
+function expectedAppendedSignature(key: string): string[] {
+  for (const table of appendedSignatureTables) {
+    if (Object.hasOwn(table, key)) return table[key] === '' ? [] : table[key].split(' ')
+  }
+  throw new Error('missing appended signature: ' + key)
+}
+
 const boxCreateErrors = [
   'invalid_params',
   'caller_identity_required',
@@ -135,6 +225,17 @@ function inspectActionErrors(key: string, actual: string[]) {
       if (key === 'gn_default') expected.push('input_is_linked', 'out_of_range')
       if (['gn_expose', 'gn_value'].includes(key)) expected.push('out_of_range')
     }
+  } else if (key.startsWith('surface_') || key.startsWith('shape_')) {
+    expected.push('unsupported')
+  } else if (key.startsWith('effect_')) {
+    expected.push(
+      ...inheritedErrors.slice(4),
+      'modeling_resource_missing',
+      'modeling_revision_conflict',
+    )
+    if (key !== 'effect_list') expected.push('scope_conflict', 'modeling_recovery_required')
+    if (['effect_add', 'effect_move', 'effect_bake'].includes(key))
+      expected.push('modeling_invalid_order')
   } else if (key === 'evaluate') {
     expected.push(
       ...inheritedErrors.slice(4),
@@ -199,12 +300,209 @@ function inspectTaskTypes(types: Row) {
   assert.deepEqual(types.gn_direction, ['INPUT', 'OUTPUT'])
 }
 
+const knownScalarTypes = new Set([
+  'nonempty ASCII opaque identifier, [a-zA-Z0-9._:-]+',
+  'nonempty Unicode text',
+  'boolean only',
+  'integer >= 0',
+  'positive safe integer, exact last observed revision',
+  'finite number > 0, millimetres',
+  'finite number in [0,180], degrees',
+  'positive integer, additionally limited by runtime descriptor',
+  'lowercase hex SHA-256',
+  'finite number',
+  'nonnegative finite number',
+  'uuid',
+  'array of budget, may be empty; no inferred hard caps',
+  'nonempty ordered list of distinct resource references',
+  'nonempty resource references',
+  'nonempty set of evidence identifiers',
+])
+
+function inspectExtendedTypes(types: Row) {
+  assert.deepEqual(types.effect_kind, [
+    'bevel',
+    'boolean',
+    'subdivision_surface',
+    'solidify',
+    'mirror',
+    'array',
+  ])
+  assert.deepEqual(types.subdivision_type, ['catmull_clark', 'simple'])
+  assert.deepEqual(types.lower_axis, ['x', 'y', 'z'])
+  assert.deepEqual(types.upper_axis, ['X', 'Y', 'Z'])
+  assert.deepEqual(types.effect_axes, {
+    $array: 'lower_axis',
+    minItems: 1,
+    maxItems: 3,
+    uniqueItems: true,
+  })
+  assert.deepEqual(types.pair_data, { $array: 'gn_number', minItems: 2, maxItems: 2 })
+  assert.deepEqual(types.point_data, { $array: 'gn_number', minItems: 3, maxItems: 3 })
+  assert.deepEqual(types.profile_data, { $array: 'pair_data', minItems: 3, maxItems: 4096 })
+  assert.deepEqual(types.ring_data, { $array: 'point_data', minItems: 3, maxItems: 4096 })
+  assert.deepEqual(types.rings_data, { $array: 'ring_data', minItems: 2, maxItems: 512 })
+  assert.deepEqual(types.section_data, { at: 'gn_number', points: 'profile_data' })
+  assert.deepEqual(types.sections_data, { $array: 'section_data', minItems: 2, maxItems: 512 })
+  assert.deepEqual(types.hole_item, {
+    center: 'point_data',
+    axis: 'upper_axis',
+    r: 'length_mm',
+    length: 'length_mm',
+  })
+  assert.deepEqual(types.holes_data, { $array: 'hole_item', minItems: 1, maxItems: 256 })
+  assert.deepEqual(types.slot_data, { $array: 'pair_data', minItems: 3, maxItems: 3 })
+  assert.deepEqual(types.slots_data, { $array: 'slot_data', minItems: 1, maxItems: 256 })
+  assert.deepEqual(types.solver_mode, ['exact', 'fast'])
+  assert.deepEqual(types.join_targets, {
+    $array: 'resource',
+    minItems: 2,
+    maxItems: 256,
+    uniqueItems: true,
+  })
+  assert.deepEqual(types.repair_action, [
+    'merge_doubles',
+    'dissolve_degenerate',
+    'delete_loose',
+    'recalc_normals',
+    'fill_holes',
+  ])
+  assert.deepEqual(types.repair_list, {
+    $array: 'repair_action',
+    minItems: 1,
+    maxItems: 5,
+    uniqueItems: true,
+  })
+  assert.deepEqual(types.decimate_mode, ['COLLAPSE', 'UNSUBDIV', 'DISSOLVE'])
+  assert.deepEqual(types.remesh_mode, ['voxel', 'sharp', 'smooth', 'blocks'])
+  assert.deepEqual(types.brush_kind, ['draw', 'inflate', 'pinch', 'flatten', 'smooth', 'crease'])
+  assert.deepEqual(types.brush_falloff, ['smooth', 'linear', 'sphere', 'constant', 'sharp'])
+  assert.deepEqual(types.stroke_points, { $array: 'point_data', minItems: 1, maxItems: 64 })
+  assert.deepEqual(types.stroke_symmetry, {
+    $array: 'lower_axis',
+    minItems: 0,
+    maxItems: 3,
+    uniqueItems: true,
+  })
+  assert.deepEqual(types.effect_options, {
+    $fields: {
+      width_mm: 'length_mm',
+      segments: 'segments',
+      angle_deg: 'angle_deg',
+      operation: 'boolean_operation',
+      cutter: 'resource',
+      levels: 'index',
+      render_levels: 'index',
+      subdivision_type: 'subdivision_type',
+      thickness_mm: 'length_mm',
+      offset: 'gn_number',
+      use_even_offset: 'bool',
+      use_rim: 'bool',
+      axes: 'effect_axes',
+      use_clip: 'bool',
+      use_mirror_merge: 'bool',
+      merge_threshold_mm: 'length_mm',
+      count: 'segments',
+      use_relative_offset: 'bool',
+      relative_offset: 'point_data',
+      use_constant_offset: 'bool',
+      constant_offset_mm: 'point_data',
+      use_merge_vertices: 'bool',
+    },
+    required: [],
+  })
+  assert.deepEqual(types.sculpt_stroke, {
+    $fields: {
+      brush: 'brush_kind',
+      points: 'stroke_points',
+      radius: 'gn_number',
+      strength: 'gn_number',
+      falloff: 'brush_falloff',
+      symmetry: 'stroke_symmetry',
+      invert: 'bool',
+    },
+    required: ['points', 'radius'],
+  })
+  assert.deepEqual(types.sculpt_strokes, {
+    $array: 'sculpt_stroke',
+    minItems: 1,
+    maxItems: 64,
+  })
+  assert.equal(types.formula_input, 'bounded data object')
+  let bounded = 0
+  for (const [name, definition] of Object.entries(types)) {
+    if (typeof definition === 'string') {
+      if (definition === 'bounded data object') {
+        bounded += 1
+        assert.equal(name, 'formula_input')
+      } else assert(knownScalarTypes.has(definition), 'unknown scalar type: ' + name)
+      continue
+    }
+    if (Array.isArray(definition)) {
+      strings(definition)
+      continue
+    }
+    row(definition)
+    if (Object.hasOwn(definition, '$array')) {
+      const allowed = ['$array', 'minItems', 'maxItems', 'uniqueItems']
+      assert(
+        Object.keys(definition).every((key) => allowed.includes(key)),
+        'array descriptor keys: ' + name,
+      )
+      assert(typeof definition.$array === 'string' && Object.hasOwn(types, definition.$array))
+      assert(
+        Number.isSafeInteger(definition.minItems) && (definition.minItems as number) >= 0,
+        'minItems: ' + name,
+      )
+      if (Object.hasOwn(definition, 'maxItems'))
+        assert(
+          Number.isSafeInteger(definition.maxItems) &&
+            (definition.maxItems as number) >= (definition.minItems as number),
+          'maxItems: ' + name,
+        )
+      if (Object.hasOwn(definition, 'uniqueItems')) assert.equal(definition.uniqueItems, true)
+    } else if (Object.hasOwn(definition, '$fields')) {
+      assert.deepEqual(Object.keys(definition).sort(), ['$fields', 'required'])
+      row(definition.$fields)
+      assert(Object.keys(definition.$fields).length > 0)
+      assert(Array.isArray(definition.required))
+      const required = definition.required as unknown[]
+      assert(new Set(required).size === required.length)
+      for (const key of Object.keys(definition.$fields)) {
+        assert(
+          /^[a-z][a-z0-9_]*$/.test(key) && !['__proto__', 'constructor', 'prototype'].includes(key),
+          'field name: ' + name + '.' + key,
+        )
+        const fieldType = definition.$fields[key]
+        assert(
+          typeof fieldType === 'string' && Object.hasOwn(types, fieldType),
+          'field type: ' + name + '.' + key,
+        )
+      }
+      for (const key of required)
+        assert(typeof key === 'string' && Object.hasOwn(definition.$fields, key))
+    } else {
+      for (const [key, value] of Object.entries(definition)) {
+        if (Array.isArray(value)) strings(value)
+        else
+          assert(
+            typeof value === 'string' &&
+              (Object.hasOwn(types, value) || knownScalarTypes.has(value)),
+            'object field type: ' + name + '.' + key,
+          )
+      }
+    }
+  }
+  assert.equal(bounded, 1)
+}
+
 function action(a: unknown, ids: Set<string>, codes: Set<string>, types: Row) {
   complete(a, ['op', 'owner', 'tier', 'effect', 'roles', 'parameters', 'errors', 'summary'])
   text(a.op)
   text(a.summary)
   const expectedKeys = ['effect', 'errors', 'op', 'owner', 'parameters', 'roles', 'summary', 'tier']
-  if (a.op === 'modeling_bevel_set') expectedKeys.push('requireOneOf')
+  if (a.op === 'modeling_bevel_set' || a.op === 'modeling_mesh_decimate')
+    expectedKeys.push('requireOneOf')
   if (a.op === 'modeling_boolean_add') expectedKeys.push('requiresWhenConsuming')
   assert.deepEqual(Object.keys(a).sort(), expectedKeys.sort(), 'action keys: ' + a.op)
   strings(a.roles)
@@ -217,13 +515,16 @@ function action(a: unknown, ids: Set<string>, codes: Set<string>, types: Row) {
   assert(!ids.has(a.op), 'duplicate action')
   ids.add(a.op)
   const host = a.op.startsWith('modeling_task_')
-  assert.equal(a.owner, host ? 'H' : 'P')
-  assert.equal(a.tier, host ? 'host-local' : 'blender-session')
+  const pure = /^modeling_(?:shape|surface)_/.test(a.op)
+  assert.equal(a.owner, host ? 'H' : pure ? 'C' : 'P')
+  assert.equal(a.tier, host ? 'host-local' : pure ? 'pure-compute' : 'blender-session')
   assert(
     ['read', 'write'].includes(String(a.effect)) &&
       a.roles.every((x) => ['main', 'sub'].includes(x)),
   )
-  assert(Object.keys(a.parameters).length > 0, 'missing parameters')
+  if (pure) assert.equal(a.effect, 'read', 'pure compute must be read-only: ' + a.op)
+  if (a.op === 'modeling_shape_help') assert.deepEqual(Object.keys(a.parameters), [])
+  else assert(Object.keys(a.parameters).length > 0, 'missing parameters')
   for (const [key, p] of Object.entries(a.parameters)) {
     assert(
       /^[a-z][a-z0-9_]*$/.test(key) &&
@@ -246,27 +547,36 @@ function action(a: unknown, ids: Set<string>, codes: Set<string>, types: Row) {
   ].map((name) => 'modeling_' + name)
   assert.deepEqual(a.roles, mainOnly.includes(a.op) ? ['main'] : ['main', 'sub'])
   const key = a.op.slice('modeling_'.length)
-  const expectedSignature = Object.hasOwn(signatures, key)
-    ? signatures[key]
-    : Object.hasOwn(graphSignatures, key)
-      ? graphSignatures[key]
-      : Object.hasOwn(evaluateSignatures, key)
-        ? evaluateSignatures[key]
-        : Object.hasOwn(primitiveSignatures, key)
-          ? primitiveSignatures[key]
-          : undefined
+  const signatureTables: Record<string, string>[] = [
+    signatures,
+    graphSignatures,
+    evaluateSignatures,
+    primitiveSignatures,
+    effectSignatures,
+    immediateSignatures,
+    joinSignatures,
+    meshSignatures,
+    sculptSignatures,
+    surfaceSignatures,
+    shapeSignatures,
+  ]
+  const expectedSignature = signatureTables
+    .map((table) => table[key])
+    .find((value) => value !== undefined)
   assert(expectedSignature !== undefined, 'unexpected action ' + key)
   assert.equal(
     a.effect,
-    [
-      'task_read',
-      'observe',
-      'modifier_list',
-      'gn_catalog',
-      'gn_inspect',
-      'gn_sample',
-      'evaluate',
-    ].includes(key)
+    pure ||
+      [
+        'task_read',
+        'observe',
+        'modifier_list',
+        'gn_catalog',
+        'gn_inspect',
+        'gn_sample',
+        'evaluate',
+        'effect_list',
+      ].includes(key)
       ? 'read'
       : 'write',
   )
@@ -274,9 +584,17 @@ function action(a: unknown, ids: Set<string>, codes: Set<string>, types: Row) {
     row(p)
     return `${name}${p.required ? '' : '?'}:${p.type}`
   })
-  if (key === 'evaluate' || key === 'box_create')
-    assert.deepEqual(actual, expectedSignature.split(' '), 'ordered signature: ' + key)
-  assert.deepEqual(actual.sort(), expectedSignature.split(' ').sort(), 'signature mismatch: ' + key)
+  if (key === 'evaluate' || key === 'box_create' || appendedSignatures.includes(key))
+    assert.deepEqual(
+      actual,
+      expectedSignature === '' ? [] : expectedSignature.split(' '),
+      'ordered signature: ' + key,
+    )
+  assert.deepEqual(
+    actual.sort(),
+    expectedSignature === '' ? [] : expectedSignature.split(' ').sort(),
+    'signature mismatch: ' + key,
+  )
   if (host && a.op !== 'modeling_task_create') {
     const task = a.parameters.task_id
     complete(task, ['type', 'required'])
@@ -311,6 +629,44 @@ function action(a: unknown, ids: Set<string>, codes: Set<string>, types: Row) {
     assert.equal(persistence.const, 'bake')
     assert.deepEqual(a.errors, boxCreateErrors, 'box_create errors match bevel_add order')
   }
+  const bakePersistence = [
+    'modeling_effect_bake',
+    'modeling_cylinder_create',
+    'modeling_prism_create',
+    'modeling_loft_create',
+    'modeling_stack_create',
+    'modeling_boolean_cut',
+    'modeling_hole_cut',
+    'modeling_slots_cut',
+    'modeling_bevel_bake',
+    'modeling_shade_auto',
+    'modeling_shade_flat',
+    'modeling_normals_recalc',
+    'modeling_mirror_create',
+    'modeling_array_create',
+    'modeling_join_world_space',
+    'modeling_mesh_repair',
+    'modeling_mesh_decimate',
+    'modeling_sculpt_remesh',
+    'modeling_sculpt_displace',
+  ]
+  if (bakePersistence.includes(a.op)) {
+    const persistence = a.parameters.persistence
+    complete(persistence, ['const'])
+    assert.equal(persistence.const, 'bake', a.op + ' persistence const')
+  }
+  if (a.op === 'modeling_sculpt_multires') {
+    const persistence = a.parameters.persistence
+    complete(persistence, ['const'])
+    assert.equal(persistence.const, 'keep_live', 'sculpt_multires persistence const')
+  }
+  if (a.op === 'modeling_join_world_space') {
+    const consume = a.parameters.consume_sources
+    complete(consume, ['const', 'type'])
+    assert.equal(consume.const, true)
+    assert.equal(consume.type, 'bool')
+  }
+  if (a.op === 'modeling_mesh_decimate') assert.deepEqual(a.requireOneOf, ['ratio', 'target_tris'])
   for (const code of a.errors) assert(codes.has(code), 'unknown error ' + code)
   inspectActionErrors(key, a.errors)
 }
@@ -429,6 +785,7 @@ function validate(data: unknown) {
   assert.deepEqual([...data.guidance.resources].sort(), [...resources].sort())
   row(data.types)
   inspectTaskTypes(data.types)
+  inspectExtendedTypes(data.types)
   assert.deepEqual(data.types.view, ['base', 'evaluated'])
   assert.deepEqual(data.types.persistence, ['keep_live', 'bake'])
   complete(data.errors, ['existing', 'domain'])
@@ -473,6 +830,7 @@ function validate(data: unknown) {
     ...Object.keys(graphSignatures),
     ...Object.keys(evaluateSignatures),
     ...Object.keys(primitiveSignatures),
+    ...appendedSignatures,
   ].map((name) => 'modeling_' + name)
   assert.deepEqual(
     data.actions.map((item: Row) => item.op),
@@ -481,6 +839,18 @@ function validate(data: unknown) {
   )
   for (const item of data.actions) action(item, ids, codes, data.types)
   assert.deepEqual([...ids].sort(), [...expectedOrder].sort())
+  const boundedParams: string[] = []
+  for (const item of data.actions) {
+    for (const [name, p] of Object.entries(item.parameters as Row)) {
+      row(p)
+      if (p.type === 'formula_input') boundedParams.push(item.op + '.' + name)
+    }
+  }
+  assert.deepEqual(boundedParams.sort(), [
+    'modeling_shape_draft_check.record',
+    'modeling_surface_mesh_data.spec',
+    'modeling_surface_spec_normalize.spec',
+  ])
   inspectReceipt(data.receipt)
   inspectDecision(data.decision)
   return ids
@@ -725,14 +1095,18 @@ describe('modeling v1 declaration freeze', () => {
       Object.keys(graphSignatures).map((k) => 'modeling_' + k),
       'graph action union and order',
     )
-    assert.equal(actions.length, 30)
+    assert.equal(actions.length, 62)
     assert.deepEqual(
       actions.slice(28, 29).map((a) => a.op),
       Object.keys(evaluateSignatures).map((k) => 'modeling_' + k),
     )
     assert.deepEqual(
-      actions.slice(29).map((a) => a.op),
+      actions.slice(29, 30).map((a) => a.op),
       Object.keys(primitiveSignatures).map((k) => 'modeling_' + k),
+    )
+    assert.deepEqual(
+      actions.slice(30).map((a) => a.op),
+      appendedSignatures.map((k) => 'modeling_' + k),
     )
     const baseRead = (actions.find((a) => a.op === 'modeling_modifier_list') as Row)
       .errors as string[]
@@ -823,6 +1197,12 @@ describe('modeling v1 declaration freeze', () => {
     expect(md).toContain('## 2026-12-26 · 两侧独立复核')
     expect(md).toContain('17 个动作共 54 个参数，Host 8 个动作、Python 9 个动作。')
     expect(md).toContain(digest(source()))
+    expect(md).toContain('6822cebdbaa20648effed4920871b1c6f47455ed2f4c038b861f2cad00dcaa1b')
+    expect(md).toContain('43b1f1e60e008a9ddd985de875b30b7e9999caa96c7b5d45414464e7960bbe3f')
+    expect(md).toContain('dbf95f60598ca950cb54f0bf47ea677b65ade2db86e5549f3916ace029bae401')
+    expect(md).toContain('## 2026-12-28 · 增量图动作并集')
+    expect(md).toContain('## 2026-12-29 · 单一只读评估动作')
+    expect(md).toContain('## 2026-12-29 · 单一基体创建动作')
     for (const a of data.actions.slice(17)) {
       const parameters = Object.entries(a.parameters)
         .map(([k, p]) => {
@@ -897,11 +1277,16 @@ describe('modeling v1 declaration freeze', () => {
     assert.equal(graph.length, 11)
     assert.equal(evaluation.length, 1)
     assert.equal(primitive.length, 1)
-    assert.equal(actions.length, 30)
+    assert.equal(actions.length, 62)
     assert.deepEqual(
-      actions.map((a) => a.op),
+      actions.slice(0, 30).map((a) => a.op),
       [...initial, ...graph, ...evaluation, ...primitive],
       'evaluation and base primitive appended after the unchanged initial and graph slices',
+    )
+    assert.deepEqual(
+      actions.slice(30).map((a) => a.op),
+      appendedSignatures.map((k) => 'modeling_' + k),
+      'incremental migration slice appended after the unchanged thirty actions',
     )
     const evaluate = actions[28]
     assert.deepEqual(Object.keys(evaluate).sort(), [
@@ -994,11 +1379,16 @@ describe('modeling v1 declaration freeze', () => {
     const graph = Object.keys(graphSignatures).map((k) => 'modeling_' + k)
     const evaluation = Object.keys(evaluateSignatures).map((k) => 'modeling_' + k)
     const primitive = Object.keys(primitiveSignatures).map((k) => 'modeling_' + k)
-    assert.equal(actions.length, 30)
+    assert.equal(actions.length, 62)
     assert.deepEqual(
-      actions.map((a) => a.op),
+      actions.slice(0, 30).map((a) => a.op),
       [...initial, ...graph, ...evaluation, ...primitive],
       'base primitive appended last after the unchanged earlier slices',
+    )
+    assert.deepEqual(
+      actions.slice(30).map((a) => a.op),
+      appendedSignatures.map((k) => 'modeling_' + k),
+      'incremental migration slice appended after the unchanged thirty actions',
     )
     const box = actions[29]
     assert.deepEqual(Object.keys(box).sort(), [
@@ -1135,5 +1525,304 @@ describe('modeling v1 declaration freeze', () => {
       ;[errors[6], errors[8]] = [errors[8], errors[6]]
       box(x).errors = errors
     }, 'box_create error order')
+  })
+  it('appends twenty-six scene P actions and six read-only pure-compute C actions after the unchanged thirty', () => {
+    const data = JSON.parse(source())
+    const actions: Row[] = data.actions
+    const historical = [
+      ...Object.keys(signatures),
+      ...Object.keys(graphSignatures),
+      ...Object.keys(evaluateSignatures),
+      ...Object.keys(primitiveSignatures),
+    ].map((name) => 'modeling_' + name)
+    assert.equal(historical.length, 30)
+    assert.equal(actions.length, 62)
+    assert.deepEqual(
+      actions.slice(0, 30).map((a) => a.op),
+      historical,
+      'original thirty actions remain the exact prefix',
+    )
+    assert.deepEqual(
+      actions.slice(30).map((a) => a.op),
+      appendedSignatures.map((name) => 'modeling_' + name),
+      'appended actions in declaration order',
+    )
+    const scene = actions.slice(30, 56)
+    assert.equal(scene.length, 26)
+    assert.deepEqual(
+      scene.map((a) => a.op),
+      [
+        'modeling_effect_list',
+        'modeling_effect_add',
+        'modeling_effect_set',
+        'modeling_effect_move',
+        'modeling_effect_enable',
+        'modeling_effect_remove',
+        'modeling_effect_bake',
+        'modeling_cylinder_create',
+        'modeling_prism_create',
+        'modeling_loft_create',
+        'modeling_stack_create',
+        'modeling_boolean_cut',
+        'modeling_hole_cut',
+        'modeling_slots_cut',
+        'modeling_bevel_bake',
+        'modeling_shade_auto',
+        'modeling_shade_flat',
+        'modeling_normals_recalc',
+        'modeling_mirror_create',
+        'modeling_array_create',
+        'modeling_join_world_space',
+        'modeling_mesh_repair',
+        'modeling_mesh_decimate',
+        'modeling_sculpt_remesh',
+        'modeling_sculpt_multires',
+        'modeling_sculpt_displace',
+      ],
+    )
+    for (const a of scene) {
+      const key = String(a.op).slice('modeling_'.length)
+      assert.equal(a.owner, 'P', key)
+      assert.equal(a.tier, 'blender-session', key)
+      assert.equal(a.effect, key === 'effect_list' ? 'read' : 'write', key)
+      assert.deepEqual(a.roles, ['main', 'sub'], key)
+      const actual = Object.entries(a.parameters as Row).map(([name, p]) => {
+        row(p)
+        return `${name}${p.required ? '' : '?'}:${p.type}`
+      })
+      assert.deepEqual(actual, expectedAppendedSignature(key), 'ordered signature: ' + key)
+    }
+    const compute = actions.slice(56)
+    assert.equal(compute.length, 6)
+    assert.deepEqual(
+      compute.map((a) => a.op),
+      [
+        'modeling_surface_spec_normalize',
+        'modeling_surface_mesh_data',
+        'modeling_shape_plan',
+        'modeling_shape_draft',
+        'modeling_shape_draft_check',
+        'modeling_shape_help',
+      ],
+    )
+    for (const a of compute) {
+      const key = String(a.op).slice('modeling_'.length)
+      assert.equal(a.owner, 'C', key)
+      assert.equal(a.tier, 'pure-compute', key)
+      assert.equal(a.effect, 'read', key)
+      assert.deepEqual(a.roles, ['main', 'sub'], key)
+      assert.deepEqual(
+        [...(a.errors as string[])].sort(),
+        ['invalid_params', 'caller_identity_required', 'scope_forbidden', 'unsupported'].sort(),
+        'pure compute errors: ' + key,
+      )
+      const actual = Object.entries(a.parameters as Row).map(([name, p]) => {
+        row(p)
+        return `${name}${p.required ? '' : '?'}:${p.type}`
+      })
+      assert.deepEqual(actual, expectedAppendedSignature(key), 'ordered signature: ' + key)
+    }
+    assert.doesNotThrow(() => validate(data))
+  })
+  it('rejects drift in the appended scene and pure-compute actions even with a refreshed digest', () => {
+    const data = JSON.parse(source())
+    const mutate = (change: (x: typeof data) => void, label: string) => {
+      const copy = structuredClone(data)
+      change(copy)
+      expect(() => validate(copy), label).toThrow()
+    }
+    const byOp = (x: typeof data, op: string) => x.actions.find((a: Row) => a.op === op)
+    mutate((x) => x.actions.pop(), 'missing shape_help')
+    mutate((x) => {
+      const i = x.actions.findIndex((a: Row) => a.op === 'modeling_effect_list')
+      const j = x.actions.findIndex((a: Row) => a.op === 'modeling_effect_add')
+      ;[x.actions[i], x.actions[j]] = [x.actions[j], x.actions[i]]
+    }, 'effect order')
+    mutate((x) => {
+      const i = x.actions.findIndex((a: Row) => a.op === 'modeling_surface_spec_normalize')
+      const j = x.actions.findIndex((a: Row) => a.op === 'modeling_shape_help')
+      ;[x.actions[i], x.actions[j]] = [x.actions[j], x.actions[i]]
+    }, 'compute order')
+    mutate((x) => (byOp(x, 'modeling_effect_list').effect = 'write'), 'effect_list read')
+    mutate((x) => (byOp(x, 'modeling_effect_add').effect = 'read'), 'effect_add write')
+    mutate((x) => (byOp(x, 'modeling_effect_add').roles = ['main']), 'effect roles')
+    mutate((x) => (byOp(x, 'modeling_effect_add').owner = 'H'), 'effect owner')
+    mutate((x) => (byOp(x, 'modeling_cylinder_create').tier = 'host-local'), 'immediate tier')
+    mutate((x) => delete (byOp(x, 'modeling_loft_create').parameters as Row).rings_mm, 'loft rings')
+    mutate(
+      (x) =>
+        (((byOp(x, 'modeling_prism_create').parameters as Row).axis as Row).type = 'lower_axis'),
+      'prism axis type',
+    )
+    mutate(
+      (x) =>
+        (((byOp(x, 'modeling_join_world_space').parameters as Row).consume_sources as Row).const =
+          false),
+      'join consume const',
+    )
+    mutate(
+      (x) =>
+        ((
+          (byOp(x, 'modeling_join_world_space').parameters as Row).consume_sources as Row
+        ).required = false),
+      'join consume required',
+    )
+    mutate(
+      (x) => delete (byOp(x, 'modeling_mesh_decimate') as Row).requireOneOf,
+      'decimate requireOneOf',
+    )
+    mutate(
+      (x) => ((byOp(x, 'modeling_mesh_decimate') as Row).requireOneOf = ['ratio']),
+      'decimate requireOneOf short',
+    )
+    mutate(
+      (x) =>
+        (((byOp(x, 'modeling_sculpt_multires').parameters as Row).persistence as Row).const =
+          'bake'),
+      'multires keep_live const',
+    )
+    mutate(
+      (x) =>
+        (((byOp(x, 'modeling_sculpt_displace').parameters as Row).strokes as Row).type =
+          'formula_input'),
+      'sculpt strokes type',
+    )
+    mutate((x) => (byOp(x, 'modeling_effect_bake').errors as string[]).pop(), 'effect_bake order')
+    mutate(
+      (x) => (byOp(x, 'modeling_effect_set').errors as string[]).push('modeling_invalid_order'),
+      'effect_set extra order error',
+    )
+    mutate(
+      (x) => (byOp(x, 'modeling_mesh_repair').errors as string[]).push('out_of_range'),
+      'repair extra graph error',
+    )
+    mutate((x) => (byOp(x, 'modeling_surface_spec_normalize').owner = 'P'), 'compute owner P')
+    mutate(
+      (x) => (byOp(x, 'modeling_surface_spec_normalize').tier = 'blender-session'),
+      'compute tier P',
+    )
+    mutate((x) => (byOp(x, 'modeling_shape_help').effect = 'write'), 'compute write')
+    mutate((x) => (byOp(x, 'modeling_shape_help').owner = 'H'), 'compute owner H')
+    mutate((x) => (byOp(x, 'modeling_shape_draft_check').roles = ['main']), 'compute roles')
+    mutate(
+      (x) =>
+        ((byOp(x, 'modeling_shape_help').parameters as Row).extra = {
+          type: 'text',
+          required: false,
+        }),
+      'shape_help params',
+    )
+    mutate(
+      (x) => (byOp(x, 'modeling_shape_plan').errors as string[]).push('session_required'),
+      'compute session error',
+    )
+    mutate(
+      (x) =>
+        ((byOp(x, 'modeling_effect_add').parameters as Row).extra = {
+          type: 'text',
+          required: false,
+        }),
+      'extra protected field',
+    )
+  })
+  it('validates bounded array, optional record and bounded data object descriptors only for real algorithm spec and record', () => {
+    const data = JSON.parse(source())
+    const mutate = (change: (x: typeof data) => void, label: string) => {
+      const copy = structuredClone(data)
+      change(copy)
+      expect(() => validate(copy), label).toThrow()
+    }
+    assert.deepEqual(data.types.effect_axes, {
+      $array: 'lower_axis',
+      minItems: 1,
+      maxItems: 3,
+      uniqueItems: true,
+    })
+    assert.deepEqual(data.types.effect_options.required, [])
+    assert.deepEqual(data.types.sculpt_stroke.required, ['points', 'radius'])
+    assert.equal(data.types.formula_input, 'bounded data object')
+    mutate((x) => delete x.types.point_data, 'missing point_data')
+    mutate(
+      (x) => (x.types.effect_axes = { $array: 'lower_axis', minItems: 3, maxItems: 1 }),
+      'array min>max',
+    )
+    mutate((x) => (x.types.effect_axes = { $array: 'missing', minItems: 1 }), 'array missing item')
+    mutate(
+      (x) => (x.types.effect_axes = { $array: 'lower_axis', minItems: 1, open: true }),
+      'array extra key',
+    )
+    mutate((x) => (x.types.effect_axes = { $array: 'lower_axis', minItems: -1 }), 'array negative')
+    mutate(
+      (x) => (x.types.effect_axes = { $array: 'lower_axis', minItems: 1, uniqueItems: false }),
+      'array unique false',
+    )
+    mutate(
+      (x) => (x.types.effect_options = { $fields: { width_mm: 'length_mm' }, required: ['owner'] }),
+      'record required unknown',
+    )
+    mutate(
+      (x) => (x.types.effect_options = { $fields: { constructor: 'text' }, required: [] }),
+      'record dangerous key',
+    )
+    mutate(
+      (x) =>
+        (x.types.effect_options = {
+          $fields: { width_mm: 'length_mm' },
+          required: [],
+          extra: true,
+        }),
+      'record extra key',
+    )
+    mutate(
+      (x) => (x.types.effect_options = { $fields: { width_mm: 'missing' }, required: [] }),
+      'record unknown field type',
+    )
+    mutate((x) => (x.types.effect_options = { $fields: {}, required: [] }), 'record empty fields')
+    mutate((x) => (x.types.sculpt_stroke.required = ['points', 'owner']), 'sculpt required')
+    mutate((x) => (x.types.formula_input = 'open object'), 'bounded literal drift')
+    mutate((x) => (x.types.point_data = 'bounded data object'), 'second bounded object')
+    mutate((x) => (x.types.shape_draft = 'bounded data object'), 'bounded outside formula_input')
+    mutate((x) => delete x.types.formula_input, 'missing formula_input')
+    mutate((x) => (x.types.section_data.at = 'missing'), 'section field type')
+    mutate((x) => (x.types.hole_item.axis = ['X']), 'hole item array field')
+    mutate((x) => (x.types.sculpt_stroke.$fields.brush = 'missing'), 'sculpt field type')
+    mutate((x) => {
+      const action = x.actions.find((a: Row) => a.op === 'modeling_effect_add')
+      action.parameters.parameters.type = 'formula_input'
+    }, 'bounded object reused outside spec/record')
+    mutate((x) => {
+      const action = x.actions.find((a: Row) => a.op === 'modeling_surface_spec_normalize')
+      action.parameters.spec.type = 'text'
+    }, 'algorithm spec not bounded object')
+  })
+  it('documents the 62-action union with date, digest, declaration status and pure-compute semantics without formal acceptance', () => {
+    const data = JSON.parse(source())
+    const md = doc()
+    expect(md).toContain('0a13ce72842131a525dd46e017a8fd9c702fd4bb316546aa0d843de3095acdca')
+    expect(md).toContain(digest(source()))
+    expect(md).toContain('## 2026-12-29 · 增量迁移动作与纯计算通道')
+    expect(md).toContain('62 个动作（H 8、P 48、C 6）')
+    expect(md).toContain('`declaration-only`')
+    expect(md).toContain('pure-compute')
+    expect(md).toContain('不声明正式验收')
+    for (const hash of [
+      '0ea8875bce2466ed7d86a26806fc0a85e778d9f72c4ee2618f1fce8e176683fe',
+      '62931862f703a315e8475a2cc5232712574ef0ceecec835a69e2b16760f0396d',
+      '6822cebdbaa20648effed4920871b1c6f47455ed2f4c038b861f2cad00dcaa1b',
+      '43b1f1e60e008a9ddd985de875b30b7e9999caa96c7b5d45414464e7960bbe3f',
+      'dbf95f60598ca950cb54f0bf47ea677b65ade2db86e5549f3916ace029bae401',
+    ])
+      expect(md).toContain(hash)
+    for (const a of data.actions.slice(30)) {
+      const parameters = Object.entries(a.parameters)
+        .map(([k, p]) => {
+          const x = p as { type: string; required: boolean }
+          return `${k}${x.required ? '' : '?'}:${x.type}`
+        })
+        .join(', ')
+      expect(md).toContain(
+        `| \`${a.op}\` | ${a.owner} | ${a.effect} | \`${parameters}\` | ${a.summary} |`,
+      )
+    }
   })
 })

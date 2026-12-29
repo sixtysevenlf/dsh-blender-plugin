@@ -48,6 +48,8 @@ export const EVIDENCE_BLOCKER_CODES = new Set([
   'geometry-mismatch',
   'delivery-evidence-missing',
   'delivery-context-missing',
+  'evaluation-delivery-blocked',
+  'evaluation-delivery-deferred',
   HIGH_RISK_POLICY_UNAPPROVED,
 ])
 
