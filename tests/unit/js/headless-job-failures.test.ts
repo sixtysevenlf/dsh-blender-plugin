@@ -174,14 +174,13 @@ describe('queued headless failure mapping', () => {
     expect(String(result.error?.root_cause)).toContain('RuntimeError: boom')
   })
 
-  it('forwards a generic nonzero Blender exit as blender_error', async () => {
+  it('leaves a generic nonzero Blender exit to the queue job_exit_nonzero fallback', async () => {
     const h = harness()
     const handle = h.core.headlessJob(job({ script: 'print(1)', outdir: h.tmp }))
     h.finish({ code: 3, stderr: 'Blender crashed\n' })
     const result = await handle.done
     expect(result.exitCode).toBe(3)
-    expect(result.error?.code).toBe('blender_error')
-    expect(String(result.error?.root_cause)).toContain('3')
+    expect(result.error).toBeUndefined()
   })
 
   it('keeps caught exceptions and ordinary Traceback logs successful at exit 0', async () => {

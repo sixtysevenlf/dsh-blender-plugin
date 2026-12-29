@@ -922,15 +922,6 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "runtime/execution/headless/script.ts",
-      "name": "buildHeadlessScript",
-      "lines": 83,
-      "classification": "formatting",
-      "reason": "Python script assembly: ordered prelude/body/completion sections where order is the contract.",
-      "owner": "host",
-      "reviewBy": "2027-06-30"
-    },
-    {
       "file": "runtime/execution/ledger/recover.ts",
       "name": "recoverFromDisk",
       "lines": 103,
