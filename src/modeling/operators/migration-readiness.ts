@@ -367,6 +367,52 @@ const ROUTE_MARKERS = ['from . import migration'] as const
 const MIGRATION_CALL = /\bmigration\s*\.\s*execute\s*\(\s*op\s*,\s*value\s*,\s*trusted\s*\)/
 const KIT_API = /\bdef\s+api_optional\s*\(/
 
+function categoryInstalled(
+  category: MigrationCategory,
+  domain: string,
+  migrationCode: string,
+  exists: (file: string) => boolean,
+  readText: (file: string) => string,
+): boolean {
+  const spec = CATEGORY_MODULES[category]
+  let ok = true
+  const route = new RegExp('\\b' + spec.routing + '\\s*\\.\\s*execute\\s*\\(')
+  if (!route.test(migrationCode)) ok = false
+  if (ok) {
+    const modulePath = path.resolve(domain, spec.module)
+    if (!exists(modulePath)) ok = false
+    else {
+      try {
+        const source = stripPythonCommentsAndStrings(readText(modulePath))
+        if (!PROTECTED_EXECUTE.test(source)) ok = false
+      } catch {
+        ok = false
+      }
+    }
+  }
+  if (ok) {
+    for (const relative of spec.deps) {
+      const depPath = path.resolve(domain, relative)
+      if (!exists(depPath)) {
+        ok = false
+        break
+      }
+      if (relative === '../kernel/kit.py') {
+        try {
+          if (!KIT_API.test(stripPythonCommentsAndStrings(readText(depPath)))) {
+            ok = false
+            break
+          }
+        } catch {
+          ok = false
+          break
+        }
+      }
+    }
+  }
+  return ok
+}
+
 /** Return only generated migrated P ops with real dispatch, routing, modules and dependencies. */
 export function migrationImplementationOps(
   dispatchPath: string,
@@ -395,46 +441,9 @@ export function migrationImplementationOps(
   if (!MIGRATION_EXECUTE.test(migrationCode)) return []
   const ready = new Map<MigrationCategory, boolean>()
   const categoryReady = (category: MigrationCategory): boolean => {
-    const cached = ready.get(category)
-    if (cached !== undefined) return cached
-    const spec = CATEGORY_MODULES[category]
-    let ok = true
-    const route = new RegExp('\\b' + spec.routing + '\\s*\\.\\s*execute\\s*\\(')
-    if (!route.test(migrationCode)) ok = false
-    if (ok) {
-      const modulePath = path.resolve(domain, spec.module)
-      if (!exists(modulePath)) ok = false
-      else {
-        try {
-          const source = stripPythonCommentsAndStrings(readText(modulePath))
-          if (!PROTECTED_EXECUTE.test(source)) ok = false
-        } catch {
-          ok = false
-        }
-      }
-    }
-    if (ok) {
-      for (const relative of spec.deps) {
-        const depPath = path.resolve(domain, relative)
-        if (!exists(depPath)) {
-          ok = false
-          break
-        }
-        if (relative === '../kernel/kit.py') {
-          try {
-            if (!KIT_API.test(stripPythonCommentsAndStrings(readText(depPath)))) {
-              ok = false
-              break
-            }
-          } catch {
-            ok = false
-            break
-          }
-        }
-      }
-    }
-    ready.set(category, ok)
-    return ok
+    if (!ready.has(category))
+      ready.set(category, categoryInstalled(category, domain, migrationCode, exists, readText))
+    return ready.get(category) === true
   }
   const available = new Set(implemented)
   const out: string[] = []
