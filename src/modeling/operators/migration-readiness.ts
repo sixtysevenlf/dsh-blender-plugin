@@ -8,6 +8,7 @@ import path from 'node:path'
 import { isGraphModelingOp } from '../../contracts/modeling-op.js'
 import { MODELING_ACTION_DESCRIPTORS } from '#shared/protocol/tool-surface.generated.js'
 import type { WorkflowSelectors } from '../rollout.js'
+import { isEffectOp, isImmediateOp, isJoinOp, isMeshFixOp, isSculptOp } from './migration-input.js'
 import { actionDescriptor, isCreationOp } from './registry.js'
 
 interface DescriptorRow {
@@ -20,22 +21,28 @@ interface DescriptorRow {
 export type MigrationCategory = 'effect' | 'immediate' | 'join' | 'mesh' | 'sculpt'
 
 const DESCRIPTORS = MODELING_ACTION_DESCRIPTORS as unknown as readonly DescriptorRow[]
-const BOX_INDEX = DESCRIPTORS.findIndex((entry) => isCreationOp(entry.op))
 const isKernelP = (entry: DescriptorRow): boolean =>
   entry.owner === 'P' && entry.tier === 'blender-session'
+function semanticMigrationCategory(op: string): MigrationCategory | null {
+  if (isEffectOp(op)) return 'effect'
+  if (isJoinOp(op)) return 'join'
+  if (isMeshFixOp(op)) return 'mesh'
+  if (isSculptOp(op)) return 'sculpt'
+  if (isImmediateOp(op)) return 'immediate'
+  return null
+}
 const MIGRATION_OPS = DESCRIPTORS.filter(
-  (entry, index) => index > BOX_INDEX && isKernelP(entry),
+  (entry) =>
+    isKernelP(entry) &&
+    (entry.effect === 'read' || entry.effect === 'write') &&
+    semanticMigrationCategory(entry.op) !== null,
 ).map((entry) => entry.op)
 const MIGRATION_SET = new Set<string>(MIGRATION_OPS)
 
-/** Classify only generated P scene additions after the published 30-action surface. */
+/** Classify migrated P actions by explicit semantics plus generated descriptors only. */
 export function migrationCategoryOf(op: string): MigrationCategory | null {
   if (!MIGRATION_SET.has(op)) return null
-  if (op.startsWith('modeling_effect_')) return 'effect'
-  if (op.startsWith('modeling_join_')) return 'join'
-  if (op.startsWith('modeling_mesh_')) return 'mesh'
-  if (op.startsWith('modeling_sculpt_')) return 'sculpt'
-  return 'immediate'
+  return semanticMigrationCategory(op)
 }
 
 export interface KernelOpGroups {
