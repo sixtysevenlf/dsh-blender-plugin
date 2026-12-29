@@ -1,26 +1,25 @@
 # -*- coding: utf-8 -*-
-"""World-space immediate join kernel (task 8.4, standalone pending wiring).
+"""World-space immediate join kernel helpers (task 8.4).
 
 Every source object's full ``matrix_world`` (translation, rotation, non-uniform
 scale and negative-determinant winding) is baked into the result mesh vertices,
 so the joined object keeps all source geometry at its true world coordinates and
 its own object transform becomes identity. Material slots are merged and face
 material indices remapped; the first target keeps its stable resource identity
-(revision advances), its ``dsh.owner`` tag unless explicitly overridden, and the
-remaining source objects/meshes are consumed and tombstoned.
+(revision advances) and its ``dsh.owner`` tag. The remaining source objects and
+their exclusive meshes are consumed and tombstoned.
 
-The legacy ``geometry.geo.join`` helper discards world transforms and its broken
-behaviour is frozen by the 1.2 golden fixture, so this kernel is deliberately
-standalone and never delegates to or aliases the old helper. The provisional
-action name ``modeling_join_world_space`` is not declared in
-``contracts/source/modeling.json`` or the generated registry yet; the public
-modeling dispatcher rejects it until the integration owner wires declarations,
-generators and descriptors. Importing this module does not import bpy or bmesh.
+This module holds validation, WritePlan derivation and the geometry application
+helpers only; it exposes no unguarded destructive entry point. The formal
+``modeling_join_world_space`` action runs through
+``modeling.actions.protected_join.execute`` under the shared guarded-write
+coordinator and scoped checkpoint. Importing this module does not import bpy or
+bmesh.
 """
 
 import math
 
-from .. import observe, resources, revisions, writesets
+from .. import resources, revisions, writesets
 
 JOIN_WORLD_SPACE = "modeling_join_world_space"
 PERSISTENCE = "bake"
@@ -37,7 +36,8 @@ JOIN_ERRORS = (
     "modeling_recovery_required",
     "unsupported",
 )
-_OPTIONAL_KEYS = ("name", "owner")
+_ALLOWED_KEYS = frozenset(("targets", "name", "persistence", "consume_sources"))
+_REQUIRED_KEYS = frozenset(("targets", "persistence", "consume_sources"))
 _COUNT_KEYS = (
     "vertices",
     "edges",
@@ -62,23 +62,17 @@ def _bmesh():
     return bmesh
 
 
-def _declared_code(code):
-    return code if isinstance(code, str) and code in JOIN_ERRORS else "unsupported"
-
-
 def _nonblank(value):
     return isinstance(value, str) and value.strip() != ""
 
 
 def validate_join_args(args):
-    """Validate the closed join argument schema and return normalized parameters."""
+    """Validate the closed join schema and return normalized parameters."""
     if not isinstance(args, dict):
         raise resources.ModelingError("invalid_params", "join arguments must be an object")
     keys = set(args)
-    required = {"targets"}
-    optional = set(_OPTIONAL_KEYS)
-    missing = sorted(required - keys)
-    extra = sorted(keys - required - optional)
+    missing = sorted(_REQUIRED_KEYS - keys)
+    extra = sorted(keys - _ALLOWED_KEYS)
     if missing or extra:
         raise resources.ModelingError(
             "invalid_params",
@@ -86,9 +80,9 @@ def validate_join_args(args):
             {"missing": missing, "extra": extra},
         )
     targets = args["targets"]
-    if not isinstance(targets, list) or not targets:
+    if not isinstance(targets, list) or len(targets) < 2:
         raise resources.ModelingError(
-            "invalid_params", "targets must be a non-empty ordered list of object references"
+            "invalid_params", "targets must be an ordered list of at least two object references"
         )
     refs = []
     seen = set()
@@ -102,13 +96,21 @@ def validate_join_args(args):
             raise resources.ModelingError("invalid_params", "join targets must be distinct", {"id": ref["id"]})
         seen.add(ref["id"])
         refs.append(ref)
-    normalized = {"targets": refs, "name": None, "owner": None}
-    for key in _OPTIONAL_KEYS:
-        if key in args:
-            value = args[key]
-            if not _nonblank(value):
-                raise resources.ModelingError("invalid_params", key + " must be a non-empty string", {key: value})
-            normalized[key] = value
+    if args["persistence"] != PERSISTENCE:
+        raise resources.ModelingError(
+            "invalid_params", "persistence must be bake", {"persistence": args["persistence"]}
+        )
+    if args["consume_sources"] is not True:
+        raise resources.ModelingError(
+            "invalid_params",
+            "consume_sources must be explicitly true",
+            {"consume_sources": args["consume_sources"]},
+        )
+    normalized = {"targets": refs, "name": None, "persistence": PERSISTENCE, "consume_sources": True}
+    if "name" in args:
+        if not _nonblank(args["name"]):
+            raise resources.ModelingError("invalid_params", "name must be a non-empty string", {"name": args["name"]})
+        normalized["name"] = args["name"]
     return normalized
 
 
@@ -148,18 +150,14 @@ def validate_trusted_context(context):
 
 
 def _intent_from_params(params):
-    parameters = {}
-    for key in _OPTIONAL_KEYS:
-        if params.get(key) is not None:
-            parameters[key] = params[key]
-    effects = ["merge_world_space", "bake_world_transform", "delete_source_objects"]
-    if len(params["targets"]) > 1:
-        effects.append("consume_source_objects")
+    parameters = {"consume_sources": True}
+    if params.get("name") is not None:
+        parameters["name"] = params["name"]
     return {
         "verb": JOIN_WORLD_SPACE,
         "targets": [dict(ref) for ref in params["targets"]],
         "parameters": parameters,
-        "effects": effects,
+        "effects": ["merge_world_space", "bake_world_transform", "consume_source_objects"],
         "persistence": PERSISTENCE,
     }
 
@@ -169,26 +167,22 @@ def build_edit_intent(args):
     return _intent_from_params(validate_join_args(args))
 
 
-def _object_mesh_ref(ref, scene):
+def object_mesh_ref(ref, scene):
+    """Resolve one object target and return its managed mesh reference."""
     resolved = resources.resolve(ref, scene=scene, check_revision=True)
     if resolved.ref["kind"] != "object":
-        return None
+        raise resources.ModelingError("invalid_params", "join targets must be object resources")
     data = getattr(resolved.block, "data", None)
     if data is None or getattr(data, "id_type", None) != "MESH":
-        return None
-    try:
-        return resources.current_ref(data, "mesh", scene=scene)
-    except resources.ModelingError:
-        return None
+        raise resources.ModelingError("unsupported", "join target object has no mesh geometry")
+    return resources.current_ref(data, "mesh", scene=scene)
 
 
-def _managed_mesh_ref(mesh, scene):
+def managed_mesh_ref(mesh, scene):
+    """Return the current managed mesh ref for a data-block."""
     if mesh is None:
         return None
-    try:
-        return resources.current_ref(mesh, "mesh", scene=scene)
-    except resources.ModelingError:
-        return None
+    return resources.current_ref(mesh, "mesh", scene=scene)
 
 
 def _append_unique(items, value):
@@ -215,12 +209,9 @@ def build_write_plan(args, context=None, *, scene=None):
         affected.append(ref["id"])
     if scene is not None:
         for ref in params["targets"]:
-            mesh_ref = _object_mesh_ref(ref, scene)
-            if mesh_ref is None:
-                continue
+            mesh_ref = object_mesh_ref(ref, scene)
             _append_unique(reads, mesh_ref["id"])
             _append_unique(deletes, mesh_ref["id"])
-            _append_unique(affected, mesh_ref["id"])
     plan = {
         "version": writesets.PLAN_VERSION,
         "validated": True,
@@ -242,11 +233,8 @@ def build_write_plan(args, context=None, *, scene=None):
     return writesets.validate_write_plan(plan)
 
 
-def _resolved_mesh_ref_of_object(ob, scene):
-    return _managed_mesh_ref(getattr(ob, "data", None), scene)
-
-
-def _precheck_targets(params, scene):
+def precheck_targets(params, scene):
+    """Resolve targets and reject unsupported, shared, parented or modified sources."""
     resolved = []
     for ref in params["targets"]:
         item = resources.resolve(ref, scene=scene, check_revision=True)
@@ -265,18 +253,25 @@ def _precheck_targets(params, scene):
                 "unsupported", "join sources with modifiers are not supported; bake or remove modifiers first"
             )
         if len(ob.children) > 0:
-            raise resources.ModelingError(
-                "scope_conflict", "join targets with children must be unparented first"
-            )
+            raise resources.ModelingError("scope_conflict", "join targets with children must be unparented first")
+        if getattr(ob, "parent", None) is not None:
+            raise resources.ModelingError("scope_conflict", "join targets with parents must be unparented first")
         if data.users != 1:
             raise resources.ModelingError(
                 "scope_conflict", "join source meshes must be used only by their target object"
             )
+        managed_mesh_ref(data, scene)
         resolved.append(item)
     return resolved
 
 
-def _merge_geometry(scene, resolved_targets):
+def target_mesh_refs(resolved_targets, scene):
+    """Return the managed mesh refs for already resolved target objects."""
+    return [managed_mesh_ref(item.block.data, scene) for item in resolved_targets]
+
+
+def merge_geometry(scene, resolved_targets):
+    """Merge source meshes into one bmesh in world space with remapped materials."""
     bpy = _bpy()
     bmesh = _bmesh()
     bpy.context.view_layer.update()
@@ -328,14 +323,15 @@ def _merge_geometry(scene, resolved_targets):
         raise
 
 
-def _apply_join(scene, resolved_targets, params, merged, state):
+def apply_join(scene, resolved_targets, params, merged, state):
+    """Apply the prepared world-space merge to the scene and commit the base revision."""
     bpy = _bpy()
     from mathutils import Matrix
 
     base_item = resolved_targets[0]
     base_ob = base_item.block
     old_base_mesh = base_ob.data
-    old_base_mesh_ref = _managed_mesh_ref(old_base_mesh, scene)
+    old_base_mesh_ref = managed_mesh_ref(old_base_mesh, scene)
     consumed = []
     for item in resolved_targets[1:]:
         ob = item.block
@@ -343,7 +339,7 @@ def _apply_join(scene, resolved_targets, params, merged, state):
             {
                 "ref": item.ref,
                 "mesh": ob.data,
-                "mesh_ref": _managed_mesh_ref(ob.data, scene),
+                "mesh_ref": managed_mesh_ref(ob.data, scene),
             }
         )
     result_name = params["name"] or base_ob.name
@@ -360,6 +356,14 @@ def _apply_join(scene, resolved_targets, params, merged, state):
     new_mesh.update()
     base_ob.data = new_mesh
     base_ob.matrix_world = Matrix.Identity(4)
+    if params["name"]:
+        base_ob.name = params["name"]
+        new_mesh.name = params["name"]
+    new_mesh_ref = resources.adopt(new_mesh, "mesh", scene=scene)
+    changed = ["data", "matrix_world"]
+    if params["name"]:
+        changed.append("name")
+    commit = revisions.commit_change(base_item.ref, changed, scene=scene)
     for entry in consumed:
         resources.delete(entry["ref"], scene=scene)
     for entry in consumed:
@@ -372,18 +376,6 @@ def _apply_join(scene, resolved_targets, params, merged, state):
         resources.delete(old_base_mesh_ref, scene=scene)
     elif old_base_mesh.users == 0 and old_base_mesh != new_mesh:
         bpy.data.meshes.remove(old_base_mesh)
-    if params["name"]:
-        base_ob.name = params["name"]
-        new_mesh.name = params["name"]
-    if params["owner"]:
-        base_ob["dsh.owner"] = str(params["owner"])
-    new_mesh_ref = resources.adopt(new_mesh, "mesh", scene=scene)
-    changed = ["data", "matrix_world"]
-    if params["name"]:
-        changed.append("name")
-    if params["owner"]:
-        changed.append("custom_properties")
-    commit = revisions.commit_change(base_item.ref, changed, scene=scene)
     return {
         "base_ref": commit["target"],
         "mesh_ref": new_mesh_ref,
@@ -442,7 +434,8 @@ def _coverage_string(coverage):
     return "unavailable"
 
 
-def _operator_observation(observation, target_ref):
+def operator_observation(observation, target_ref):
+    """Normalize a real observation into the compact operator receipt shape."""
     revisions_map = {}
     for resource_id, entry in observation.get("revisions", {}).items():
         if not isinstance(entry, dict) or entry.get("status", "live") != "live":
@@ -461,7 +454,8 @@ def _operator_observation(observation, target_ref):
     }
 
 
-def _artifact(operator_observation):
+def observation_artifact(operator_observation):
+    """Build the single observation artifact for a compact operator observation."""
     return [
         {
             "id": "obs-" + operator_observation["target"]["id"],
@@ -469,132 +463,3 @@ def _artifact(operator_observation):
             "reference": operator_observation["digest"],
         }
     ]
-
-
-def _failure(
-    code,
-    *,
-    targets=None,
-    detail=None,
-    scene_changed=False,
-    recovery="rejected_before_write",
-):
-    result = {
-        "ok": False,
-        "committed": False,
-        "complete": False,
-        "op": JOIN_WORLD_SPACE,
-        "targets": list(targets or []),
-        "affected": [],
-        "persistence": None,
-        "observations": [],
-        "artifacts": [],
-        "failure": {
-            "code": _declared_code(code),
-            "scene_changed": scene_changed,
-            "recovery": recovery,
-        },
-    }
-    if detail is not None:
-        result["detail"] = str(detail)[:300]
-    return result
-
-
-def _prepare_join(args, context, scene):
-    params = validate_join_args(args)
-    validate_trusted_context(context)
-    scene_obj = resources._scene(scene)
-    plan = build_write_plan(args, context, scene=scene_obj)
-    resolved = _precheck_targets(params, scene_obj)
-    merged = _merge_geometry(scene_obj, resolved)
-    return params, scene_obj, plan, resolved, merged
-
-
-def _success_receipt(requested, plan, outcome, operator_observation):
-    base_ref = outcome["base_ref"]
-    base_ob = outcome["base_ob"]
-    consumed_refs = [dict(entry["ref"]) for entry in outcome["consumed"]]
-    owner_tag = base_ob.get("dsh.owner")
-    return {
-        "ok": True,
-        "committed": True,
-        "complete": True,
-        "op": JOIN_WORLD_SPACE,
-        "targets": requested,
-        "affected": [dict(base_ref)] + consumed_refs,
-        "persistence": PERSISTENCE,
-        "observations": [operator_observation],
-        "artifacts": _artifact(operator_observation),
-        "failure": None,
-        "intent": plan["intent"],
-        "plan": plan,
-        "joined": {
-            "base": dict(base_ref),
-            "mesh": dict(outcome["mesh_ref"]),
-            "consumed": consumed_refs,
-            "consumed_meshes": [
-                dict(entry["mesh_ref"]) if entry["mesh_ref"] is not None else None
-                for entry in outcome["consumed"]
-            ],
-            "name": base_ob.name,
-            "owner": owner_tag if isinstance(owner_tag, str) and owner_tag else None,
-            "materials": list(outcome["material_names"]),
-            "world_space": True,
-            "sources": [dict(source) for source in outcome["sources"]],
-        },
-    }
-
-
-def handle_join(args, context=None, *, scene=None):
-    """Execute one world-space join intent under trusted exclusive write scope."""
-    try:
-        params = validate_join_args(args)
-    except resources.ModelingError as error:
-        return _failure(_declared_code(error.code), detail=error.message)
-    except Exception as error:
-        return _failure("unsupported", detail=str(error))
-    requested = [dict(ref) for ref in params["targets"]]
-    try:
-        params, scene_obj, plan, resolved, merged = _prepare_join(args, context, scene)
-    except resources.ModelingError as error:
-        return _failure(_declared_code(error.code), targets=requested, detail=error.message)
-    except Exception as error:
-        return _failure("unsupported", targets=requested, detail=str(error))
-    state = {"mutated": False}
-    try:
-        outcome = _apply_join(scene_obj, resolved, params, merged, state)
-    except Exception as error:
-        if merged.get("bm") is not None:
-            merged["bm"].free()
-            merged["bm"] = None
-        message = error.message if isinstance(error, resources.ModelingError) else str(error)
-        if state["mutated"]:
-            return _failure(
-                "modeling_recovery_required",
-                targets=requested,
-                detail=message,
-                scene_changed="unknown",
-                recovery="needs_recovery",
-            )
-        code = error.code if isinstance(error, resources.ModelingError) else "unsupported"
-        return _failure(_declared_code(code), targets=requested, detail=message)
-    base_ref = outcome["base_ref"]
-    try:
-        raw_observation = observe.observe(base_ref, "evaluated", scene=scene_obj)
-        operator_observation = _operator_observation(raw_observation, base_ref)
-    except Exception as error:
-        return _failure(
-            "modeling_recovery_required",
-            targets=requested,
-            detail=str(error),
-            scene_changed=True,
-            recovery="needs_recovery",
-        )
-    return _success_receipt(requested, plan, outcome, operator_observation)
-
-
-def dispatch(op, args, context=None, *, scene=None):
-    """Dispatch the standalone join kernel action; unknown ops fail closed."""
-    if op != JOIN_WORLD_SPACE:
-        return _failure("unsupported", detail="unknown modeling join action")
-    return handle_join(args, context, scene=scene)

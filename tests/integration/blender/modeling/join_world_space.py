@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Real Blender 4.2 regression for 8.4 world-space join kernel and explicit rejections."""
+"""Real Blender 4.2 regression for 8.4 world-space join and explicit rejections."""
 
 import json
 import math
@@ -16,8 +16,9 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / "blender/python"))
 
 from dsh_blender_runtime.geometry import geo  # noqa: E402
-from dsh_blender_runtime.modeling import resources  # noqa: E402
+from dsh_blender_runtime.modeling import recovery, resources  # noqa: E402
 from dsh_blender_runtime.modeling.actions import dispatch as actions_dispatch  # noqa: E402
+from dsh_blender_runtime.modeling.actions import protected_join  # noqa: E402
 from dsh_blender_runtime.modeling.immediate import join as join_kernel  # noqa: E402
 
 UNIT = (0.0, 1.0)
@@ -55,6 +56,20 @@ def write_context(role="main", scope=None, authorized=True, active=True):
         "scope": {"id": SESSION, "kind": "exclusive"} if scope is None else scope,
     }
     return context
+
+
+def join_args(refs, **extra):
+    args = {
+        "targets": [dict(ref) for ref in refs],
+        "persistence": "bake",
+        "consume_sources": True,
+    }
+    args.update(extra)
+    return args
+
+
+def call_join(args, context=None):
+    return protected_join.execute(join_kernel.JOIN_WORLD_SPACE, args, context)
 
 
 def make_cube_data(name):
@@ -124,6 +139,7 @@ def assert_success(result, persistence="bake"):
     assert result["complete"] is True, result
     assert result["failure"] is None, result["failure"]
     assert result["persistence"] == persistence, result["persistence"]
+    assert result["op"] == join_kernel.JOIN_WORLD_SPACE
     assert result["targets"], result
     assert result["affected"], result
     assert result["observations"], result
@@ -131,6 +147,10 @@ def assert_success(result, persistence="bake"):
     for key in ("vertices", "edges", "faces", "material_indices", "normals"):
         assert key not in observation["data"], key
     assert "counts" in observation["data"]
+    assert observation["view"] == "evaluated"
+    assert result["artifacts"], result
+    assert result["artifacts"][0]["kind"] == "observation"
+    assert result["artifacts"][0]["reference"] == observation["digest"]
     return observation
 
 
@@ -142,6 +162,15 @@ def expect_failure(result, code):
     assert result["failure"]["code"] == code, (code, result["failure"])
     assert result["failure"]["scene_changed"] is False, result["failure"]
     assert result["failure"]["recovery"] == "rejected_before_write", result["failure"]
+
+
+def expect_recovery_failure(result, recovery_state, scene_changed):
+    json.dumps(result, allow_nan=False)
+    assert result["ok"] is False, result
+    assert result["committed"] is False, result
+    assert result["complete"] is False, result
+    assert result["failure"]["recovery"] == recovery_state, result["failure"]
+    assert result["failure"]["scene_changed"] == scene_changed, result["failure"]
 
 
 def expect_missing(ref, scene):
@@ -197,14 +226,11 @@ def legacy_example_without_old_helper():
 
     geo.join = forbidden
     try:
-        result = join_kernel.dispatch(
-            join_kernel.JOIN_WORLD_SPACE,
-            {"targets": [dict(ref_a), dict(ref_b)]},
-            write_context(),
-        )
+        result = call_join(join_args([ref_a, ref_b]), write_context())
     finally:
         geo.join = original_join
     observation = assert_success(result)
+    assert result["targets"] == [dict(ref_a), dict(ref_b)], result["targets"]
     base_ref = result["joined"]["base"]
     assert base_ref["id"] == ref_a["id"] and base_ref["revision"] == ref_a["revision"] + 1, base_ref
     assert base_ref["kind"] == "object"
@@ -253,6 +279,7 @@ def legacy_example_without_old_helper():
     assert ref_b["id"] in plan["consumes"] and ref_b["id"] in plan["deletes"]
     assert mesh_a_ref["id"] in plan["deletes"] and mesh_b_ref["id"] in plan["deletes"]
     assert plan["intent"]["persistence"] == "bake"
+    assert plan["intent"]["parameters"].get("consume_sources") is True
     assert result["intent"]["verb"] == join_kernel.JOIN_WORLD_SPACE
     assert result["intent"]["targets"] == [dict(ref_a), dict(ref_b)]
     assert observation["target"] == dict(base_ref)
@@ -304,21 +331,22 @@ def matrix_regression():
     ] + [
         (tuple(r6(c) for c in (matrix_b @ polygon.center)), 1) for polygon in ob_b.data.polygons
     ]
-    result = join_kernel.dispatch(
-        join_kernel.JOIN_WORLD_SPACE,
-        {"targets": [dict(ref_a), dict(ref_b)], "name": "MergedRotated", "owner": "owner-merged"},
+    result = call_join(
+        join_args([ref_a, ref_b], name="MergedRotated"),
         write_context(role="sub"),
     )
     observation = assert_success(result)
+    assert result["targets"] == [dict(ref_a), dict(ref_b)]
     base_ref = result["joined"]["base"]
     assert base_ref["id"] == ref_a["id"] and base_ref["revision"] == ref_a["revision"] + 1
+    assert result["affected"] == [dict(base_ref), dict(ref_b)]
     expect_missing(ref_b, scene)
     expect_missing(mesh_b_ref, scene)
     expect_missing(mesh_a_ref, scene)
     assert list(scene.objects) == [ob_a], list(scene.objects)
     assert_identity_matrix(ob_a)
     assert ob_a.name == "MergedRotated" and result["joined"]["name"] == "MergedRotated"
-    assert ob_a["dsh.owner"] == "owner-merged" and result["joined"]["owner"] == "owner-merged"
+    assert ob_a["dsh.owner"] == "owner-a" and result["joined"]["owner"] == "owner-a"
     assert topology(ob_a) == [16, 24, 12], topology(ob_a)
     assert triangles(ob_a) == 24, triangles(ob_a)
     joined_points = rounded_points(world_points(ob_a))
@@ -334,13 +362,11 @@ def matrix_regression():
     assert counts == [6, 6], counts
     volume = signed_volume(ob_a)
     assert abs(volume - 3.5) < 1e-5, volume
-    expected_matrix = [c for point in expected_a + expected_b for c in point]
     bounds = observation["data"]["bounds"]
     for axis in range(3):
         values = [point[axis] for point in expected_a + expected_b]
         assert abs(bounds["min"][axis] - r6(min(values))) < 1e-6, (axis, bounds, min(values))
         assert abs(bounds["max"][axis] - r6(max(values))) < 1e-6, (axis, bounds, max(values))
-    assert len(expected_matrix) == 48
     return {
         "world_points": len(joined_points),
         "topology": topology(ob_a),
@@ -365,11 +391,7 @@ def mirrored_source():
     bpy.context.view_layer.update()
     expected_b = [matrix_b @ vertex.co for vertex in ob_b.data.vertices]
     expected_points = sorted(product(UNIT, UNIT, UNIT)) + rounded_points(expected_b)
-    result = join_kernel.dispatch(
-        join_kernel.JOIN_WORLD_SPACE,
-        {"targets": [dict(ref_a), dict(ref_b)]},
-        write_context(),
-    )
+    result = call_join(join_args([ref_a, ref_b]), write_context())
     assert_success(result)
     expect_missing(ref_b, scene)
     assert_identity_matrix(ob_a)
@@ -393,6 +415,138 @@ def mirrored_source():
     }
 
 
+def legacy_geo_join_regression():
+    reset()
+    scene = bpy.context.scene
+    mat_a = bpy.data.materials.new("LegacyMatA")
+    mat_b = bpy.data.materials.new("LegacyMatB")
+    ob_a, _, _ = managed_cube("LegacyA", mat_a, "legacy-owner")
+    ob_b, _, mesh_b_ref = managed_cube("LegacyB", mat_b, "legacy-owner-b")
+    shared = bpy.data.objects.new("LegacyShared", ob_b.data)
+    scene.collection.objects.link(shared)
+    matrix_a = (
+        Matrix.Translation((0.5, -1.0, 2.0))
+        @ Matrix.Rotation(math.radians(31.0), 4, "Z")
+        @ Matrix.Diagonal((2.0, 0.5, 1.5, 1.0))
+    )
+    matrix_b = (
+        Matrix.Translation((3.0, 1.0, -0.5))
+        @ Matrix.Rotation(math.radians(-47.0), 4, "X")
+        @ Matrix.Diagonal((-1.0, 1.25, 0.8, 1.0))
+    )
+    ob_a.matrix_world = matrix_a
+    ob_b.matrix_world = matrix_b
+    bpy.context.view_layer.update()
+    expected_a = [matrix_a @ vertex.co for vertex in ob_a.data.vertices]
+    expected_b = [matrix_b @ vertex.co for vertex in ob_b.data.vertices]
+    expected_points = rounded_points(expected_a + expected_b)
+    expected_centers = [
+        (tuple(r6(c) for c in (matrix_a @ polygon.center)), 0) for polygon in ob_a.data.polygons
+    ] + [
+        (tuple(r6(c) for c in (matrix_b @ polygon.center)), 1) for polygon in ob_b.data.polygons
+    ]
+    shared_before = rounded_points(world_points(shared))
+    shared_mesh_name = ob_b.data.name
+    joined = geo.join([ob_a, ob_b], name="LegacyMerged")
+    assert joined is ob_a
+    assert ob_a.name == "LegacyMerged"
+    assert_identity_matrix(ob_a)
+    assert rounded_points(world_points(ob_a)) == expected_points
+    assert topology(ob_a) == [16, 24, 12], topology(ob_a)
+    assert triangles(ob_a) == 24, triangles(ob_a)
+    assert [material.name for material in ob_a.data.materials] == ["LegacyMatA", "LegacyMatB"]
+    counts = [0, 0]
+    for polygon in ob_a.data.polygons:
+        center = tuple(r6(c) for c in polygon.center)
+        matches = [index for expected_center, index in expected_centers if expected_center == center]
+        assert len(matches) == 1, (polygon.index, center, matches)
+        assert polygon.material_index == matches[0], (polygon.index, polygon.material_index, matches[0])
+        counts[matches[0]] += 1
+    assert counts == [6, 6], counts
+    assert bpy.data.objects.get("LegacyB") is None
+    assert bpy.data.objects.get("LegacyShared") is shared
+    assert bpy.data.meshes.get(shared_mesh_name) is not None, "shared mesh must not be deleted"
+    assert rounded_points(world_points(shared)) == shared_before
+    volume = signed_volume(ob_a)
+    assert abs(volume - 2.5) < 1e-5, volume
+    empty = bpy.data.objects.new("LegacyEmpty", None)
+    scene.collection.objects.link(empty)
+    snapshot = target_snapshot(ob_a)
+    try:
+        geo.join([ob_a, empty])
+    except AssertionError:
+        raise
+    except Exception:
+        pass
+    else:
+        raise AssertionError("geo.join must reject a non-mesh object")
+    assert target_snapshot(ob_a) == snapshot
+    assert empty.name in bpy.data.objects
+    return {
+        "world_x": [r6(v) for v in sorted({p[0] for p in rounded_points(world_points(ob_a))})],
+        "topology": topology(ob_a),
+        "material_faces": counts,
+        "signed_volume": volume,
+        "shared_preserved": True,
+        "exception_safe": True,
+    }
+
+
+def recovery_compensation_and_marking():
+    reset()
+    scene = bpy.context.scene
+    mat_a = bpy.data.materials.new("RecMatA")
+    mat_b = bpy.data.materials.new("RecMatB")
+    ob_a, ref_a, mesh_a_ref = managed_cube("RecA", mat_a, "owner-a")
+    ob_b, ref_b, mesh_b_ref = managed_cube("RecB", mat_b, "owner-b")
+    ob_b.location.x = 3.0
+    bpy.context.view_layer.update()
+    before = {"a": target_snapshot(ob_a), "b": target_snapshot(ob_b)}
+    original_commit = join_kernel.revisions.commit_change
+
+    def fail_commit(*_args, **_kwargs):
+        raise RuntimeError("injected pre-destruction failure")
+
+    join_kernel.revisions.commit_change = fail_commit
+    try:
+        compensated = call_join(join_args([ref_a, ref_b]), write_context())
+    finally:
+        join_kernel.revisions.commit_change = original_commit
+    expect_recovery_failure(compensated, "compensated", False)
+    assert compensated["failure"]["code"] == "modeling_recovery_required"
+    assert {"a": target_snapshot(ob_a), "b": target_snapshot(ob_b)} == before
+    assert resources.resolve(ref_a, scene=scene).ref == ref_a
+    assert resources.resolve(ref_b, scene=scene).ref == ref_b
+    assert resources.resolve(mesh_a_ref, scene=scene).ref == mesh_a_ref
+    assert resources.resolve(mesh_b_ref, scene=scene).ref == mesh_b_ref
+    assert resources.list_checkpoints(scene=scene) == []
+    assert recovery.tainted_resources(scene=scene) == []
+    assert len(bpy.data.meshes) == 2
+    assert len(scene.objects) == 2
+
+    original_observe = protected_join.observe.observe
+
+    def fail_observe(*_args, **_kwargs):
+        raise RuntimeError("injected post-destruction failure")
+
+    protected_join.observe.observe = fail_observe
+    try:
+        marked = call_join(join_args([ref_a, ref_b]), write_context())
+    finally:
+        protected_join.observe.observe = original_observe
+    expect_recovery_failure(marked, "needs_recovery", True)
+    assert marked["failure"]["code"] == "modeling_recovery_required"
+    tainted = set(recovery.tainted_resources(scene=scene))
+    assert {ref_a["id"], ref_b["id"], mesh_a_ref["id"], mesh_b_ref["id"]}.issubset(tainted), tainted
+    retry = call_join(join_args([ref_a, ref_b]), write_context())
+    expect_failure(retry, "modeling_recovery_required")
+    return {
+        "compensated_restored": True,
+        "needs_recovery_marked": True,
+        "tainted_count": len(tainted),
+    }
+
+
 def rejections():
     reset()
     scene = bpy.context.scene
@@ -410,117 +564,59 @@ def rejections():
         checks.append((name, code))
 
     ctx = write_context()
-    check(
-        "unknown_legacy_alias",
-        join_kernel.dispatch("modeling_join", {"targets": [dict(ref_a), dict(ref_b)]}, ctx),
-        "unsupported",
-    )
-    check(
-        "unknown_schema_key",
-        join_kernel.dispatch(join_kernel.JOIN_WORLD_SPACE, {"targets": [dict(ref_a), dict(ref_b)], "apply_transform": False}, ctx),
-        "invalid_params",
-    )
-    check(
-        "no_legacy_transform_drop_option",
-        join_kernel.dispatch(join_kernel.JOIN_WORLD_SPACE, {"targets": [dict(ref_a), dict(ref_b)], "preserve_world": False}, ctx),
-        "invalid_params",
-    )
-    check(
-        "duplicate_targets",
-        join_kernel.dispatch(join_kernel.JOIN_WORLD_SPACE, {"targets": [dict(ref_a), dict(ref_a)]}, ctx),
-        "invalid_params",
-    )
-    check(
-        "empty_targets",
-        join_kernel.dispatch(join_kernel.JOIN_WORLD_SPACE, {"targets": []}, ctx),
-        "invalid_params",
-    )
-    check(
-        "mesh_ref_target",
-        join_kernel.dispatch(join_kernel.JOIN_WORLD_SPACE, {"targets": [dict(ref_a), dict(mesh_b_ref)]}, ctx),
-        "invalid_params",
-    )
+    valid = join_args([ref_a, ref_b])
+    check("unknown_legacy_alias", protected_join.execute("modeling_join", valid, ctx), "unsupported")
+    check("unknown_schema_key", call_join(join_args([ref_a, ref_b], apply_transform=False), ctx), "invalid_params")
+    check("owner_forbidden", call_join(join_args([ref_a, ref_b], owner="owner-merged"), ctx), "invalid_params")
+    check("no_legacy_transform_drop_option", call_join(join_args([ref_a, ref_b], preserve_world=False), ctx), "invalid_params")
+    missing_consume = join_args([ref_a, ref_b])
+    del missing_consume["consume_sources"]
+    check("missing_consume_sources", call_join(missing_consume, ctx), "invalid_params")
+    check("consume_sources_false", call_join(join_args([ref_a, ref_b], consume_sources=False), ctx), "invalid_params")
+    check("consume_sources_non_bool", call_join(join_args([ref_a, ref_b], consume_sources="yes"), ctx), "invalid_params")
+    missing_persistence = join_args([ref_a, ref_b])
+    del missing_persistence["persistence"]
+    check("missing_persistence", call_join(missing_persistence, ctx), "invalid_params")
+    check("wrong_persistence", call_join(join_args([ref_a, ref_b], persistence="keep_live"), ctx), "invalid_params")
+    check("blank_name", call_join(join_args([ref_a, ref_b], name="   "), ctx), "invalid_params")
+    check("non_text_name", call_join(join_args([ref_a, ref_b], name=12), ctx), "invalid_params")
+    check("duplicate_targets", call_join(join_args([ref_a, ref_a]), ctx), "invalid_params")
+    check("empty_targets", call_join(join_args([]), ctx), "invalid_params")
+    check("single_target", call_join(join_args([ref_a]), ctx), "invalid_params")
+    check("mesh_ref_target", call_join(join_args([ref_a, mesh_b_ref]), ctx), "invalid_params")
     stale_a = dict(ref_a)
     stale_a["revision"] = ref_a["revision"] + 9
-    check(
-        "stale_revision",
-        join_kernel.dispatch(join_kernel.JOIN_WORLD_SPACE, {"targets": [stale_a, dict(ref_b)]}, ctx),
-        "modeling_revision_conflict",
-    )
+    check("stale_revision", call_join(join_args([stale_a, ref_b]), ctx), "modeling_revision_conflict")
     missing_ref = resources.make_ref(resources.new_resource_id(), "object", 1, 0)
-    check(
-        "missing_target",
-        join_kernel.dispatch(join_kernel.JOIN_WORLD_SPACE, {"targets": [dict(ref_a), missing_ref]}, ctx),
-        "modeling_resource_missing",
-    )
-    check(
-        "missing_context",
-        join_kernel.dispatch(join_kernel.JOIN_WORLD_SPACE, {"targets": [dict(ref_a), dict(ref_b)]}, None),
-        "caller_identity_required",
-    )
+    check("missing_target", call_join(join_args([ref_a, missing_ref]), ctx), "modeling_resource_missing")
+    check("missing_context", call_join(valid, None), "caller_identity_required")
     read_only = {
         "caller": {"id": AGENT, "role": "main"},
         "session": {"id": SESSION, "active": True, "authorized": True},
     }
-    check(
-        "missing_scope",
-        join_kernel.dispatch(join_kernel.JOIN_WORLD_SPACE, {"targets": [dict(ref_a), dict(ref_b)]}, read_only),
-        "scope_forbidden",
-    )
-    check(
-        "wrong_scope",
-        join_kernel.dispatch(
-            join_kernel.JOIN_WORLD_SPACE,
-            {"targets": [dict(ref_a), dict(ref_b)]},
-            write_context(scope={"id": "other-session", "kind": "exclusive"}),
-        ),
-        "scope_forbidden",
-    )
+    check("missing_scope", call_join(valid, read_only), "scope_forbidden")
+    check("wrong_scope", call_join(valid, write_context(scope={"id": "other-session", "kind": "exclusive"})), "scope_forbidden")
     check(
         "resource_scope_not_exclusive",
-        join_kernel.dispatch(
-            join_kernel.JOIN_WORLD_SPACE,
-            {"targets": [dict(ref_a), dict(ref_b)]},
-            write_context(scope={"id": SESSION, "kind": "resources", "resources": [ref_a["id"], ref_b["id"]]}),
-        ),
+        call_join(valid, write_context(scope={"id": SESSION, "kind": "resources", "resources": [ref_a["id"], ref_b["id"]]})),
         "scope_forbidden",
     )
-    check(
-        "inactive_session",
-        join_kernel.dispatch(join_kernel.JOIN_WORLD_SPACE, {"targets": [dict(ref_a), dict(ref_b)]}, write_context(active=False)),
-        "session_not_ready",
-    )
-    check(
-        "unauthorized_session",
-        join_kernel.dispatch(join_kernel.JOIN_WORLD_SPACE, {"targets": [dict(ref_a), dict(ref_b)]}, write_context(authorized=False)),
-        "scope_forbidden",
-    )
+    check("inactive_session", call_join(valid, write_context(active=False)), "session_not_ready")
+    check("unauthorized_session", call_join(valid, write_context(authorized=False)), "scope_forbidden")
     empty_ob = bpy.data.objects.new("RejectEmpty", None)
     scene.collection.objects.link(empty_ob)
     empty_ref = resources.adopt(empty_ob, "object")
-    check(
-        "non_mesh_target",
-        join_kernel.dispatch(join_kernel.JOIN_WORLD_SPACE, {"targets": [dict(ref_a), dict(empty_ref)]}, ctx),
-        "unsupported",
-    )
+    check("non_mesh_target", call_join(join_args([ref_a, empty_ref]), ctx), "unsupported")
     modifier = ob_b.modifiers.new("Bevel", "BEVEL")
     try:
-        check(
-            "modifier_target",
-            join_kernel.dispatch(join_kernel.JOIN_WORLD_SPACE, {"targets": [dict(ref_a), dict(ref_b)]}, ctx),
-            "unsupported",
-        )
+        check("modifier_target", call_join(valid, ctx), "unsupported")
     finally:
         ob_b.modifiers.remove(modifier)
     child = bpy.data.objects.new("RejectChild", None)
     scene.collection.objects.link(child)
     child.parent = ob_b
     try:
-        check(
-            "child_target",
-            join_kernel.dispatch(join_kernel.JOIN_WORLD_SPACE, {"targets": [dict(ref_a), dict(ref_b)]}, ctx),
-            "scope_conflict",
-        )
+        check("child_target", call_join(valid, ctx), "scope_conflict")
     finally:
         bpy.data.objects.remove(child, do_unlink=True)
     shared_mesh = make_cube_data("RejectSharedMesh")
@@ -531,17 +627,20 @@ def rejections():
     resources.adopt(shared_mesh, "mesh")
     shared_ref_1 = resources.adopt(shared_1, "object")
     shared_ref_2 = resources.adopt(shared_2, "object")
-    check(
-        "shared_mesh",
-        join_kernel.dispatch(join_kernel.JOIN_WORLD_SPACE, {"targets": [dict(shared_ref_1), dict(shared_ref_2)]}, ctx),
-        "scope_conflict",
-    )
+    check("shared_mesh", call_join(join_args([shared_ref_1, shared_ref_2]), ctx), "scope_conflict")
     with actions_dispatch.bound_call(write_context()):
-        unwired = actions_dispatch.execute(join_kernel.JOIN_WORLD_SPACE, {"targets": [dict(ref_a), dict(ref_b)]})
-    check("public_dispatch_unwired", unwired, "unsupported")
-    with actions_dispatch.bound_call(write_context()):
-        old_name = actions_dispatch.execute("modeling_join", {"targets": [dict(ref_a), dict(ref_b)]})
+        old_name = actions_dispatch.execute("modeling_join", valid)
     check("public_old_name_rejected", old_name, "unsupported")
+    original_begin = recovery.begin_scoped_transaction
+
+    def fail_begin(*_args, **_kwargs):
+        raise resources.ModelingError("scope_conflict", "injected checkpoint failure")
+
+    recovery.begin_scoped_transaction = fail_begin
+    try:
+        check("checkpoint_unavailable", call_join(valid, ctx), "scope_conflict")
+    finally:
+        recovery.begin_scoped_transaction = original_begin
     after = {"a": target_snapshot(ob_a), "b": target_snapshot(ob_b)}
     assert after == before, (after, before)
     assert resources.resolve(ref_a, scene=scene).ref == ref_a
@@ -560,9 +659,12 @@ def documentation_contract():
         "行为修正",
         "影响调用者",
         "迁移方式",
-        "接线阻塞",
-        "legacy_join_discards_world_transform",
         "modeling_join_world_space",
+        "protected_join.execute",
+        "consume_sources",
+        "owner",
+        "geo.join",
+        "legacy_join_discards_world_transform",
     ):
         assert token in migration, ("migration doc missing", token)
     for token in (
@@ -573,6 +675,8 @@ def documentation_contract():
         "影响调用者",
         "迁移方式",
         "modeling_join_world_space",
+        "protected_join.execute",
+        "consume_sources",
     ):
         assert token in changelog, ("changelog missing", token)
     return {"migration_doc": True, "changelog": True}
@@ -585,6 +689,8 @@ def main():
         "legacy_example": legacy_example_without_old_helper(),
         "matrix_regression": matrix_regression(),
         "mirrored_source": mirrored_source(),
+        "legacy_geo_join": legacy_geo_join_regression(),
+        "recovery": recovery_compensation_and_marking(),
         "rejections": rejections(),
         "documentation": documentation_contract(),
     }
