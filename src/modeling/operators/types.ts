@@ -4,9 +4,9 @@
  */
 
 export type OperatorRole = 'main' | 'sub'
-export type OperatorTier = 'host-local' | 'blender-session'
+export type OperatorTier = 'host-local' | 'blender-session' | 'pure-compute'
 export type OperatorEffect = 'read' | 'write'
-export type OperatorOwner = 'H' | 'P'
+export type OperatorOwner = 'H' | 'P' | 'C'
 export type OperatorPersistence = 'keep_live' | 'bake'
 export type OperatorSceneChanged = boolean | 'unknown'
 export type OperatorRecovery = 'rejected_before_write' | 'compensated' | 'needs_recovery'
