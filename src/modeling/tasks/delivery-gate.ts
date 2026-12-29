@@ -57,6 +57,9 @@ export function projectTaskDelivery(
     ledgerEvidence: task.evidence,
     decisions: context?.decisions,
     stage: context?.stage ?? 'final',
+    ...(context?.evaluationBlockersByTask?.[task.id]
+      ? { evaluationBlockers: context.evaluationBlockersByTask[task.id] }
+      : {}),
     optionalEvidence: { images: task.evidence.filter((item) => item.kind === 'image').length },
     sanitizeText: redact,
   })
