@@ -721,6 +721,18 @@ describe.each(['web', 'desktop'] as const)(
       expect(gateway.actCalls).toHaveLength(0)
     })
 
+    it('preserves the legacy description with only ledger actions installed', async () => {
+      const gateway = await startGateway()
+      const original = createSurface(gateway, profile, undefined)
+      const ledger = createSurface(
+        gateway,
+        profile,
+        rolloutEnv(profile, ['4.1', '4.2', '3.6', '3.7']),
+      )
+      expect(ledger.tool('blender_op').description).toBe(original.tool('blender_op').description)
+      expect(await directoryOps(ledger)).toEqual(H_OPS)
+    })
+
     it('executes the fixed compute worker with no kernel or ledger slices', async () => {
       const gateway = await startGateway()
       process.env.DSH_BLENDER_GATEWAY_ENTRY = path.join(ARTIFACT_ROOT, 'missing-gateway.js')
