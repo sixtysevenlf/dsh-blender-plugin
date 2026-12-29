@@ -29,25 +29,46 @@ const fail = (message: string) =>
     next_action: '用 blender_run(action="help") 查看批次契约。',
   })
 
-function boundRef(value: JsonValue, previous: Set<string>, isModifier = false): boolean {
+interface PriorStep {
+  op: string
+  input: JsonRecord
+}
+
+function boundRef(value: JsonValue, previous: Map<string, PriorStep>, isModifier = false): boolean {
   if (!isJsonRecord(value) || Object.keys(value).length !== 1 || typeof value.$ref !== 'string')
     return false
   const [id, ...fields] = value.$ref.split('.')
-  if (!previous.has(id)) return false
+  const source = previous.get(id)
+  if (!source) return false
   const tail = fields.join('.')
-  return isModifier
-    ? /^(?:modifier|stack\.(?:0|[1-9]\d{0,2})\.modifier)$/.test(tail)
-    : /^(?:(?:affected|targets)\.(?:0|[1-9]\d{0,2})|created\.object)$/.test(tail)
+  const bevel = source.op === 'modeling_bevel_add' || source.op === 'modeling_bevel_set'
+  if (isModifier) {
+    if (tail === 'modifier') return bevel && source.input.persistence !== 'bake'
+    const hasStack =
+      bevel || source.op === 'modeling_modifier_list' || source.op === 'modeling_modifier_bake'
+    return hasStack && /^stack\.(?:0|[1-9]\d{0,2})\.modifier$/.test(tail)
+  }
+  if (source.op.endsWith('_create')) return tail === 'affected.0' || tail === 'created.object'
+  if (source.op === 'modeling_observe') {
+    const targets = source.input.targets
+    return (
+      Array.isArray(targets) &&
+      /^targets\.(?:0|[1-9]\d?)$/.test(tail) &&
+      Number(fields[1]) < targets.length
+    )
+  }
+  if (source.op === 'modeling_modifier_list') return tail === 'targets.0'
+  return tail === 'affected.0' || tail === 'targets.0'
 }
 
-function stepArgs(op: string, input: JsonRecord, previous: Set<string>): boolean {
+function stepArgs(op: string, input: JsonRecord, previous: Map<string, PriorStep>): boolean {
   if (op.endsWith('_create')) return validateArguments(op, input)
   const schema = fullSchema(op)
   if (!schema || !isPlainRecord(schema.properties) || !Array.isArray(schema.required)) return false
-  if (schema.required.some((k) => typeof k !== 'string' || !Object.hasOwn(input, k))) return false
+  const properties = { ...schema.properties }
   for (const [key, value] of Object.entries(input)) {
-    const node = schema.properties[key]
-    if (!Object.hasOwn(schema.properties, key) || !isPlainRecord(node)) return false
+    const node = properties[key]
+    if (!Object.hasOwn(properties, key) || !isPlainRecord(node)) return false
     if (key === 'targets') {
       if (
         !Array.isArray(value) ||
@@ -56,18 +77,21 @@ function stepArgs(op: string, input: JsonRecord, previous: Set<string>): boolean
         !value.every((v) => boundRef(v, previous))
       )
         return false
+      properties[key] = { ...node, items: {}, uniqueItems: true }
     } else if (key === 'target' || key === 'modifier') {
       if (!boundRef(value, previous, key === 'modifier')) return false
-    } else if (!matchesSchema(node, value)) return false
+      properties[key] = {}
+    }
   }
-  return true
+  // Defer concrete resource revisions to Blender. Retain the generated root and scalar constraints.
+  return matchesSchema({ ...schema, properties }, input)
 }
 
 function validateSteps(plan: JsonValue, allowed: readonly string[]): string[] | null {
   if (!isJsonRecord(plan) || Object.keys(plan).length !== 1 || !Array.isArray(plan.steps))
     return null
   if (!plan.steps.length || plan.steps.length > 32) return null
-  const ids = new Set<string>(),
+  const ids = new Map<string, PriorStep>(),
     used = new Set<string>()
   for (const step of plan.steps) {
     if (!isJsonRecord(step) || Object.keys(step).length !== 3 || !isJsonRecord(step.input))
@@ -82,7 +106,7 @@ function validateSteps(plan: JsonValue, allowed: readonly string[]): string[] | 
     )
       return null
     if (!stepArgs(op, input, ids)) return null
-    ids.add(id)
+    ids.set(id, { op, input })
     used.add(op)
   }
   return [...used]

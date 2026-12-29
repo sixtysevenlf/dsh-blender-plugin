@@ -4,6 +4,7 @@
  * submit 立即返回 jobId；之后用 status/wait/collect/cancel/list/perf 观察。
  * 没有同步模式、没有第二个作业工具。tune 保留旧 Cycles 分析（/perf）。
  */
+import path from 'node:path'
 import { BACKEND_HINT, T } from '../../constants.js'
 import type { ToolFailure } from '../errors.js'
 import type { AvailabilityStage } from '../../contracts/availability.js'
@@ -289,6 +290,31 @@ async function submitBatch(
   }
 }
 
+async function submitJob(binding: GatewayBinding, args: Record<string, unknown>) {
+  const built = submitPayload(args)
+  if (typeof built === 'string')
+    return toolError('invalid_params', {
+      message: built,
+      next_action: 'action=help 查看 render/headless 参数',
+    })
+  const body = await postQueue(binding, built, 60000)
+  if (body.ok !== true) return failureOf(body, 'submit')
+  return { text: formatSubmit(body.job as Record<string, unknown>) }
+}
+
+function usesBatchInternals(args: Record<string, unknown>): boolean {
+  if (text(args.kind).trim() !== 'headless') return false
+  if (
+    args.env &&
+    typeof args.env === 'object' &&
+    Object.keys(args.env).some((key) => key.toUpperCase() === 'DSH_MODELING_BATCH')
+  )
+    return true
+  if (typeof args.script_file !== 'string') return false
+  const filename = path.resolve(args.script_file.trim()).replaceAll('\\', '/').toLowerCase()
+  return filename.endsWith('/dsh_blender_runtime/modeling/actions/batch_entry.py')
+}
+
 export async function executeRun(
   binding: GatewayBinding,
   args: Record<string, unknown>,
@@ -298,6 +324,11 @@ export async function executeRun(
   const action = text(args.action).trim() || (present(args.kind) ? 'submit' : 'list')
   if (action === 'help') return { text: runHelp() + '\n' + batchHelp(batch) }
   if (text(args.op).trim() === 'modeling_batch') return submitBatch(binding, args, exec, batch)
+  if (action === 'submit' && usesBatchInternals(args))
+    return toolError('invalid_params', {
+      message: '批次的入口和环境字段由宿主设置，普通脚本不能直接指定。',
+      next_action: '查看 blender_run(action="help") 中当前可用的后台建模动作。',
+    })
   if (!TOOL_ACTION_SETS.blender_run.includes(action))
     return toolError('invalid_params', {
       message: '未知 blender_run action：' + action,
@@ -307,17 +338,7 @@ export async function executeRun(
   if (unavailable) return unavailable
   if (action === 'tune') return tune(binding, args)
 
-  if (action === 'submit') {
-    const built = submitPayload(args)
-    if (typeof built === 'string')
-      return toolError('invalid_params', {
-        message: built,
-        next_action: 'action=help 查看 render/headless 参数',
-      })
-    const body = await postQueue(binding, built, 60000)
-    if (body.ok !== true) return failureOf(body, action)
-    return { text: formatSubmit(body.job as Record<string, unknown>) }
-  }
+  if (action === 'submit') return submitJob(binding, args)
   if (action === 'list') {
     const payload: Record<string, unknown> = { op: 'list' }
     for (const k of ['state', 'kind', 'owner']) if (present(args[k])) payload[k] = args[k]
