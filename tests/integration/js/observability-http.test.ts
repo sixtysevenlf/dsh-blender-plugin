@@ -70,43 +70,61 @@ describe('Gateway local observability files and HTTP logs', () => {
     expect(lines[0].length).toBeLessThan(2048)
   })
 
-  it('real Gateway process flushes http_request_completed on stop', async () => {
+  async function expectGracefulGatewayShutdown(message: unknown, requestId: string) {
     const backend = await startBackend()
     try {
       const res = await fetch(backend.base + '/missing', {
-        headers: { 'x-request-id': 'req-proc-1' },
+        headers: { 'x-request-id': requestId },
       })
       expect(res.status).toBe(404)
-      expect(res.headers.get('x-request-id')).toBe('req-proc-1')
+      expect(res.headers.get('x-request-id')).toBe(requestId)
       const body = await res.json()
       expect(body).toMatchObject({
         ok: false,
         code: 'not_found',
-        evidence: { requestId: 'req-proc-1' },
+        evidence: { requestId },
       })
-      if (backend.child.exitCode === null) {
-        const child = backend.child as typeof backend.child & {
-          send?: (message: unknown) => boolean
-        }
-        expect(typeof child.send).toBe('function')
-        if (typeof child.send === 'function') child.send({ type: 'shutdown' })
-        await Promise.race([
-          new Promise((resolve) => backend.child.once('exit', resolve)),
-          new Promise((resolve) => setTimeout(resolve, 3000)),
-        ])
+      const child = backend.child as typeof backend.child & {
+        send?: (message: unknown) => boolean
       }
+      expect(typeof child.send).toBe('function')
+      // An ordinary IPC message must not consume the shutdown listener or close
+      // the Gateway; current regression is `process.once('message')` swallowing
+      // the first non-control message and ignoring the real shutdown that follows.
+      expect(child.send?.({ type: 'keep_alive', value: 1 })).toBe(true)
+      await new Promise((resolve) => setTimeout(resolve, 100))
+      expect(backend.child.exitCode).toBeNull()
+      expect(child.send?.(message)).toBe(true)
+      await Promise.race([
+        new Promise((resolve) => backend.child.once('exit', resolve)),
+        new Promise((resolve) => setTimeout(resolve, 3000)),
+      ])
       // Windows child.kill('SIGTERM') force-terminates without invoking JS signal
       // handlers, so graceful logging shutdown must be driven over the IPC control
-      // channel and the process must actually exit before logs are inspected.
-      expect(backend.child.exitCode).not.toBeNull()
+      // channel, exit cleanly, and flush before logs are inspected.
+      expect(backend.child.exitCode).toBe(0)
       const logs = readAllLogs(gatewayLogPaths(backend.home).gatewayDir)
       expect(logs).toContain('gateway_started')
       expect(logs).toContain('gateway_listening')
       expect(logs).toContain('http_request_completed')
-      expect(logs).toContain('req-proc-1')
+      expect(logs).toContain(requestId)
+      expect(logs).not.toContain('gateway_shutdown_timeout')
+      const lines = logs
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean)
+      for (const line of lines) expect(() => JSON.parse(line)).not.toThrow()
     } finally {
       await backend.stop()
     }
+  }
+
+  it('real Gateway process flushes http_request_completed on stop', async () => {
+    await expectGracefulGatewayShutdown({ type: 'shutdown' }, 'req-proc-1')
+  })
+
+  it('accepts the compatible bare shutdown string without closing on ordinary messages', async () => {
+    await expectGracefulGatewayShutdown('shutdown', 'req-proc-string')
   })
 
   it('early port conflict writes sync gateway emergency without touching other bootstrap files', async () => {
