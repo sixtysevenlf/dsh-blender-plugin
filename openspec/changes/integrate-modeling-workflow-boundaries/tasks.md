@@ -234,6 +234,11 @@
   - Out: 只经既有生成器同步 act.py 的摘要，不改生成器、boot.py 摘要、协议版本或任何已批准证据。
   - Verify: node scripts/gen.mjs 后仅该文件的 act 摘要发生变化，node scripts/gen.mjs --check 与 node node_modules/vitest/vitest.mjs run tests/unit/js/kernel-source-characterization.test.ts 退出 0。
 
+- [ ] 1.47 逐件验证受监督输出修复与历史资产库基线的唯一生成差异
+  - Scope: tests/contract/modeling/contract-generation.test.ts、tests/fixtures/modeling/contract-generation.json
+  - Out: 保留全部历史基准、23 件清单与原资产库检查。不得排除启动清单、通过改写旧摘要消除失败、使用动态期望值或放宽私有域仅影响注册表的约束。
+  - Verify: node node_modules/vitest/vitest.mjs run tests/contract/modeling/contract-generation.test.ts tests/contract/modeling/python-boundary.test.ts 与 node scripts/gen.mjs --check 退出 0。两种空集均核对新全量摘要和旧全量摘要。只反向替换已逐字核准的 act 摘要两处，即可复原 58e9719 的启动清单。任一其他内容偏移仍失败。
+
 ## Workflow follow-up
 
 - 原变更 `rebuild-agent-modeling-workflow` 的 4.0、4.3 任务描述保持有效；原 4.0 此次仅由集成 owner 扩展 `scripts/gen/python-registry.mjs`、`tests/contract/modeling/contract-generation.test.ts`、`tests/fixtures/modeling/contract-generation.json`，严格验证 `contracts/source/python.json` 新的 `target.internalDomains=['modeling']`，不增加旧可寻址域，单独登记生成的 `INTERNAL_DOMAINS`，保留旧基线摘要 `06ae144` 并独立复算开发后完整空集摘要，禁止删掉任何原对照，只有此次内容影响的 Python registry 变化；原 4.3 写现有范围内的 `contracts/source/python.json`、注册表和 Python 包、测试、`pyproject.toml`，仍由集成 owner 统一生成。
