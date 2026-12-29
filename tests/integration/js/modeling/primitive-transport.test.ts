@@ -79,7 +79,7 @@ const P_OPS = MODELING_ACTION_DESCRIPTORS.filter(
     (entry.effect === 'read' || entry.effect === 'write'),
 ).map((entry) => entry.op)
 const BOX_INDEX = MODELING_ACTION_DESCRIPTORS.findIndex((entry) => entry.op === OP)
-const NEW_SCENE_OPS = MODELING_ACTION_DESCRIPTORS.filter(
+const NEW_SCENE_OPS: string[] = MODELING_ACTION_DESCRIPTORS.filter(
   (entry, index) => index > BOX_INDEX && entry.owner === 'P' && entry.tier === 'blender-session',
 ).map((entry) => entry.op)
 const BASE_OPS = P_OPS.filter(
@@ -296,8 +296,8 @@ function fakeReadiness(options: FakeKernelOptions = {}): KernelReadinessOptions 
       if (normalized.includes('actions/protected_')) {
         return 'def execute(op, value, trusted, *, scene=None):\n    return {}\n'
       }
-      if (normalized.endsWith('modeling_providers.py')) {
-        return 'def fixed_provider():\n    return None\ndef install():\n    pass\n'
+      if (normalized.endsWith('kernel/kit.py')) {
+        return 'def api_optional(address):\n    return None\ndef api(value, *args, **kwargs):\n    return None\n'
       }
       return ''
     },
@@ -555,14 +555,13 @@ describe('primitive creation readiness', () => {
         'immediate/join.py',
         'adapters/mesh_fix.py',
         'adapters/sculpt.py',
-        '../modeling_providers.py',
+        '../kernel/kit.py',
       ].every((relative) => existsSync(path.resolve(domain, relative))) &&
       dispatchText.includes('from . import migration') &&
       /migration\.execute\(op,\s*value,\s*trusted\)/.test(dispatchText)
     const expected = [
       ...P_OPS.filter(
-        (op) =>
-          !NEW_SCENE_OPS.includes(op) && (op !== OP || (creationFiles && creationDeclared)),
+        (op) => !NEW_SCENE_OPS.includes(op) && (op !== OP || (creationFiles && creationDeclared)),
       ),
       ...(migrationInstalled ? NEW_SCENE_OPS : []),
     ]
@@ -580,7 +579,16 @@ describe('primitive creation readiness', () => {
       const partial = resolveKernelReadiness(fakeReadiness({ missing: [missing] }))
       expect(partial.kernel, missing).toBe(true)
       expect(partial.ready, missing).toBe(true)
-      expect(partial.ops, missing).toEqual(WITHOUT_BOX)
+      const hiddenImmediate = [
+        'immediate/primitives.py',
+        'immediate/common.py',
+        'immediate/mesh_ops.py',
+      ].includes(missing)
+        ? IMMEDIATE_OPS
+        : []
+      expect(partial.ops, missing).toEqual(
+        WITHOUT_BOX.filter((op) => !hiddenImmediate.includes(op)),
+      )
       expect(partial.ops, missing).not.toContain(OP)
     }
     expect(resolveKernelReadiness(fakeReadiness({ boxEffect: 'read' })).ops).not.toContain(OP)

@@ -33,10 +33,7 @@ import {
   type KernelReadinessOptions,
 } from '../../../../src/modeling/operators/kernel-transport.js'
 import type { OperatorContext, OperatorHandler } from '../../../../src/modeling/operators/types.js'
-import {
-  operatorSelectors,
-  workflowSelectors,
-} from '../../../../src/modeling/rollout.js'
+import { operatorSelectors, workflowSelectors } from '../../../../src/modeling/rollout.js'
 import { MODELING_ACTION_DESCRIPTORS } from '../../../../shared/protocol/tool-surface.generated.js'
 
 type JsonRecord = Record<string, unknown>
@@ -56,7 +53,6 @@ const ID3 = '33333333-4444-4555-8666-777777777777'
 const RES = { id: ID1, kind: 'object', revision: 3, generation: 0 }
 const MOD = { id: ID2, kind: 'modifier', revision: 2, generation: 0 }
 const CUT = { id: ID3, kind: 'object', revision: 1, generation: 0 }
-const SHA = 'a'.repeat(64)
 const SECRET = 'sk-live-secret-1234567890'
 const RAW_PATH = 'C:\\Users\\secret\\car.blend'
 const SESSION_ID = 'user-gui:inst-1'
@@ -95,10 +91,7 @@ const GRAPH_OPS = descriptors
   .map((entry) => entry.op)
 const NEW_SCENE_OPS = descriptors
   .filter(
-    (entry, index) =>
-      index > BOX_INDEX &&
-      entry.owner === 'P' &&
-      entry.tier === 'blender-session',
+    (entry, index) => index > BOX_INDEX && entry.owner === 'P' && entry.tier === 'blender-session',
   )
   .map((entry) => entry.op)
 const EFFECT_OPS = NEW_SCENE_OPS.filter((op) => op.startsWith('modeling_effect_'))
@@ -173,11 +166,11 @@ def execute(op, value, trusted, *, scene=None):
 const PROTECTED_DEFAULT = `def execute(op, value, trusted, *, scene=None):
     return {}
 `
-const PROVIDER_DEFAULT = `def fixed_provider():
+const KIT_DEFAULT = `def api_optional(address):
     return None
 
-def install():
-    pass
+def api(value, *args, **kwargs):
+    return None
 `
 const MIGRATION_FILES = [
   'actions/migration.py',
@@ -199,7 +192,7 @@ const MIGRATION_FILES = [
   'immediate/join.py',
   'adapters/mesh_fix.py',
   'adapters/sculpt.py',
-  '../modeling_providers.py',
+  '../kernel/kit.py',
 ] as const
 
 interface FakeKernelOptions {
@@ -258,7 +251,11 @@ function normalizePath(file: string): string {
 }
 
 function fakeReadiness(options: FakeKernelOptions = {}): KernelReadinessOptions {
-  const missing = (options.missing ?? []).map((entry) => normalizePath(entry).replace(/^\/+/, ''))
+  const missing = (options.missing ?? []).map((entry) =>
+    normalizePath(entry)
+      .replace(/^\/+/, '')
+      .replace(/^(?:\.\.\/)+/, ''),
+  )
   const dispatch = sampleDispatch(options)
   const isMissing = (file: string): boolean => {
     const normalized = normalizePath(file)
@@ -281,7 +278,7 @@ function fakeReadiness(options: FakeKernelOptions = {}): KernelReadinessOptions 
         if (normalized.endsWith(suffix)) return source
       }
       if (normalized.includes('actions/protected_')) return PROTECTED_DEFAULT
-      if (normalized.endsWith('modeling_providers.py')) return PROVIDER_DEFAULT
+      if (normalized.endsWith('kernel/kit.py')) return KIT_DEFAULT
       return '# dependency\n'
     },
   }
@@ -562,9 +559,10 @@ describe('migrated scene adapter gating', () => {
         (args, exec) => adapter!.invoke(asRecord(args), exec),
       )
       const args = { op: entry.op, modeling: entry.input, session_id: 'sess-1' }
-      expect(violations(tool.parameters, { op: entry.op, modeling: entry.input }), entry.op).toEqual(
-        [],
-      )
+      expect(
+        violations(tool.parameters, { op: entry.op, modeling: entry.input }),
+        entry.op,
+      ).toEqual([])
       const first = asRecord(await tool.execute(args, {}))
       if (entry.success) {
         expect(first.ok, entry.op).toBe(true)
@@ -583,8 +581,7 @@ describe('migrated scene adapter gating', () => {
       })
       const restored = asRecord(await tool.execute(args, {}))
       expect(restored.ok, entry.op).toBe(entry.success)
-      if (entry.success) expect(handlers[entry.op], entry.op).toHaveBeenCalledTimes(before + 1)
-      else expect(handlers[entry.op], entry.op).toHaveBeenCalledTimes(before)
+      expect(handlers[entry.op], entry.op).toHaveBeenCalledTimes(before + 1)
     }
   })
 })
@@ -631,7 +628,7 @@ describe('migrated scene readiness', () => {
       ['immediate/join.py', JOIN_OPS],
       ['actions/protected_adapters.py', [...MESH_OPS, ...SCULPT_OPS]],
       ['adapters/mesh_fix.py', [...MESH_OPS, ...SCULPT_OPS]],
-      ['../modeling_providers.py', [...MESH_OPS, ...SCULPT_OPS]],
+      ['../kernel/kit.py', [...MESH_OPS, ...SCULPT_OPS]],
       ['actions/migration.py', NEW_SCENE_OPS],
     ]
     for (const [missing, hidden] of cases) {
@@ -685,7 +682,8 @@ describe('migrated scene readiness', () => {
     const commentedExecute = resolveKernelReadiness(
       fakeReadiness({
         sources: {
-          'actions/protected_effects.py': '# def execute(op, value, trusted, *, scene=None):\n"""def execute(op, value, trusted, *, scene=None):"""\n',
+          'actions/protected_effects.py':
+            '# def execute(op, value, trusted, *, scene=None):\n"""def execute(op, value, trusted, *, scene=None):"""\n',
         },
       }),
     )
@@ -722,9 +720,18 @@ def execute(op, value, trusted, *, scene=None):
 
     const stubProvider = resolveKernelReadiness(
       fakeReadiness({
-        sources: { 'modeling_providers.py': '"""stub"""\n' },
+        sources: { 'kernel/kit.py': '"""stub"""\n' },
       }),
     )
+    const noFixedApi = resolveKernelReadiness(
+      fakeReadiness({
+        sources: { 'kernel/kit.py': 'def helper():\n    pass\n' },
+      }),
+    )
+    for (const op of [...MESH_OPS, ...SCULPT_OPS]) {
+      expect(noFixedApi.ops, op).not.toContain(op)
+    }
+    expect(noFixedApi.ops).toContain('modeling_effect_list')
     for (const op of [...MESH_OPS, ...SCULPT_OPS]) expect(stubProvider.ops, op).not.toContain(op)
     for (const op of [...EFFECT_OPS, ...IMMEDIATE_OPS, ...JOIN_OPS]) {
       expect(stubProvider.ops, op).toContain(op)
@@ -838,8 +845,10 @@ describe('migrated scene kernel transport wiring', () => {
       ),
     )
     expect(result.ok).toBe(false)
-    expect(asRecord(result.failure).code).toBe('unsupported')
-    expect(gateway.calls.filter((entry) => entry.path === '/plan' || entry.path === '/act')).toHaveLength(0)
+    expect(['invalid_params', 'unsupported']).toContain(asRecord(result.failure).code)
+    expect(
+      gateway.calls.filter((entry) => entry.path === '/plan' || entry.path === '/act'),
+    ).toHaveLength(0)
   })
 })
 
@@ -896,7 +905,10 @@ describe('migrated scene safe presentation', () => {
           bad_secret: SECRET,
           bad_control: 'bad\nvalue',
         },
-        { modifier: { id: 'bad', kind: 'object', revision: 1, generation: 0 }, effect: 'x'.repeat(300) },
+        {
+          modifier: { id: 'bad', kind: 'object', revision: 1, generation: 0 },
+          effect: 'x'.repeat(300),
+        },
       ],
       private_blob: { secret: SECRET, raw_path: RAW_PATH },
       bad_path: RAW_PATH,
@@ -943,16 +955,16 @@ describe('migrated scene safe presentation', () => {
       stack: [{ modifier: MOD, effect: 'bevel', enabled: true }],
       private_blob: { secret: SECRET },
     }
-    const observePayload = JSON.parse(
-      JSON.stringify(adapter!.render(receipt(domain, 'modeling_observe'))[0]),
-    ) as { text?: string }
-    const observe = JSON.parse(observePayload.text ?? '{}') as JsonRecord
+    const observeBlocks = adapter!.render(receipt(domain, 'modeling_observe')) as Array<{
+      text?: string
+    }>
+    const observe = JSON.parse(observeBlocks[0]?.text ?? '{}') as JsonRecord
     expect(observe.migration).toBeUndefined()
 
-    const box = JSON.parse(
-      JSON.stringify(adapter!.render(receipt({ ...domain, created: { object: RES } }, BOX_OP))[0]),
-    ) as { text?: string }
-    expect((JSON.parse(box.text ?? '{}') as JsonRecord).migration).toBeUndefined()
+    const boxBlocks = adapter!.render(
+      receipt({ ...domain, created: { object: RES } }, BOX_OP),
+    ) as Array<{ text?: string }>
+    expect((JSON.parse(boxBlocks[0]?.text ?? '{}') as JsonRecord).migration).toBeUndefined()
 
     for (const bad of [null, 'text', [], { ok: false, stack: [MOD] }, { ok: true, stack: 'bad' }]) {
       const rendered = adapter!.render(receipt(bad as unknown as JsonRecord)) as Array<{

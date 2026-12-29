@@ -554,12 +554,14 @@ describe('workflow selectors expose cumulative exact alpha.2 opt-ins', () => {
             name + '/' + omitted,
           ).toBe('legacy')
         }
-        expect(pick(target, envFor(target, [...kernel, slice], alpha1))[index], name + '/alpha1').toBe(
-          'legacy',
-        )
-        expect(pick(target, envFor(target, [...kernel, slice, '3.1']))[index], name + '/internal').toBe(
-          'legacy',
-        )
+        expect(
+          pick(target, envFor(target, [...kernel, slice], alpha1))[index],
+          name + '/alpha1',
+        ).toBe('legacy')
+        expect(
+          pick(target, envFor(target, [...kernel, slice, '3.1']))[index],
+          name + '/internal',
+        ).toBe('legacy')
       }
     },
   )
@@ -586,12 +588,7 @@ describe('workflow selectors expose cumulative exact alpha.2 opt-ins', () => {
           omitted,
         ).toBe('legacy')
       }
-      for (const only of [
-        ['4.1', '4.2', '4.9', '4.10'],
-        ['8.7'],
-        ['4.1', '8.7'],
-        ['4.2', '8.7'],
-      ]) {
+      for (const only of [['4.1', '4.2', '4.9', '4.10'], ['8.7'], ['4.1', '8.7'], ['4.2', '8.7']]) {
         expect(select(target, envFor(target, only)), only.join(',')).toBe('legacy')
       }
       for (const version of [alpha1, '0.4.0-alpha.3', '0.4.0-alpha.2+local', '0.4.0']) {
