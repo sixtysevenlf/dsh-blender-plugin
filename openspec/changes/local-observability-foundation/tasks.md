@@ -125,7 +125,7 @@
 
 ## 10. Delta：PR CI 稳定性加固
 
-- [ ] 10.1 [dsh delta verify 新增] 将 Windows PowerShell `StartTime` 探针超时加固限定在 Windows，并验证 fail-closed 与 POSIX 原边界。
+- [x] 10.1 [dsh delta verify 新增] 将 Windows PowerShell `StartTime` 探针超时加固限定在 Windows，并验证 fail-closed 与 POSIX 原边界。
   - Red: 对 `14fb056b` 的5s超时基线，Windows成功查询应请求至少15000ms超时；对已提前合入的 `1d8e4e2f`（共享常量已改成15000ms），POSIX `ps`仍应传既有5000ms，故限定性断言可确定失败；另用遵守所传timeout的假adapter在超时分支抛 `ETIMEDOUT`，断言 `readProcessStartedAt` 返回null而不猜测。
   - Scope: `src/host/process-start.ts`、`tests/unit/js/process-start.test.ts`。
   - Out: 不改启动时间的读取值、解析、缓存、调用方锁语义或fail-closed结果；不把Linux/macOS/BSD的 `ps` 超时一起从5s放宽到15s；不改依赖、路由、协议或其它模块。
