@@ -10,7 +10,12 @@
 import { randomUUID } from 'node:crypto'
 import { ABORT_HINT, HOLDER } from '../constants.js'
 import { asRecord, isRecord } from '../contracts/dynamic.js'
-import { callerHeaders, execSignal, recordAttemptRequestId } from '../contracts/exec-context.js'
+import {
+  callerHeaders,
+  execSignal,
+  delegationHeader,
+  recordAttemptRequestId,
+} from '../contracts/exec-context.js'
 import { failure, isFailureCode } from '#shared/protocol/failure.js'
 import type { Failure } from '#shared/protocol/failure.js'
 import { sanitizeRaw } from '#shared/observability/redact.js'
@@ -512,10 +517,14 @@ async function sendJson<T>(
   recordAttemptRequestId(requestId)
   const ctx = startRequest(req, signal)
   try {
+    const body = requestBody(req)
     const response = await runtime.doFetch(runtime.baseUrl + req.path, {
       method: req.method,
-      headers: requestHeaders(req, requestId),
-      body: requestBody(req),
+      headers: {
+        ...requestHeaders(req, requestId),
+        ...(!req.hostScope ? delegationHeader(runtime.baseUrl, req.method, req.path, body) : {}),
+      },
+      body,
       signal: ctx.signal,
     })
     const contentType = response.headers.get('content-type') ?? ''
@@ -544,10 +553,14 @@ async function sendNdjson<T>(
   recordAttemptRequestId(requestId)
   const ctx = startRequest(req, signal)
   try {
+    const body = requestBody(req)
     const response = await runtime.doFetch(runtime.baseUrl + req.path, {
       method: req.method,
-      headers: requestHeaders(req, requestId),
-      body: requestBody(req),
+      headers: {
+        ...requestHeaders(req, requestId),
+        ...(!req.hostScope ? delegationHeader(runtime.baseUrl, req.method, req.path, body) : {}),
+      },
+      body,
       signal: ctx.signal,
     })
     return await emitNdjson(response, onEvent, requestId)
@@ -573,12 +586,16 @@ async function sendBytes(
   recordAttemptRequestId(requestId)
   const ctx = startRequest(req, signal)
   try {
+    // Binary responses (frame/view) are read gates; the lease holder belongs
+    // to the JSON/NDJSON write channel only. This keeps the alpha.1 /view body.
+    const body = requestBody(req, false)
     const response = await runtime.doFetch(runtime.baseUrl + req.path, {
       method: req.method,
-      headers: requestHeaders(req, requestId),
-      // Binary responses (frame/view) are read gates; the lease holder belongs
-      // to the JSON/NDJSON write channel only. This keeps the alpha.1 /view body.
-      body: requestBody(req, false),
+      headers: {
+        ...requestHeaders(req, requestId),
+        ...(!req.hostScope ? delegationHeader(runtime.baseUrl, req.method, req.path, body) : {}),
+      },
+      body,
       signal: ctx.signal,
     })
     const contentType = response.headers.get('content-type') ?? ''

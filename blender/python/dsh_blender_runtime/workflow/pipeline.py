@@ -21,7 +21,7 @@
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.1.2"
+__version__ = "2.1.4"
 
 import json
 import sys
@@ -36,6 +36,41 @@ _PIPE_ADDRS = {
     "vehicle": "assembly.vehicle",
     "audit": "workflow.audit",
 }
+
+_LEGACY_GEO_AUTO_APPLY = frozenset(("apply_mods", "bevel", "boolean", "tube", "hole_cut", "slots_cut"))
+
+
+def legacy_geo_step_blocked(api_name, op):
+    """True for legacy geometry.geo helpers that privately apply/bake the modifier stack."""
+    address = _PIPE_ADDRS.get(str(api_name), str(api_name))
+    return address in ("geometry.geo", "geo") and str(op) in _LEGACY_GEO_AUTO_APPLY
+
+
+_PROTECTED_PIPE_READ_STEPS = frozenset((
+    ("geometry.geo", "bbox_all"),
+    ("geometry.geo", "mesh_stats"),
+    ("geometry.geo", "tri_count"),
+    ("geometry.geo", "help"),
+    ("workflow.plan", "status"),
+    ("workflow.plan", "diag"),
+    ("workflow.plan", "help"),
+))
+
+
+def protected_pipe_step_blocked(api_name, op):
+    """Inside a recipe scope only explicitly read-only pipe steps remain addressable."""
+    if legacy_geo_step_blocked(api_name, op):
+        return True
+    address = _PIPE_ADDRS.get(str(api_name), str(api_name))
+    return (address, str(op)) not in _PROTECTED_PIPE_READ_STEPS
+
+
+def _recipe_scope_blocks(api_name, op):
+    if not protected_pipe_step_blocked(api_name, op):
+        return False
+    recipes = sys.modules.get("dsh_blender_runtime.modeling.recipes")
+    return recipes is not None and recipes.active_context() is not None
+
 
 _K = sys.modules.get("dsh_rt_kernel")
 from dsh_blender_runtime.kernel import kit as _KIT
@@ -146,6 +181,14 @@ def pipe_run(steps=None, stop_on_fail=True, dry_run=False):
         if dry_run:
             row.update({"ok": True, "dry_run": True, "args_keys": sorted(args.keys())})
             rows.append(row)
+            continue
+        if _recipe_scope_blocks(api_name, op):
+            row.update({"ok": False, "error": "pipe_run cannot forward arbitrary module APIs or legacy geo "
+                        "auto-apply helpers inside the protected recipe scope; use protected modeling actions"})
+            rows.append(row)
+            failed.append(i)
+            if stop_on_fail:
+                break
             continue
         addr = _PIPE_ADDRS.get(str(api_name), str(api_name))
         try:

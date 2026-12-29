@@ -75,6 +75,38 @@ Host code uses strict TypeScript. Any value from the backend, addon, model, or u
 parsed at one boundary before it enters typed logic. Explicit any is not accepted in foundation files;
 the remaining type-debt ledger must have an owner, reason, and expiry.
 
+### Modeling workflow (src/modeling/)
+
+The modeling workflow keeps the six model-facing tools unchanged: modeling actions are `op` values of
+`blender_op` with a closed `modeling` argument object. The composition root is `src/plugin.ts`:
+`apply()` resolves the host profile (web or desktop) and private home, registers the guidance,
+preset and native knowledge catalog, and — only when the profile mode, home layout and profile name
+all agree — builds the profile-scoped modeling binding from the kernel transport, the read-only
+evaluation runtime and the task invoker bridge. `registerModelingReadSurface` registers the
+read-only RPC transport only when its selector opens. Every feature flag, default and off/on branch
+lives in `src/modeling/rollout.ts`; all other entries call its lazy selectors and never branch on
+flags. Every slice defaults off and is opted in per target through `DSH_BLENDER_MODELING_ROLLOUT`.
+
+`src/modeling/` is split by ownership: `guidance/` (preset, knowledge catalog metadata, optional
+preload adapter), `operators/` (registry, invoker, adapters, kernel transport, versioned
+`OperatorReceipt` v1), `tasks/` (durable ledger, acceptance versions, evidence freshness,
+evaluation verification, fail-closed delivery gate, trusted human decisions) and `web/` (read-only
+projection contract, read transport and view). The Python side is the internal `modeling` domain
+under `blender/python/dsh_blender_runtime/modeling/`, the only bpy adapter for resource identity,
+dependency revisions, WritePlan, coordination, scoped checkpoints, recovery and guarded Geometry
+Nodes writes. The Gateway and addon transport remain dependencies that own sessions, leases,
+exclusive write scope and revocation.
+
+DSH Web and DSH Desktop share this core and differ only in thin adapters: profile-scoped selectors,
+the read-only transport and view mount (`src/surfaces/web/modeling-tasks.ts`), and the trusted
+user-decision source (`src/modeling/tasks/host-user-source-web.ts` and
+`host-user-source-desktop.ts`, both currently `unavailable` so high-risk exemptions stay blocked).
+Keep geometry observations, quality verdicts and task completion separate. A completed task may still have a blocked delivery gate.
+The integration owner generates the projections from `contracts/source/modeling.json` with `node scripts/gen.mjs`. Never hand-edit them.
+The 62 actions (8 H + 48 P + 6 C) cover eight local ledger operations, 48 scene operations and six fixed computations. Slice 8.3 includes `modeling_box_create`.
+`blender_op` exposes only installed and enabled actions. `op=catalog` with `args={"family":"modeling"}` lists the current set. The five guarded recipe names retain their plan interface under slice 8.8.
+The formal replay and visible Desktop acceptance remain open. No operator retirement has been approved. See [modeling architecture](modeling/architecture.md) for receipt versions, evidence, validation and recovery.
+
 ## 3. Backend runtime (runtime/, built to lib/)
 
 The backend is strict TypeScript under runtime/. It is compiled with runtime/tsconfig.json into
@@ -438,7 +470,10 @@ HTTP edge.
 
 ## 4. Python domain library (blender/python/dsh_blender_runtime/)
 
-Python code is grouped into seven domains, not a flat file list:
+Python code is grouped into seven public domains, not a flat file list, plus the internal `modeling`
+domain that sits between the application domains and `workflow` (declared in
+`contracts/source/python.json` and the import-linter layers contract; see
+[docs/modeling/architecture.md](modeling/architecture.md)):
 
 - kernel: act, boot, dispatch, engine, errors, facts, kit, offline bootstrap, paths, result, runner,
   session, worker;
@@ -648,8 +683,9 @@ history.
 ### Contract and routing sources
 
 Cross-process, cross-language and cross-layer facts live in `contracts/source/`: `protocol.json`,
-`availability.json`, `dispatch.json`, `catalog.json`, `routes.json`, `op-policy.json`, `tools.json`
-and `errors.json`. `contracts/derived/counts.json` is computed from those sources, the addon command
+`availability.json`, `dispatch.json`, `catalog.json`, `routes.json`, `op-policy.json`, `tools.json`,
+`errors.json` and `modeling.json` (modeling action declarations; see
+[docs/modeling/architecture.md](modeling/architecture.md)). `contracts/derived/counts.json` is computed from those sources, the addon command
 registry and the committed legacy add-on fixture; `tests/fixtures/public-contract.json` is rendered from it.
 `scripts/gen.mjs` is the only generation entry: it reads the sources in a fixed order, writes each
 projection next to its consumer with an AUTO-GENERATED header naming the source and its sha256, and

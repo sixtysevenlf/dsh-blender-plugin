@@ -34,6 +34,7 @@
     "!lib/client.next.js.map",
     "!lib/surfaces/web/**",
     "!lib/tsconfig.tsbuildinfo",
+    "lib/modeling/evaluation-policy-v1.json",
     "blender/python/**",
     "blender/addon/dsh_blender_bridge.zip",
     "blender/addon/README.md",
@@ -171,6 +172,10 @@
     },
     "./client": {
       "default": "./lib/client.js"
+    },
+    "./modeling-preset": {
+      "types": "./lib/types/modeling/guidance/preset.d.ts",
+      "default": "./lib/modeling/guidance/preset.js"
     },
     "./package.json": "./package.json"
   },

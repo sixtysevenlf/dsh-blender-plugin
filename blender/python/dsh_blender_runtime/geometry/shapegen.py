@@ -21,7 +21,7 @@ ops：
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.0.1"
+__version__ = "2.0.2"
 
 import json
 
@@ -207,11 +207,35 @@ def shape_panels(**kw):
     return _dump(out)
 
 
+def _shape_revolve_recipe(profile, name, axis, segments, angle_deg, parts):
+    try:
+        from dsh_blender_runtime.modeling import recipes as _recipes
+        _ctx = _recipes.active_context()
+    except Exception:
+        _recipes = None
+        _ctx = None
+    if _ctx is None:
+        return None
+    _result = _recipes.dispatch(_recipes.OP_REVOLVE, {
+        "profile": profile, "name": name, "axis": axis, "segments": segments,
+        "angle_deg": angle_deg, "parts": parts,
+    }, _ctx)
+    if _result.get("ok") and isinstance(_result.get("domain"), dict):
+        merged = dict(_result)
+        for _key, _value in _result["domain"].items():
+            merged.setdefault(_key, _value)
+        return merged
+    return _result
+
+
 def shape_revolve(profile=None, name="Revolved", axis="Z", segments=48, angle_deg=360.0, parts=None):
     """**旋转体**通路（瓶/罐/轮毂/花瓶）：单条轮廓绕轴旋转 —— 这类物体不要用放样。
 
     profile = [[r_mm, z_mm], …]（母线：半径 → 高度），按 z 从下到上给。
     """
+    _recipe = _shape_revolve_recipe(profile, name, axis, segments, angle_deg, parts)
+    if _recipe is not None:
+        return _dump(_recipe)
     import bpy
     import bmesh as _bm
     import math

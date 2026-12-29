@@ -14,10 +14,13 @@ export interface BundledSkill {
   description: string
   content: string
 }
+type SkillIdentity = { name: string; locator: string }
+type ProviderContext = { signal?: AbortSignal; invalidate?: () => void }
+type LookupOptions = { signal?: AbortSignal; cwd?: string }
 export interface BundledSkillProvider {
   name: string
-  list: () => Promise<unknown[]>
-  get: () => Promise<unknown>
+  list: (options?: LookupOptions) => Promise<SkillIdentity[]>
+  get: (candidate?: SkillIdentity, options?: LookupOptions) => Promise<BundledSkill | undefined>
 }
 let bundledSkillCache: BundledSkill | null | undefined
 let bundledSkillWarned = false
@@ -63,38 +66,52 @@ export function readBundledSkill(): BundledSkill | null {
   }
 }
 
-export function createBundledSkillProvider(): BundledSkillProvider | null {
-  const skill = readBundledSkill()
+export function createBundledSkillProvider(
+  skill: BundledSkill | null = readBundledSkill(),
+  directory = BUNDLED_SKILL_DIR,
+  skillFile: string | null = path.join(directory, 'SKILL.md'),
+): BundledSkillProvider | null {
   if (!skill) return null
-  const skillFile = path.join(BUNDLED_SKILL_DIR, 'SKILL.md')
-  const resourceBase = { kind: 'directory', path: BUNDLED_SKILL_DIR.split(path.sep).join('/') }
-  const candidate = {
+  // Projected entries exist only in memory. A file path would let the host read unselected text.
+  const locator = skillFile ?? `${BUNDLED_SKILL_PROVIDER}:${skill.name}`
+  const metadata = {
     name: skill.name,
     description: skill.description,
     invocation: { modelInvocable: true, userInvocable: true },
     source: 'bundled',
     provider: BUNDLED_SKILL_PROVIDER,
-    rank: BUNDLED_SKILL_RANK,
-    resourceBase,
-    path: skillFile,
-    locator: skillFile,
+    resourceBase: { kind: 'directory', path: directory.split(path.sep).join('/') },
+    ...(skillFile === null ? {} : { path: skillFile }),
   }
   return {
     name: BUNDLED_SKILL_PROVIDER,
-    // ⚠ 必须是 Promise（async）：宿主 registry 的 waitWithAbort 在调用方带 signal 时会对返回值
-    // 直接 `promise.then(...)`（dsh-skill/lib 每一条模型侧 lookup 都带 signal）——
-    // 同步返回会抛 `promise.then is not a function`，provider 被静默 skip，skill 实际加载不了。
-    list: async () => [candidate],
-    get: async () => ({
-      name: skill.name,
-      description: skill.description,
-      invocation: { modelInvocable: true, userInvocable: true },
-      source: 'bundled',
-      provider: BUNDLED_SKILL_PROVIDER,
-      resourceBase,
-      path: skillFile,
-      content: skill.content,
-    }),
+    // Host waitWithAbort calls .then() on both operations, including missing lookups.
+    list: async () => [{ ...metadata, rank: BUNDLED_SKILL_RANK, locator }],
+    get: async (candidate) => {
+      if (
+        candidate !== undefined &&
+        (candidate?.name !== metadata.name || candidate.locator !== locator)
+      )
+        return undefined
+      return { ...metadata, content: skill.content }
+    },
+  }
+}
+
+/** A retained factory or a read already in flight must not outlive its registration. */
+function mountedProvider(
+  provider: BundledSkillProvider,
+  signal: AbortSignal,
+): BundledSkillProvider {
+  async function read<T>(lookup: () => Promise<T>, missing: T): Promise<T> {
+    if (signal.aborted) return missing
+    const value = await lookup()
+    return signal.aborted ? missing : value
+  }
+  return {
+    name: provider.name,
+    list: (...args) => read(() => provider.list(...args), []),
+    get: (...args) => read(() => provider.get(...args), undefined),
   }
 }
 
@@ -111,29 +128,68 @@ function warn(ctx: HostContext, message: string): void {
  * 用 ctx.inject(['skills'], cb) 延迟到服务可用时再注册：宿主若没有 skill 服务，
  * 这个子 fiber 一直待命即可，**不会**让插件本身起不来。
  */
-export function registerBundledSkill(ctx: HostContext): void {
-  const provider = createBundledSkillProvider()
+export function registerBundledSkill(
+  ctx: HostContext,
+  provider: BundledSkillProvider | null = createBundledSkillProvider(),
+): { readonly status: 'pending' | 'registered' | 'unavailable' } {
+  let status: 'pending' | 'registered' | 'unavailable' = 'unavailable'
+  const handle = {
+    get status() {
+      return status
+    },
+  }
   if (provider === null) {
     if (!bundledSkillWarned) {
       bundledSkillWarned = true
-      warn(
-        ctx,
-        'bundled skill 未注册：skills/blender-modeling/SKILL.md 缺失或 frontmatter 不合法（不影响工具面）',
-      )
+      warn(ctx, 'bundled skill 未注册，所选入口缺失或 frontmatter 不合法（不影响工具面）')
     }
-    return
+    return handle
   }
+  let active: AbortController | undefined
   const mount = (c: HostContext) => {
+    active?.abort()
+    const controller = new AbortController()
+    active = controller
+    const { signal } = controller
+    const revoke = () => {
+      if (signal.aborted) return
+      status = 'unavailable'
+      controller.abort()
+    }
+    const failed = (error: unknown) => {
+      if (signal.aborted) return
+      revoke()
+      warn(ctx, 'bundled skill 注册失败：' + errorMessage(error) + '（不影响工具面）')
+    }
+    const registered = () => {
+      if (!signal.aborted) status = 'registered'
+    }
     try {
-      c.skills?.registerProvider(() => provider)
+      if (!c.skills?.registerProvider) return revoke()
+      status = 'pending'
+      c.effect?.(() => revoke, 'bundled skill availability')
+      const scoped = mountedProvider(provider, signal)
+      const result = c.skills.registerProvider((context?: ProviderContext) => {
+        if (context?.signal?.aborted) revoke()
+        else context?.signal?.addEventListener('abort', revoke, { once: true, signal })
+        return scoped
+      })
+      if (result && typeof (result as PromiseLike<unknown>).then === 'function') {
+        void Promise.resolve(result).then(registered, failed)
+      } else registered()
     } catch (e: unknown) {
-      warn(ctx, 'bundled skill 注册失败：' + errorMessage(e) + '（不影响工具面）')
+      failed(e)
     }
   }
   try {
-    if (typeof ctx.inject === 'function') ctx.inject(['skills'], (c: HostContext) => mount(c))
-    else if (ctx.skills && typeof ctx.skills.registerProvider === 'function') mount(ctx)
+    if (typeof ctx.inject === 'function') {
+      status = 'pending'
+      ctx.inject(['skills'], (c: HostContext) => mount(c))
+    } else if (ctx.skills && typeof ctx.skills.registerProvider === 'function') mount(ctx)
   } catch (e: unknown) {
+    active?.abort()
+    status = 'unavailable'
     warn(ctx, 'bundled skill 挂载失败：' + errorMessage(e) + '（不影响工具面）')
   }
+  return handle
 }

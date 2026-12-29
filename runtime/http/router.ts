@@ -24,6 +24,12 @@ import type { RequestContext } from './context.js'
 import type { RouteSpec } from './routes.generated.js'
 import type { RouteTableEntry } from './route-handlers.js'
 import type { HttpState } from './state.js'
+import { bindVerifiedModeling, type DelegationChannel } from './delegation-channel.js'
+import {
+  hasModelingField,
+  readModelingHolder,
+  stripModelingHolder,
+} from '../core/dispatcher/modeling.js'
 
 export interface RouteDef {
   method?: string | null
@@ -39,6 +45,7 @@ export interface RouterDeps {
   table: readonly RouteTableEntry[]
   state: HttpState
   gate: (spec: RouteSpec, ctx: RequestContext) => Record<string, unknown> | null
+  delegation?: DelegationChannel
   events?: EventLogger
   observations?: ObservationRegistry
   onFinalize?: (obs: FinalHttpObservation) => void
@@ -224,6 +231,49 @@ function findRoute(
   return { pathMatched, pathSpec }
 }
 
+type ProofCheck = { ok: true; payload: Record<string, unknown> } | { ok: false; error: string }
+
+function isModelingRequest(path: string, payload: Record<string, unknown>): boolean {
+  return (path === '/plan' || path === '/act') && hasModelingField(payload)
+}
+
+async function checkModelingProof(
+  deps: RouterDeps,
+  req: IncomingMessage,
+  caller: RequestContext['caller'],
+  body: string,
+  payload: Record<string, unknown>,
+): Promise<ProofCheck> {
+  const key = req.headers['x-dsh-delegation']
+  const verified =
+    caller && typeof key === 'string' && key
+      ? await deps.delegation?.verifyModeling(caller, key, req.method || '', req.url || '/', body)
+      : null
+  if (!caller || !verified) return { ok: false, error: 'unverified supervised modeling call' }
+  const holder = readModelingHolder(payload)
+  if (!holder.ok || holder.holder === undefined) {
+    bindVerifiedModeling(caller, verified)
+    return { ok: true, payload }
+  }
+  bindVerifiedModeling(caller, { ...verified, holder: holder.holder })
+  return { ok: true, payload: stripModelingHolder(payload) }
+}
+
+async function checkLegacyProof(
+  deps: RouterDeps,
+  req: IncomingMessage,
+  caller: RequestContext['caller'],
+  body: string,
+): Promise<boolean> {
+  const key = req.headers['x-dsh-delegation']
+  if (key === undefined) return true
+  return (
+    !!caller &&
+    typeof key === 'string' &&
+    !!(await deps.delegation?.verify(caller, key, req.method || '', req.url || '/', body))
+  )
+}
+
 async function handleMatched(
   entry: RouteTableEntry,
   req: IncomingMessage,
@@ -269,17 +319,53 @@ async function handleMatched(
     json(res, 400, invalidJsonFailure(parsed.error, obs, path), obs)
     return
   }
+  const caller = callerFromRequest(req)
+  let payload = parsed.payload
+  try {
+    if (isModelingRequest(path, payload)) {
+      const checked = await checkModelingProof(deps, req, caller, body, payload)
+      if (!checked.ok) {
+        json(
+          res,
+          409,
+          gateFailure(
+            { code: 'scope_forbidden', error: checked.error, stage: 'session' },
+            obs,
+            path,
+          ),
+          obs,
+        )
+        return
+      }
+      payload = checked.payload
+    } else if (!(await checkLegacyProof(deps, req, caller, body))) {
+      json(
+        res,
+        409,
+        gateFailure(
+          { code: 'scope_forbidden', error: 'unverified native delegation', stage: 'session' },
+          obs,
+          path,
+        ),
+        obs,
+      )
+      return
+    }
+  } catch (error) {
+    handleUnhandledError(res, error, obs, path)
+    return
+  }
   seqRef.value += 1
   const snapshot = callerHeaderSnapshot(req)
   const ctx = createContext(req, res, {
     id: seqRef.value,
     requestId: obs.requestId,
     observation: obs,
-    caller: callerFromRequest(req),
+    caller,
     headerSnapshot: snapshot,
     route: entry.spec,
     body,
-    payload: parsed.payload,
+    payload,
     query: url.searchParams,
     signal: null,
     deadline: Date.now() + 30000,

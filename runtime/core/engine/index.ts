@@ -90,7 +90,13 @@ export interface EngineSurface {
   protocol: () => Promise<unknown>
   doctor: () => Promise<unknown>
   status: () => Promise<unknown>
-  act: (code: unknown, timeoutMs?: number, file?: unknown, instanceId?: string) => Promise<unknown>
+  act: (
+    code: unknown,
+    timeoutMs?: number,
+    file?: unknown,
+    instanceId?: string,
+    resultMode?: 'modeling',
+  ) => Promise<unknown>
   cmd: (
     name: unknown,
     params?: Record<string, unknown>,

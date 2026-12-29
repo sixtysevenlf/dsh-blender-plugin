@@ -12,5 +12,9 @@
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["src/surfaces/web/**/*.ts", "src/features/dnn/client.ts"]
+  "include": [
+    "src/surfaces/web/**/*.ts",
+    "src/features/dnn/client.ts",
+    "src/modeling/web/view/**/*.ts"
+  ]
 }

@@ -82,9 +82,20 @@ describe('web plugin under a real Cordis context', () => {
         {},
       ),
     ).resolves.toEqual({ ok: true, value: { allowed: false } })
-    expect(calls).toEqual([['dsh-blender-plugin', 'virtual-gui-permission', {}]])
+    const expected = [
+      ['/dsh-blender-modeling', 'status', {}, expect.any(AbortSignal)],
+      ['dsh-blender-plugin', 'virtual-gui-permission', {}],
+    ]
+    expect(calls).toEqual(expected)
+    const lifetime = calls[0][3] as AbortSignal
+    expect(lifetime.aborted).toBe(false)
+    expect(
+      slots.registrations.some(({ options }) => options.key === 'blender-modeling-tasks'),
+    ).toBe(false)
 
     await fiber.dispose()
+    expect(lifetime.aborted).toBe(true)
+    expect(calls).toEqual(expected)
     expect(getPresenceRpc()).toBeNull()
   })
 })

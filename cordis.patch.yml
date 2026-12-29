@@ -9,6 +9,8 @@
 #   A. 注入式（现状）：dsh-super-injector 的 registry.json 记住本包，启动时自动注入；
 #   B. bundle 式（本文件）：profile 的 dsh.profile.bundles 里加入本包，装配时插入下面这行。
 # 切换步骤与回滚见 docs/DSH-更新适配.md。
+# Web 与 Desktop 的可选 blender-modeling 由下方插件通过原生 agentPresets 服务注册。
+# 声明随包导出为 ./modeling-preset。这里不插入无条件生效的第二项。
 - insert:
     - id: dsh-blender-plugin
       name: 'dsh-blender-plugin'

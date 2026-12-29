@@ -305,6 +305,31 @@ describe('tests README', () => {
   })
 })
 
+describe('current modeling documentation', () => {
+  it('lists the conditional modeling directory and the correct action counts on both platforms', () => {
+    const actions = JSON.parse(readText('contracts/source/modeling.json')).actions as Array<{
+      owner: string
+    }>
+    const count = (owner: string) => actions.filter((action) => action.owner === owner).length
+    const tiers = `${count('H')} H + ${count('P')} P + ${count('C')} C`
+    for (const file of [
+      'README.md',
+      'docs/zh/README.md',
+      'docs/操作教程.md',
+      'docs/architecture.md',
+      'tests/README.md',
+      'CHANGELOG.md',
+    ]) {
+      const content = readText(file)
+      expect(content.includes(tiers), file + ' / ' + tiers).toBe(true)
+      expect(content.includes('modeling_box_create'), file).toBe(true)
+      expect(content.includes(String(actions.length)), file).toBe(true)
+      expect(content.includes('8.3'), file).toBe(true)
+    }
+    expect(AGENTS).not.toContain('declaration-only action (such as `modeling_box_create`)')
+  })
+})
+
 describe('AI documentation language', () => {
   it('is English-only outside code and links', () => {
     for (const doc of AI_DOCS) {

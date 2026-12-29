@@ -112,13 +112,15 @@ export interface SessionRecord {
   instanceId: string | null
   status: SessionStatus
   owner: Owner | null
+  /** Set only on lease expiry. Never grants authority after release or disconnect. */
+  expiredOwner?: Owner
   agents: Map<string, AgentPresence>
   /** Every caller that ever attached: read-only visibility after ownership lapses. */
   claimants: Set<string>
   grants: Map<string, GrantRecord>
   paused: boolean
   pausedAt: number | null
-  activePy: { caller: CallerIdentity; startedAt: number } | null
+  activePy: { caller: CallerIdentity; startedAt: number; delegated?: boolean } | null
   humanEdits: Map<string, HumanEdit>
   humanModifiedAt: number | null
   /** When the owner lease lapsed; a virtual-gui with no owner and no agents is reaped. */

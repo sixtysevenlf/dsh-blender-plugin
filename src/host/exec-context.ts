@@ -1,4 +1,5 @@
 import { hostIdentity } from './backend/host-id.js'
+import { activeDelegation } from './native-delegation.js'
 import type { CallerInfo } from '../contracts/exec-context.js'
 
 export {
@@ -32,7 +33,10 @@ export function callerFromExec(exec: unknown): CallerInfo {
   const session = record(agent.session)
   const parent = record(agent.parent)
   const agentId = firstText(agent.id, agent.agentId, 'unknown-agent')
+  const header = record(session.header)
+  const link = activeDelegation(agent)
   const parentAgentId = firstText(
+    link?.parentId,
     agent.parentAgentId,
     parent.id,
     parent.agentId,
@@ -48,7 +52,14 @@ export function callerFromExec(exec: unknown): CallerInfo {
   // Same stable identity the Gateway owner record uses (survives plugin reload).
   const hostId = hostIdentity()
   const role =
-    agent.role === 'main' || parentAgentId === '' ? 'main' : ('subagent' as 'main' | 'subagent')
+    link ||
+    parentAgentId ||
+    agent.role === 'subagent' ||
+    header.origin === 'subagent' ||
+    Number(header.delegationDepth) > 0 ||
+    Number(record(agent.options).subagentDepth) > 0
+      ? 'subagent'
+      : 'main'
   return {
     hostId,
     dshSessionId,

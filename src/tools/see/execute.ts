@@ -9,6 +9,7 @@ import type { HostContext } from '../../host/context.js'
 import { ensureGateway } from '../shared/gateway.js'
 import { sessionIdOf } from '../shared/session.js'
 import { captureCamera, captureFull, captureView } from './capture.js'
+import type { ViewEvidenceHook } from './presenter.js'
 import { executeSequence } from './sequence.js'
 import { validate, type FramePlan, type SequencePlan } from './validate.js'
 import type { GatewayBinding } from '../../host/gateway-binding.js'
@@ -43,11 +44,16 @@ async function captureFrame(
   args: Record<string, unknown>,
   sessionId?: string,
   instanceId = '',
+  evidence?: ViewEvidenceHook,
 ): Promise<unknown> {
   if (plan.viewpoint === 'camera')
-    return captureCamera(ctx, binding, plan, args.max_size, sessionId, instanceId)
-  if (plan.full) return captureFull(ctx, binding, plan, sessionId, instanceId)
-  return captureView(ctx, binding, plan, sessionId, instanceId)
+    return captureCamera(ctx, binding, plan, args.max_size, sessionId, instanceId, evidence)
+  if (plan.full) return captureFull(ctx, binding, plan, sessionId, instanceId, evidence)
+  return captureView(ctx, binding, plan, sessionId, instanceId, evidence)
+}
+
+export interface ExecuteSeeOptions {
+  evidence?: ViewEvidenceHook
 }
 
 export async function executeSee(
@@ -55,6 +61,7 @@ export async function executeSee(
   binding: GatewayBinding,
   args: Record<string, unknown>,
   session: Record<string, unknown>,
+  options: ExecuteSeeOptions = {},
 ): Promise<unknown> {
   const unavailable = await ensureGateway(binding, 'gateway_unreachable')
   if (unavailable) return unavailable
@@ -67,5 +74,13 @@ export async function executeSee(
       binding,
       sequenceOptions(plan as SequencePlan, instanceId, sessionIdOf(session)),
     )
-  return captureFrame(ctx, binding, plan as FramePlan, args, sessionIdOf(session), instanceId)
+  return captureFrame(
+    ctx,
+    binding,
+    plan as FramePlan,
+    args,
+    sessionIdOf(session),
+    instanceId,
+    options.evidence,
+  )
 }

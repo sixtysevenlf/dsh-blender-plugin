@@ -5,6 +5,22 @@
  * 具体实现按层拆在 contracts/ host/ tools/ plan/ headless/ utils/ ui/。
  */
 import { PLUGIN_VERSION } from './constants.js'
+import { modelingSelectors, operatorSelectors, workflowSelectors } from './modeling/rollout.js'
+import { createTaskInvokerBridge } from './modeling/tasks/invoker-bridge.js'
+import { createPureBinding } from './modeling/operators/pure-transport.js'
+import { createRecipeTransport } from './modeling/operators/recipe-transport.js'
+import { composeOperatorSurface } from './modeling/operators/discovery.js'
+import { createEvaluationRuntime } from './modeling/tasks/evaluation-runtime.js'
+import type { EvaluationProviderResolver } from './modeling/tasks/evaluation-provider-resolver.js'
+import {
+  createKernelTransportBinding,
+  mergeModelingOpBindings,
+} from './modeling/operators/kernel-transport.js'
+import { registerModelingReadTransport } from './modeling/web/host-read-transport.js'
+import { installNativeDelegation } from './host/native-delegation.js'
+import { registerModelingPreset } from './modeling/guidance/preset.js'
+import { registerModelingKnowledge } from './modeling/guidance/native-catalog.js'
+import { registerGuidance } from './modeling/guidance/host-adapter.js'
 import path from 'node:path'
 import { z, schemaResolve } from './contracts/tool.js'
 import { losslessSanitize } from './contracts/lossless.js'
@@ -18,10 +34,18 @@ import { registerPortSwitchContext } from './host/port-switch.js'
 import { registerToolSurface, registerTuiSurface } from './plugin-surfaces.js'
 import { configureVirtualGuiPermission } from './host/virtual-gui-permission.js'
 import { wireHostRpcDiagnostics } from './host/rpc-wiring.js'
-import type { GatewayBinding } from './host/gateway-binding.js'
 import type { EventLogger } from '#shared/observability/types.js'
-import { ensureGpuDiyAsset, ensureHostHomeLayout, resetDnnHomeCache } from './features/dnn/home.js'
-import { applyProfileEnvironment, resolveHostProfile } from './host/profile.js'
+import {
+  ensureGpuDiyAsset,
+  ensureHostHomeLayout,
+  resetDnnHomeCache,
+  type HostHomeLayoutResult,
+} from './features/dnn/home.js'
+import {
+  applyProfileEnvironment,
+  resolveHostProfile,
+  type HostProfileResolution,
+} from './host/profile.js'
 import { acquireProfileLock } from './host/profile-lock.js'
 import { migrateLegacyConfig } from './host/config-migration.js'
 import { hostIdentity } from './host/backend/host-id.js'
@@ -52,6 +76,9 @@ import {
   validatePluginSettings,
 } from './host/plugin-settings.js'
 import type { HostContext } from './host/context.js'
+import type { ModelingOpBinding } from './tools/op/index.js'
+import type { ToolSurfaceSelectors } from './tools/index.js'
+import type { GatewayBinding } from './host/gateway-binding.js'
 
 export const name = 'dsh-blender-plugin'
 export const inject = ['tools']
@@ -216,6 +243,89 @@ function wireRpcHost(
   })
 }
 
+/**
+ * 1.4：仅在有效 profileMode、hostProfile.profile 与 ctx.profileContext.name 一致（web/desktop）
+ * 且 profile home 布局可用时返回受控建模接入点；不传自报 provider，开关由桥内部惰性判定。
+ */
+function resolveModelingOp(
+  ctx: HostContext,
+  binding: GatewayBinding,
+  hostProfile: HostProfileResolution,
+  homeLayout: HostHomeLayoutResult,
+): { binding?: ModelingOpBinding; resolver?: EvaluationProviderResolver } | undefined {
+  const profileName = ctx.profileContext?.name
+  if (
+    !hostProfile.profileMode ||
+    !homeLayout.ok ||
+    (profileName !== 'web' && profileName !== 'desktop') ||
+    hostProfile.profile !== profileName
+  ) {
+    return undefined
+  }
+  const selectors = operatorSelectors(profileName)
+  const workflow = workflowSelectors(profileName)
+  const kernel = createKernelTransportBinding({ binding, selectors, workflow })
+  const runtime =
+    kernel &&
+    workflow.evaluationEvidence(
+      () => undefined,
+      () => createEvaluationRuntime(profileName, workflow, kernel),
+    )
+  if (runtime)
+    ctx.effect(() => () => runtime.resolver.clear(), 'dsh-blender-plugin: evaluation archive')
+  const host = createTaskInvokerBridge(ctx, hostProfile.home, selectors, runtime?.resolver)
+  const merged = composeOperatorSurface(
+    mergeModelingOpBindings(host, runtime?.kernel ?? kernel),
+    createPureBinding(workflow),
+    selectors,
+    createRecipeTransport(binding, workflow),
+  )
+  return {
+    ...(merged ? { binding: merged } : {}),
+    ...(runtime ? { resolver: runtime.resolver } : {}),
+  }
+}
+
+/**
+ * 1.11：仅在有效 profileMode、profile 一致且 home 可用时把脚本栅栏与视图证据选择器
+ * 注入六工具注册链；工具层只接收中性惰性回调，不解析开关。
+ */
+function resolveToolSelectors(
+  ctx: HostContext,
+  hostProfile: HostProfileResolution,
+  homeLayout: HostHomeLayoutResult,
+): ToolSurfaceSelectors | undefined {
+  const profileName = ctx.profileContext?.name
+  if (
+    !hostProfile.profileMode ||
+    !homeLayout.ok ||
+    (profileName !== 'web' && profileName !== 'desktop') ||
+    hostProfile.profile !== profileName
+  ) {
+    return undefined
+  }
+  const workflow = workflowSelectors(profileName)
+  return { externalFence: workflow.externalFence, viewEvidence: workflow.viewEvidence }
+}
+
+function registerModelingToolSurface(
+  ctx: HostContext,
+  binding: GatewayBinding,
+  hostProfile: HostProfileResolution,
+  homeLayout: HostHomeLayoutResult,
+): void {
+  // 1.4：仅有效 profileMode、profile 一致且 home 可用时才建立受控建模接入点。
+  // 1.11：同一有效条件才向工具链注入脚本栅栏与视图证据惰性选择器。
+  const modeling = resolveModelingOp(ctx, binding, hostProfile, homeLayout)
+  registerToolSurface(
+    ctx,
+    binding,
+    modeling?.binding,
+    resolveToolSelectors(ctx, hostProfile, homeLayout),
+  )
+  registerModelingReadSurface(ctx, hostProfile, homeLayout, modeling?.resolver)
+}
+
 export function apply(ctx: HostContext, config: Config): void {
   // 3.2：先从宿主 profile 上下文解析私有 home / 共享 root，并注入子进程环境。
   const hostProfile = resolveHostProfile({
@@ -244,7 +354,10 @@ export function apply(ctx: HostContext, config: Config): void {
   resetDnnHomeCache()
   // v2.2.0：随包 skill 自动注册（可选能力；失败不影响工具面）。
   // 放在 degraded 分支之前 —— 即使 schemastery 解析失败、工具降级，技能内容也仍然可用。
-  registerBundledSkill(ctx)
+  const modeling = modelingSelectors(ctx.profileContext?.name)
+  const knowledge = registerModelingKnowledge(ctx, modeling)
+  registerModelingPreset(ctx, modeling)
+  registerGuidance(ctx, modeling, knowledge)
   // 3.2：即使 schemastery 不可用也要把用户设置交给网关子进程。
   applyPluginSettings(config)
   // home 是唯一持久数据根：先在 apply() 里幂等创建。失败时带结构化
@@ -296,6 +409,7 @@ export function apply(ctx: HostContext, config: Config): void {
   if (homeLayout.ok) ensureGpuDiyAsset()
   const hostObs = startHostObservability({ home: hostProfile.home, port, autoStart })
   const binding = gatewayBindingFor(port)
+  installNativeDelegation(ctx)
   const disposeRuntimeRpc = wireRpcHost(ctx, binding, hostObs.logger, hostProfile)
 
   registerTuiSurface(ctx, binding, cfgIn)
@@ -329,7 +443,36 @@ export function apply(ctx: HostContext, config: Config): void {
     disposeRuntimeRpc,
     hostObs.logger,
   )
-  registerToolSurface(ctx, binding)
+  // 1.4／1.11：有效 profile 与可用 home 上建立受控建模接入点并注入工具选择器。
+  registerModelingToolSurface(ctx, binding, hostProfile, homeLayout)
+}
+
+function registerModelingReadSurface(
+  ctx: HostContext,
+  hostProfile: HostProfileResolution,
+  homeLayout: HostHomeLayoutResult,
+  resolver?: EvaluationProviderResolver,
+): void {
+  const profileName = ctx.profileContext?.name
+  if (
+    !hostProfile.profileMode ||
+    !homeLayout.ok ||
+    (profileName !== 'web' && profileName !== 'desktop') ||
+    hostProfile.profile !== profileName
+  ) {
+    return
+  }
+  const workflow = workflowSelectors(profileName)
+  workflow.taskTransport(
+    () => undefined,
+    () =>
+      registerModelingReadTransport(ctx, {
+        profile: profileName,
+        home: hostProfile.home,
+        selectors: workflow,
+        ...(resolver ? { evidenceResolver: resolver } : {}),
+      }),
+  )
 }
 
 /* ────────────────────────────────────────────────────────────────────────────
