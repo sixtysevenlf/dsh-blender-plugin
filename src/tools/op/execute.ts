@@ -129,10 +129,7 @@ export interface KernelModelingBinding {
   outputSchema(hostOps?: readonly string[]): ValueSchemaSpec
 }
 
-/**
- * blender_op 与建模算子适配器之间的结构化桥：tools 只依赖本接口，不 import src/modeling。
- */
-/** 1.35: controlled transport for locked legacy first-party recipe names on the /act write route. */
+/** Controlled transport for locked first-party plans on the supervised write route. */
 export interface RecipeModelingBinding {
   readonly recipes: readonly string[]
   availableRecipes?(): readonly string[]
@@ -140,6 +137,7 @@ export interface RecipeModelingBinding {
   render(value: unknown): unknown
 }
 
+/** blender_op 只依赖这个结构化接口，工具层不导入 src/modeling。 */
 export interface ModelingOpBinding {
   readonly ops: string[]
   availableOps?(): readonly string[]
@@ -209,6 +207,8 @@ function modelingCatalog(args: Record<string, unknown>, dispatch: ModelingDispat
   return { text: JSON.stringify(result) }
 }
 
+const RECIPE_FIELDS = new Set(['action', 'op', 'args', 'session_id', 'write_scope'])
+
 function routeRecipeOp(
   args: Record<string, unknown>,
   dispatch: ModelingDispatch,
@@ -217,24 +217,29 @@ function routeRecipeOp(
   const action = text(args.action).trim() || 'plan'
   if (!recipe || action !== 'plan') return { handled: false }
   const recipeOp = text(args.op).trim()
-  const available = recipe.availableRecipes?.() ?? recipe.recipes
-  if (!recipeOp || !available.includes(recipeOp)) return { handled: false }
-  if (argsLooksInvalid(args.args)) {
+  // Name ownership is fixed at registration. A lost capability must never route to /plan.
+  if (!recipeOp || !recipe.recipes.includes(recipeOp)) return { handled: false }
+  if (
+    Object.keys(args).some((key) => !RECIPE_FIELDS.has(key)) ||
+    (Object.hasOwn(args, 'write_scope') && args.write_scope !== 'exclusive') ||
+    typeof args.session_id !== 'string' ||
+    !args.session_id.trim() ||
+    (Object.hasOwn(args, 'args') && typeof args.args !== 'string' && !isRecord(args.args)) ||
+    argsLooksInvalid(args.args)
+  ) {
     return {
       handled: true,
       value: toolError('invalid_params', {
-        message:
-          'OP ' + recipeOp + ' 失败 · args 不是合法 JSON 对象：' + text(args.args).slice(0, 200),
-        next_action: 'args 传 JSON 对象，例如 {"name":"model","parts":[...]}',
+        message: '受保护配方需要指定已连接的会话，且只允许独占写入。',
+        next_action: '请传 op、session_id 和 JSON 对象 args，授权由宿主核验。',
       }),
     }
   }
   const input = jsonPayload(args.args)
-  const sessionId = text(args.session_id).trim()
   return {
     handled: true,
     value: recipe.invoke(
-      { op: recipeOp, input, ...(sessionId ? { session_id: sessionId } : {}) },
+      { op: recipeOp, input, session_id: args.session_id.trim() },
       dispatch.exec,
     ),
   }

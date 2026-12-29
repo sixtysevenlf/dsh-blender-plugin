@@ -4,6 +4,14 @@
 
 关联：[旧建模算子迁移与退役台账](operator-retirement-ledger.md) 记录 8.1 版本化旧算子分类、证据与批准状态；[高风险缺陷分类策略](high-risk-policy.md) 记录 `high-risk-v1` 的分类原则与开发者批准边界。本页 9.8 仅记录 DNN 稳定调用面的消费侧适配，不改变上述台账的未验状态或高风险策略的批准范围。
 
+## 8.8 首方配方和 8.9 能力发现
+
+`blender_op` 注册时根据宿主配置和安装内容组合 8 个任务动作、48 个场景动作和 6 个纯计算动作。运行中可通过 `op=catalog, args={family:'modeling'}` 查当前有效交集。指定 `args.op` 可查单个动作的完整参数、角色、错误和持久化选项。
+
+启用 8.8 后，五个原计划名 `blockout_base`、`blockout_batch`、`shape_revolve`、`plan_build`、`pipe_run` 由插件注册入口保留并转至受监督的 `/act`。同一进程中撤销开关或缺少实现时拒绝执行。配方的输入格式、预览限制和开关依赖见[用户指南](user-guide.md)。其余车辆、装配等调用方需分别核对，不能据此认定所有旧调用都已替换。
+
+生产装配和撤销见 `tests/integration/js/modeling/kernel-transport.test.ts`，独占授权和断连见 `tests/integration/js/modeling/recipe-transport.test.ts`，Blender 真实 API 结果见 `tests/integration/blender/modeling/recipe_entry.py`。签署退役、解除兼容或批准延期均需另行记录。
+
 ## 9.8 DNN 稳定调用面的消费侧适配
 
 ### 边界与归属
@@ -62,7 +70,7 @@
 1. 为待合并对象及其独占网格建立稳定引用：通过 `resources.adopt(mesh, "mesh")` 与 `resources.adopt(ob, "object")`（或既有内核引用）。
 2. 构造新调用：`from dsh_blender_runtime.modeling.actions import protected_join`，调用 `protected_join.execute("modeling_join_world_space", {"targets": [base_ref, other_ref, ...], "persistence": "bake", "consume_sources": True, "name"?: "..."}, trusted_context, scene=scene)`；`trusted_context` 必须包含可信 `caller`（`main`／`sub`）、活跃且已授权的 `session` 以及 `{"id": session_id, "kind": "exclusive"}` 写 scope；全部 `targets` 为 `ResourceRef`，首个目标为结果对象。
 3. 始终使用回执 `affected[0]`／`joined.base` 的新对象引用与 `joined.mesh` 的新网格引用；不要复用旧 revision 或已消费源引用。`joined.sources` 记录每个源的顶点／面／三角面／材质归属，`joined.materials` 为合并后的槽顺序。
-4. 中央分派接线完成后可由模型面经新动作名调用同一受保护入口；不提供旧名转发、隐藏 alias 或旧语义兼容开关。
+4. 中央分派已接入 `modeling_join_world_space`。旧 `geometry.geo.join` 保留自身调用签名并使用修正后的坐标语义，不提供旧错误行为的兼容开关。
 
 ### 接线边界
 

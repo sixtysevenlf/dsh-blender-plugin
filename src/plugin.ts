@@ -8,6 +8,7 @@ import { PLUGIN_VERSION } from './constants.js'
 import { modelingSelectors, operatorSelectors, workflowSelectors } from './modeling/rollout.js'
 import { createTaskInvokerBridge } from './modeling/tasks/invoker-bridge.js'
 import { createPureBinding } from './modeling/operators/pure-transport.js'
+import { createRecipeTransport } from './modeling/operators/recipe-transport.js'
 import { composeOperatorSurface } from './modeling/operators/discovery.js'
 import { createEvaluationRuntime } from './modeling/tasks/evaluation-runtime.js'
 import type { EvaluationProviderResolver } from './modeling/tasks/evaluation-provider-resolver.js'
@@ -274,6 +275,7 @@ function resolveModelingOp(
     mergeModelingOpBindings(host, runtime?.kernel ?? kernel),
     createPureBinding(workflow),
     selectors,
+    createRecipeTransport(binding, workflow),
   )
   return {
     ...(merged ? { binding: merged } : {}),
