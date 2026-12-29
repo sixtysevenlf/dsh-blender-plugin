@@ -52,13 +52,8 @@ interface ResourceRef {
   generation: number
 }
 
-function sameRef(left: ResourceRef, right: ResourceRef): boolean {
-  return (
-    left.id === right.id &&
-    left.kind === right.kind &&
-    left.revision === right.revision &&
-    left.generation === right.generation
-  )
+function refKey(ref: ResourceRef): string {
+  return [ref.id, ref.kind, ref.revision, ref.generation].join('|')
 }
 
 function validRefArray(value: unknown, requireNonEmpty = false): boolean {
@@ -103,6 +98,31 @@ function validArtifact(value: unknown): boolean {
   return typeof reference === 'string' && ID_PATTERN.test(reference)
 }
 
+function validArtifactPairing(observations: unknown[], artifacts: unknown[]): boolean {
+  if (artifacts.length !== observations.length) return false
+  const byTarget = new Map<string, string>()
+  for (const item of observations) {
+    const observation = item as Record<string, unknown>
+    const target = readResourceRef(observation.target)
+    if (!target || typeof observation.digest !== 'string') return false
+    if (byTarget.has(target.id)) return false
+    byTarget.set(target.id, observation.digest)
+  }
+  const matched = new Set<string>()
+  for (const item of artifacts) {
+    const artifact = item as Record<string, unknown>
+    if (artifact.kind !== 'observation') return false
+    const id = artifact.id
+    if (typeof id !== 'string' || !id.startsWith('obs-')) return false
+    const targetId = id.slice(4)
+    const digest = byTarget.get(targetId)
+    if (digest === undefined || artifact.reference !== digest) return false
+    if (matched.has(targetId)) return false
+    matched.add(targetId)
+  }
+  return matched.size === observations.length
+}
+
 function validEvidence(receipt: Record<string, unknown>, require: boolean): boolean {
   for (const key of EVIDENCE_KEYS) {
     if (!Array.isArray(receipt[key])) return false
@@ -115,17 +135,27 @@ function validEvidence(receipt: Record<string, unknown>, require: boolean): bool
   if (!observations.every(validObservation) || !artifacts.every(validArtifact)) return false
   if (!require) return true
   if (affected.length === 0 || observations.length === 0 || artifacts.length === 0) return false
-  const observed = new Map<string, ResourceRef>()
+  if (affected.length !== observations.length) return false
+  const affectedKeys = new Set<string>()
+  for (const item of affected) {
+    const ref = readResourceRef(item)
+    if (!ref) return false
+    const key = refKey(ref)
+    if (affectedKeys.has(key)) return false
+    affectedKeys.add(key)
+  }
+  const observedKeys = new Set<string>()
   for (const item of observations) {
     const observation = item as Record<string, unknown>
     const target = readResourceRef(observation.target)
-    if (target) observed.set(target.id, target)
+    if (!target) return false
+    const key = refKey(target)
+    if (observedKeys.has(key)) return false
+    observedKeys.add(key)
   }
-  return affected.every((item) => {
-    const ref = readResourceRef(item)
-    const match = ref ? observed.get(ref.id) : null
-    return ref !== null && match != null && sameRef(ref, match)
-  })
+  if (observedKeys.size !== affectedKeys.size) return false
+  if (![...affectedKeys].every((key) => observedKeys.has(key))) return false
+  return validArtifactPairing(observations, artifacts)
 }
 
 function validFailure(recipe: string, receipt: Record<string, unknown>): boolean {
