@@ -312,6 +312,67 @@ function expectExposed(tool: ToolView, expected: readonly string[], label: strin
 }
 
 describe('migrated modeling SDK surface (H-only names, C via registered pure kernel binding, P via evidence)', () => {
+  it.each([
+    [
+      'modeling_bevel_bake',
+      { target: RES, width_mm: 125, segments: 2, angle_deg: 40, persistence: 'bake' },
+    ],
+    [
+      'modeling_boolean_cut',
+      { target: RES, cutter: { ...RES, id: ID2 }, operation: 'difference', persistence: 'bake' },
+    ],
+  ] as const)(
+    'accepts the actual baked %s payload exactly once when the live counterpart is present',
+    (op, modeling) => {
+      const tool = toolView(
+        vKernelModelingOpTool(H_OPS, surfaceFor([...P_OPS, ...C_OPS], P_OPS), makeSpec()),
+      )
+      const matches = branchesOf(tool).filter((branch) => !violations(branch, modeling).length)
+      expect(matches).toHaveLength(1)
+      expect(violations(tool.parameters, { op, modeling, session_id: 'user-gui:factory' })).toEqual(
+        [],
+      )
+      expect(
+        violations(tool.parameters, { op, modeling: { ...modeling, unknown: true } }).length,
+      ).toBeGreaterThan(0)
+    },
+  )
+
+  it('keeps all optional-field combinations of bevel and Boolean inputs disjoint on full and reduced surfaces', () => {
+    const related = P_OPS.filter((op) =>
+      [
+        'modeling_bevel_add',
+        'modeling_boolean_add',
+        'modeling_bevel_bake',
+        'modeling_boolean_cut',
+      ].includes(op),
+    )
+    for (const ops of [related, P_OPS]) {
+      const tool = toolView(vKernelModelingOpTool([], surfaceFor(ops, ops), makeSpec()))
+      for (const op of related) {
+        const schema = asRecord(MODELING_ACTION_SCHEMAS[op])
+        const properties = asRecord(schema.properties)
+        const optional = Object.keys(properties).filter(
+          (key) => !(schema.required as string[]).includes(key),
+        )
+        const persistence = asRecord(properties.persistence)
+        for (let mask = 0; mask < 2 ** optional.length; mask++) {
+          const sample = sampleFor(op)
+          for (const [index, key] of optional.entries())
+            if (mask & (1 << index)) sample[key] = sampleValue(asRecord(properties[key]))
+          const values = Array.isArray(persistence.enum) ? persistence.enum : [persistence.const]
+          for (const choice of values) {
+            const modeling = { ...sample, persistence: choice }
+            const detail =
+              op + ' fields=' + Object.keys(modeling).join(',') + ' persistence=' + choice
+            expect(violations(schema, modeling), detail).toEqual([])
+            expect(violations(tool.parameters, { op, modeling }), detail).toEqual([])
+          }
+        }
+      }
+    }
+  })
+
   it('keeps legalModelingOps and vModelingOpTool H-only and exposes C classification separately', () => {
     expect(H_OPS).toHaveLength(8)
     expect(C_OPS).toHaveLength(6)
