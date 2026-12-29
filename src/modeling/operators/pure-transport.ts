@@ -80,14 +80,21 @@ function pureSelector(workflow: WorkflowSelectors): PureActionSelector | undefin
   return typeof select === 'function' ? select : undefined
 }
 
-function hasForbidden(value: unknown, depth = 0): boolean {
-  if (depth > 32 || !isPlainRecord(value)) return false
-  for (const key of Object.keys(value)) {
-    if (FORBIDDEN_KEYS.has(key)) return true
-    const child = value[key]
-    if (Array.isArray(child)) {
-      if (child.some((entry) => hasForbidden(entry, depth + 1))) return true
-    } else if (hasForbidden(child, depth + 1)) return true
+function hasForbidden(value: unknown, op: string, path: string[] = []): boolean {
+  if (path.length > 32) return true
+  if (Array.isArray(value)) return value.some((item) => hasForbidden(item, op, [...path, '[]']))
+  if (!isPlainRecord(value)) return false
+  for (const [key, child] of Object.entries(value)) {
+    // The legacy form records a part's geometric role, not a caller role.
+    if (
+      op === 'modeling_shape_draft_check' &&
+      key === 'role' &&
+      path.join('.') === 'record.parts.[]' &&
+      typeof child === 'string' &&
+      ['主体', '配件', '重复件'].includes(child)
+    )
+      continue
+    if (FORBIDDEN_KEYS.has(key) || hasForbidden(child, op, [...path, key])) return true
   }
   return false
 }
@@ -102,7 +109,7 @@ function validEnvelope(
   for (const key of Object.keys(args)) if (!ALLOWED_KEYS.has(key)) return null
   if (Object.hasOwn(args, 'action') && args.action !== 'plan') return null
   if (!Object.hasOwn(args, 'modeling') || !isPlainRecord(args.modeling)) return null
-  if (Object.hasOwn(args.modeling, 'op') || hasForbidden(args.modeling)) return null
+  if (Object.hasOwn(args.modeling, 'op') || hasForbidden(args.modeling, op)) return null
   return { op, input: args.modeling }
 }
 
