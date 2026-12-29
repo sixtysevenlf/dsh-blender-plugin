@@ -261,10 +261,38 @@ export interface DeliveryGateRow {
   reasons: string
 }
 
+function consistentRelease(value: Record<string, unknown>): boolean {
+  if (typeof value.clean !== 'boolean' || !Array.isArray(value.reasons)) return false
+  return value.clean
+    ? value.reasons.length === 0
+    : value.reasons.every((reason) => reason === 'high-risk-accepted')
+}
+
+function credibleReleasedNode(delivery: Record<string, unknown>): boolean {
+  if (!consistentRelease(delivery)) return false
+  if (delivery.verdictState !== 'pass' && !(delivery.verdictState === 'fail' && !delivery.clean))
+    return false
+  return ['missingRules', 'missingCoverage', 'coverageGaps'].every((key) => {
+    const list = delivery[key]
+    return list === undefined || (Array.isArray(list) && list.length === 0)
+  })
+}
+
 export function deliveryGateRow(snapshot: unknown): DeliveryGateRow | null {
   const gate = readRecord(readRecord(snapshot).deliveryGate)
   const status = deliveryStatusKey(gate.status)
   if (status === null) return null
+  if (
+    status === 'released' &&
+    (!consistentRelease(gate) ||
+      typeof gate.taskCount !== 'number' ||
+      !Number.isSafeInteger(gate.taskCount) ||
+      gate.taskCount < 1 ||
+      gate.releasedCount !== gate.taskCount ||
+      gate.blockedCount !== 0 ||
+      gate.deferredCount !== 0)
+  )
+    return null
   const count = (key: string): number => {
     const value = gate[key]
     return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0
@@ -291,6 +319,7 @@ export function nodeDeliveryGapText(node: unknown, live = true): string {
   const delivery = readRecord(readRecord(node).delivery)
   const status = deliveryStatusKey(delivery.status)
   if (status === null) return ''
+  if (status === 'released' && !credibleReleasedNode(delivery)) return '交付记录不一致，需重新核验'
   const statusLabel = DELIVERY_STATUS_LABELS[status]
   const parts: string[] = ['交付：' + (live ? statusLabel : '上次记录 · ' + statusLabel)]
   if (status === 'released' && delivery.clean !== true) parts.push('未洁净')
