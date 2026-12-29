@@ -247,17 +247,18 @@ def test_sculpt_module_imports_without_bpy_or_reverse_app_domain_imports():
 def test_sculpt_schema_is_closed_and_rejects_bad_parameters():
     obj = ref("object")
     valid = [
-        (sculpt.SCULPT_REMESH, {"target": obj}),
-        (sculpt.SCULPT_REMESH, {"target": obj, "mode": "voxel", "voxel_size": 0.2, "max_cells": 8000}),
-        (sculpt.SCULPT_REMESH, {"target": obj, "mode": "voXel", "voxel_size": "auto"}),
-        (sculpt.SCULPT_REMESH, {"target": obj, "mode": "sharp", "octree_depth": 5}),
-        (sculpt.SCULPT_REMESH, {"target": obj, "mode": "BLOCKS"}),
-        (sculpt.SCULPT_MULTIRES, {"target": obj, "levels": 2}),
-        (sculpt.SCULPT_DISPLACE, {"target": obj, "strokes": [{"points": [[0, 0, 0]], "radius": 0.5}]}),
+        (sculpt.SCULPT_REMESH, {"target": obj, "persistence": "bake"}),
+        (sculpt.SCULPT_REMESH, {"target": obj, "persistence": "bake", "mode": "voxel", "voxel_size": 0.2, "max_cells": 8000}),
+        (sculpt.SCULPT_REMESH, {"target": obj, "persistence": "bake", "mode": "voXel", "voxel_size": "auto"}),
+        (sculpt.SCULPT_REMESH, {"target": obj, "persistence": "bake", "mode": "sharp", "octree_depth": 5}),
+        (sculpt.SCULPT_REMESH, {"target": obj, "persistence": "bake", "mode": "BLOCKS"}),
+        (sculpt.SCULPT_MULTIRES, {"target": obj, "persistence": "keep_live", "levels": 2}),
+        (sculpt.SCULPT_DISPLACE, {"target": obj, "persistence": "bake", "strokes": [{"points": [[0, 0, 0]], "radius": 0.5}]}),
         (
             sculpt.SCULPT_DISPLACE,
             {
                 "target": obj,
+                "persistence": "bake",
                 "use_mask": False,
                 "strokes": [
                     {
@@ -277,20 +278,32 @@ def test_sculpt_schema_is_closed_and_rejects_bad_parameters():
         params = sculpt.validate_sculpt_args(op, args)
         json.dumps(params, allow_nan=False)
         assert params["target"] == obj
-    defaults = sculpt.validate_sculpt_args(sculpt.SCULPT_REMESH, {"target": obj})
+    defaults = sculpt.validate_sculpt_args(sculpt.SCULPT_REMESH, {"target": obj, "persistence": "bake"})
+    assert defaults["persistence"] == "bake"
     assert defaults["mode"] == "voxel" and defaults["voxel_size"] == "auto" and defaults["max_cells"] is None
-    assert sculpt.validate_sculpt_args(sculpt.SCULPT_REMESH, {"target": obj, "mode": "VoXeL"})["mode"] == "voxel"
-    assert sculpt.validate_sculpt_args(sculpt.SCULPT_REMESH, {"target": obj, "mode": "SMOOTH"})["mode"] == "smooth"
+    assert sculpt.validate_sculpt_args(
+        sculpt.SCULPT_REMESH, {"target": obj, "persistence": "bake", "mode": "VoXeL"}
+    )["mode"] == "voxel"
+    assert sculpt.validate_sculpt_args(
+        sculpt.SCULPT_REMESH, {"target": obj, "persistence": "bake", "mode": "SMOOTH"}
+    )["mode"] == "smooth"
     stroke = sculpt.validate_sculpt_args(sculpt.SCULPT_DISPLACE, valid[-1][1])["strokes"][0]
     assert stroke["brush"] == "crease" and stroke["symmetry"] == ["x", "z"] and stroke["invert"] is True
 
     bad_cases = [
+        (sculpt.SCULPT_REMESH, {"target": obj}),
         (sculpt.SCULPT_REMESH, {"target": obj, "algorithm": "model-callback"}),
-        (sculpt.SCULPT_REMESH, {"target": obj, "callback": "model-callback"}),
-        (sculpt.SCULPT_REMESH, {"target": obj, "caller": {"id": "x", "role": "main"}}),
-        (sculpt.SCULPT_REMESH, {"target": obj, "scope": {"kind": "exclusive"}}),
-        (sculpt.SCULPT_REMESH, {"target": obj, "checkpoint": {"id": "cp", "verified": True, "identity": "i", "digest": "d"}}),
+        (sculpt.SCULPT_REMESH, {"target": obj, "persistence": "bake", "algorithm": "model-callback"}),
+        (sculpt.SCULPT_REMESH, {"target": obj, "persistence": "bake", "callback": "model-callback"}),
+        (sculpt.SCULPT_REMESH, {"target": obj, "persistence": "bake", "caller": {"id": "x", "role": "main"}}),
+        (sculpt.SCULPT_REMESH, {"target": obj, "persistence": "bake", "scope": {"kind": "exclusive"}}),
+        (sculpt.SCULPT_REMESH, {"target": obj, "persistence": "bake", "checkpoint": {"id": "cp", "verified": True, "identity": "i", "digest": "d"}}),
         (sculpt.SCULPT_REMESH, {"target": obj, "persistence": "keep_live"}),
+        (sculpt.SCULPT_REMESH, {"target": obj, "persistence": None}),
+        (sculpt.SCULPT_MULTIRES, {"target": obj, "levels": 2}),
+        (sculpt.SCULPT_MULTIRES, {"target": obj, "levels": 2, "persistence": "bake"}),
+        (sculpt.SCULPT_DISPLACE, {"target": obj, "persistence": "bake", "strokes": [{"points": [[0, 0, 0]], "radius": 0.5}]}),
+        (sculpt.SCULPT_DISPLACE, {"target": obj, "persistence": "keep_live", "strokes": [{"points": [[0, 0, 0]], "radius": 0.5}]}),
         (sculpt.SCULPT_REMESH, {"target": {**obj, "kind": "mesh"}}),
         (sculpt.SCULPT_REMESH, {"target": {k: v for k, v in obj.items() if k != "generation"}}),
         (sculpt.SCULPT_REMESH, {"target": {**obj, "revision": 0}}),
@@ -313,34 +326,34 @@ def test_sculpt_schema_is_closed_and_rejects_bad_parameters():
         (sculpt.SCULPT_REMESH, {"target": obj, "mode": "sharp", "octree_depth": 0}),
         (sculpt.SCULPT_REMESH, {"target": obj, "mode": "sharp", "octree_depth": 13}),
         (sculpt.SCULPT_REMESH, {"target": obj, "mode": "sharp", "octree_depth": True}),
-        (sculpt.SCULPT_MULTIRES, {"target": obj, "levels": 0}),
-        (sculpt.SCULPT_MULTIRES, {"target": obj, "levels": 7}),
-        (sculpt.SCULPT_MULTIRES, {"target": obj, "levels": True}),
-        (sculpt.SCULPT_MULTIRES, {"target": obj, "levels": 2.0}),
-        (sculpt.SCULPT_MULTIRES, {"target": obj, "levels": "2"}),
-        (sculpt.SCULPT_MULTIRES, {"target": obj}),
-        (sculpt.SCULPT_DISPLACE, {"target": obj, "strokes": []}),
-        (sculpt.SCULPT_DISPLACE, {"target": obj, "strokes": "draw"}),
-        (sculpt.SCULPT_DISPLACE, {"target": obj, "use_mask": 1, "strokes": [{"points": [[0, 0, 0]], "radius": 0.5}]}),
-        (sculpt.SCULPT_DISPLACE, {"target": obj, "strokes": [None]}),
-        (sculpt.SCULPT_DISPLACE, {"target": obj, "strokes": [{"radius": 0.5}]}),
-        (sculpt.SCULPT_DISPLACE, {"target": obj, "strokes": [{"points": [], "radius": 0.5}]}),
-        (sculpt.SCULPT_DISPLACE, {"target": obj, "strokes": [{"points": [[0, 0]], "radius": 0.5}]}),
-        (sculpt.SCULPT_DISPLACE, {"target": obj, "strokes": [{"points": [[0, 0, True]], "radius": 0.5}]}),
-        (sculpt.SCULPT_DISPLACE, {"target": obj, "strokes": [{"points": [[0, 0, float("inf")]], "radius": 0.5}]}),
-        (sculpt.SCULPT_DISPLACE, {"target": obj, "strokes": [{"points": [[0, 0, 0]] * 65, "radius": 0.5}]}),
-        (sculpt.SCULPT_DISPLACE, {"target": obj, "strokes": [{"points": [[0, 0, 0]], "radius": 0.0}]}),
-        (sculpt.SCULPT_DISPLACE, {"target": obj, "strokes": [{"points": [[0, 0, 0]], "radius": float("nan")}]}),
-        (sculpt.SCULPT_DISPLACE, {"target": obj, "strokes": [{"points": [[0, 0, 0]], "radius": True}]}),
-        (sculpt.SCULPT_DISPLACE, {"target": obj, "strokes": [{"points": [[0, 0, 0]], "radius": 0.5, "brush": "clay"}]}),
-        (sculpt.SCULPT_DISPLACE, {"target": obj, "strokes": [{"points": [[0, 0, 0]], "radius": 0.5, "falloff": "bogus"}]}),
-        (sculpt.SCULPT_DISPLACE, {"target": obj, "strokes": [{"points": [[0, 0, 0]], "radius": 0.5, "strength": float("nan")}]}),
-        (sculpt.SCULPT_DISPLACE, {"target": obj, "strokes": [{"points": [[0, 0, 0]], "radius": 0.5, "strength": 11.0}]}),
-        (sculpt.SCULPT_DISPLACE, {"target": obj, "strokes": [{"points": [[0, 0, 0]], "radius": 0.5, "invert": "yes"}]}),
-        (sculpt.SCULPT_DISPLACE, {"target": obj, "strokes": [{"points": [[0, 0, 0]], "radius": 0.5, "symmetry": "x"}]}),
-        (sculpt.SCULPT_DISPLACE, {"target": obj, "strokes": [{"points": [[0, 0, 0]], "radius": 0.5, "symmetry": ["w"]}]}),
-        (sculpt.SCULPT_DISPLACE, {"target": obj, "strokes": [{"points": [[0, 0, 0]], "radius": 0.5, "symmetry": ["x", "x"]}]}),
-        (sculpt.SCULPT_DISPLACE, {"target": obj, "strokes": [{"points": [[0, 0, 0]], "radius": 0.5, "direction": [0, 0, 1]}]}),
+        (sculpt.SCULPT_MULTIRES, {"target": obj, "persistence": "keep_live", "levels": 0}),
+        (sculpt.SCULPT_MULTIRES, {"target": obj, "persistence": "keep_live", "levels": 7}),
+        (sculpt.SCULPT_MULTIRES, {"target": obj, "persistence": "keep_live", "levels": True}),
+        (sculpt.SCULPT_MULTIRES, {"target": obj, "persistence": "keep_live", "levels": 2.0}),
+        (sculpt.SCULPT_MULTIRES, {"target": obj, "persistence": "keep_live", "levels": "2"}),
+        (sculpt.SCULPT_MULTIRES, {"target": obj, "persistence": "keep_live"}),
+        (sculpt.SCULPT_DISPLACE, {"target": obj, "persistence": "bake", "strokes": []}),
+        (sculpt.SCULPT_DISPLACE, {"target": obj, "persistence": "bake", "strokes": "draw"}),
+        (sculpt.SCULPT_DISPLACE, {"target": obj, "persistence": "bake", "use_mask": 1, "strokes": [{"points": [[0, 0, 0]], "radius": 0.5}]}),
+        (sculpt.SCULPT_DISPLACE, {"target": obj, "persistence": "bake", "strokes": [None]}),
+        (sculpt.SCULPT_DISPLACE, {"target": obj, "persistence": "bake", "strokes": [{"radius": 0.5}]}),
+        (sculpt.SCULPT_DISPLACE, {"target": obj, "persistence": "bake", "strokes": [{"points": [], "radius": 0.5}]}),
+        (sculpt.SCULPT_DISPLACE, {"target": obj, "persistence": "bake", "strokes": [{"points": [[0, 0]], "radius": 0.5}]}),
+        (sculpt.SCULPT_DISPLACE, {"target": obj, "persistence": "bake", "strokes": [{"points": [[0, 0, True]], "radius": 0.5}]}),
+        (sculpt.SCULPT_DISPLACE, {"target": obj, "persistence": "bake", "strokes": [{"points": [[0, 0, float("inf")]], "radius": 0.5}]}),
+        (sculpt.SCULPT_DISPLACE, {"target": obj, "persistence": "bake", "strokes": [{"points": [[0, 0, 0]] * 65, "radius": 0.5}]}),
+        (sculpt.SCULPT_DISPLACE, {"target": obj, "persistence": "bake", "strokes": [{"points": [[0, 0, 0]], "radius": 0.0}]}),
+        (sculpt.SCULPT_DISPLACE, {"target": obj, "persistence": "bake", "strokes": [{"points": [[0, 0, 0]], "radius": float("nan")}]}),
+        (sculpt.SCULPT_DISPLACE, {"target": obj, "persistence": "bake", "strokes": [{"points": [[0, 0, 0]], "radius": True}]}),
+        (sculpt.SCULPT_DISPLACE, {"target": obj, "persistence": "bake", "strokes": [{"points": [[0, 0, 0]], "radius": 0.5, "brush": "clay"}]}),
+        (sculpt.SCULPT_DISPLACE, {"target": obj, "persistence": "bake", "strokes": [{"points": [[0, 0, 0]], "radius": 0.5, "falloff": "bogus"}]}),
+        (sculpt.SCULPT_DISPLACE, {"target": obj, "persistence": "bake", "strokes": [{"points": [[0, 0, 0]], "radius": 0.5, "strength": float("nan")}]}),
+        (sculpt.SCULPT_DISPLACE, {"target": obj, "persistence": "bake", "strokes": [{"points": [[0, 0, 0]], "radius": 0.5, "strength": 11.0}]}),
+        (sculpt.SCULPT_DISPLACE, {"target": obj, "persistence": "bake", "strokes": [{"points": [[0, 0, 0]], "radius": 0.5, "invert": "yes"}]}),
+        (sculpt.SCULPT_DISPLACE, {"target": obj, "persistence": "bake", "strokes": [{"points": [[0, 0, 0]], "radius": 0.5, "symmetry": "x"}]}),
+        (sculpt.SCULPT_DISPLACE, {"target": obj, "persistence": "bake", "strokes": [{"points": [[0, 0, 0]], "radius": 0.5, "symmetry": ["w"]}]}),
+        (sculpt.SCULPT_DISPLACE, {"target": obj, "persistence": "bake", "strokes": [{"points": [[0, 0, 0]], "radius": 0.5, "symmetry": ["x", "x"]}]}),
+        (sculpt.SCULPT_DISPLACE, {"target": obj, "persistence": "bake", "strokes": [{"points": [[0, 0, 0]], "radius": 0.5, "direction": [0, 0, 1]}]}),
     ]
     for op, args in bad_cases:
         expect_error("invalid_params", lambda op=op, args=args: sculpt.validate_sculpt_args(op, args))
@@ -350,22 +363,29 @@ def test_sculpt_schema_is_closed_and_rejects_bad_parameters():
 
 def test_sculpt_intents_declare_truthful_effects_and_persistence():
     obj = ref("object")
-    remesh = sculpt.build_edit_intent(sculpt.SCULPT_REMESH, {"target": obj, "voxel_size": 0.25})
+    remesh = sculpt.build_edit_intent(
+        sculpt.SCULPT_REMESH, {"target": obj, "voxel_size": 0.25, "persistence": "bake"}
+    )
     assert remesh["verb"] == sculpt.SCULPT_REMESH
     assert remesh["targets"] == [obj]
     assert remesh["persistence"] == "bake"
     assert "replace_topology" in remesh["effects"]
     assert "preserve_topology" not in remesh["effects"]
     assert remesh["parameters"]["mode"] == "voxel" and remesh["parameters"]["voxel_size"] == 0.25
-    sharp = sculpt.build_edit_intent(sculpt.SCULPT_REMESH, {"target": obj, "mode": "sharp"})
+    sharp = sculpt.build_edit_intent(
+        sculpt.SCULPT_REMESH, {"target": obj, "mode": "sharp", "persistence": "bake"}
+    )
     assert sharp["persistence"] == "bake"
     assert "replace_topology" in sharp["effects"] and "bake_remesh_modifier" in sharp["effects"]
     assert "preserve_topology" not in sharp["effects"]
-    multires = sculpt.build_edit_intent(sculpt.SCULPT_MULTIRES, {"target": obj, "levels": 2})
+    multires = sculpt.build_edit_intent(
+        sculpt.SCULPT_MULTIRES, {"target": obj, "levels": 2, "persistence": "keep_live"}
+    )
     assert multires["persistence"] == "keep_live"
     assert set(multires["effects"]) >= {"create_modifier:multires", "subdivide_multires"}
     displace = sculpt.build_edit_intent(
-        sculpt.SCULPT_DISPLACE, {"target": obj, "strokes": [{"points": [[0, 0, 0]], "radius": 0.5}]}
+        sculpt.SCULPT_DISPLACE,
+        {"target": obj, "strokes": [{"points": [[0, 0, 0]], "radius": 0.5}], "persistence": "bake"},
     )
     assert displace["persistence"] == "bake"
     assert "preserve_topology" in displace["effects"]
@@ -381,7 +401,9 @@ def test_sculpt_plans_cover_real_write_sets_and_require_exclusive_scope(monkeypa
     obj_ref, mesh_ref, _obj, _mesh = install_target(monkeypatch)
     scene = object()
     context = trusted_context()
-    remesh = sculpt.build_write_plan(sculpt.SCULPT_REMESH, {"target": obj_ref}, context, scene=scene)
+    remesh = sculpt.build_write_plan(
+        sculpt.SCULPT_REMESH, {"target": obj_ref, "persistence": "bake"}, context, scene=scene
+    )
     assert remesh["validated"] is True and remesh["verb"] == sculpt.SCULPT_REMESH
     assert remesh["exclusive_scope"] is True and remesh["scope"] == {"kind": "exclusive"}
     assert set(remesh["writes"]) == {obj_ref["id"], mesh_ref["id"]}
@@ -400,16 +422,26 @@ def test_sculpt_plans_cover_real_write_sets_and_require_exclusive_scope(monkeypa
     assert denied["ok"] is False and denied["code"] == "scope_forbidden"
     expect_error(
         "scope_forbidden",
-        lambda: sculpt.build_write_plan(sculpt.SCULPT_REMESH, {"target": obj_ref}, trusted_context(scope=resource_scope), scene=scene),
+        lambda: sculpt.build_write_plan(
+            sculpt.SCULPT_REMESH,
+            {"target": obj_ref, "persistence": "bake"},
+            trusted_context(scope=resource_scope),
+            scene=scene,
+        ),
     )
-    multires = sculpt.build_write_plan(sculpt.SCULPT_MULTIRES, {"target": obj_ref, "levels": 2}, context, scene=scene)
+    multires = sculpt.build_write_plan(
+        sculpt.SCULPT_MULTIRES,
+        {"target": obj_ref, "levels": 2, "persistence": "keep_live"},
+        context,
+        scene=scene,
+    )
     assert multires["writes"] == [obj_ref["id"]] and multires["affected"] == [obj_ref["id"]]
     assert multires["creates_modifier"] is True and multires["requires_checkpoint"] is True
     assert mesh_ref["id"] in multires["reads"]
     assert multires["intent"]["persistence"] == "keep_live"
     displace = sculpt.build_write_plan(
         sculpt.SCULPT_DISPLACE,
-        {"target": obj_ref, "strokes": [{"points": [[0, 0, 0]], "radius": 0.5}]},
+        {"target": obj_ref, "strokes": [{"points": [[0, 0, 0]], "radius": 0.5}], "persistence": "bake"},
         context,
         scene=scene,
     )
@@ -425,7 +457,7 @@ def test_sculpt_trusted_context_and_algorithm_fail_closed(monkeypatch):
     monkeypatch.setattr(sculpt.resources, "resolve", lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("plan must not run")))
     monkeypatch.setattr(sculpt.recovery, "begin_scoped_transaction", lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("checkpoint must not begin")))
     algorithm = FakeAlgorithm()
-    args = {"target": obj_ref}
+    args = {"target": obj_ref, "persistence": "bake"}
     valid = trusted_context()
     bad_contexts = [
         (None, "caller_identity_required"),
@@ -631,7 +663,7 @@ def test_guarded_remesh_success_verifies_scope_checkpoint_and_returns_receipt(mo
     )
     result = sculpt.execute_write(
         sculpt.SCULPT_REMESH,
-        {"target": object_ref, "voxel_size": 0.25},
+        {"target": object_ref, "voxel_size": 0.25, "persistence": "bake"},
         trusted_context(),
         scene=harness["scene"],
         algorithm=harness["algorithm"],
@@ -701,7 +733,7 @@ def test_guarded_multires_and_displace_success_receipts(monkeypatch):
     )
     result = sculpt.execute_write(
         sculpt.SCULPT_MULTIRES,
-        {"target": object_ref, "levels": 2},
+        {"target": object_ref, "levels": 2, "persistence": "keep_live"},
         trusted_context(),
         scene=harness["scene"],
         algorithm=harness["algorithm"],
@@ -742,7 +774,7 @@ def test_guarded_multires_and_displace_success_receipts(monkeypatch):
     )
     displaced = sculpt.execute_write(
         sculpt.SCULPT_DISPLACE,
-        {"target": object_ref, "strokes": [{"points": [[0, 0, 0]], "radius": 0.5}]},
+        {"target": object_ref, "strokes": [{"points": [[0, 0, 0]], "radius": 0.5}], "persistence": "bake"},
         trusted_context(),
         scene=harness2["scene"],
         algorithm=harness2["algorithm"],
@@ -767,7 +799,7 @@ def test_guarded_failures_release_compensate_or_flag_needs_recovery(monkeypatch)
         mesh_ref=mesh_ref,
         apply_error=error,
     )
-    args = {"target": object_ref, "strokes": [{"points": [[0, 0, 0]], "radius": 0.5}]}
+    args = {"target": object_ref, "strokes": [{"points": [[0, 0, 0]], "radius": 0.5}], "persistence": "bake"}
     rejected = sculpt.execute_write(
         sculpt.SCULPT_DISPLACE, args, trusted_context(), scene=harness["scene"], algorithm=harness["algorithm"]
     )
@@ -791,7 +823,7 @@ def test_guarded_failures_release_compensate_or_flag_needs_recovery(monkeypatch)
     )
     compensated = sculpt.execute_write(
         sculpt.SCULPT_REMESH,
-        {"target": object_ref, "voxel_size": 0.25},
+        {"target": object_ref, "voxel_size": 0.25, "persistence": "bake"},
         trusted_context(),
         scene=harness2["scene"],
         algorithm=harness2["algorithm"],
@@ -827,7 +859,7 @@ def test_guarded_failures_release_compensate_or_flag_needs_recovery(monkeypatch)
     )
     needs = sculpt.execute_write(
         sculpt.SCULPT_REMESH,
-        {"target": object_ref, "voxel_size": 0.25},
+        {"target": object_ref, "voxel_size": 0.25, "persistence": "bake"},
         trusted_context(),
         scene=harness3["scene"],
         algorithm=harness3["algorithm"],
@@ -869,7 +901,7 @@ def test_guarded_progress_failure_compensates_before_verify(monkeypatch):
     )
     result = sculpt.execute_write(
         sculpt.SCULPT_REMESH,
-        {"target": object_ref},
+        {"target": object_ref, "persistence": "bake"},
         trusted_context(),
         scene=harness["scene"],
         algorithm=harness["algorithm"],
@@ -897,7 +929,8 @@ def test_sculpt_target_prechecks_and_stale_refs_reject_before_checkpoint(monkeyp
 
     def run_case(op, target_ref, args, expected, *, obj=None, mesh=None):
         install_target(monkeypatch, object_ref=object_ref, mesh_ref=mesh_ref, obj=obj, mesh=mesh)
-        result = sculpt.execute_write(op, {"target": target_ref, **args}, trusted_context(), scene=object(), algorithm=FakeAlgorithm())
+        value = {"target": target_ref, "persistence": sculpt.SCULPT_PERSISTENCE[op], **args}
+        result = sculpt.execute_write(op, value, trusted_context(), scene=object(), algorithm=FakeAlgorithm())
         expect_failure(expected, result)
         json.dumps(result, allow_nan=False)
 
@@ -908,17 +941,29 @@ def test_sculpt_target_prechecks_and_stale_refs_reject_before_checkpoint(monkeyp
     run_case(sculpt.SCULPT_MULTIRES, object_ref, {"levels": 2}, "unsupported", obj=FakeObject(kind="EMPTY"))
     install_target(monkeypatch, object_ref=object_ref, mesh_ref=mesh_ref)
     wrong_kind = sculpt.execute_write(
-        sculpt.SCULPT_REMESH, {"target": mesh_ref}, trusted_context(), scene=object(), algorithm=FakeAlgorithm()
+        sculpt.SCULPT_REMESH,
+        {"target": mesh_ref, "persistence": "bake"},
+        trusted_context(),
+        scene=object(),
+        algorithm=FakeAlgorithm(),
     )
     expect_failure("invalid_params", wrong_kind)
     stale = resources.make_ref(object_ref["id"], "object", 2, 0)
     stale_result = sculpt.execute_write(
-        sculpt.SCULPT_REMESH, {"target": stale}, trusted_context(), scene=object(), algorithm=FakeAlgorithm()
+        sculpt.SCULPT_REMESH,
+        {"target": stale, "persistence": "bake"},
+        trusted_context(),
+        scene=object(),
+        algorithm=FakeAlgorithm(),
     )
     expect_failure("modeling_revision_conflict", stale_result)
     missing = resources.make_ref(resources.new_resource_id(), "object", 1, 0)
     missing_result = sculpt.execute_write(
-        sculpt.SCULPT_REMESH, {"target": missing}, trusted_context(), scene=object(), algorithm=FakeAlgorithm()
+        sculpt.SCULPT_REMESH,
+        {"target": missing, "persistence": "bake"},
+        trusted_context(),
+        scene=object(),
+        algorithm=FakeAlgorithm(),
     )
     expect_failure("modeling_resource_missing", missing_result)
     assert never["begin"] == 0
@@ -937,14 +982,17 @@ def test_sculpt_coordination_rejects_when_exclusive_lease_is_held(monkeypatch):
         apply_result={"operation": "remesh", "primary": [object_ref["id"], mesh_ref["id"]]},
     )
     holder_plan = sculpt.build_write_plan(
-        sculpt.SCULPT_REMESH, {"target": object_ref}, trusted_context(), scene=harness["scene"]
+        sculpt.SCULPT_REMESH,
+        {"target": object_ref, "persistence": "bake"},
+        trusted_context(),
+        scene=harness["scene"],
     )
     lease = guarded_write._COORDINATOR.acquire({"id": "other-actor", "role": "main"}, holder_plan)
     assert lease["ok"] is True
     try:
         result = sculpt.execute_write(
             sculpt.SCULPT_REMESH,
-            {"target": object_ref},
+            {"target": object_ref, "persistence": "bake"},
             trusted_context(),
             scene=harness["scene"],
             algorithm=harness["algorithm"],

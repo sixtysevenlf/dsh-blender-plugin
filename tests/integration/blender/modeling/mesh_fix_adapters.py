@@ -214,7 +214,7 @@ def decimate_bakes_new_revision_and_expires_evidence():
     old_evidence = observe.observe(obj_ref, "evaluated", scene=scene)
     assert observe.revalidate_observation(old_evidence, scene=scene)["ok"] is True
     result = mesh_fix_kernel.handle_decimate(
-        {"target": obj_ref, "ratio": 0.25}, context(), apply=apply_decimate, scene=scene
+        {"target": obj_ref, "ratio": 0.25, "persistence": "bake"}, context(), apply=apply_decimate, scene=scene
     )
     expect_success(result, mesh_fix_kernel.MESH_DECIMATE)
     new_mesh_ref = result["mesh"]["ref"]
@@ -240,7 +240,7 @@ def decimate_bakes_new_revision_and_expires_evidence():
 
     tris_before = triangles(mesh)
     second = mesh_fix_kernel.handle_decimate(
-        {"target": obj_ref, "target_tris": 40}, context(), apply=apply_decimate, scene=scene
+        {"target": obj_ref, "target_tris": 40, "persistence": "bake"}, context(), apply=apply_decimate, scene=scene
     )
     expect_success(second, mesh_fix_kernel.MESH_DECIMATE)
     second_mesh_ref = second["mesh"]["ref"]
@@ -265,7 +265,7 @@ def noop_decimate_is_rejected_without_advancing_revision():
     assert triangles(mesh) == 320
     for args in ({"ratio": 1.0}, {"target_tris": 320}, {"target_tris": 10000}):
         result = mesh_fix_kernel.handle_decimate(
-            {"target": obj_ref, **args}, context(), apply=apply_decimate, scene=scene
+            {"target": obj_ref, "persistence": "bake", **args}, context(), apply=apply_decimate, scene=scene
         )
         expect_failure(result, mesh_fix_kernel.MESH_DECIMATE, "unsupported", "compensated")
         assert result["failure"]["scene_changed"] is False, result["failure"]
@@ -285,7 +285,10 @@ def repair_actions_commit_and_noop_compensates():
     assert triangles(mesh) == 11
     old_evidence = observe.observe(obj_ref, "evaluated", scene=scene)
     result = mesh_fix_kernel.handle_repair(
-        {"target": obj_ref, "actions": list(REPAIR_TRACE)}, context(), apply=apply_repair, scene=scene
+        {"target": obj_ref, "actions": list(REPAIR_TRACE), "persistence": "bake"},
+        context(),
+        apply=apply_repair,
+        scene=scene,
     )
     expect_success(result, mesh_fix_kernel.MESH_REPAIR)
     new_mesh_ref = result["mesh"]["ref"]
@@ -313,7 +316,10 @@ def repair_actions_commit_and_noop_compensates():
     assert_clean(scene)
 
     filled = mesh_fix_kernel.handle_repair(
-        {"target": obj_ref, "actions": ["fill_holes"]}, context(), apply=apply_repair, scene=scene
+        {"target": obj_ref, "actions": ["fill_holes"], "persistence": "bake"},
+        context(),
+        apply=apply_repair,
+        scene=scene,
     )
     expect_success(filled, mesh_fix_kernel.MESH_REPAIR)
     filled_mesh_ref = filled["mesh"]["ref"]
@@ -328,7 +334,9 @@ def repair_actions_commit_and_noop_compensates():
 
     before_noop = mesh_snapshot(mesh)
     before_digest = base_digest(filled_mesh_ref, scene)
-    noop = mesh_fix_kernel.handle_repair({"target": obj_ref}, context(), apply=apply_repair, scene=scene)
+    noop = mesh_fix_kernel.handle_repair(
+        {"target": obj_ref, "persistence": "bake"}, context(), apply=apply_repair, scene=scene
+    )
     expect_failure(noop, mesh_fix_kernel.MESH_REPAIR, "unsupported", "compensated")
     assert noop["failure"]["scene_changed"] is False, noop["failure"]
     assert mesh_snapshot(mesh) == before_noop
@@ -357,7 +365,7 @@ def exception_compensation_restores_mesh_and_modifiers():
         raise RuntimeError("injected post-write failure")
 
     result = mesh_fix_kernel.handle_decimate(
-        {"target": obj_ref, "ratio": 0.25}, context(), apply=failing_decimate, scene=scene
+        {"target": obj_ref, "ratio": 0.25, "persistence": "bake"}, context(), apply=failing_decimate, scene=scene
     )
     expect_failure(result, mesh_fix_kernel.MESH_DECIMATE, "modeling_recovery_required", "compensated")
     assert result["failure"]["scene_changed"] is False, result["failure"]
@@ -385,7 +393,7 @@ def exception_compensation_restores_mesh_and_modifiers():
         raise RuntimeError("injected post-repair failure")
 
     repair_result = mesh_fix_kernel.handle_repair(
-        {"target": broken_obj_ref}, context(), apply=failing_repair, scene=scene
+        {"target": broken_obj_ref, "persistence": "bake"}, context(), apply=failing_repair, scene=scene
     )
     expect_failure(repair_result, mesh_fix_kernel.MESH_REPAIR, "modeling_recovery_required", "compensated")
     assert repair_result["failure"]["scene_changed"] is False
@@ -403,7 +411,10 @@ def write_plan_shape_and_shared_mesh_rejection():
     scene = bpy.context.scene
     ob, mesh, obj_ref, mesh_ref = make_ico("Planned", scene)
     plan = mesh_fix_kernel.build_write_plan(
-        mesh_fix_kernel.MESH_DECIMATE, {"target": obj_ref, "ratio": 0.25}, context(), scene=scene
+        mesh_fix_kernel.MESH_DECIMATE,
+        {"target": obj_ref, "ratio": 0.25, "persistence": "bake"},
+        context(),
+        scene=scene,
     )
     assert plan["validated"] is True and plan["verb"] == mesh_fix_kernel.MESH_DECIMATE
     assert plan["writes"] == [mesh_ref["id"]] and plan["consumes"] == [] and plan["deletes"] == []
@@ -420,7 +431,7 @@ def write_plan_shape_and_shared_mesh_rejection():
     assert {obj_ref["id"], mesh_ref["id"]} <= set(plan["reads"])
     repair_plan = mesh_fix_kernel.build_write_plan(
         mesh_fix_kernel.MESH_REPAIR,
-        {"target": obj_ref, "actions": ["recalc_normals"]},
+        {"target": obj_ref, "actions": ["recalc_normals"], "persistence": "bake"},
         context(),
         scene=scene,
     )
@@ -447,8 +458,8 @@ def write_plan_shape_and_shared_mesh_rejection():
     before_digest = base_digest(mesh_ref, scene)
     calls = []
     for op, args in (
-        (mesh_fix_kernel.MESH_DECIMATE, {"target": a_ref, "ratio": 0.25}),
-        (mesh_fix_kernel.MESH_REPAIR, {"target": a_ref, "actions": ["delete_loose"]}),
+        (mesh_fix_kernel.MESH_DECIMATE, {"target": a_ref, "ratio": 0.25, "persistence": "bake"}),
+        (mesh_fix_kernel.MESH_REPAIR, {"target": a_ref, "actions": ["delete_loose"], "persistence": "bake"}),
     ):
         if op == mesh_fix_kernel.MESH_DECIMATE:
             rejected = mesh_fix_kernel.handle_decimate(args, context(), apply=spy_callback(calls), scene=scene)
@@ -481,7 +492,7 @@ def unauthorized_and_inapplicable_rejections_keep_scene_intact():
     active_before = bpy.context.view_layer.objects.active
     calls = []
     spy = spy_callback(calls)
-    ratio_args = {"target": obj_ref, "ratio": 0.25}
+    ratio_args = {"target": obj_ref, "ratio": 0.25, "persistence": "bake"}
 
     contexts = [
         (None, "caller_identity_required"),
@@ -501,17 +512,21 @@ def unauthorized_and_inapplicable_rejections_keep_scene_intact():
     cases = [
         (mesh_fix_kernel.MESH_DECIMATE, {**ratio_args, "authorized": True}, "invalid_params", "apply_decimate"),
         (mesh_fix_kernel.MESH_DECIMATE, {**ratio_args, "scope": {"kind": "exclusive"}}, "invalid_params", "apply_decimate"),
-        (mesh_fix_kernel.MESH_DECIMATE, {"target": wrong_ref, "ratio": 0.25}, "unsupported", "apply_decimate"),
-        (mesh_fix_kernel.MESH_REPAIR, {"target": wrong_ref}, "unsupported", "apply_repair"),
-        (mesh_fix_kernel.MESH_DECIMATE, {"target": empty_ref, "ratio": 0.25}, "unsupported", "apply_decimate"),
-        (mesh_fix_kernel.MESH_REPAIR, {"target": empty_ref}, "unsupported", "apply_repair"),
-        (mesh_fix_kernel.MESH_REPAIR, {"target": mod_ref, "actions": ["delete_loose"]}, "unsupported", "apply_repair"),
-        (mesh_fix_kernel.MESH_REPAIR, {"target": obj_ref, "actions": ["bogus"]}, "invalid_params", "apply_repair"),
-        (mesh_fix_kernel.MESH_DECIMATE, {"target": obj_ref, "ratio": 2.0}, "invalid_params", "apply_decimate"),
-        (mesh_fix_kernel.MESH_DECIMATE, {"target": obj_ref, "ratio": 0.5, "target_tris": 10}, "invalid_params",
-         "apply_decimate"),
-        (mesh_fix_kernel.MESH_DECIMATE, {"target": obj_ref, "ratio": 0.5, "mode": "BAD"}, "invalid_params",
-         "apply_decimate"),
+        (mesh_fix_kernel.MESH_DECIMATE, {"target": wrong_ref, "ratio": 0.25, "persistence": "bake"}, "unsupported", "apply_decimate"),
+        (mesh_fix_kernel.MESH_REPAIR, {"target": wrong_ref, "persistence": "bake"}, "unsupported", "apply_repair"),
+        (mesh_fix_kernel.MESH_DECIMATE, {"target": empty_ref, "ratio": 0.25, "persistence": "bake"}, "unsupported", "apply_decimate"),
+        (mesh_fix_kernel.MESH_REPAIR, {"target": empty_ref, "persistence": "bake"}, "unsupported", "apply_repair"),
+        (mesh_fix_kernel.MESH_REPAIR, {"target": mod_ref, "actions": ["delete_loose"], "persistence": "bake"},
+         "unsupported", "apply_repair"),
+        (mesh_fix_kernel.MESH_REPAIR, {"target": obj_ref, "actions": ["bogus"], "persistence": "bake"},
+         "invalid_params", "apply_repair"),
+        (mesh_fix_kernel.MESH_DECIMATE, {"target": obj_ref, "ratio": 2.0, "persistence": "bake"},
+         "invalid_params", "apply_decimate"),
+        (mesh_fix_kernel.MESH_DECIMATE,
+         {"target": obj_ref, "ratio": 0.5, "target_tris": 10, "persistence": "bake"},
+         "invalid_params", "apply_decimate"),
+        (mesh_fix_kernel.MESH_DECIMATE, {"target": obj_ref, "ratio": 0.5, "mode": "BAD", "persistence": "bake"},
+         "invalid_params", "apply_decimate"),
         (mesh_fix_kernel.MESH_DECIMATE, {**ratio_args, "target": dict(obj_ref, revision=99)},
          "modeling_revision_conflict", "apply_decimate"),
         (mesh_fix_kernel.MESH_DECIMATE, {**ratio_args, "target": resources.make_ref(resources.new_resource_id(),
@@ -547,7 +562,7 @@ def unauthorized_and_inapplicable_rejections_keep_scene_intact():
     after = mesh_snapshot(mesh)
     late_calls = []
     stale = mesh_fix_kernel.handle_decimate(
-        {"target": dict(obj_ref, revision=99), "ratio": 0.5},
+        {"target": dict(obj_ref, revision=99), "ratio": 0.5, "persistence": "bake"},
         context(),
         apply=spy_callback(late_calls),
         scene=scene,
