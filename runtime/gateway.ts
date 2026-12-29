@@ -107,6 +107,20 @@ const shutdown = (): void => {
 }
 process.once('SIGINT', shutdown)
 process.once('SIGTERM', shutdown)
+// Windows cannot deliver SIGTERM to a child process (Node force-terminates it),
+// so a parent that needs a graceful, flushed shutdown uses the IPC channel.
+if (typeof process.send === 'function') {
+  process.once('message', (message: unknown) => {
+    if (
+      message === 'shutdown' ||
+      (message !== null &&
+        typeof message === 'object' &&
+        (message as { type?: unknown }).type === 'shutdown')
+    ) {
+      shutdown()
+    }
+  })
+}
 const hostPid = Number(process.env.DSH_BLENDER_HOST_PID)
 if (Number.isInteger(hostPid) && hostPid > 0 && hostPid !== process.pid) {
   const parentWatch = setInterval(() => {
