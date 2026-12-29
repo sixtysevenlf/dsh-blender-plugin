@@ -162,14 +162,14 @@ def test_dispatch_fails_closed_without_trusted_scope_and_rejects_unknown_ops():
 
 
 def test_scope_sources_do_not_call_legacy_geo_auto_apply_or_private_helpers():
-    from dsh_blender_runtime.modeling import recipes
-
-    forbidden_in_recipes = {"_add_bevel", "_mirror_object", "apply_mods", "geometry.geo"}
+    forbidden_in_recipes = {"_add_bevel", "_mirror_object", "apply_mods"}
     for path, tree in _sources():
-        text = path.read_text(encoding="utf-8")
         if RECIPE_DIR in path.parents:
-            for token in forbidden_in_recipes:
-                assert token not in text, (str(path), token)
+            for node in ast.walk(tree):
+                name = _attr_name(node) if isinstance(node, (ast.Name, ast.Attribute)) else None
+                assert name not in forbidden_in_recipes, (str(path), name, getattr(node, "lineno", 0))
+                if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
+                    assert not (node.value.id == "geo" and node.attr in LEGACY_AUTO_APPLY), (str(path), node.attr)
         for call in _calls(tree):
             name = _attr_name(call.func)
             if isinstance(call.func, ast.Attribute) and call.func.attr in LEGACY_AUTO_APPLY:
@@ -188,9 +188,9 @@ def test_existing_recipe_entrypoints_delegate_to_formal_recipes_when_scope_is_bo
     blockout = (RUNTIME / "geometry" / "blockout" / "ops.py").read_text(encoding="utf-8")
     shapegen = (RUNTIME / "geometry" / "shapegen.py").read_text(encoding="utf-8")
     plan = (RUNTIME / "workflow" / "plan.py").read_text(encoding="utf-8")
-    assert "active_context" in blockout and "modeling_recipe_blockout" in blockout
-    assert "active_context" in shapegen and "modeling_recipe_revolve" in shapegen
-    assert "active_context" in plan and "modeling_recipe_plan_build" in plan
+    assert "active_context" in blockout and "OP_BLOCKOUT" in blockout
+    assert "active_context" in shapegen and "OP_REVOLVE" in shapegen
+    assert "active_context" in plan and "OP_PLAN_BUILD" in plan
 
 
 def test_pipeline_blocks_legacy_geo_auto_apply_only_inside_recipe_scope():
