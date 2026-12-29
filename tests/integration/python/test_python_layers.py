@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Python 层契约（2.1／4.3）：五个应用域 → modeling → workflow → kernel，应用域互不 import。
+"""Python 层契约：pure_modeling → 五个应用域 → modeling → workflow → kernel，应用域互不 import。
 
 旧构型有 8 条 ``forbidden`` 契约（motion 隔离、animation 隔离、export 不得拉 render.qc 等）。
 核心间的共享依赖先搬进 ``core``，2.4 再收为 ``workflow``；4.3 在应用域与 workflow 之间加入
