@@ -247,6 +247,22 @@ def test_effect_rejections_are_isolated_from_the_session_stub(booted_runtime):
 
 
 def test_unknown_op_and_bad_args_fail_closed_without_scene():
+    # The session fixture intentionally keeps a bpy stub alive for other test modules.
+    # Run the complete rejection path with no preloaded application modules.
+    check = (
+        "import runpy, sys\n"
+        "assert __debug__ and 'bpy' not in sys.modules\n"
+        "runpy.run_path(sys.argv[1])['_check_effect_rejections']()\n"
+        "assert not {'bpy', 'bmesh', 'dsh_rt_kernel'}.intersection(sys.modules)\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-I", "-B", "-c", check, str(Path(__file__).resolve())],
+        cwd=str(ROOT), capture_output=True, text=True, encoding="utf-8", timeout=120,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def _check_effect_rejections():
     target = ref("object")
     unknown = protected_effects.execute("modeling_effect_unknown", {}, write_trusted())
     expect_failure("unsupported", unknown)
