@@ -65,22 +65,6 @@ function outcomeFailure(outcome: HeadlessOutcome, runId: string): AvailabilityFa
         signal: outcome.res.signal,
       },
     )
-  if (outcome.failureClass === 'blender_error')
-    return jobFailure(
-      'blender_error',
-      outcome.res.exitCode !== null && outcome.res.exitCode !== undefined
-        ? 'Blender exited with code ' + String(outcome.res.exitCode)
-        : outcome.res.signal
-          ? 'Blender terminated by signal ' + outcome.res.signal
-          : outcome.failureHint || 'Blender exited abnormally',
-      '查看 stderr 尾巴与日志路径，修复后重试',
-      {
-        runId,
-        failureClass: outcome.failureClass,
-        exitCode: outcome.res.exitCode,
-        signal: outcome.res.signal,
-      },
-    )
   if (outcome.expectEval && !outcome.expectEval.ok)
     return jobFailure(
       'script_error',
