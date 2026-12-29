@@ -116,7 +116,12 @@ function summarizeOutcome(
   return { status, clean, verdictState, rules }
 }
 
-const EVALUATION_BLOCKERS = new Set(['evaluation-delivery-blocked', 'evaluation-delivery-deferred'])
+const EVALUATION_BLOCKERS = new Set([
+  'evaluation-delivery-blocked',
+  'evaluation-delivery-deferred',
+  'evaluation-source-missing',
+  'evaluation-invalid',
+])
 
 function applyEvaluationBlockers(input: DeliveryGateInput, blockers: Set<string>): void {
   if (!Array.isArray(input.evaluationBlockers)) return

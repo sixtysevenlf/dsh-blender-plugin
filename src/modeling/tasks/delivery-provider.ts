@@ -54,8 +54,8 @@ function deriveRuleVersion(
 }
 
 function collectEntries(input: DeliveryContextBuildInput) {
-  const evaluationsByTask: Record<string, DeliveryEvaluationRecord[]> = {}
-  const blockersByTask: Record<string, string[]> = {}
+  const evaluationsByTask: Record<string, DeliveryEvaluationRecord[]> = Object.create(null)
+  const blockersByTask: Record<string, string[]> = Object.create(null)
   const records: DeliveryEvaluationRecord[] = []
   for (const [taskId, list] of Object.entries(input.evaluationBlockersByTask ?? {})) {
     if (typeof taskId === 'string' && Array.isArray(list)) {
@@ -64,29 +64,29 @@ function collectEntries(input: DeliveryContextBuildInput) {
   }
   for (const entry of input.entries) {
     if (!isRecord(entry) || typeof entry.taskId !== 'string' || entry.taskId.trim() === '') continue
-    let outcome: ReturnType<typeof convertVerifiedAssessment>
+    const reasons = blockersByTask[entry.taskId] ?? []
     try {
-      outcome = convertVerifiedAssessment(entry.proof, {
+      const outcome = convertVerifiedAssessment(entry.proof, {
         taskId: entry.taskId,
         ...(input.highRiskRuleVersion === undefined
           ? {}
           : { highRiskRuleVersion: input.highRiskRuleVersion }),
       })
+      if (outcome.record) {
+        const list = evaluationsByTask[entry.taskId] ?? []
+        list.push(outcome.record)
+        evaluationsByTask[entry.taskId] = list
+        records.push(outcome.record)
+      } else {
+        reasons.push(...(outcome.reasons.length ? outcome.reasons : ['evaluation-invalid']))
+      }
+      const blocker = evaluationDeliveryBlocker(entry.proof)
+      if (blocker) reasons.push(blocker)
     } catch {
-      continue
+      // A second valid assessment must not hide a source that failed during conversion.
+      reasons.push('evaluation-source-missing')
     }
-    if (outcome.record) {
-      const list = evaluationsByTask[entry.taskId] ?? []
-      list.push(outcome.record)
-      evaluationsByTask[entry.taskId] = list
-      records.push(outcome.record)
-    }
-    const blocker = evaluationDeliveryBlocker(entry.proof)
-    if (blocker) {
-      const list = blockersByTask[entry.taskId] ?? []
-      list.push(blocker)
-      blockersByTask[entry.taskId] = list
-    }
+    if (reasons.length) blockersByTask[entry.taskId] = [...new Set(reasons)]
   }
   return { evaluationsByTask, blockersByTask, records }
 }
