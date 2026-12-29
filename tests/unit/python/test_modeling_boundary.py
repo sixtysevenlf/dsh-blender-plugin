@@ -53,8 +53,37 @@ def test_modeling_package_init_is_lazy_and_has_no_bpy_side_effects():
     registry = _registry()
     assert payload["domain"] == "modeling"
     assert payload["names"] == sorted(registry.MODELING_ACTIONS)
-    assert len(payload["names"]) == 22
-    original = [op for op in payload["names"] if not op.startswith("modeling_gn_") and op != "modeling_evaluate"]
+    assert len(payload["names"]) == 48
+    additions = {
+        "modeling_array_create",
+        "modeling_bevel_bake",
+        "modeling_boolean_cut",
+        "modeling_cylinder_create",
+        "modeling_effect_add",
+        "modeling_effect_bake",
+        "modeling_effect_enable",
+        "modeling_effect_list",
+        "modeling_effect_move",
+        "modeling_effect_remove",
+        "modeling_effect_set",
+        "modeling_hole_cut",
+        "modeling_join_world_space",
+        "modeling_loft_create",
+        "modeling_mesh_decimate",
+        "modeling_mesh_repair",
+        "modeling_mirror_create",
+        "modeling_normals_recalc",
+        "modeling_prism_create",
+        "modeling_sculpt_displace",
+        "modeling_sculpt_multires",
+        "modeling_sculpt_remesh",
+        "modeling_shade_auto",
+        "modeling_shade_flat",
+        "modeling_slots_cut",
+        "modeling_stack_create",
+    }
+    assert additions.issubset(payload["names"])
+    original = [op for op in payload["names"] if op not in additions and not op.startswith("modeling_gn_") and op != "modeling_evaluate"]
     assert len(original) == 10
     assert "modeling_box_create" in original
 
@@ -109,10 +138,21 @@ def test_registry_keeps_public_domains_and_private_internal_domain():
     assert all(entry["domain"] != "modeling" for entry in registry.MODULES.values())
     assert all(not address.startswith("modeling.") for address in registry.MODULES)
     assert sorted(registry.MODELING_ACTIONS) == [
+        "modeling_array_create",
         "modeling_bevel_add",
+        "modeling_bevel_bake",
         "modeling_bevel_set",
         "modeling_boolean_add",
+        "modeling_boolean_cut",
         "modeling_box_create",
+        "modeling_cylinder_create",
+        "modeling_effect_add",
+        "modeling_effect_bake",
+        "modeling_effect_enable",
+        "modeling_effect_list",
+        "modeling_effect_move",
+        "modeling_effect_remove",
+        "modeling_effect_set",
         "modeling_evaluate",
         "modeling_gn_add",
         "modeling_gn_attach",
@@ -125,10 +165,25 @@ def test_registry_keeps_public_domains_and_private_internal_domain():
         "modeling_gn_property",
         "modeling_gn_sample",
         "modeling_gn_value",
+        "modeling_hole_cut",
+        "modeling_join_world_space",
+        "modeling_loft_create",
+        "modeling_mesh_decimate",
+        "modeling_mesh_repair",
+        "modeling_mirror_create",
         "modeling_modifier_bake",
         "modeling_modifier_enable",
         "modeling_modifier_list",
         "modeling_modifier_move",
         "modeling_modifier_remove",
+        "modeling_normals_recalc",
         "modeling_observe",
+        "modeling_prism_create",
+        "modeling_sculpt_displace",
+        "modeling_sculpt_multires",
+        "modeling_sculpt_remesh",
+        "modeling_shade_auto",
+        "modeling_shade_flat",
+        "modeling_slots_cut",
+        "modeling_stack_create",
     ]
