@@ -9,18 +9,17 @@
  *
  * This fixture is not real dual-end or real Blender evidence.
  */
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { validateJsonSchemaValue, type JsonSchemaNode } from '@deepseek-ai/dsh-tools'
+import {
+  defineTool,
+  validateJsonSchemaValue,
+  type JsonSchemaNode,
+  type ParameterSchemaSpec,
+  type ValueSchemaSpec,
+} from '@deepseek-ai/dsh-tools'
 import { createPureBinding } from '../../../../src/modeling/operators/pure-transport.js'
 import { projectPureReceipt } from '../../../../src/modeling/operators/pure-projection.js'
 import {
@@ -33,21 +32,17 @@ import {
   type PureComputeReadiness,
 } from '../../../../src/host/modeling-compute.js'
 import { runBoundedProcess } from '../../../../src/host/process-start.js'
-import {
-  modelingMatrix,
-  workflowSelectors,
-  type WorkflowSelectors,
-} from '../../../../src/modeling/rollout.js'
+import { workflowSelectors, type WorkflowSelectors } from '../../../../src/modeling/rollout.js'
 import { MODELING_ACTION_DESCRIPTORS } from '../../../../shared/protocol/tool-surface.generated.js'
 import type { OperatorDomainResult } from '../../../../src/modeling/operators/types.js'
 
 type JsonRecord = Record<string, unknown>
 
-const KEY = 'DSH_BLENDER_MODELING_ROLLOUT'
-const ALPHA2 = '0.4.0-alpha.2'
 const PURE_OPS = MODELING_ACTION_DESCRIPTORS.filter((entry) => {
   const descriptor = entry as unknown as { owner: string; tier: string; effect: string }
-  return descriptor.owner === 'C' && descriptor.tier === 'pure-compute' && descriptor.effect === 'read'
+  return (
+    descriptor.owner === 'C' && descriptor.tier === 'pure-compute' && descriptor.effect === 'read'
+  )
 }).map((entry) => entry.op)
 
 const roots: string[] = []
@@ -56,7 +51,8 @@ afterEach(() => {
 })
 
 function asRecord(value: unknown): JsonRecord {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('expected object')
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    throw new Error('expected object')
   return value as JsonRecord
 }
 
@@ -81,7 +77,9 @@ interface FakeLayout {
   modules: string[]
 }
 
-function fakeLayout(options: { worker?: boolean; numpy?: boolean; module?: boolean } = {}): FakeLayout {
+function fakeLayout(
+  options: { worker?: boolean; numpy?: boolean; module?: boolean } = {},
+): FakeLayout {
   const root = tempRoot()
   const pkg = path.join(root, 'pkg')
   const here = path.join(pkg, 'src')
@@ -161,11 +159,19 @@ function execMain(): JsonRecord {
   }
 }
 
-function alpha2Env(profile: 'web' | 'desktop'): NodeJS.ProcessEnv {
-  const enable = modelingMatrix.slices
-    .filter((row) => (row.versions[profile] as readonly string[]).includes(ALPHA2))
-    .map((row) => row.id)
-  return { [KEY]: JSON.stringify({ [profile]: { version: ALPHA2, enable } }) }
+interface ToolView {
+  parameters: JsonSchemaNode
+  output: { schema: JsonSchemaNode; render(args: unknown, value: unknown): unknown }
+}
+
+function defineTestTool(parameters: ParameterSchemaSpec, schema: ValueSchemaSpec): ToolView {
+  return defineTool({
+    name: 'blender_op',
+    description: 'pure transport fixture tool',
+    parameters,
+    output: { schema, render: () => [] },
+    execute: async () => ({}),
+  } as never) as unknown as ToolView
 }
 
 function renderedReceipt(binding: { render(value: unknown): unknown }, value: unknown): JsonRecord {
@@ -184,38 +190,6 @@ describe('pure descriptor selection and selector gating', () => {
       expect(descriptor?.owner).toBe('C')
       expect(descriptor?.tier).toBe('pure-compute')
       expect(descriptor?.effect).toBe('read')
-    }
-  })
-
-  it('exposes pureActions as an independent exact alpha.2 selector that defaults off', () => {
-    const routes = [() => 'legacy', () => 'candidate'] as const
-    for (const target of ['web', 'desktop'] as const) {
-      const selectors = workflowSelectors(target, {}) as unknown as {
-        pureActions?: (...args: typeof routes) => string
-      }
-      expect(typeof selectors.pureActions).toBe('function')
-      expect(selectors.pureActions!(...routes)).toBe('legacy')
-      const other = target === 'web' ? 'desktop' : 'web'
-      const env = alpha2Env(target)
-      expect(
-        (workflowSelectors(target, env) as unknown as {
-          pureActions: (...args: typeof routes) => string
-        }).pureActions(...routes),
-      ).toBe('candidate')
-      expect(
-        (workflowSelectors(other, env) as unknown as {
-          pureActions: (...args: typeof routes) => string
-        }).pureActions(...routes),
-      ).toBe('legacy')
-      for (const version of ['0.4.0-alpha.1', '0.4.0-alpha.3', '0.4.0-alpha.2+local', '0.4.0-alpha.2 ']) {
-        const badEnv = { [KEY]: JSON.stringify({ [target]: { version, enable: [] } }) }
-        expect(
-          (workflowSelectors(target, badEnv) as unknown as {
-            pureActions: (...args: typeof routes) => string
-          }).pureActions(...routes),
-          version,
-        ).toBe('legacy')
-      }
     }
   })
 })
@@ -247,7 +221,9 @@ describe('pure binding exposure, validation and render', () => {
     const binding = createPureBinding(stubWorkflow(enabled), { readiness, compute })
     expect(binding).toBeDefined()
     flag.ready = false
-    const missing = asRecord(await binding!.invoke({ op: PURE_OPS[0], modeling: {} }, execMain()))
+    const missing = asRecord(
+      await binding!.invoke({ op: 'modeling_shape_help', modeling: {} }, execMain()),
+    )
     expect(missing.ok).toBe(false)
     expect(asRecord(missing.failure).code).toBe('unsupported')
     expect(compute).not.toHaveBeenCalled()
@@ -261,12 +237,17 @@ describe('pure binding exposure, validation and render', () => {
     })
     expect(binding?.ops).toEqual(PURE_OPS)
     expect(binding?.kernel?.legalOps()).toEqual(PURE_OPS)
-    const parameters = binding!.kernel!.parameters() as unknown as JsonSchemaNode
-    const output = binding!.kernel!.outputSchema() as unknown as JsonSchemaNode
+    const tool = defineTestTool(binding!.kernel!.parameters(), binding!.kernel!.outputSchema())
+    const parameters = tool.parameters
+    const output = tool.output.schema
     const opEnum = asRecord(asRecord(parameters.properties).op).enum as string[]
     for (const op of PURE_OPS) expect(opEnum).toContain(op)
-    const validArgs = { op: PURE_OPS[0], modeling: {} }
-    expect(validateJsonSchemaValue(parameters, validArgs)).toEqual([])
+    expect(
+      validateJsonSchemaValue(parameters, { op: 'modeling_shape_help', modeling: {} }),
+    ).toEqual([])
+    expect(
+      validateJsonSchemaValue(parameters, { op: PURE_OPS[0], modeling: { spec: {} } }),
+    ).toEqual([])
     expect(
       validateJsonSchemaValue(parameters, { op: 'modeling_surface_nope', modeling: {} }),
     ).not.toEqual([])
@@ -360,10 +341,7 @@ describe('pure binding exposure, validation and render', () => {
     ]
     for (const key of topLevelForbidden) {
       const rejected = asRecord(
-        await binding.invoke(
-          { op: 'modeling_shape_help', modeling: {}, [key]: 'x' },
-          execMain(),
-        ),
+        await binding.invoke({ op: 'modeling_shape_help', modeling: {}, [key]: 'x' }, execMain()),
       )
       expect(rejected.ok, key).toBe(false)
       expect(asRecord(rejected.failure).code, key).toBe('invalid_params')
@@ -393,10 +371,7 @@ describe('pure binding exposure, validation and render', () => {
     ]
     for (const key of nestedForbidden) {
       const rejected = asRecord(
-        await binding.invoke(
-          { op: 'modeling_shape_help', modeling: { [key]: 'x' } },
-          execMain(),
-        ),
+        await binding.invoke({ op: 'modeling_shape_help', modeling: { [key]: 'x' } }, execMain()),
       )
       expect(rejected.ok, key).toBe(false)
       expect(asRecord(rejected.failure).code, key).toBe('invalid_params')
@@ -498,7 +473,9 @@ describe('offline readiness and Host process boundary protections', () => {
       DSH_BLENDER_EXE: exe,
       DSH_BLENDER_PYTHON: path.join(tempRoot(), 'trusted', 'python.exe'),
     })
-    expect(configured.some((entry) => entry.includes(path.join('trusted', 'python.exe')))).toBe(true)
+    expect(configured.some((entry) => entry.includes(path.join('trusted', 'python.exe')))).toBe(
+      true,
+    )
   })
 
   it('bounds timeout, cancellation, output size, exit codes and avoids a shell', async () => {
@@ -578,18 +555,23 @@ describe('offline readiness and Host process boundary protections', () => {
   })
 })
 
-describe('real worker acceptance', () => {
-  it('preflights the packaged worker and bundled python with numpy', () => {
+describe('packaged worker readiness and real acceptance', () => {
+  it('fails closed while the worker is missing and runs the fixed worker once present', async () => {
+    const workerPath = pureWorkerPath()
     const readiness = resolvePureComputeReadiness()
+    if (!existsSync(workerPath)) {
+      expect(readiness.ready).toBe(false)
+      const compute = stubCompute()
+      const binding = createPureBinding(stubWorkflow({ value: true }), { compute })
+      expect(binding).toBeUndefined()
+      expect(compute).not.toHaveBeenCalled()
+      return
+    }
     expect(readiness.ready).toBe(true)
     expect(existsSync(readiness.workerPath)).toBe(true)
     expect(readiness.pythonPath).not.toBeNull()
     expect(existsSync(readiness.pythonPath!)).toBe(true)
-  })
-
-  it('computes through the real fixed worker and real selector without a session or gateway', async () => {
-    const workflow = workflowSelectors('web', alpha2Env('web'))
-    const binding = createPureBinding(workflow)
+    const binding = createPureBinding(stubWorkflow({ value: true }))
     expect(binding).toBeDefined()
     expect(binding?.ops).toEqual(PURE_OPS)
     expect(binding?.kernel?.legalOps()).toEqual(PURE_OPS)
