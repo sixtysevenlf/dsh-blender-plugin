@@ -12,6 +12,7 @@ import {
   trialPolicy,
 } from './modeling/rollout.js'
 import { workflowDiagnostic, type Activation } from './modeling/activation.js'
+import { createBatchBinding } from './modeling/operators/headless-batch.js'
 import { createTaskInvokerBridge } from './modeling/tasks/invoker-bridge.js'
 import { createPureBinding } from './modeling/operators/pure-transport.js'
 import { createRecipeTransport } from './modeling/operators/recipe-transport.js'
@@ -335,6 +336,7 @@ function registerModelingToolSurface(
   registerToolSurface(ctx, binding, modeling?.binding, {
     ...resolveToolSelectors(ctx, hostProfile, homeLayout, env),
     workflowStatus: workflowDiagnostic(ctx, activation, modeling?.binding),
+    headlessBatch: createBatchBinding(() => modeling?.binding?.kernel?.legalOps() ?? []),
   })
   registerModelingReadSurface(ctx, hostProfile, homeLayout, env, modeling?.resolver)
 }

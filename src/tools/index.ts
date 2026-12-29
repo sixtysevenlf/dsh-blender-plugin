@@ -6,6 +6,7 @@ import { registerOp, type ModelingOpBinding } from './op/index.js'
 import { registerPy, type ExternalFenceSelector } from './py/index.js'
 import { registerSee, type ViewEvidenceSelector } from './see/index.js'
 import { registerRun } from './run/index.js'
+import type { HeadlessBatchBinding } from './run/execute.js'
 import { registerInspect } from './inspect/index.js'
 import { legacyToolHint } from './migration.js'
 
@@ -14,6 +15,7 @@ export interface ToolSurfaceSelectors {
   externalFence?: ExternalFenceSelector
   viewEvidence?: ViewEvidenceSelector
   workflowStatus?: (exec?: unknown) => string
+  headlessBatch?: HeadlessBatchBinding
 }
 
 export function registerTools(
@@ -27,7 +29,7 @@ export function registerTools(
   registerOp(ctx, binding, modeling)
   registerPy(ctx, binding, selectors?.externalFence)
   registerSee(ctx, binding, selectors?.viewEvidence)
-  registerRun(ctx, binding)
+  registerRun(ctx, binding, selectors?.headlessBatch)
   registerInspect(ctx, binding)
   // 旧工具名不再注册；预执行 guard 把 UNKNOWN_TOOL 变成「改用哪个工具」的提示。
   ctx.effect(
