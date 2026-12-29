@@ -1374,6 +1374,8 @@ describe('modeling task panel component and registration', () => {
     expect(text).toContain('离线快照')
     expect(text).toContain('不代表当前放行')
     expect(text).toContain('上次记录 · 已放行')
+    expect(text).toContain('交付：上次记录 · 已放行')
+    expect(text).not.toContain('交付：已放行')
     expect(text).not.toContain('只读 · 实时')
     expect(text).not.toContain('当前可交付')
     mounted.unmount()

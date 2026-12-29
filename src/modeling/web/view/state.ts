@@ -71,6 +71,61 @@ const STALE_REASON_LABELS: Record<ModelingReadStaleReason, string> = {
   'children-not-fresh': '子任务未新鲜',
 }
 
+type DeliveryStatusKey = 'blocked' | 'deferred' | 'released'
+
+const DELIVERY_STATUS_LABELS: Record<DeliveryStatusKey, string> = {
+  blocked: '阻断',
+  deferred: '暂缓',
+  released: '已放行',
+}
+
+const DELIVERY_VERDICT_LABELS: Record<string, string> = {
+  pass: '通过',
+  fail: '不通过',
+  degraded: '降级',
+  unavailable: '不可用',
+}
+
+const DELIVERY_REASON_LABELS: Record<string, string> = {
+  'delivery-no-tasks': '没有任务',
+  'delivery-context-missing': '缺少交付上下文',
+  'delivery-evidence-missing': '缺少评估证据',
+  'evaluation-delivery-blocked': '评估判定阻断',
+  'evaluation-delivery-deferred': '评估判定暂缓',
+  'evaluation-invalid': '评估记录无效',
+  'evaluation-untrusted-claim': '评估含未受信声明',
+  'evaluation-source-missing': '缺少评估来源',
+  'high-risk-policy-unapproved': '高风险策略未批准',
+  'high-risk-version-mismatch': '高风险规则版本不匹配',
+  'high-risk-accepted': '高风险已接受',
+  'high-risk-unaccepted': '高风险未接受',
+  'coverage-incomplete': '覆盖不完整',
+  'coverage-degraded': '覆盖降级',
+  'required-rule-missing': '缺少必需规则',
+  'required-coverage-missing': '缺少必需覆盖',
+  'rule-conflict': '规则结果冲突',
+  'rule-version-mismatch': '规则版本不匹配',
+  'verdict-mismatch': '判定不一致',
+  'declaration-conflict': '例外声明冲突',
+  'declaration-pending': '声明待确认',
+  'exception-stale': '例外已过期',
+  'geometry-mismatch': '几何摘要不一致',
+  'classification-unknown': '风险分类未知',
+  'finding-unresolved': '缺陷未解决',
+  'task-mismatch': '任务不匹配',
+  'acceptance-version-mismatch': '验收版本不匹配',
+  'evidence-binding-mismatch': '证据绑定不匹配',
+  'evidence-stale': '证据已过期',
+  'resource-revision-mismatch': '资源修订不匹配',
+  'decision-source-not-provided': '未提供决定来源',
+  'decision-source-unavailable': '决定来源不可用',
+  'decision-binding-mismatch': '决定绑定不匹配',
+  'decision-invalid': '决定无效',
+  'decision-unavailable': '决定不可用',
+  'decision-expired': '决定已过期',
+  'decision-untrusted': '决定未受信',
+}
+
 function readRecord(value: unknown): Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
     ? (value as Record<string, unknown>)
@@ -146,6 +201,132 @@ export function staleReasonsText(reasons: unknown): string {
     .map((reason) => staleReasonLabel(reason))
     .filter(Boolean)
     .join('、')
+}
+
+function deliveryStatusKey(value: unknown): DeliveryStatusKey | null {
+  return value === 'blocked' || value === 'deferred' || value === 'released' ? value : null
+}
+
+function deliveryReasonLabel(reason: unknown): string {
+  const key = typeof reason === 'string' ? reason : ''
+  if (Object.hasOwn(DELIVERY_REASON_LABELS, key)) return DELIVERY_REASON_LABELS[key]
+  if (Object.hasOwn(STALE_REASON_LABELS, key)) {
+    return STALE_REASON_LABELS[key as ModelingReadStaleReason]
+  }
+  return key ? '其它原因' : ''
+}
+
+export function deliveryReasonsText(reasons: unknown, max = 4): string {
+  if (!Array.isArray(reasons)) return ''
+  const seen = new Set<string>()
+  const labels: string[] = []
+  for (const raw of reasons) {
+    const label = deliveryReasonLabel(raw)
+    if (!label || seen.has(label)) continue
+    seen.add(label)
+    labels.push(label)
+    if (labels.length >= max) break
+  }
+  return labels.join('、')
+}
+
+const SAFE_CODE_RE = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$/
+
+function safeCode(value: unknown, max = 60): string {
+  if (typeof value !== 'string') return ''
+  const trimmed = value.trim()
+  if (!SAFE_CODE_RE.test(trimmed)) return ''
+  return trimmed.length > max ? trimmed.slice(0, max - 1) + '…' : trimmed
+}
+
+function uniqueCodes(values: unknown, max = 3): string[] {
+  if (!Array.isArray(values)) return []
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const raw of values) {
+    const code = safeCode(raw)
+    if (!code || seen.has(code)) continue
+    seen.add(code)
+    out.push(code)
+    if (out.length >= max) break
+  }
+  return out
+}
+
+export interface DeliveryGateRow {
+  status: DeliveryStatusKey
+  statusLabel: string
+  clean: boolean
+  counts: string
+  reasons: string
+}
+
+export function deliveryGateRow(snapshot: unknown): DeliveryGateRow | null {
+  const gate = readRecord(readRecord(snapshot).deliveryGate)
+  const status = deliveryStatusKey(gate.status)
+  if (status === null) return null
+  const count = (key: string): number => {
+    const value = gate[key]
+    return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0
+  }
+  const counts =
+    '任务 ' +
+    count('taskCount') +
+    ' · 放行 ' +
+    count('releasedCount') +
+    ' · 阻断 ' +
+    count('blockedCount') +
+    ' · 暂缓 ' +
+    count('deferredCount')
+  return {
+    status,
+    statusLabel: DELIVERY_STATUS_LABELS[status],
+    clean: gate.clean === true,
+    counts,
+    reasons: deliveryReasonsText(gate.reasons),
+  }
+}
+
+export function nodeDeliveryGapText(node: unknown, live = true): string {
+  const delivery = readRecord(readRecord(node).delivery)
+  const status = deliveryStatusKey(delivery.status)
+  if (status === null) return ''
+  const statusLabel = DELIVERY_STATUS_LABELS[status]
+  const parts: string[] = ['交付：' + (live ? statusLabel : '上次记录 · ' + statusLabel)]
+  if (status === 'released' && delivery.clean !== true) parts.push('未洁净')
+  const verdict = typeof delivery.verdictState === 'string' ? delivery.verdictState : ''
+  if (Object.hasOwn(DELIVERY_VERDICT_LABELS, verdict)) {
+    parts.push('判定 ' + DELIVERY_VERDICT_LABELS[verdict])
+  }
+  const gaps: string[] = []
+  const missingRules = uniqueCodes(delivery.missingRules)
+  if (missingRules.length) gaps.push('缺少规则 ' + missingRules.join('、'))
+  const missingCoverage = uniqueCodes(delivery.missingCoverage)
+  if (missingCoverage.length) gaps.push('缺少覆盖 ' + missingCoverage.join('、'))
+  const rawGaps = Array.isArray(delivery.coverageGaps) ? delivery.coverageGaps : []
+  const shownGaps: string[] = []
+  for (const raw of rawGaps.slice(0, 3)) {
+    const gap = readRecord(raw)
+    const domain = safeCode(gap.domain, 40)
+    const reason = safeCode(gap.reason, 60)
+    if (!domain && !reason) continue
+    shownGaps.push(domain && reason ? domain + '（' + reason + '）' : domain || reason)
+  }
+  if (shownGaps.length) gaps.push('缺口 ' + shownGaps.join('、'))
+  if (gaps.length) parts.push(gaps.join('；'))
+  const reasons = deliveryReasonsText(delivery.reasons)
+  if (reasons) parts.push('原因 ' + reasons)
+  return parts.join(' · ')
+}
+
+export function deliveryStatusColors(
+  status: unknown,
+  clean: boolean,
+): { color: string; background: string } {
+  const key = deliveryStatusKey(status)
+  if (key === 'blocked') return { color: '#cf222e', background: 'rgba(207,34,46,.12)' }
+  if (key === 'released' && clean) return { color: '#1a7f37', background: 'rgba(26,127,55,.12)' }
+  return { color: '#9a6700', background: 'rgba(210,153,34,.14)' }
 }
 
 export function actorText(actor: unknown): string {
