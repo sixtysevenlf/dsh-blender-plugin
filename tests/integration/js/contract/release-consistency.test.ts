@@ -142,6 +142,17 @@ describe('release version consistency', () => {
       expect(result.errors.join('\n'), file).toContain('2.1.0')
     }
   })
+  it('continues to check the same eight addon statements when documentation moves', () => {
+    const inputs = currentInputs()
+    expect(R4_ADDON_LINES).toHaveLength(8)
+    for (const [file, anchor] of R4_ADDON_LINES) {
+      const moved = { ...inputs, docs: { ...inputs.docs, [file]: '\n\n' + inputs.docs[file] } }
+      const errors = checkRelease(changeLineVersion(moved, file, anchor)).errors.join('\n')
+      expect(errors).toContain(file)
+      expect(errors).toContain('2.1.0')
+    }
+  })
+
   it('fails when each real active-doc addon line drifts to 2.1.0', () => {
     const inputs = currentInputs()
     for (const [file, lineNo] of R4_ADDON_LINES) {
