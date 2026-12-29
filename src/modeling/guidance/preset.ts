@@ -79,15 +79,24 @@ type PresetService = {
   register(definition: ReturnType<typeof modelingPreset>): Promise<() => Promise<void>>
 }
 
-export function registerModelingPreset(ctx: HostContext, selectors: ModelingSelectors): void {
+export type PresetState = 'disabled' | 'pending' | 'registered' | 'unavailable'
+
+export function registerModelingPreset(ctx: HostContext, selectors: ModelingSelectors) {
+  let status: PresetState = 'disabled'
+  let generation = 0
   selectors.preset(
     () => undefined,
     () => {
-      const warn = () =>
+      status = 'pending'
+      const warn = () => {
+        status = 'unavailable'
         ctx.logger?.warn?.('blender-modeling preset unavailable. Existing presets are unchanged.')
+      }
       try {
         if (typeof ctx.inject !== 'function') return warn()
         ctx.inject(['agentPresets'], async (scope: HostContext) => {
+          const current = ++generation
+          status = 'pending'
           try {
             const registry = (scope as HostContext & { agentPresets?: PresetService }).agentPresets
             if (!registry?.register || typeof scope.effect !== 'function') return warn()
@@ -97,6 +106,7 @@ export function registerModelingPreset(ctx: HostContext, selectors: ModelingSele
             const release = async () => {
               if (released) return
               released = true
+              if (generation === current) status = 'unavailable'
               const unregister = await registered
               await unregister?.()
             }
@@ -108,7 +118,9 @@ export function registerModelingPreset(ctx: HostContext, selectors: ModelingSele
                 })
                 return release
               }, 'blender-modeling preset')
-              await registered
+              const remove = await registered
+              if (!released && generation === current)
+                status = typeof remove === 'function' ? 'registered' : 'unavailable'
             } catch {
               await release()
               warn()
@@ -122,4 +134,9 @@ export function registerModelingPreset(ctx: HostContext, selectors: ModelingSele
       }
     },
   )
+  return {
+    get status(): PresetState {
+      return status
+    },
+  }
 }
