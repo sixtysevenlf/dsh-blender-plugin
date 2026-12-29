@@ -61,7 +61,13 @@ const WRITE_OPS = [
   'modeling_boolean_add',
 ] as const
 
-type ActCall = { code: string; timeoutMs: number; file: unknown; instanceId: string }
+type ActCall = {
+  code: string
+  timeoutMs: number
+  file: unknown
+  instanceId: string
+  resultMode?: unknown
+}
 type Resp = { status: number; text: string; json: any }
 
 function defaultActReply(): Record<string, unknown> {
@@ -100,8 +106,14 @@ let planImpl: (op: string, payload: unknown) => Promise<unknown> = async () => (
 })
 
 const engine = {
-  act: async (code: unknown, timeoutMs = 120000, file: unknown = null, instanceId = '') => {
-    const call = { code: String(code ?? ''), timeoutMs, file, instanceId }
+  act: async (
+    code: unknown,
+    timeoutMs = 120000,
+    file: unknown = null,
+    instanceId = '',
+    resultMode?: unknown,
+  ) => {
+    const call = { code: String(code ?? ''), timeoutMs, file, instanceId, resultMode }
     actCalls.push(call)
     return actImpl(call)
   },
@@ -271,6 +283,7 @@ describe('trusted Gateway modeling routes', () => {
       expect(actCalls).toHaveLength(1)
       expect(actCalls[0].instanceId).toBe(INSTANCE_ID)
       expect(actCalls[0].file).toBeNull()
+      expect(actCalls[0].resultMode).toBe('modeling')
       expect(actCalls[0].code).toContain('dsh_blender_runtime.modeling.actions')
       expect(actCalls[0].code).toContain('dispatch')
       expect(actCalls[0].code).toContain('MODELING_RESULT')
@@ -286,6 +299,7 @@ describe('trusted Gateway modeling routes', () => {
     const cases: Array<[string, unknown, CallerInfo | null]> = [
       ['code field', { ...baseBody, code: 'print(1)' }, MAIN],
       ['force field', { ...baseBody, force: true }, MAIN],
+      ['internal result mode', { ...baseBody, resultMode: 'modeling' }, MAIN],
       ['waitMs field', { ...baseBody, waitMs: 1 }, MAIN],
       ['lease field', { ...baseBody, lease: 'x' }, MAIN],
       ['dry_run field', { ...baseBody, dry_run: true }, MAIN],
@@ -411,6 +425,7 @@ describe('trusted Gateway modeling routes', () => {
       expect(actCalls).toHaveLength(1)
       expect(actCalls[0].instanceId).toBe(INSTANCE_ID)
       expect(actCalls[0].file).toBeNull()
+      expect(actCalls[0].resultMode).toBe('modeling')
       expect(actCalls[0].code).toContain('dsh_blender_runtime.modeling.actions')
       expect(actCalls[0].code).toContain('dispatch')
       expect(actCalls[0].code).toContain('MODELING_RESULT')
@@ -461,6 +476,7 @@ describe('trusted Gateway modeling routes', () => {
       ['wrong instanceId', { ...baseBody, instanceId: 'inst-2' }, MAIN],
       ['code field', { ...baseBody, code: 'print(1)' }, MAIN],
       ['force field', { ...baseBody, force: true }, MAIN],
+      ['internal result mode', { ...baseBody, resultMode: 'modeling' }, MAIN],
       ['waitMs field', { ...baseBody, waitMs: 1 }, MAIN],
       ['lease field', { ...baseBody, lease: 'x' }, MAIN],
       ['dry_run field', { ...baseBody, dry_run: true }, MAIN],
@@ -680,6 +696,20 @@ describe('trusted Gateway modeling routes', () => {
     expect(res.json).toMatchObject({ ok: false, code: 'backend_error' })
     expect(actCalls).toHaveLength(1)
     expect(planCalls).toHaveLength(0)
+  })
+
+  it('never takes the internal output mode from raw Python requests or their stdout markers', async () => {
+    const res = await rawCall('/act', {
+      code: 'print("MODELING_RESULT {}")',
+      resultMode: 'modeling',
+      py: true,
+      write_scope: 'exclusive',
+      sessionId: SESSION_ID,
+      instanceId: INSTANCE_ID,
+    })
+    expect(res.status, res.text).toBe(200)
+    expect(actCalls).toHaveLength(1)
+    expect(actCalls[0].resultMode).toBeUndefined()
   })
 
   it('keeps raw /act py, vision /plan and catalog /plan semantics unchanged', async () => {
