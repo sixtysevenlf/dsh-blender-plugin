@@ -9,7 +9,6 @@ import {
   buildKernelModelingOpOutputSchema,
   buildKernelModelingOpParameters,
   createKernelModelingSurface,
-  isGraphModelingOp,
   legalModelingOps,
   type KernelModelingSurface,
   type KernelRuntimeFacts,
@@ -27,6 +26,8 @@ import {
 } from './registry.js'
 import type { OperatorSelectors, WorkflowSelectors } from '../rollout.js'
 import { projectGnData } from './graph-projection.js'
+import { projectMigrationData } from './migration-projection.js'
+import { filterGatedKernelOps } from './migration-readiness.js'
 import type { OperatorContext, OperatorReceipt, OperatorRegistry } from './types.js'
 
 export type OperatorAdapterInvoke = (
@@ -232,7 +233,13 @@ function projectReceipt(value: unknown): Record<string, unknown> {
 }
 
 function renderReceipt(value: unknown): unknown {
-  return [{ type: 'text', text: JSON.stringify(projectReceipt(value)) }]
+  const migration = projectMigrationData(value)
+  return [
+    {
+      type: 'text',
+      text: JSON.stringify({ ...projectReceipt(value), ...(migration ? { migration } : {}) }),
+    },
+  ]
 }
 
 export interface KernelContextRequest {
@@ -368,24 +375,7 @@ function gatedSurface(
         selectors,
         workflow,
         () => [],
-        () => {
-          const candidates = source.legalOps()
-          const legal = workflow.evaluationEvidence(
-            () => candidates.filter((op) => op !== 'modeling_evaluate'),
-            () => candidates,
-          )
-          const withoutCreate = legal.filter((op) => !isCreationOp(op))
-          const base = withoutCreate.filter((op) => !isGraphModelingOp(op))
-          const graph = workflow.graphActions(
-            () => base,
-            () => withoutCreate,
-          )
-          const createOps = legal.filter(isCreationOp)
-          return workflow.primitiveActions(
-            () => graph,
-            () => [...graph, ...createOps],
-          )
-        },
+        () => filterGatedKernelOps(source.legalOps(), workflow),
       ),
     parameters: (hostOps: readonly string[] = []) =>
       buildKernelModelingOpParameters(hostOps, gated),

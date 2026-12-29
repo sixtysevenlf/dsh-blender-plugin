@@ -69,8 +69,16 @@ const CREATION_OP = 'modeling_box_create'
 const P_OPS = MODELING_ACTION_DESCRIPTORS.filter(
   (entry) => entry.owner === 'P' && entry.tier === 'blender-session',
 ).map((entry) => entry.op)
+const BOX_INDEX = MODELING_ACTION_DESCRIPTORS.findIndex((entry) => entry.op === CREATION_OP)
+const NEW_SCENE_OPS: string[] = MODELING_ACTION_DESCRIPTORS.filter(
+  (entry, index) => index > BOX_INDEX && entry.owner === 'P' && entry.tier === 'blender-session',
+).map((entry) => entry.op)
 const ORIGINAL_OPS = P_OPS.filter(
-  (op) => !op.startsWith('modeling_gn_') && op !== 'modeling_evaluate' && op !== CREATION_OP,
+  (op) =>
+    !op.startsWith('modeling_gn_') &&
+    op !== 'modeling_evaluate' &&
+    op !== CREATION_OP &&
+    !NEW_SCENE_OPS.includes(op),
 )
 
 function expectOriginalKernel(ops: readonly string[]) {
@@ -79,10 +87,12 @@ function expectOriginalKernel(ops: readonly string[]) {
   expect(P_OPS).toContain(CREATION_OP)
   expect(ops).not.toContain('modeling_evaluate')
   expect(ORIGINAL_OPS).toHaveLength(9)
+  expect(NEW_SCENE_OPS).toHaveLength(26)
   expect(graph).toHaveLength(11)
   for (const op of ORIGINAL_OPS) expect(ops).toContain(op)
   for (const op of graph) expect(ops).not.toContain(op)
   expect(ops).not.toContain(CREATION_OP)
+  for (const op of NEW_SCENE_OPS) expect(ops).not.toContain(op)
 }
 
 const MAIN: CallerInfo = {
@@ -686,6 +696,7 @@ describe('4.10 first kernel ops PTC smoke', () => {
     const geEnum = graphEval.opEnum()
     expect(geEnum).not.toContain(CREATION_OP)
     for (const op of ORIGINAL_OPS) expect(geEnum).toContain(op)
+    for (const op of NEW_SCENE_OPS) expect(geEnum).not.toContain(op)
     await graphEval.dispose()
   })
 
