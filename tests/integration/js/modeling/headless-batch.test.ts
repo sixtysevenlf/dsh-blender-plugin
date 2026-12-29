@@ -134,4 +134,79 @@ describe('protected job channel for a single factory scene', () => {
       ),
     ).toBeUndefined()
   })
+  it('rejects no-op changes and invalid references before readiness or posting', async () => {
+    const { ready, post, run } = fixture(() => [...active(), 'modeling_bevel_set'])
+    const bevelAdd = {
+      id: 'bevel',
+      op: 'modeling_bevel_add',
+      input: {
+        target: { $ref: 'body.affected.0' },
+        width_mm: 5,
+        segments: 2,
+        angle_deg: 30,
+        persistence: 'bake',
+      },
+    }
+    const invalidSteps: unknown[][] = [
+      [
+        box,
+        bevelAdd,
+        {
+          id: 'tune',
+          op: 'modeling_bevel_set',
+          input: { target: { $ref: 'bevel.affected.0' }, modifier: { $ref: 'bevel.modifier' } },
+        },
+      ],
+      [
+        box,
+        {
+          id: 'observe',
+          op: 'modeling_observe',
+          input: {
+            targets: [{ $ref: 'body.affected.0' }, { $ref: 'body.affected.0' }],
+            view: 'evaluated',
+          },
+        },
+      ],
+      [
+        box,
+        {
+          id: 'observe',
+          op: 'modeling_observe',
+          input: { targets: [{ $ref: 'body.affected.1' }], view: 'base' },
+        },
+      ],
+      [
+        box,
+        bevelAdd,
+        {
+          id: 'tune',
+          op: 'modeling_bevel_set',
+          input: {
+            target: { $ref: 'bevel.affected.0' },
+            modifier: { $ref: 'body.modifier' },
+            width_mm: 3,
+          },
+        },
+      ],
+      [
+        box,
+        read,
+        {
+          id: 'tune',
+          op: 'modeling_bevel_set',
+          input: {
+            target: { $ref: 'body.affected.0' },
+            modifier: { $ref: 'observe.stack.0.modifier' },
+            width_mm: 3,
+          },
+        },
+      ],
+    ]
+    for (const steps of invalidSteps) {
+      expect(await run({ ...req, args: { steps } })).toMatchObject({ envelope: { ok: false } })
+    }
+    expect(ready).not.toHaveBeenCalled()
+    expect(post).not.toHaveBeenCalled()
+  })
 })
