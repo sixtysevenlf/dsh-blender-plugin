@@ -14,6 +14,7 @@ import {
   MODELING_ACTION_VALIDATION,
   MODELING_ERROR_CATALOG,
 } from '#shared/protocol/tool-surface.generated.js'
+import { validateMigrationArgs } from './migration-input.js'
 import type {
   OperatorArtifact,
   OperatorDescription,
@@ -380,7 +381,14 @@ function matchesString(schema: SchemaNode, value: JsonValue): boolean {
   }
 }
 function matchesNumber(schema: SchemaNode, value: JsonValue, integer: boolean): boolean {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return false
+  if (
+    typeof value !== 'number' ||
+    !Number.isFinite(value) ||
+    Object.is(value, -0) ||
+    Math.abs(value) > Number.MAX_SAFE_INTEGER
+  ) {
+    return false
+  }
   if (integer && !Number.isSafeInteger(value)) return false
   if (typeof schema.minimum === 'number' && value < schema.minimum) return false
   if (typeof schema.maximum === 'number' && value > schema.maximum) return false
@@ -395,6 +403,12 @@ function matchesSchema(schema: SchemaNode, value: JsonValue): boolean {
   if (
     Array.isArray(schema.anyOf) &&
     !schema.anyOf.some((branch) => isSchemaNode(branch) && matchesSchema(branch, value))
+  ) {
+    return false
+  }
+  if (
+    Array.isArray(schema.oneOf) &&
+    schema.oneOf.filter((branch) => isSchemaNode(branch) && matchesSchema(branch, value)).length !== 1
   ) {
     return false
   }
@@ -434,7 +448,8 @@ export function validateArguments(op: string, value: JsonRecord): boolean {
   const validate = sdkValidator()
   if (!validate) return false
   if (validate(sdk as unknown as JsonSchemaNode, value).length > 0) return false
-  return matchesSchema(full as SchemaNode, value)
+  if (!matchesSchema(full as SchemaNode, value)) return false
+  return validateMigrationArgs(op, value)
 }
 
 export const CREATION_OP = 'modeling_box_create'
@@ -569,3 +584,9 @@ export function creationReceiptCovered(input: CreationReceiptInput): boolean {
     artifact.reference === observation.digest
   )
 }
+
+export {
+  isAnyCreationOp, isCopyOp, isEffectOp, isEffectReadOp, isEffectWriteOp, isExtendedCreationOp,
+  isImmediateEditOp, isImmediateOp, isJoinOp, isMeshFixOp, isMigratedOp, isMigratedSceneOp,
+  isPureComputeOp, isSculptOp, requiresExclusiveScope,
+} from './migration-input.js'
