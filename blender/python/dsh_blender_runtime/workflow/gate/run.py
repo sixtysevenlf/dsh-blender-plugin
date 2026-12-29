@@ -3,7 +3,10 @@
 """Split from gate.py; behavior preserved by the facade."""
 from . import common as _common_mod
 globals().update({_k: _v for _k, _v in vars(_common_mod).items() if not _k.startswith('__')})
-from .plan import _aggregate, _collect_echo, _eval_pass_if, _expr_names, _load_spec, _norm_spec, _status_of
+from .plan import (_aggregate, _apply_overrides, _collect_echo, _eval_pass_if, _expr_names,
+                   _load_spec, _norm_overrides, _norm_spec, _status_of)
+from .scope import (_scope_apply_payload, _scope_blocked_audit, _scope_run_audit, _scope_snapshot,
+                    _verify_scope_lock)
 
 def _missing_skip_groups(args, groups):
     """skip_if_missing 判据：每个内层组是"候选键名的或"；任一组一个都没给 ⇒ 该组未配置。"""
@@ -15,31 +18,12 @@ def _missing_skip_groups(args, groups):
     return miss
 
 
-def _norm_overrides(overrides):
-    """overrides={门id: {args键: 值}}（v0.9.6）：给 preset 里"现场才知道"的 args 补来源。
-    例：gate_run(preset="assembly", overrides={"no_clash":{"objects_a":[…],"objects_b":[…]}})。"""
-    if not overrides:
-        return {}
-    if isinstance(overrides, str):
-        overrides = json.loads(overrides) if overrides.strip() else {}
-    if not isinstance(overrides, dict):
-        raise ValueError("overrides 必须是 {门id: {args键: 值}}")
-    out = {}
-    for k, v in overrides.items():
-        if not isinstance(v, dict):
-            raise ValueError("overrides[%s] 必须是对象（args 键值）" % k)
-        out[str(k)] = v
-    return out
-
-
 def _gate_prepare(spec, spec_path, preset, overrides):
     """加载 spec + 归一 + overrides 合并；返回 (sp, src, md5, ov)。"""
     data, src, md5 = _load_spec(spec, spec_path, preset)
     sp = _norm_spec(data)
     _ov = _norm_overrides(overrides)
-    for g in sp["gates"]:
-        if g["id"] in _ov:
-            g["args"] = dict(g["args"] or {}, **_ov[g["id"]])
+    _apply_overrides(sp, _ov)
     return sp, src, md5, _ov
 
 
@@ -145,6 +129,7 @@ def _gate_row(g, detail):
         return rec, "always"
     rec["ms"] = ms
     rec["state"] = _status_of(sub_receipt)
+    rec["_raw_receipt"] = sub_receipt
     # v3：echo —— 把声明的**真实字段**（分辨率 / min_mm / warning…）带进回执做证据（可审计）
     if g.get("echo") and isinstance(sub_receipt, dict):
         rec["echo"] = _collect_echo(sub_receipt, g["echo"])
@@ -157,8 +142,9 @@ def _gate_row(g, detail):
     return rec, "if_fail"
 
 
-def _gate_payload(sp, rows, src, md5, ov, t0):
-    """三态汇总回执（verdict/coverage/skipped_note/overrides）。"""
+def _gate_payload(sp, rows, src, md5, ov, t0, scope_audit=None, blocked_before_execution=False,
+                  blocked_reason=None):
+    """三态汇总回执（verdict/coverage/skipped_note/overrides/scope_audit）。"""
     states = [r.get("state") for r in rows]
     verdict = _aggregate(states)
     _checked = [r["id"] for r in rows if r.get("state") in ("pass", "fail", "degraded", "error")]
@@ -183,7 +169,14 @@ def _gate_payload(sp, rows, src, md5, ov, t0):
                                    "要它们参与判定就补 args 或走 overrides" % _skipped)
     if ov:
         payload["overrides_applied"] = {k: sorted(v.keys()) for k, v in ov.items()}
-    return payload
+    if blocked_before_execution:
+        payload["blocked_before_execution"] = True
+        payload["blocked_reason"] = blocked_reason or "scope lock 校验失败，未执行任何门"
+        payload["ran"] = 0
+        payload["coverage"]["all_gates_ran"] = False
+        payload["coverage"]["checked"] = 0
+        payload["coverage"]["checked_ids"] = []
+    return _scope_apply_payload(payload, scope_audit)
 
 
 def _gate_write_json(payload, out_json):
@@ -203,7 +196,7 @@ def _gate_write_json(payload, out_json):
 
 
 def gate_run(spec=None, spec_path=None, preset=None, detail=False, out_json=None, stop_on_fail=False,
-             overrides=None):
+             overrides=None, scope_lock=None, lock=None):
     """跑完整包：逐门执行 → 三态汇总。回执默认只带**判据用到的字段**（自带瘦身）。
 
     overrides（v0.9.6）：{门id: {args键: 值}} —— 只并进那一门的 args，不改判据。preset 里
@@ -211,17 +204,39 @@ def gate_run(spec=None, spec_path=None, preset=None, detail=False, out_json=None
     而 **skipped 会把顶层压成 degraded**（v3：跳过 ≠ 通过，不许为"健康默认 preset"变绿）。
 
     degrade_if：判据为真但证据不可信（如 min_mm 低于测量分辨率）⇒ 该门 degraded，echo 提供真实读数。
+
+    scope_lock（1.52）：把 gate_plan 返回的 scope_lock（对象/JSON 字符串/整个 plan 回执）传进来，
+    执行前先校验 spec、门对象范围、验收组与场景成员快照；不一致直接 blocked_before_execution=True、
+    verdict=fail。不传 lock 也会自动对齐各门请求对象集/scope 与回执覆盖：漏件、事后缩减、
+    未经有效例外（reason/evidence/source）解释的排除都会被拒；合法例外最多降级 degraded 并保留未验项。
     """
     sp, src, md5, _ov = _gate_prepare(spec, spec_path, preset, overrides)
     t0 = time.time()
+    lock_input = scope_lock if scope_lock is not None else lock
+    snapshot_before = _scope_snapshot()
+    lock_check = None
+    if lock_input is not None:
+        lock_check = _verify_scope_lock(lock_input, sp, src, md5, snapshot_before)
+        if not lock_check.get("valid"):
+            scope_audit = _scope_blocked_audit(sp, snapshot_before, lock_check)
+            reason = "; ".join(str(v.get("detail") or v.get("code")) for v in (lock_check.get("violations") or [])[:3])
+            payload = _gate_payload(sp, [], src, md5, _ov, t0, scope_audit=scope_audit,
+                                    blocked_before_execution=True, blocked_reason=reason)
+            if out_json:
+                payload = _gate_write_json(payload, out_json)
+            return _dump(payload)
     rows = []
+    receipts = {}
     for g in sp["gates"]:
         row, stop_kind = _gate_row(g, detail)
+        receipts[g["id"]] = row.pop("_raw_receipt", None)
         rows.append(row)
         if stop_on_fail and (stop_kind == "always" or
                              (stop_kind == "if_fail" and row.get("state") in ("fail", "error"))):
             break
-    payload = _gate_payload(sp, rows, src, md5, _ov, t0)
+    snapshot_after = _scope_snapshot()
+    scope_audit = _scope_run_audit(sp, rows, receipts, snapshot_before, snapshot_after, lock_check=lock_check)
+    payload = _gate_payload(sp, rows, src, md5, _ov, t0, scope_audit=scope_audit)
     if out_json:
         payload = _gate_write_json(payload, out_json)
     return _dump(payload)
