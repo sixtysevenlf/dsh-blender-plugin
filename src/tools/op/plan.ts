@@ -75,7 +75,7 @@ export async function executePlan(
     argsIn.args.trim() !== '{}'
   )
     return toolError('invalid_params', {
-      message: 'OP ' + op + ' 失败 · args 不是合法 JSON 对象：' + argsIn.args.slice(0, 200),
+      message: 'OP ' + op + ' 失败 · args 不是合法 JSON 对象',
       next_action: 'args 传 JSON 对象，例如 {"family":"audit"}',
     })
   if (op === 'report' && argsIn.path) payload.path = text(argsIn.path)
