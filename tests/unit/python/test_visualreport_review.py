@@ -635,6 +635,50 @@ def test_review_same_image_or_copy_or_reference_fails_closed(
     assert "same_content_as_reference" in as_ref["review"]["independence"]["codes"]
 
 
+def test_review_rejects_same_pixels_in_different_files_even_with_exact_claims(
+    booted_runtime, monkeypatch, tmp_path
+):
+    paths, images = _case(
+        tmp_path,
+        {
+            "ref": (_square_mask(), "ref-same-pixels", 0.15),
+            "fit": (_square_mask(), "fit-same-pixels", 0.15),
+            "held": (_square_mask(), "held-same-pixels", 0.15),
+        },
+    )
+    _patch_loader(monkeypatch, images)
+    out = _report(
+        {
+            "ref": paths["ref"],
+            "render": paths["fit"],
+            "out_dir": str(tmp_path),
+            "label": "same_pixels_exact_claim",
+            "review": {
+                "fitting_views": ["render"],
+                "check_views": [
+                    {
+                        "name": "side",
+                        "path": paths["held"],
+                        "claimed": {"iou": 1.0, "missing_px": 0},
+                    }
+                ],
+            },
+        }
+    )
+    assert out["ok"] is True and out["verdict"] == "fail"
+    review = out["review"]
+    assert review["verdict"] == "fail"
+    independence = review["independence"]
+    assert independence["distinct"] is False
+    assert independence["same_as_fitting"] == ["side"]
+    assert independence["same_as_ref"] == ["side"]
+    assert "same_content_as_fitting" in independence["codes"]
+    assert "same_content_as_reference" in independence["codes"]
+    assert review["claim_checks"][0]["ok"] is True
+    assert review["views"][0]["metrics"]["iou"] > 0.99
+    assert any("摘要相同" in reason for reason in review["reasons"])
+
+
 def test_review_duplicate_and_uncovered_check_views_fail_closed(
     booted_runtime, monkeypatch, tmp_path
 ):
@@ -766,7 +810,7 @@ def test_review_degrades_on_degenerate_or_incompatible_or_claimed_checks(
         {
             "ref": (_square_mask(), "ref-content", 0.15),
             "fit": (_square_mask(), "fit-content", 0.15),
-            "held": (_square_mask(), "held-content", 0.15),
+            "held": (_square_mask(), "held-content", 0.12),
             "blank": (np.zeros((140, 140), dtype=bool), "blank-content", 1.0),
             "small": (_square_mask(n=100, at=20, size=50), "small-content", 0.15),
             "notch": (_notch_mask(20), "notch-content", 0.15),
