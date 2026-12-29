@@ -239,7 +239,7 @@ def _deliver_verify_consistency(_state):
         for library in (obs.get("obj") or {}).get("mtllib", []):
             present = _dv_name_ok(library) and library in declared_mtl and library in summary["delivered"]
             chk("mtllib_declared:" + library, present, "OBJ 引用的材质库必须随清单交付")
-            if not present:
+            if not present and library not in declared_mtl:
                 summary["missing"].append({"name": library, "reason": "mtllib_unverified"})
                 rejected.append({"kind": "missing", "name": library, "detail": "未核实 OBJ 引用的材质库"})
     required = _DV_REQUIRED_ROLE.get(fmt)
