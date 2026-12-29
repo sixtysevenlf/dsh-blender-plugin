@@ -263,12 +263,15 @@ def _place_object(ob, part, dz):
 
 def _apply_bevel(ref, spec, context):
     receipt = common.execute_action(
-        "modeling_bevel_add",
+        "modeling_effect_add",
         {
             "target": ref,
-            "width_mm": spec["bevel_mm"],
-            "segments": 2,
-            "angle_deg": 30.0,
+            "effect": "bevel",
+            "parameters": {
+                "width_mm": spec["bevel_mm"],
+                "segments": 2,
+                "angle_deg": 30.0,
+            },
             "persistence": spec["persistence"],
         },
         context,
