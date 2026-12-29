@@ -46,15 +46,14 @@ export function registeredModelingDescriptor(
   return descriptor
 }
 
-export function isLegalHostOrPureReadOp(
+export function isLegalHostLocalOp(
   op: string,
   descriptors: ReadonlyMap<string, ModelingActionDescriptor>,
   schemas: Readonly<Record<string, unknown>>,
   actionOrder: readonly string[],
 ): boolean {
   const descriptor = registeredModelingDescriptor(op, descriptors, schemas, actionOrder)
-  if (!descriptor) return false
-  return isHostLocalDescriptor(descriptor) || isPureComputeReadDescriptor(descriptor)
+  return descriptor !== undefined && isHostLocalDescriptor(descriptor)
 }
 
 export function isFrozenKernelAction(
