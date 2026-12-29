@@ -109,21 +109,39 @@ export interface SanitizedJsonLineMeta {
   redactedFields: string[]
 }
 
+function sourceTruncationFlag(value: unknown): boolean {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const record = value as Record<string, unknown>
+  if (record.log_payload_truncated === true || record.args_truncated === true) return true
+  return (
+    Array.isArray(record.truncatedFields) &&
+    record.truncatedFields.some((field) => typeof field === 'string')
+  )
+}
+
 export function sanitizeJsonLineWithMeta(line: string): SanitizedJsonLineMeta {
   try {
     const parsed = JSON.parse(line) as unknown
     const sanitized = sanitizeDiagnosticsValue(parsed)
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const sourceTruncated = sourceTruncationFlag(parsed)
       const bounded = enforceEventBudget(sanitized.value as Record<string, unknown>)
       const boundedFields = Array.isArray(bounded.truncatedFields)
         ? bounded.truncatedFields.filter((field): field is string => typeof field === 'string')
         : []
       const boundedTruncated = Boolean(bounded.log_payload_truncated)
+      const changedByBudget = JSON.stringify(bounded) !== JSON.stringify(sanitized.value)
+      const reasons = new Set(sanitized.truncatedReasons)
+      if (sourceTruncated) reasons.add('source_payload_truncated')
+      if (changedByBudget) reasons.add('event_budget')
+      const truncated =
+        sanitized.truncated || sourceTruncated || boundedTruncated || changedByBudget
+      if (truncated && reasons.size === 0) reasons.add('event_budget')
       return {
         line: JSON.stringify(bounded),
-        truncated: sanitized.truncated || boundedTruncated,
+        truncated,
         truncatedFields: [...new Set([...sanitized.truncatedFields, ...boundedFields])].sort(),
-        truncatedReasons: [...new Set(sanitized.truncatedReasons)].sort(),
+        truncatedReasons: [...reasons].sort(),
         redactedFields: sanitized.redactedFields,
       }
     }

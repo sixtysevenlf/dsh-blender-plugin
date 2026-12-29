@@ -351,6 +351,9 @@ describe('observability documentation contract', () => {
       'keep-newest',
       'params.script',
       '[REDACTED]',
+      'source_payload_truncated',
+      'event_budget',
+      'jobs.1..jobs.50',
     ]) {
       expect(text, token).toContain(token)
     }
