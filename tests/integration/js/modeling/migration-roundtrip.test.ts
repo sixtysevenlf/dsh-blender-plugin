@@ -110,6 +110,19 @@ function meshFixDomain(
     op,
     targets: [OBJECT_V1],
     affected: [mesh, object],
+    mesh: { ref: mesh, previous: { ...mesh, revision: 1 }, revision: mesh.revision, baked: true },
+    plan: {
+      verb: op,
+      validated: true,
+      exclusive_scope: true,
+      scope: { kind: 'exclusive' },
+      reads: [ID_OBJECT, ID_MESH],
+      writes: [ID_MESH],
+      affected: [ID_OBJECT, ID_MESH],
+      consumes: [],
+      deletes: [],
+      intent: { verb: op, persistence: 'bake', targets: [OBJECT_V1] },
+    },
     persistence: 'bake',
     observations: [obs],
     artifacts: [{ id: 'obs-' + observationTarget.id, kind: 'observation', reference: DIGEST }],
@@ -158,10 +171,13 @@ const BEVEL_INPUT = { target: OBJECT_V1, width_mm: 10, persistence: 'bake' }
 const MESH_OPS = ['modeling_mesh_repair', 'modeling_mesh_decimate'] as const
 
 function meshFixTampers(op: string): JsonRecord[] {
-  const artifactDomain = parserShapeDomain(op)
+  const artifactDomain = kernelShapeDomain(op)
   const artifacts = artifactDomain.artifacts as JsonRecord[]
   artifacts[0].reference = 'b'.repeat(64)
   return [
+    parserShapeDomain(op),
+    meshFixDomain(op, OBJECT_V1, MESH_V2, OBJECT_V1, { persistence: 'keep_live' }),
+    meshFixDomain(op, OBJECT_V1, MESH_V2, OBJECT_V1, { complete: false }),
     meshFixDomain(op, OBJECT_V2, MESH_V2, OBJECT_V1),
     meshFixDomain(op, OBJECT_V1, MESH_V2, OBJECT_V2),
     meshFixDomain(op, OBJECT_V2, { ...MESH_V2, id: ID_OBJECT }, OBJECT_V2),
@@ -190,9 +206,9 @@ describe('migrated action inventory', () => {
 })
 
 describe('independent negative cases for migrated receipts', () => {
-  it('accepts the parser-shaped mesh fix baseline and rejects every tamper', async () => {
+  it('accepts the observed mesh-only change and rejects forged object revisions and tampering', async () => {
     for (const op of MESH_OPS) {
-      const baseline = await makeInvoker(op, parserShapeDomain(op)).invoker.invoke(
+      const baseline = await makeInvoker(op, kernelShapeDomain(op)).invoker.invoke(
         op,
         meshFixInput(op),
         writeContext(),

@@ -851,7 +851,8 @@ function domainFor(op: string, input: JsonRecord): JsonRecord {
     }
   }
   if (op.startsWith('modeling_mesh_')) {
-    const obs = observation(advanced, { [ID5]: 1 })
+    const changedMesh = { ...NEW_MESH, revision: 2 }
+    const obs = observation(target, { [ID5]: 2 })
     const intent = { verb: op, targets: [target], persistence: 'bake' }
     return {
       ok: true,
@@ -859,17 +860,28 @@ function domainFor(op: string, input: JsonRecord): JsonRecord {
       complete: true,
       op,
       targets: [target],
-      affected: [NEW_MESH, advanced],
+      affected: [changedMesh, target],
       persistence: 'bake',
       observations: [obs],
-      artifacts: [artifact(advanced)],
+      artifacts: [artifact(target)],
       failure: null,
       intent,
-      plan: { verb: op, validated: true, exclusive_scope: true, intent },
+      plan: {
+        verb: op,
+        validated: true,
+        exclusive_scope: true,
+        intent,
+        scope: { kind: 'exclusive' },
+        reads: [target.id, ID5],
+        writes: [ID5],
+        affected: [target.id, ID5],
+        consumes: [],
+        deletes: [],
+      },
       mesh: {
-        ref: NEW_MESH,
-        previous: { id: ID4, kind: 'mesh', revision: 1, generation: 0 },
-        revision: 1,
+        ref: changedMesh,
+        previous: NEW_MESH,
+        revision: 2,
         baked: true,
         before: { vertices: 8, edges: 12, faces: 6 },
         after: { vertices: 8, edges: 12, faces: 6 },
