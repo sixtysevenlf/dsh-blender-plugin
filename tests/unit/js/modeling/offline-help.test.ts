@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { executeOp } from '../../../../src/tools/op/execute.js'
 import { DESCRIPTION } from '../../../../src/tools/op/schema.js'
+import { executePlan } from '../../../../src/tools/op/plan.js'
 import { opGateMode } from '../../../../src/tools/op/session-read.js'
 import type { GatewayBinding } from '../../../../src/host/gateway-binding.js'
 import type { GatewayRequest, GatewayResult } from '../../../../src/gateway-client/index.js'
@@ -270,10 +271,16 @@ describe('offline help for pure *_help ops', () => {
 
   it('keeps argument validation and does not let parameterised calls fall into static help', async () => {
     const invalid = bindingWith({ ready: false })
-    const bad = await executeOp(ctx, invalid.binding, { op: 'audit_help', args: '[1,2]' })
+    const secret = 'C:/Users/private-branch/secret-token/project.blend'
+    const bad = await executeOp(ctx, invalid.binding, {
+      op: 'audit_help',
+      args: '{"path":"' + secret,
+    })
     expect(envelopeCode(bad)).toBe('invalid_params')
     expect(invalid.ensureReady).not.toHaveBeenCalled()
     expect(resultText(bad)).not.toContain('静态离线帮助')
+    expect(JSON.stringify(bad)).not.toContain('private-branch')
+    expect(JSON.stringify(bad)).not.toContain('project.blend')
 
     const withArgs = bindingWith({ ready: false })
     const args = await executeOp(ctx, withArgs.binding, {
@@ -290,6 +297,16 @@ describe('offline help for pure *_help ops', () => {
     })
     expect(envelopeCode(named)).toBe('gateway_unreachable')
     expect(resultText(named)).not.toContain('静态离线帮助')
+
+    const planBinding = bindingWith({ ready: true })
+    const planSecret = 'C:/Users/private-branch/secret-token/report.blend'
+    const direct = await executePlan(ctx, planBinding.binding, {
+      op: 'audit_mesh',
+      args: '{"path":"' + planSecret,
+    })
+    expect(envelopeCode(direct)).toBe('invalid_params')
+    expect(JSON.stringify(direct)).not.toContain('private-branch')
+    expect(JSON.stringify(direct)).not.toContain('report.blend')
   })
 
   it('does not invent modeling availability when modeling is not enabled', async () => {
