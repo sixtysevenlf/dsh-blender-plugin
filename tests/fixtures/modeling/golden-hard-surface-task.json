@@ -554,7 +554,7 @@
   ],
   "report": {
     "path": "docs/modeling/golden-task-report.md",
-    "evidence_root": "D:/02_Dev/minimax/work/wf29-golden",
+    "evidence_root": "$EVIDENCE_ROOT",
     "evidence_json_marker": "golden-task-evidence"
   }
 }
