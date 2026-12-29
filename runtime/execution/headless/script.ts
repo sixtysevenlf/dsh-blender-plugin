@@ -9,6 +9,7 @@ import { hardExitSyncTail } from '../../hard_exit.js'
 import { writeHeadlessScript } from '../../staging.js'
 import { slipFixPath } from '../../core/output/index.js'
 import { wslToWin } from '../../config/platform.js'
+import { PYTHON_EXIT_CODE } from './failure.js'
 import type { PreparedHeadless } from './types.js'
 
 export interface BuiltHeadlessScript {
@@ -97,7 +98,9 @@ export function buildHeadlessScript(p: PreparedHeadless): BuiltHeadlessScript {
   let sp: ReturnType<typeof writeHeadlessScript> | null = null
   if (body) {
     sp = writeHeadlessScript(body, p.paths)
-    args.push('--python', sp.win)
+    // The real execution argv must turn an uncaught Python exception into a non-zero Blender
+    // exit; otherwise Blender exits 0 and the background job looks successful.
+    args.push('--python-exit-code', String(PYTHON_EXIT_CODE), '--python', sp.win)
   }
   args.push('--')
   if (opts.outdir) args.push(p.outdirWin)
