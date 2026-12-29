@@ -11,7 +11,7 @@ export const DESCRIPTION = describePlan(
 function describePlan(usage: string) {
   return (
     '【算子】执行 catalog 的 plan 算子（37 family / 246 op；op=catalog 看目录），以及参数搜索 loop、对象精简 opt、配方库 preset。' +
-    '无 Gateway 或 GUI 时，单独查询 audit_help 等纯帮助可读本地静态说明，场景操作仍需连接。' +
+    '无 Gateway 或 GUI 时，单独查询 audit_help 等纯帮助会返回静态离线帮助。实际场景操作仍需连接。' +
     usage +
     '旧工具迁移：blender_rt_plan → action=plan；blender_rt_loop → action=loop；blender_rt_opt → action=opt；blender_rt_preset → action=preset。' +
     '写文件/改场景的算子按 write scope 申请 grant；写类操作需要人类未暂停。'
