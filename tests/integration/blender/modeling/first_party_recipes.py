@@ -355,7 +355,20 @@ def test_pipeline_blocks_legacy_geo_auto_apply_helper_in_recipe_scope():
     assert pipeline.legacy_geo_step_blocked("geometry.geo", "bevel") is True
 
 
+def check_existing_production_entries():
+    RUNTIME = Path(__file__).resolve().parents[4] / "blender" / "python" / "dsh_blender_runtime"
+    blockout = (RUNTIME / "geometry" / "blockout" / "ops.py").read_text(encoding="utf-8")
+    shapegen = (RUNTIME / "geometry" / "shapegen.py").read_text(encoding="utf-8")
+    plan = (RUNTIME / "workflow" / "plan.py").read_text(encoding="utf-8")
+    assert "active_context" in blockout and "OP_BLOCKOUT" in blockout
+    assert "active_context" in shapegen and "OP_REVOLVE" in shapegen
+    assert "active_context" in plan and "OP_PLAN_BUILD" in plan
+    source = (RUNTIME / "workflow" / "pipeline.py").read_text(encoding="utf-8")
+    assert "legacy_geo_step_blocked" in source and "active_context" in source
+
+
 if __name__ == "__main__":
+    check_existing_production_entries()
     test_blockout_recipe_matches_legacy_and_keeps_bevel_live()
     test_blockout_recipe_explicit_bake_and_trust_rejections()
     test_shape_revolve_recipe_equivalence_and_guards()
