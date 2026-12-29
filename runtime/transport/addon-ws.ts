@@ -68,6 +68,8 @@ interface Connection {
   closed: boolean
   /** Last `settings_update` revision sent on this connection (0 before one). */
   settingsRev?: number
+  /** Canonical log_state received after handshake but before settings_ack registration. */
+  pendingLogState?: NonNullable<AddonInstanceView['logState']>
 }
 
 export interface AddonGatewayOptions {
@@ -156,7 +158,7 @@ export class AddonGateway {
       failPending: (instanceId, message) => this.failPending(instanceId, message),
       holder: (instanceId) => this.connectionFor(instanceId),
       view: (instanceId) => this.instances.get(instanceId) || null,
-      register: (view, superseded) => this.registerInstance(view, superseded),
+      register: (view, superseded, conn) => this.registerInstance(view, superseded, conn),
       error: (error) => this.recordHandshakeRejection(error),
       event: (event) => this.onEvent?.(event),
     }
@@ -501,6 +503,7 @@ export class AddonGateway {
         if (instanceId) {
           const view = this.instances.get(instanceId)
           if (view) view.logState = logState
+          else if (conn.instance?.instanceId === instanceId) conn.pendingLogState = logState
         }
         if (logState.degraded) {
           try {
@@ -539,10 +542,18 @@ export class AddonGateway {
   }
 
   /** Register a ready instance and retire the connection it replaced. */
-  registerInstance(view: AddonInstanceView, superseded: Connection | null): void {
+  registerInstance(
+    view: AddonInstanceView,
+    superseded: Connection | null,
+    conn?: Connection,
+  ): void {
     this.bpyEvidence?.clear(view.instanceId)
     view.connected = true
     view.lastHandshakeFailure = null
+    if (conn?.pendingLogState && conn.pendingLogState.instanceId === view.instanceId) {
+      view.logState = conn.pendingLogState
+      conn.pendingLogState = undefined
+    }
     this.instances.set(view.instanceId, view)
     this.lastHandshakeError = null
     try {
