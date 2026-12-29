@@ -21,7 +21,7 @@
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.1.3"
+__version__ = "2.1.4"
 
 import json
 import sys
