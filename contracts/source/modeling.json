@@ -122,7 +122,198 @@
     "gn_direction": [
       "INPUT",
       "OUTPUT"
-    ]
+    ],
+    "effect_kind": [
+      "bevel",
+      "boolean",
+      "subdivision_surface",
+      "solidify",
+      "mirror",
+      "array"
+    ],
+    "subdivision_type": [
+      "catmull_clark",
+      "simple"
+    ],
+    "lower_axis": [
+      "x",
+      "y",
+      "z"
+    ],
+    "upper_axis": [
+      "X",
+      "Y",
+      "Z"
+    ],
+    "effect_axes": {
+      "$array": "lower_axis",
+      "minItems": 1,
+      "maxItems": 3,
+      "uniqueItems": true
+    },
+    "pair_data": {
+      "$array": "gn_number",
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "point_data": {
+      "$array": "gn_number",
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "effect_options": {
+      "$fields": {
+        "width_mm": "length_mm",
+        "segments": "segments",
+        "angle_deg": "angle_deg",
+        "operation": "boolean_operation",
+        "cutter": "resource",
+        "levels": "index",
+        "render_levels": "index",
+        "subdivision_type": "subdivision_type",
+        "thickness_mm": "length_mm",
+        "offset": "gn_number",
+        "use_even_offset": "bool",
+        "use_rim": "bool",
+        "axes": "effect_axes",
+        "use_clip": "bool",
+        "use_mirror_merge": "bool",
+        "merge_threshold_mm": "length_mm",
+        "count": "segments",
+        "use_relative_offset": "bool",
+        "relative_offset": "point_data",
+        "use_constant_offset": "bool",
+        "constant_offset_mm": "point_data",
+        "use_merge_vertices": "bool"
+      },
+      "required": []
+    },
+    "profile_data": {
+      "$array": "pair_data",
+      "minItems": 3,
+      "maxItems": 4096
+    },
+    "ring_data": {
+      "$array": "point_data",
+      "minItems": 3,
+      "maxItems": 4096
+    },
+    "rings_data": {
+      "$array": "ring_data",
+      "minItems": 2,
+      "maxItems": 512
+    },
+    "section_data": {
+      "at": "gn_number",
+      "points": "profile_data"
+    },
+    "sections_data": {
+      "$array": "section_data",
+      "minItems": 2,
+      "maxItems": 512
+    },
+    "hole_item": {
+      "center": "point_data",
+      "axis": "upper_axis",
+      "r": "length_mm",
+      "length": "length_mm"
+    },
+    "holes_data": {
+      "$array": "hole_item",
+      "minItems": 1,
+      "maxItems": 256
+    },
+    "slot_data": {
+      "$array": "pair_data",
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "slots_data": {
+      "$array": "slot_data",
+      "minItems": 1,
+      "maxItems": 256
+    },
+    "solver_mode": [
+      "exact",
+      "fast"
+    ],
+    "join_targets": {
+      "$array": "resource",
+      "minItems": 2,
+      "maxItems": 256,
+      "uniqueItems": true
+    },
+    "repair_action": [
+      "merge_doubles",
+      "dissolve_degenerate",
+      "delete_loose",
+      "recalc_normals",
+      "fill_holes"
+    ],
+    "repair_list": {
+      "$array": "repair_action",
+      "minItems": 1,
+      "maxItems": 5,
+      "uniqueItems": true
+    },
+    "decimate_mode": [
+      "COLLAPSE",
+      "UNSUBDIV",
+      "DISSOLVE"
+    ],
+    "remesh_mode": [
+      "voxel",
+      "sharp",
+      "smooth",
+      "blocks"
+    ],
+    "brush_kind": [
+      "draw",
+      "inflate",
+      "pinch",
+      "flatten",
+      "smooth",
+      "crease"
+    ],
+    "brush_falloff": [
+      "smooth",
+      "linear",
+      "sphere",
+      "constant",
+      "sharp"
+    ],
+    "stroke_points": {
+      "$array": "point_data",
+      "minItems": 1,
+      "maxItems": 64
+    },
+    "stroke_symmetry": {
+      "$array": "lower_axis",
+      "minItems": 0,
+      "maxItems": 3,
+      "uniqueItems": true
+    },
+    "sculpt_stroke": {
+      "$fields": {
+        "brush": "brush_kind",
+        "points": "stroke_points",
+        "radius": "gn_number",
+        "strength": "gn_number",
+        "falloff": "brush_falloff",
+        "symmetry": "stroke_symmetry",
+        "invert": "bool"
+      },
+      "required": [
+        "points",
+        "radius"
+      ]
+    },
+    "sculpt_strokes": {
+      "$array": "sculpt_stroke",
+      "minItems": 1,
+      "maxItems": 64
+    },
+    "formula_input": "bounded data object"
   },
   "actions": [
     {
@@ -1257,6 +1448,1227 @@
         "modeling_recovery_required",
         "modeling_resource_missing",
         "modeling_revision_conflict"
+      ]
+    },
+    {
+      "op": "modeling_effect_list",
+      "owner": "P",
+      "tier": "blender-session",
+      "effect": "read",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "查看对象的可调效果、栈顺序与修改器引用",
+      "parameters": {
+        "target": {
+          "type": "resource",
+          "required": true
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "session_required",
+        "session_not_ready",
+        "unsupported",
+        "modeling_resource_missing",
+        "modeling_revision_conflict"
+      ]
+    },
+    {
+      "op": "modeling_effect_add",
+      "owner": "P",
+      "tier": "blender-session",
+      "effect": "write",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "添加倒角、布尔、细分、实体化、镜像或阵列，显式选择保留或固化。布尔保留切割体",
+      "parameters": {
+        "target": {
+          "type": "resource",
+          "required": true
+        },
+        "effect": {
+          "type": "effect_kind",
+          "required": true
+        },
+        "parameters": {
+          "type": "effect_options",
+          "required": true
+        },
+        "persistence": {
+          "type": "persistence",
+          "required": true
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "session_required",
+        "session_not_ready",
+        "unsupported",
+        "scope_conflict",
+        "modeling_recovery_required",
+        "modeling_resource_missing",
+        "modeling_revision_conflict",
+        "modeling_invalid_order"
+      ]
+    },
+    {
+      "op": "modeling_effect_set",
+      "owner": "P",
+      "tier": "blender-session",
+      "effect": "write",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "按修改器引用修改非空参数子集，保持其他栈项",
+      "parameters": {
+        "target": {
+          "type": "resource",
+          "required": true
+        },
+        "modifier": {
+          "type": "resource",
+          "required": true
+        },
+        "parameters": {
+          "type": "effect_options",
+          "required": true
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "session_required",
+        "session_not_ready",
+        "unsupported",
+        "scope_conflict",
+        "modeling_recovery_required",
+        "modeling_resource_missing",
+        "modeling_revision_conflict"
+      ]
+    },
+    {
+      "op": "modeling_effect_move",
+      "owner": "P",
+      "tier": "blender-session",
+      "effect": "write",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "把效果移到指定的从零开始的栈位置",
+      "parameters": {
+        "target": {
+          "type": "resource",
+          "required": true
+        },
+        "modifier": {
+          "type": "resource",
+          "required": true
+        },
+        "index": {
+          "type": "index",
+          "required": true
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "session_required",
+        "session_not_ready",
+        "unsupported",
+        "scope_conflict",
+        "modeling_recovery_required",
+        "modeling_resource_missing",
+        "modeling_revision_conflict",
+        "modeling_invalid_order"
+      ]
+    },
+    {
+      "op": "modeling_effect_enable",
+      "owner": "P",
+      "tier": "blender-session",
+      "effect": "write",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "启用或停用指定修改器的求值",
+      "parameters": {
+        "target": {
+          "type": "resource",
+          "required": true
+        },
+        "modifier": {
+          "type": "resource",
+          "required": true
+        },
+        "enabled": {
+          "type": "bool",
+          "required": true
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "session_required",
+        "session_not_ready",
+        "unsupported",
+        "scope_conflict",
+        "modeling_recovery_required",
+        "modeling_resource_missing",
+        "modeling_revision_conflict"
+      ]
+    },
+    {
+      "op": "modeling_effect_remove",
+      "owner": "P",
+      "tier": "blender-session",
+      "effect": "write",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "移除指定效果，保留对象和其他修改器",
+      "parameters": {
+        "target": {
+          "type": "resource",
+          "required": true
+        },
+        "modifier": {
+          "type": "resource",
+          "required": true
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "session_required",
+        "session_not_ready",
+        "unsupported",
+        "scope_conflict",
+        "modeling_recovery_required",
+        "modeling_resource_missing",
+        "modeling_revision_conflict"
+      ]
+    },
+    {
+      "op": "modeling_effect_bake",
+      "owner": "P",
+      "tier": "blender-session",
+      "effect": "write",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "只固化指定效果并取得新基础几何",
+      "parameters": {
+        "target": {
+          "type": "resource",
+          "required": true
+        },
+        "modifier": {
+          "type": "resource",
+          "required": true
+        },
+        "persistence": {
+          "type": "persistence",
+          "required": true,
+          "const": "bake"
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "session_required",
+        "session_not_ready",
+        "unsupported",
+        "scope_conflict",
+        "modeling_recovery_required",
+        "modeling_resource_missing",
+        "modeling_revision_conflict",
+        "modeling_invalid_order"
+      ]
+    },
+    {
+      "op": "modeling_cylinder_create",
+      "owner": "P",
+      "tier": "blender-session",
+      "effect": "write",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "按两个端点和半径创建圆柱或圆台，长度为毫米",
+      "parameters": {
+        "p0_mm": {
+          "type": "point_data",
+          "required": true
+        },
+        "p1_mm": {
+          "type": "point_data",
+          "required": true
+        },
+        "radius_mm": {
+          "type": "length_mm",
+          "required": true
+        },
+        "radius2_mm": {
+          "type": "gn_number",
+          "required": false
+        },
+        "segments": {
+          "type": "segments",
+          "required": false
+        },
+        "name": {
+          "type": "text",
+          "required": false
+        },
+        "persistence": {
+          "type": "persistence",
+          "required": true,
+          "const": "bake"
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "session_required",
+        "session_not_ready",
+        "unsupported",
+        "scope_conflict",
+        "modeling_recovery_required",
+        "modeling_resource_missing",
+        "modeling_revision_conflict"
+      ]
+    },
+    {
+      "op": "modeling_prism_create",
+      "owner": "P",
+      "tier": "blender-session",
+      "effect": "write",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "沿轴在两个位置之间拉伸二维轮廓，坐标为毫米",
+      "parameters": {
+        "profile_mm": {
+          "type": "profile_data",
+          "required": true
+        },
+        "axis": {
+          "type": "upper_axis",
+          "required": true
+        },
+        "a0_mm": {
+          "type": "gn_number",
+          "required": true
+        },
+        "a1_mm": {
+          "type": "gn_number",
+          "required": true
+        },
+        "name": {
+          "type": "text",
+          "required": false
+        },
+        "persistence": {
+          "type": "persistence",
+          "required": true,
+          "const": "bake"
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "session_required",
+        "session_not_ready",
+        "unsupported",
+        "scope_conflict",
+        "modeling_recovery_required",
+        "modeling_resource_missing",
+        "modeling_revision_conflict"
+      ]
+    },
+    {
+      "op": "modeling_loft_create",
+      "owner": "P",
+      "tier": "blender-session",
+      "effect": "write",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "在等点数的三维截面之间放样，坐标为毫米",
+      "parameters": {
+        "rings_mm": {
+          "type": "rings_data",
+          "required": true
+        },
+        "cap": {
+          "type": "bool",
+          "required": false
+        },
+        "name": {
+          "type": "text",
+          "required": false
+        },
+        "persistence": {
+          "type": "persistence",
+          "required": true,
+          "const": "bake"
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "session_required",
+        "session_not_ready",
+        "unsupported",
+        "scope_conflict",
+        "modeling_recovery_required",
+        "modeling_resource_missing",
+        "modeling_revision_conflict"
+      ]
+    },
+    {
+      "op": "modeling_stack_create",
+      "owner": "P",
+      "tier": "blender-session",
+      "effect": "write",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "沿轴叠放多个位置和等点数轮廓，坐标为毫米",
+      "parameters": {
+        "sections_mm": {
+          "type": "sections_data",
+          "required": true
+        },
+        "axis": {
+          "type": "upper_axis",
+          "required": false
+        },
+        "cap": {
+          "type": "bool",
+          "required": false
+        },
+        "name": {
+          "type": "text",
+          "required": false
+        },
+        "persistence": {
+          "type": "persistence",
+          "required": true,
+          "const": "bake"
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "session_required",
+        "session_not_ready",
+        "unsupported",
+        "scope_conflict",
+        "modeling_recovery_required",
+        "modeling_resource_missing",
+        "modeling_revision_conflict"
+      ]
+    },
+    {
+      "op": "modeling_boolean_cut",
+      "owner": "P",
+      "tier": "blender-session",
+      "effect": "write",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "立即执行布尔并保留切割对象",
+      "parameters": {
+        "target": {
+          "type": "resource",
+          "required": true
+        },
+        "cutter": {
+          "type": "resource",
+          "required": true
+        },
+        "operation": {
+          "type": "boolean_operation",
+          "required": false
+        },
+        "solver": {
+          "type": "solver_mode",
+          "required": false
+        },
+        "persistence": {
+          "type": "persistence",
+          "required": true,
+          "const": "bake"
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "session_required",
+        "session_not_ready",
+        "unsupported",
+        "scope_conflict",
+        "modeling_recovery_required",
+        "modeling_resource_missing",
+        "modeling_revision_conflict"
+      ]
+    },
+    {
+      "op": "modeling_hole_cut",
+      "owner": "P",
+      "tier": "blender-session",
+      "effect": "write",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "按中心、轴、半径和长度切孔，长度为毫米",
+      "parameters": {
+        "target": {
+          "type": "resource",
+          "required": true
+        },
+        "holes_mm": {
+          "type": "holes_data",
+          "required": true
+        },
+        "persistence": {
+          "type": "persistence",
+          "required": true,
+          "const": "bake"
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "session_required",
+        "session_not_ready",
+        "unsupported",
+        "scope_conflict",
+        "modeling_recovery_required",
+        "modeling_resource_missing",
+        "modeling_revision_conflict"
+      ]
+    },
+    {
+      "op": "modeling_slots_cut",
+      "owner": "P",
+      "tier": "blender-session",
+      "effect": "write",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "按每个槽的 XYZ 三对毫米范围切槽",
+      "parameters": {
+        "target": {
+          "type": "resource",
+          "required": true
+        },
+        "slots_mm": {
+          "type": "slots_data",
+          "required": true
+        },
+        "persistence": {
+          "type": "persistence",
+          "required": true,
+          "const": "bake"
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "session_required",
+        "session_not_ready",
+        "unsupported",
+        "scope_conflict",
+        "modeling_recovery_required",
+        "modeling_resource_missing",
+        "modeling_revision_conflict"
+      ]
+    },
+    {
+      "op": "modeling_bevel_bake",
+      "owner": "P",
+      "tier": "blender-session",
+      "effect": "write",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "直接对基础几何倒角，宽度为毫米，不添加可调栈项",
+      "parameters": {
+        "target": {
+          "type": "resource",
+          "required": true
+        },
+        "width_mm": {
+          "type": "length_mm",
+          "required": true
+        },
+        "segments": {
+          "type": "segments",
+          "required": false
+        },
+        "angle_deg": {
+          "type": "angle_deg",
+          "required": false
+        },
+        "persistence": {
+          "type": "persistence",
+          "required": true,
+          "const": "bake"
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "session_required",
+        "session_not_ready",
+        "unsupported",
+        "scope_conflict",
+        "modeling_recovery_required",
+        "modeling_resource_missing",
+        "modeling_revision_conflict"
+      ]
+    },
+    {
+      "op": "modeling_shade_auto",
+      "owner": "P",
+      "tier": "blender-session",
+      "effect": "write",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "按角度标锐边并设置平滑着色",
+      "parameters": {
+        "target": {
+          "type": "resource",
+          "required": true
+        },
+        "angle_deg": {
+          "type": "angle_deg",
+          "required": false
+        },
+        "persistence": {
+          "type": "persistence",
+          "required": true,
+          "const": "bake"
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "session_required",
+        "session_not_ready",
+        "unsupported",
+        "scope_conflict",
+        "modeling_recovery_required",
+        "modeling_resource_missing",
+        "modeling_revision_conflict"
+      ]
+    },
+    {
+      "op": "modeling_shade_flat",
+      "owner": "P",
+      "tier": "blender-session",
+      "effect": "write",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "设置平面着色并复查求值结果",
+      "parameters": {
+        "target": {
+          "type": "resource",
+          "required": true
+        },
+        "persistence": {
+          "type": "persistence",
+          "required": true,
+          "const": "bake"
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "session_required",
+        "session_not_ready",
+        "unsupported",
+        "scope_conflict",
+        "modeling_recovery_required",
+        "modeling_resource_missing",
+        "modeling_revision_conflict"
+      ]
+    },
+    {
+      "op": "modeling_normals_recalc",
+      "owner": "P",
+      "tier": "blender-session",
+      "effect": "write",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "统一基础网格法线方向",
+      "parameters": {
+        "target": {
+          "type": "resource",
+          "required": true
+        },
+        "persistence": {
+          "type": "persistence",
+          "required": true,
+          "const": "bake"
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "session_required",
+        "session_not_ready",
+        "unsupported",
+        "scope_conflict",
+        "modeling_recovery_required",
+        "modeling_resource_missing",
+        "modeling_revision_conflict"
+      ]
+    },
+    {
+      "op": "modeling_mirror_create",
+      "owner": "P",
+      "tier": "blender-session",
+      "effect": "write",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "沿指定轴生成独立镜像对象，保留原对象",
+      "parameters": {
+        "target": {
+          "type": "resource",
+          "required": true
+        },
+        "axis": {
+          "type": "upper_axis",
+          "required": false
+        },
+        "name": {
+          "type": "text",
+          "required": false
+        },
+        "persistence": {
+          "type": "persistence",
+          "required": true,
+          "const": "bake"
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "session_required",
+        "session_not_ready",
+        "unsupported",
+        "scope_conflict",
+        "modeling_recovery_required",
+        "modeling_resource_missing",
+        "modeling_revision_conflict"
+      ]
+    },
+    {
+      "op": "modeling_array_create",
+      "owner": "P",
+      "tier": "blender-session",
+      "effect": "write",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "按毫米偏移生成独立阵列对象，保留原对象",
+      "parameters": {
+        "target": {
+          "type": "resource",
+          "required": true
+        },
+        "count": {
+          "type": "segments",
+          "required": true
+        },
+        "offset_mm": {
+          "type": "point_data",
+          "required": true
+        },
+        "name": {
+          "type": "text",
+          "required": false
+        },
+        "persistence": {
+          "type": "persistence",
+          "required": true,
+          "const": "bake"
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "session_required",
+        "session_not_ready",
+        "unsupported",
+        "scope_conflict",
+        "modeling_recovery_required",
+        "modeling_resource_missing",
+        "modeling_revision_conflict"
+      ]
+    },
+    {
+      "op": "modeling_join_world_space",
+      "owner": "P",
+      "tier": "blender-session",
+      "effect": "write",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "保留世界变换，把后续对象合入首项；须明确消耗来源对象",
+      "parameters": {
+        "targets": {
+          "type": "join_targets",
+          "required": true
+        },
+        "name": {
+          "type": "text",
+          "required": false
+        },
+        "consume_sources": {
+          "type": "bool",
+          "required": true,
+          "const": true
+        },
+        "persistence": {
+          "type": "persistence",
+          "required": true,
+          "const": "bake"
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "session_required",
+        "session_not_ready",
+        "unsupported",
+        "scope_conflict",
+        "modeling_recovery_required",
+        "modeling_resource_missing",
+        "modeling_revision_conflict"
+      ]
+    },
+    {
+      "op": "modeling_mesh_repair",
+      "owner": "P",
+      "tier": "blender-session",
+      "effect": "write",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "在检查点保护下修复网格，合并距离和面积按场景单位",
+      "parameters": {
+        "target": {
+          "type": "resource",
+          "required": true
+        },
+        "actions": {
+          "type": "repair_list",
+          "required": false
+        },
+        "merge_threshold": {
+          "type": "gn_number",
+          "required": false
+        },
+        "eps_area": {
+          "type": "gn_number",
+          "required": false
+        },
+        "max_hole_edges": {
+          "type": "index",
+          "required": false
+        },
+        "persistence": {
+          "type": "persistence",
+          "required": true,
+          "const": "bake"
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "session_required",
+        "session_not_ready",
+        "unsupported",
+        "scope_conflict",
+        "modeling_recovery_required",
+        "modeling_resource_missing",
+        "modeling_revision_conflict"
+      ]
+    },
+    {
+      "op": "modeling_mesh_decimate",
+      "owner": "P",
+      "tier": "blender-session",
+      "effect": "write",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "按比例或目标三角面数减面并复核拓扑",
+      "parameters": {
+        "target": {
+          "type": "resource",
+          "required": true
+        },
+        "ratio": {
+          "type": "gn_number",
+          "required": false
+        },
+        "target_tris": {
+          "type": "segments",
+          "required": false
+        },
+        "mode": {
+          "type": "decimate_mode",
+          "required": false
+        },
+        "persistence": {
+          "type": "persistence",
+          "required": true,
+          "const": "bake"
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "session_required",
+        "session_not_ready",
+        "unsupported",
+        "scope_conflict",
+        "modeling_recovery_required",
+        "modeling_resource_missing",
+        "modeling_revision_conflict"
+      ],
+      "requireOneOf": [
+        "ratio",
+        "target_tris"
+      ]
+    },
+    {
+      "op": "modeling_sculpt_remesh",
+      "owner": "P",
+      "tier": "blender-session",
+      "effect": "write",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "重建拓扑，体素边长为场景单位，省略时自动选择",
+      "parameters": {
+        "target": {
+          "type": "resource",
+          "required": true
+        },
+        "mode": {
+          "type": "remesh_mode",
+          "required": false
+        },
+        "voxel_size": {
+          "type": "gn_number",
+          "required": false
+        },
+        "max_cells": {
+          "type": "segments",
+          "required": false
+        },
+        "octree_depth": {
+          "type": "index",
+          "required": false
+        },
+        "persistence": {
+          "type": "persistence",
+          "required": true,
+          "const": "bake"
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "session_required",
+        "session_not_ready",
+        "unsupported",
+        "scope_conflict",
+        "modeling_recovery_required",
+        "modeling_resource_missing",
+        "modeling_revision_conflict"
+      ]
+    },
+    {
+      "op": "modeling_sculpt_multires",
+      "owner": "P",
+      "tier": "blender-session",
+      "effect": "write",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "添加多级细分并保留可调修改器",
+      "parameters": {
+        "target": {
+          "type": "resource",
+          "required": true
+        },
+        "levels": {
+          "type": "segments",
+          "required": true
+        },
+        "persistence": {
+          "type": "persistence",
+          "required": true,
+          "const": "keep_live"
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "session_required",
+        "session_not_ready",
+        "unsupported",
+        "scope_conflict",
+        "modeling_recovery_required",
+        "modeling_resource_missing",
+        "modeling_revision_conflict"
+      ]
+    },
+    {
+      "op": "modeling_sculpt_displace",
+      "owner": "P",
+      "tier": "blender-session",
+      "effect": "write",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "按有限笔划变形基础网格，位置与半径按场景单位",
+      "parameters": {
+        "target": {
+          "type": "resource",
+          "required": true
+        },
+        "strokes": {
+          "type": "sculpt_strokes",
+          "required": true
+        },
+        "use_mask": {
+          "type": "bool",
+          "required": false
+        },
+        "persistence": {
+          "type": "persistence",
+          "required": true,
+          "const": "bake"
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "session_required",
+        "session_not_ready",
+        "unsupported",
+        "scope_conflict",
+        "modeling_recovery_required",
+        "modeling_resource_missing",
+        "modeling_revision_conflict"
+      ]
+    },
+    {
+      "op": "modeling_surface_spec_normalize",
+      "owner": "C",
+      "tier": "pure-compute",
+      "effect": "read",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "无场景计算，规范化曲面规格并返回摘要",
+      "parameters": {
+        "spec": {
+          "type": "formula_input",
+          "required": true
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "unsupported"
+      ]
+    },
+    {
+      "op": "modeling_surface_mesh_data",
+      "owner": "C",
+      "tier": "pure-compute",
+      "effect": "read",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "无场景计算，从规格生成顶点和面数据",
+      "parameters": {
+        "spec": {
+          "type": "formula_input",
+          "required": true
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "unsupported"
+      ]
+    },
+    {
+      "op": "modeling_shape_plan",
+      "owner": "C",
+      "tier": "pure-compute",
+      "effect": "read",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "按类别与族查询形状分析方法，无场景依赖",
+      "parameters": {
+        "object_class": {
+          "type": "text",
+          "required": false
+        },
+        "family": {
+          "type": "text",
+          "required": false
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "unsupported"
+      ]
+    },
+    {
+      "op": "modeling_shape_draft",
+      "owner": "C",
+      "tier": "pure-compute",
+      "effect": "read",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "生成可修订的形状分析草稿，无场景依赖",
+      "parameters": {
+        "object_class": {
+          "type": "text",
+          "required": false
+        },
+        "hint": {
+          "type": "text",
+          "required": false
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "unsupported"
+      ]
+    },
+    {
+      "op": "modeling_shape_draft_check",
+      "owner": "C",
+      "tier": "pure-compute",
+      "effect": "read",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "检查形状草稿的证据和结构，不写场景",
+      "parameters": {
+        "record": {
+          "type": "formula_input",
+          "required": true
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "unsupported"
+      ]
+    },
+    {
+      "op": "modeling_shape_help",
+      "owner": "C",
+      "tier": "pure-compute",
+      "effect": "read",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "查询形状分析方法和适用边界",
+      "parameters": {},
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "unsupported"
       ]
     }
   ],
