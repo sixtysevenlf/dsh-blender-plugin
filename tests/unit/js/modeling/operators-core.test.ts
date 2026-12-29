@@ -18,7 +18,10 @@ import {
   verifyCompensation,
   type OperatorTrustedContext,
 } from '../../../../src/modeling/operators/receipt-recovery.js'
-import { matchesSchema, type SchemaNode } from '../../../../src/modeling/operators/registry-facts.js'
+import {
+  matchesSchema,
+  type SchemaNode,
+} from '../../../../src/modeling/operators/registry-facts.js'
 import {
   createOperatorRegistry,
   resolveRegistered,
@@ -2333,7 +2336,12 @@ function cylinderExpected(args: JsonObject) {
   return {
     kind: 'cylinder',
     bounds: { min, max, size: [0, 1, 2].map((axis) => max[axis] - min[axis]) },
-    counts: { vertices: 2 * segments, edges: 3 * segments, faces: segments + 2, triangles: 4 * segments - 4 },
+    counts: {
+      vertices: 2 * segments,
+      edges: 3 * segments,
+      faces: segments + 2,
+      triangles: 4 * segments - 4,
+    },
   }
 }
 function prismExpected(args: JsonObject) {
@@ -2375,10 +2383,12 @@ function loftExpected(args: JsonObject) {
   }
 }
 function stackExpected(args: JsonObject) {
-  const sections = (args.sections_mm as Array<{ at: number; points: number[][] }>).map((section) => ({
-    at: mm(section.at),
-    points: section.points.map(([u, v]) => [mm(u), mm(v)]),
-  }))
+  const sections = (args.sections_mm as Array<{ at: number; points: number[][] }>).map(
+    (section) => ({
+      at: mm(section.at),
+      points: section.points.map(([u, v]) => [mm(u), mm(v)]),
+    }),
+  )
   const axis = axisIndex((args.axis as string | undefined) ?? 'X')
   const [uAxis, vAxis] = perpAxes((args.axis as string | undefined) ?? 'X')
   const min = [0, 0, 0]
@@ -2456,31 +2466,35 @@ describe('pure-compute C read operators', () => {
       targets: [],
       affected: [],
       observations: [],
-      artifacts: [{ id: PURE_PREFIX[op] + '-' + reference.slice(0, 12), kind: 'artifact', reference }],
+      artifacts: [
+        { id: PURE_PREFIX[op] + '-' + reference.slice(0, 12), kind: 'artifact', reference },
+      ],
       failure: null,
       ...extra,
     }
   }
-  it.each(PURE_OPS)('accepts %s as a session-free read with caller only and one validated artifact', async (op) => {
-    const domain = pureDomain(op)
-    const { invoker, handler } = operatorSetup(op, domain)
-    for (const caller of [MAIN, SUB]) {
-      const receipt = await invoker.invoke(op, clone(PURE_VALID[op]), { caller })
-      expectSuccess(receipt, op, null, domain, op + ' ' + caller.role)
-      expect(receipt.targets).toStrictEqual([])
-      expect(receipt.affected).toStrictEqual([])
-      expect(receipt.observations).toStrictEqual([])
-      expect(receipt.artifacts).toStrictEqual(domain.artifacts)
-    }
-    expect(handler).toHaveBeenCalledTimes(2)
-  })
+  it.each(PURE_OPS)(
+    'accepts %s as a session-free read with caller only and one validated artifact',
+    async (op) => {
+      const domain = pureDomain(op)
+      const { invoker, handler } = operatorSetup(op, domain)
+      for (const caller of [MAIN, SUB]) {
+        const receipt = await invoker.invoke(op, clone(PURE_VALID[op]), { caller })
+        expectSuccess(receipt, op, null, domain, op + ' ' + caller.role)
+        expect(receipt.targets).toStrictEqual([])
+        expect(receipt.affected).toStrictEqual([])
+        expect(receipt.observations).toStrictEqual([])
+        expect(receipt.artifacts).toStrictEqual(domain.artifacts)
+      }
+      expect(handler).toHaveBeenCalledTimes(2)
+    },
+  )
   it.each(PURE_OPS)('rejects %s without caller identity before dispatch', async (op) => {
     const { invoker, handler } = operatorSetup(op, pureDomain(op))
-    const receipt = await invoker.invoke(
-      op,
-      clone(PURE_VALID[op]),
-      { session: SESSION, scope: EXCLUSIVE } as unknown as OperatorContext,
-    )
+    const receipt = await invoker.invoke(op, clone(PURE_VALID[op]), {
+      session: SESSION,
+      scope: EXCLUSIVE,
+    } as unknown as OperatorContext)
     expectFailure(receipt, op, 'caller_identity_required', false, REJECTED, null)
     expect(handler).not.toHaveBeenCalled()
   })
@@ -2506,7 +2520,15 @@ describe('pure-compute C read operators', () => {
       const { invoker, handler } = operatorSetup(op, domain)
       const receipt = await invoker.invoke(op, clone(PURE_VALID[op]), CALLER_ONLY)
       const changed = name === 'affected nonempty'
-      expectFailure(receipt, op, 'unsupported', changed, changed ? NEEDS : REJECTED, domain, name + ' ' + op)
+      expectFailure(
+        receipt,
+        op,
+        'unsupported',
+        changed,
+        changed ? NEEDS : REJECTED,
+        domain,
+        name + ' ' + op,
+      )
       expect(handler, name).toHaveBeenCalledTimes(1)
     }
   })
@@ -2538,10 +2560,24 @@ describe('pure-compute C read operators', () => {
     }
     expect(handler).not.toHaveBeenCalled()
     const help = operatorSetup('modeling_shape_help', pureDomain('modeling_shape_help'))
-    await reject(help.invoker, 'modeling_shape_help', { extra: true }, CALLER_ONLY, 'invalid_params', 'shape help extra')
+    await reject(
+      help.invoker,
+      'modeling_shape_help',
+      { extra: true },
+      CALLER_ONLY,
+      'invalid_params',
+      'shape help extra',
+    )
     expect(help.handler).not.toHaveBeenCalled()
     const plan = operatorSetup('modeling_shape_plan', pureDomain('modeling_shape_plan'))
-    await reject(plan.invoker, 'modeling_shape_plan', { object_class: '' }, CALLER_ONLY, 'invalid_params', 'empty class')
+    await reject(
+      plan.invoker,
+      'modeling_shape_plan',
+      { object_class: '' },
+      CALLER_ONLY,
+      'invalid_params',
+      'empty class',
+    )
     expect(plan.handler).not.toHaveBeenCalled()
   })
 })
@@ -2559,7 +2595,11 @@ describe('migrated operator classifications', () => {
       expect(descriptor.effect, op).toBe(op === 'modeling_effect_list' ? 'read' : 'write')
     }
     for (const op of PURE_OPS) {
-      expect(descriptors.get(op), op).toMatchObject({ owner: 'C', tier: 'pure-compute', effect: 'read' })
+      expect(descriptors.get(op), op).toMatchObject({
+        owner: 'C',
+        tier: 'pure-compute',
+        effect: 'read',
+      })
       expect(isPureComputeOp(op), op).toBe(true)
     }
     expect(isCreationOp('modeling_box_create')).toBe(true)
@@ -2610,7 +2650,8 @@ describe('migrated operator classifications', () => {
       expect(isMigratedSceneOp(op), op).toBe(true)
       expect(isMigratedOp(op), op).toBe(true)
       expect(isAnyCreationOp(op), op).toBe(extended.includes(op))
-      const exclusive = extended.includes(op) || immediate.includes(op) || op === 'modeling_join_world_space'
+      const exclusive =
+        extended.includes(op) || immediate.includes(op) || op === 'modeling_join_world_space'
       expect(requiresExclusiveScope(op), op).toBe(exclusive)
     }
     for (const op of PURE_OPS) {
@@ -2740,13 +2781,19 @@ describe('migrated primitive creation receipts', () => {
         ['targets nonempty', (d) => (d.targets = [CREATED_OBJECT])],
         ['affected missing mesh', (d) => (d.affected = [CREATED_OBJECT])],
         ['affected swapped', (d) => (d.affected = [CREATED_MESH, CREATED_OBJECT])],
-        ['affected revision 2', (d) => (d.affected = [{ ...CREATED_OBJECT, revision: 2 }, CREATED_MESH])],
+        [
+          'affected revision 2',
+          (d) => (d.affected = [{ ...CREATED_OBJECT, revision: 2 }, CREATED_MESH]),
+        ],
         ['created kind wrong', (d) => ((d.created as JsonObject).kind = 'box')],
         ['created missing', (d) => delete d.created],
         ['observation base view', (d) => (d.observations![0].view = 'base')],
         ['observation wrong target', (d) => (d.observations![0].target = CREATED_MESH)],
         ['observation partial coverage', (d) => (d.observations![0].coverage = 'partial')],
-        ['observation wrong revision', (d) => (d.observations![0].revisions = { [ID1]: 1, [ID2]: 2 })],
+        [
+          'observation wrong revision',
+          (d) => (d.observations![0].revisions = { [ID1]: 1, [ID2]: 2 }),
+        ],
         ['geometry empty', (d) => ((d.observations![0].data as JsonObject).empty = true)],
         ['geometry bounds missing', (d) => delete (d.observations![0].data as JsonObject).bounds],
         [
@@ -2771,7 +2818,8 @@ describe('migrated primitive creation receipts', () => {
         ],
         [
           'geometry boundary edge',
-          (d) => (((d.observations![0].data as JsonObject).counts as JsonObject).boundary_edges = 1),
+          (d) =>
+            (((d.observations![0].data as JsonObject).counts as JsonObject).boundary_edges = 1),
         ],
         ['artifact wrong digest', (d) => (d.artifacts![0].reference = 'd'.repeat(64))],
         ['persistence keep_live', (d) => (d.persistence = 'keep_live')],
@@ -2798,7 +2846,11 @@ describe('migrated primitive creation receipts', () => {
     const missing = clone(base)
     delete missing.persistence
     invalidPrimitiveCases.push([op + ' missing persistence', op, missing])
-    invalidPrimitiveCases.push([op + ' keep_live', op, { ...clone(base), persistence: 'keep_live' }])
+    invalidPrimitiveCases.push([
+      op + ' keep_live',
+      op,
+      { ...clone(base), persistence: 'keep_live' },
+    ])
     invalidPrimitiveCases.push([op + ' extra owner', op, { ...clone(base), owner: 'main' }])
     const unsafe = clone(base)
     if (op === 'modeling_cylinder_create') unsafe.radius_mm = 1e20
@@ -2846,28 +2898,64 @@ describe('migrated primitive creation receipts', () => {
     [
       'prism short profile',
       'modeling_prism_create',
-      { ...PRIMITIVE_VALID.modeling_prism_create, profile_mm: [[0, 0], [1000, 0]] },
+      {
+        ...PRIMITIVE_VALID.modeling_prism_create,
+        profile_mm: [
+          [0, 0],
+          [1000, 0],
+        ],
+      },
     ],
     [
       'prism bad point',
       'modeling_prism_create',
-      { ...PRIMITIVE_VALID.modeling_prism_create, profile_mm: [[0, 0], [1000, 0], [0, 0, 0]] },
+      {
+        ...PRIMITIVE_VALID.modeling_prism_create,
+        profile_mm: [
+          [0, 0],
+          [1000, 0],
+          [0, 0, 0],
+        ],
+      },
     ],
-    ['prism lower axis', 'modeling_prism_create', { ...PRIMITIVE_VALID.modeling_prism_create, axis: 'z' }],
-    ['prism equal ends', 'modeling_prism_create', { ...PRIMITIVE_VALID.modeling_prism_create, a1_mm: 0 }],
-    ['prism empty name', 'modeling_prism_create', { ...PRIMITIVE_VALID.modeling_prism_create, name: '' }],
-    ['loft one ring', 'modeling_loft_create', { ...PRIMITIVE_VALID.modeling_loft_create, rings_mm: [rings[0]] }],
+    [
+      'prism lower axis',
+      'modeling_prism_create',
+      { ...PRIMITIVE_VALID.modeling_prism_create, axis: 'z' },
+    ],
+    [
+      'prism equal ends',
+      'modeling_prism_create',
+      { ...PRIMITIVE_VALID.modeling_prism_create, a1_mm: 0 },
+    ],
+    [
+      'prism empty name',
+      'modeling_prism_create',
+      { ...PRIMITIVE_VALID.modeling_prism_create, name: '' },
+    ],
+    [
+      'loft one ring',
+      'modeling_loft_create',
+      { ...PRIMITIVE_VALID.modeling_loft_create, rings_mm: [rings[0]] },
+    ],
     [
       'loft short ring',
       'modeling_loft_create',
-      { ...PRIMITIVE_VALID.modeling_loft_create, rings_mm: [rings[0].slice(0, 2), rings[1].slice(0, 2)] },
+      {
+        ...PRIMITIVE_VALID.modeling_loft_create,
+        rings_mm: [rings[0].slice(0, 2), rings[1].slice(0, 2)],
+      },
     ],
     [
       'loft mismatched rings',
       'modeling_loft_create',
       { ...PRIMITIVE_VALID.modeling_loft_create, rings_mm: [rings[0], rings[1].slice(0, 3)] },
     ],
-    ['loft cap string', 'modeling_loft_create', { ...PRIMITIVE_VALID.modeling_loft_create, cap: 'yes' }],
+    [
+      'loft cap string',
+      'modeling_loft_create',
+      { ...PRIMITIVE_VALID.modeling_loft_create, cap: 'yes' },
+    ],
     [
       'stack one section',
       'modeling_stack_create',
@@ -2889,7 +2977,11 @@ describe('migrated primitive creation receipts', () => {
         sections_mm: [{ at: '0', points: sections[0].points }, sections[1]],
       },
     ],
-    ['stack lower axis', 'modeling_stack_create', { ...PRIMITIVE_VALID.modeling_stack_create, axis: 'x' }],
+    [
+      'stack lower axis',
+      'modeling_stack_create',
+      { ...PRIMITIVE_VALID.modeling_stack_create, axis: 'x' },
+    ],
     [
       'stack nested extra key',
       'modeling_stack_create',
@@ -2921,9 +3013,9 @@ describe('operator boundary extraction guards', () => {
     expect(snapshotJson(JSON.parse('{"__proto__":{"polluted":true}}') as unknown)).toStrictEqual({
       ok: false,
     })
-    expect(
-      snapshotJson(JSON.parse('{"constructor":{"prototype":{}}}') as unknown),
-    ).toStrictEqual({ ok: false })
+    expect(snapshotJson(JSON.parse('{"constructor":{"prototype":{}}}') as unknown)).toStrictEqual({
+      ok: false,
+    })
     let getterCalls = 0
     const withGetter: Record<string, unknown> = {}
     Object.defineProperty(withGetter, 'x', {
@@ -3029,12 +3121,19 @@ describe('operator boundary extraction guards', () => {
     expect(seen).toHaveLength(1)
     expect(Object.isFrozen(seen[0])).toBe(true)
     expect(
-      verifyCompensation(false, false, context({ checkpoint: { ...checkpoint, verified: false } }), proof),
+      verifyCompensation(
+        false,
+        false,
+        context({ checkpoint: { ...checkpoint, verified: false } }),
+        proof,
+      ),
     ).toBe(false)
     expect(verifyCompensation(false, false, context({ checkpoint: null }), proof)).toBe(false)
     expect(verifyCompensation(true, false, context(), proof)).toBe(false)
     expect(verifyCompensation(false, 'unknown', context(), proof)).toBe(false)
-    expect(verifyCompensation(false, false, context({ verifyRestoration: null }), proof)).toBe(false)
+    expect(verifyCompensation(false, false, context({ verifyRestoration: null }), proof)).toBe(
+      false,
+    )
     expect(
       verifyCompensation(
         false,
@@ -3043,7 +3142,9 @@ describe('operator boundary extraction guards', () => {
         proof,
       ),
     ).toBe(false)
-    expect(verifyCompensation(false, false, context(), { ...proof, identity: 'forged' })).toBe(false)
+    expect(verifyCompensation(false, false, context(), { ...proof, identity: 'forged' })).toBe(
+      false,
+    )
     expect(
       verifyCompensation(
         false,
