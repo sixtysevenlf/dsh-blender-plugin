@@ -66,4 +66,31 @@ describe('closed batch submission', () => {
     })
     expect(q.post).toHaveBeenCalledOnce()
   })
+  it('rejects reserved batch environment keys on ordinary headless calls before readiness', async () => {
+    for (const key of ['DSH_MODELING_BATCH', 'dsh_modeling_batch', 'Dsh_Modeling_Batch']) {
+      const q = target()
+      const out = await executeRun(q.api, {
+        action: 'submit',
+        kind: 'headless',
+        script: 'print(1)',
+        env: { [key]: '{}' },
+      })
+      expect(out).toMatchObject({ envelope: { ok: false } })
+      expect(q.ready).not.toHaveBeenCalled()
+      expect(q.post).not.toHaveBeenCalled()
+    }
+  })
+  it('rejects the built-in batch entry as an ordinary headless script_file before readiness', async () => {
+    const q = target()
+    const out = await executeRun(q.api, {
+      action: 'submit',
+      kind: 'headless',
+      script_file: path.resolve(
+        'blender/python/dsh_blender_runtime/modeling/actions/batch_entry.py',
+      ),
+    })
+    expect(out).toMatchObject({ envelope: { ok: false } })
+    expect(q.ready).not.toHaveBeenCalled()
+    expect(q.post).not.toHaveBeenCalled()
+  })
 })
