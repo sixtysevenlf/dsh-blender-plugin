@@ -107,7 +107,7 @@ def big_observation(target, revision=None, digest=DIGEST_A, coverage=None):
     }
 
 
-def test_declared_p_actions_are_exactly_the_ten_kernel_eleven_graph_and_evaluation_actions():
+def test_declared_scene_actions_match_all_implemented_effects():
     declared = registry.MODELING_ACTIONS
     expected = {
         "modeling_observe": "read",
@@ -132,6 +132,32 @@ def test_declared_p_actions_are_exactly_the_ten_kernel_eleven_graph_and_evaluati
         "modeling_gn_value": "write",
         "modeling_evaluate": "read",
         "modeling_box_create": "write",
+        "modeling_effect_list": "read",
+        "modeling_effect_add": "write",
+        "modeling_effect_set": "write",
+        "modeling_effect_move": "write",
+        "modeling_effect_enable": "write",
+        "modeling_effect_remove": "write",
+        "modeling_effect_bake": "write",
+        "modeling_cylinder_create": "write",
+        "modeling_prism_create": "write",
+        "modeling_loft_create": "write",
+        "modeling_stack_create": "write",
+        "modeling_boolean_cut": "write",
+        "modeling_hole_cut": "write",
+        "modeling_slots_cut": "write",
+        "modeling_bevel_bake": "write",
+        "modeling_shade_auto": "write",
+        "modeling_shade_flat": "write",
+        "modeling_normals_recalc": "write",
+        "modeling_mirror_create": "write",
+        "modeling_array_create": "write",
+        "modeling_join_world_space": "write",
+        "modeling_mesh_repair": "write",
+        "modeling_mesh_decimate": "write",
+        "modeling_sculpt_remesh": "write",
+        "modeling_sculpt_multires": "write",
+        "modeling_sculpt_displace": "write",
     }
     assert sorted(declared) == sorted(expected)
     assert set(kernel_dispatch.IMPLEMENTED_ACTIONS) == set(expected)
@@ -593,7 +619,36 @@ def test_actions_dispatch_imports_without_bpy_or_gpu_modules():
     assert result.returncode == 0, result.stderr
     payload = json.loads([line for line in result.stdout.splitlines() if line.strip()][-1])
     assert payload["actions"] == payload["supported"]
-    assert len(payload["actions"]) == 22
-    original = [op for op in payload["actions"] if not op.startswith("modeling_gn_") and op != "modeling_evaluate"]
+    assert len(payload["actions"]) == 48
+    additions = {
+        "modeling_array_create",
+        "modeling_bevel_bake",
+        "modeling_boolean_cut",
+        "modeling_cylinder_create",
+        "modeling_effect_add",
+        "modeling_effect_bake",
+        "modeling_effect_enable",
+        "modeling_effect_list",
+        "modeling_effect_move",
+        "modeling_effect_remove",
+        "modeling_effect_set",
+        "modeling_hole_cut",
+        "modeling_join_world_space",
+        "modeling_loft_create",
+        "modeling_mesh_decimate",
+        "modeling_mesh_repair",
+        "modeling_mirror_create",
+        "modeling_normals_recalc",
+        "modeling_prism_create",
+        "modeling_sculpt_displace",
+        "modeling_sculpt_multires",
+        "modeling_sculpt_remesh",
+        "modeling_shade_auto",
+        "modeling_shade_flat",
+        "modeling_slots_cut",
+        "modeling_stack_create",
+    }
+    assert additions.issubset(payload["actions"])
+    original = [op for op in payload["actions"] if op not in additions and not op.startswith("modeling_gn_") and op != "modeling_evaluate"]
     assert len(original) == 10
     assert "modeling_box_create" in original
