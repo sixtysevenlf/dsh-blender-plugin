@@ -72,7 +72,7 @@
 
 ### Requirement: 日志生命周期与降级
 
-日志 writer MUST 在就绪后才接收常规事件；启动早期和致命错误 MUST 走同步应急通道；正常关闭 MUST 执行刷新并等待落盘完成；强制终止前尚未刷新的异步缓冲不保证落盘。日志降级 MUST 出现在健康/状态中，不得静默回退。
+日志 writer MUST 在就绪后才接收常规事件；启动早期和致命错误 MUST 走同步应急通道；正常关闭 MUST 执行刷新并等待落盘完成；强制终止前尚未刷新的异步缓冲不保证落盘。日志降级 MUST 出现在健康/状态中，不得静默回退。当 Gateway 由带 IPC channel 的父进程启动时，父进程发送的 `shutdown` 控制消息 MUST 触发同一幂等的正常关闭流程；非控制消息 MUST NOT 触发关闭，且该内部载体 MUST NOT 新增 HTTP 路由、工具、wire 命令或协议计数。
 
 #### Scenario: 启动早期失败留有原因
 - **WHEN** Gateway 在日志 writer 就绪前因端口冲突或启动失败退出
@@ -81,6 +81,10 @@
 #### Scenario: 正常关闭完整落盘
 - **WHEN** Gateway 收到终止信号并完成停止流程
 - **THEN** 关闭前已接受的事件全部落盘且无半行非法 JSON
+
+#### Scenario: 可选父进程 IPC 控制正常关闭
+- **WHEN** Gateway 由带 IPC channel 的父进程启动，正常处理请求后收到 `{type:'shutdown'}` 或兼容的 `'shutdown'` 控制消息
+- **THEN** 它经既有 `app.stop()`/`logger.close()` 流程以 exit 0 退出，关闭前已接受的事件全部落盘且无半行非法 JSON，不产生强制关闭超时应急记录；普通 IPC 消息不触发关闭，无 IPC channel 或仅收到SIGTERM的生产启动路径不因此改变
 
 #### Scenario: 强杀边界被明示
 - **WHEN** 进程被强制杀死
