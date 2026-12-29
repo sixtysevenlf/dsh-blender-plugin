@@ -82,6 +82,25 @@ _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _IDENT = re.compile(r"^[a-zA-Z0-9._:-]+$")
 
 
+def _validate_pipe_steps(payload):
+    steps = payload.get("steps")
+    if not isinstance(steps, list):
+        return
+    for step in steps:
+        if not isinstance(step, dict):
+            raise resources.ModelingError("invalid_params", "pipe_run steps must be objects")
+        api_name = step.get("api")
+        op_name = step.get("op")
+        if not isinstance(api_name, str) or not api_name or not isinstance(op_name, str) or not op_name:
+            raise resources.ModelingError("invalid_params", "pipe_run steps require string api and op")
+        if (api_name, op_name) not in _READ_ONLY_PIPE_STEPS:
+            raise resources.ModelingError(
+                "unsupported",
+                "pipe_run step is blocked inside the protected recipe scope: %s.%s; no write was performed"
+                % (api_name, op_name),
+            )
+
+
 def _validate_input(recipe, payload):
     if not isinstance(payload, dict):
         raise resources.ModelingError("invalid_params", "recipe input must be an object")
@@ -100,6 +119,8 @@ def _validate_input(recipe, payload):
             "blockout_batch requires explicit cleanup=false; cleanup removes built objects "
             "and cannot provide live receipt evidence; no write was performed",
         )
+    if recipe == "pipe_run" and payload.get("dry_run") is not True:
+        _validate_pipe_steps(payload)
     return payload
 
 
@@ -204,6 +225,36 @@ def _valid_artifact(value):
     return isinstance(reference, str) and bool(_IDENT.fullmatch(reference))
 
 
+def _ref_key(ref):
+    return (ref["id"], ref["kind"], ref["revision"], ref["generation"])
+
+
+def _valid_artifact_pairing(observations, artifacts):
+    if len(artifacts) != len(observations):
+        return False
+    by_target = {}
+    for observation in observations:
+        target_id = observation["target"]["id"]
+        if target_id in by_target:
+            return False
+        by_target[target_id] = observation
+    matched = set()
+    for artifact in artifacts:
+        if artifact.get("kind") != "observation":
+            return False
+        ident = artifact.get("id")
+        if not isinstance(ident, str) or not ident.startswith("obs-"):
+            return False
+        target_id = ident[4:]
+        observation = by_target.get(target_id)
+        if observation is None or artifact.get("reference") != observation.get("digest"):
+            return False
+        if target_id in matched:
+            return False
+        matched.add(target_id)
+    return len(matched) == len(observations)
+
+
 def _valid_evidence(result, require):
     for key in _EVIDENCE_KEYS:
         if not isinstance(result.get(key), list):
@@ -224,8 +275,17 @@ def _valid_evidence(result, require):
         return True
     if not affected or not observations or not artifacts:
         return False
-    observed = {item["target"]["id"] for item in observations}
-    return all(ref["id"] in observed for ref in affected)
+    if len(affected) != len(observations):
+        return False
+    affected_keys = [_ref_key(ref) for ref in affected]
+    if len(set(affected_keys)) != len(affected_keys):
+        return False
+    observed_keys = [_ref_key(item["target"]) for item in observations]
+    if len(set(observed_keys)) != len(observed_keys):
+        return False
+    if set(observed_keys) != set(affected_keys):
+        return False
+    return _valid_artifact_pairing(observations, artifacts)
 
 
 def _valid_failure(failure):

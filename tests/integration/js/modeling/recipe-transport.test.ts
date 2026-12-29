@@ -58,6 +58,7 @@ const RES = {
   generation: 0,
 }
 const SHA = 'a'.repeat(64)
+const MESH_ID = '33333333-2222-4333-8444-555555555555'
 const MAIN: CallerInfo = { hostId: HOST_ID, dshSessionId: 'root', agentId: 'root', role: 'main' }
 const SUB: CallerInfo = {
   hostId: HOST_ID,
@@ -195,7 +196,7 @@ function recipeDomain(
             {
               target: RES,
               view: 'evaluated',
-              revisions: { [RES.id]: RES.revision },
+              revisions: { [RES.id]: RES.revision, [MESH_ID]: 1 },
               digest: SHA,
               coverage: 'complete',
               data: {

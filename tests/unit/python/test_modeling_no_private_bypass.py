@@ -201,10 +201,11 @@ REF = {
     "revision": 2,
     "generation": 0,
 }
+MESH_ID = "33333333-2222-4333-8444-555555555555"
 OBS = {
     "target": REF,
     "view": "evaluated",
-    "revisions": {REF["id"]: 2},
+    "revisions": {REF["id"]: 2, MESH_ID: 1},
     "digest": "a" * 64,
     "coverage": "complete",
     "data": {"space": "world", "counts": {"vertices": 8, "faces": 6}, "bounds": None, "empty": False},
@@ -558,14 +559,20 @@ def test_entry_rejects_blocked_pipe_steps_before_api_call(monkeypatch):
         "steps": [{"i": 0, "api": "geometry.geo", "op": "bevel", "out": None, "ok": True,
                    "dry_run": True, "args_keys": []}],
     }
-    preview = _entry_raw(monkeypatch, preview_raw).execute(
+    preview_calls = []
+    monkeypatch.setattr(
+        entry,
+        "_call_actual_api",
+        lambda address, op, payload: preview_calls.append((address, op)) or preview_raw,
+    )
+    preview = entry.execute(
         "pipe_run",
         {"steps": [{"api": "geometry.geo", "op": "bevel", "args": {}}], "dry_run": True},
         write_context(),
     )
     assert preview["ok"] is True and preview["committed"] is False, preview
     assert preview["domain"]["steps"][0]["dry_run"] is True, preview["domain"]
-    assert calls == [("workflow.pipeline", "run")], calls
+    assert preview_calls == [("workflow.pipeline", "run")], preview_calls
 
 
 def test_entry_keeps_allowed_pipe_input_bad_output_conservative(monkeypatch):
