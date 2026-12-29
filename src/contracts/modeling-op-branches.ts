@@ -49,6 +49,11 @@ function isStrictSubsetSchema(sub: BranchRawSchema, sup: BranchRawSchema): boole
   )
 }
 
+function finiteValues(schema: BranchRawSchema): readonly unknown[] | undefined {
+  if (Object.hasOwn(schema, 'const')) return [schema.const]
+  return Array.isArray(schema.enum) ? schema.enum : undefined
+}
+
 function branchesOverlap(left: BranchRawSchema, right: BranchRawSchema): boolean {
   if (left.type !== 'object' || right.type !== 'object') return false
   if (left.additionalProperties !== false || right.additionalProperties !== false) return false
@@ -57,7 +62,11 @@ function branchesOverlap(left: BranchRawSchema, right: BranchRawSchema): boolean
   const unionRequired = new Set([...rawRequired(left), ...rawRequired(right)])
   for (const key of unionRequired) {
     if (!Object.hasOwn(leftProps, key) || !Object.hasOwn(rightProps, key)) return false
-    if (canonicalJson(leftProps[key]) !== canonicalJson(rightProps[key])) return false
+    // Different schemas may still accept the same value (a const contained in an enum).
+    // Split by exact key set unless the required field proves the two domains disjoint.
+    const a = finiteValues(leftProps[key])
+    const b = finiteValues(rightProps[key])
+    if (a && b && !a.some((item) => b.includes(item))) return false
   }
   return true
 }
