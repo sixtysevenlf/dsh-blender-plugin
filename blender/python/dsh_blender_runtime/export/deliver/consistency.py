@@ -1,8 +1,9 @@
-# ruff: noqa: F821
 # -*- coding: utf-8 -*-
-"""Delivery manifest / file consistency review (task 1.55; extends deliver_verify)."""
-from . import common as _common_mod
-globals().update({_k: _v for _k, _v in vars(_common_mod).items() if not _k.startswith('__')})
+"""Read-only manifest validation for deliver_verify."""
+import json
+import os
+
+from .common import _dv_dump, _dv_win
 
 _DV_VERIFY_SCOPE = "delivery_file_consistency"
 _DV_ROLE_EXT = {"obj": "obj", "mtl": "mtl", "stl": "stl"}
