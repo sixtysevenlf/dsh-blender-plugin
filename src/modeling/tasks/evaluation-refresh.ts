@@ -77,7 +77,7 @@ export function verifyAssessment(result: unknown, input: Row): VerifiedAssessmen
     const { delivery } = assessment
     if (state !== 'pass' && state !== 'fail' && state !== 'degraded') return null
     if (delivery !== 'blocked' && delivery !== 'deferred' && delivery !== 'released') return null
-    if (delivery === 'released' && (state !== 'pass' || verdict.record.coverage !== 'complete'))
+    if (delivery === 'released' && (state === 'degraded' || verdict.record.coverage !== 'complete'))
       return null
     return { geometry, verdict, state, delivery }
   } catch {

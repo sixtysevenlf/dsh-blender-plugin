@@ -1,12 +1,14 @@
 /**
  * 3.9 只读传输投影裁剪：默认保留完整可见根，任务范围快照净化子树、事件与资源。
  */
+import { summarizeDeliveryGate } from '../tasks/delivery-gate.js'
 import type {
   ProjectionEvent,
   ProjectionTaskNode,
   TaskProjectionSnapshot,
 } from '../tasks/projection.js'
 import type {
+  ModelingReadDeliveryGateSummary,
   ModelingReadEvent,
   ModelingReadNode,
   ModelingReadSnapshot,
@@ -106,6 +108,7 @@ export function filterSnapshotForTask(
     events,
     resourceRevisions,
     summary: summarizeRead([scopedNode], events),
+    deliveryGate: summarizeDeliveryGate([scopedNode]),
   }
 }
 export function toReadSnapshot(
@@ -126,5 +129,6 @@ export function toReadSnapshot(
     events: snapshot.events as unknown as ModelingReadEvent[],
     resourceRevisions: snapshot.resourceRevisions,
     summary: snapshot.summary,
+    deliveryGate: snapshot.deliveryGate as unknown as ModelingReadDeliveryGateSummary,
   }
 }

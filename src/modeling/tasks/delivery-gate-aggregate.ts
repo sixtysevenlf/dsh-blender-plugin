@@ -116,6 +116,15 @@ function summarizeOutcome(
   return { status, clean, verdictState, rules }
 }
 
+const EVALUATION_BLOCKERS = new Set(['evaluation-delivery-blocked', 'evaluation-delivery-deferred'])
+
+function applyEvaluationBlockers(input: DeliveryGateInput, blockers: Set<string>): void {
+  if (!Array.isArray(input.evaluationBlockers)) return
+  for (const blocker of input.evaluationBlockers) {
+    if (typeof blocker === 'string' && EVALUATION_BLOCKERS.has(blocker)) blockers.add(blocker)
+  }
+}
+
 export function aggregateDeliveryGate(input: DeliveryGateInput): DeliveryGateAggregate {
   const resolved = resolveHighRiskPolicy(input.highRiskPolicy)
   const policy = resolved.policy
@@ -123,6 +132,7 @@ export function aggregateDeliveryGate(input: DeliveryGateInput): DeliveryGateAgg
   const blockers = new Set<string>()
   if (resolved.unapproved) blockers.add(HIGH_RISK_POLICY_UNAPPROVED)
   if (expectedRuleVersion === null) blockers.add('delivery-context-missing')
+  applyEvaluationBlockers(input, blockers)
   const evaluations = Array.isArray(input.evaluations) ? input.evaluations : []
   if (evaluations.length === 0) blockers.add('delivery-evidence-missing')
   const ctx = createCheckContext(input, expectedRuleVersion, policy, blockers)

@@ -147,7 +147,13 @@ interface HostFixture {
 }
 
 function ownerPeer(id = 'browser-peer-1') {
-  return { id, principal: { kind: 'owner' }, signal: new AbortController().signal, interactions: 'answer', ctx: {} }
+  return {
+    id,
+    principal: { kind: 'owner' },
+    signal: new AbortController().signal,
+    interactions: 'answer',
+    ctx: {},
+  }
 }
 
 function createHostFixture(profile: Profile): HostFixture {
@@ -481,7 +487,9 @@ function buildReceipt(state: BackendState, taskId: string, acceptanceVersion: nu
   const content = geometryDigest(taskId, acceptanceVersion, state.revision)
   const geometry = geometryBundle(prefix + '-geometry', acceptanceVersion, state.revision, content)
   const spec = specFor(state.spec)
-  const coverageStatus = (spec.payload.coverage as { status: 'complete' | 'partial' | 'unavailable' }).status
+  const coverageStatus = (
+    spec.payload.coverage as { status: 'complete' | 'partial' | 'unavailable' }
+  ).status
   const verdict = verdictBundle(
     prefix + '-verdict',
     acceptanceVersion,
@@ -633,7 +641,12 @@ async function callTask(
 }
 
 async function createRootTask(tool: ToolView, agent: FixtureAgent, goal: string): Promise<string> {
-  const receipt = await callTask(tool, 'modeling_task_create', { requirements: requirements(goal) }, agent)
+  const receipt = await callTask(
+    tool,
+    'modeling_task_create',
+    { requirements: requirements(goal) },
+    agent,
+  )
   const domain = expectOk(receipt, 'modeling_task_create')
   return String(asRecord(domain.task).id)
 }
@@ -696,7 +709,10 @@ function nodeOf(snapshot: ModelingReadSnapshot, taskId: string): Record<string, 
   return found as unknown as Record<string, unknown>
 }
 
-function projectNode(snapshot: { tree: readonly ProjectionTaskNode[] }, taskId: string): ProjectionTaskNode {
+function projectNode(
+  snapshot: { tree: readonly ProjectionTaskNode[] },
+  taskId: string,
+): ProjectionTaskNode {
   const found = snapshot.tree.find((node) => node.id === taskId)
   if (!found) throw new Error('task missing from projection: ' + taskId)
   return found
@@ -750,7 +766,11 @@ function decisionEvent(taskId: string, geometry: string, overrides: Record<strin
   }
 }
 
-function decisionBinding(taskId: string, geometry: string, overrides: Record<string, unknown> = {}) {
+function decisionBinding(
+  taskId: string,
+  geometry: string,
+  overrides: Record<string, unknown> = {},
+) {
   return {
     user_id: 'user-1',
     session_id: ROOT_ID,
@@ -793,7 +813,11 @@ describe('evaluation delivery runtime wiring (local fixture, not formal product 
     const evaluationReceipt = await evaluateTask(stack, taskId, root)
     const domain = expectOk(evaluationReceipt, 'modeling_evaluate')
     const evaluation = asRecord(domain.evaluation)
-    expect(evaluation).toMatchObject({ delivery: 'released', verdict: 'pass', coverage: 'complete' })
+    expect(evaluation).toMatchObject({
+      delivery: 'released',
+      verdict: 'pass',
+      coverage: 'complete',
+    })
     expect(evaluation.verdict_evidence).not.toBeNull()
     const ids = await submitEvaluation(stack.tool, taskId, evaluation, root)
     expect(ids.verdictId).not.toBeNull()
@@ -916,7 +940,7 @@ describe('evaluation delivery runtime wiring (local fixture, not formal product 
     const source = makeSource('web')
     const service = createHumanDecisionService({ source, now: () => NOW })
     services.push(service)
-    let trust: unknown
+    let trust: unknown = undefined
     const stack = createStack(fixture, home, 'failReleased', {
       requirementsForTask: (taskId: string) => ({
         requiresEvaluatedGeometry: true,
@@ -944,7 +968,11 @@ describe('evaluation delivery runtime wiring (local fixture, not formal product 
     }
     const domain = expectOk(await evaluateTask(stack, taskId, root), 'modeling_evaluate')
     const evaluation = asRecord(domain.evaluation)
-    expect(evaluation).toMatchObject({ delivery: 'released', verdict: 'fail', coverage: 'complete' })
+    expect(evaluation).toMatchObject({
+      delivery: 'released',
+      verdict: 'fail',
+      coverage: 'complete',
+    })
     expect(evaluation.verdict_evidence).not.toBeNull()
     const ids = await submitEvaluation(stack.tool, taskId, evaluation, root)
     expect(ids.verdictId).not.toBeNull()
@@ -952,7 +980,11 @@ describe('evaluation delivery runtime wiring (local fixture, not formal product 
       await callTask(
         stack.tool,
         'modeling_task_complete',
-        { task_id: taskId, acceptance_version: 1, evidence_ids: [ids.observationId, ids.verdictId] },
+        {
+          task_id: taskId,
+          acceptance_version: 1,
+          evidence_ids: [ids.observationId, ids.verdictId],
+        },
         root,
       ),
       'modeling_task_complete',
@@ -1012,7 +1044,11 @@ describe('evaluation delivery runtime wiring (local fixture, not formal product 
       await callTask(
         stack.tool,
         'modeling_task_complete',
-        { task_id: taskId, acceptance_version: 1, evidence_ids: [ids.observationId, ids.verdictId] },
+        {
+          task_id: taskId,
+          acceptance_version: 1,
+          evidence_ids: [ids.observationId, ids.verdictId],
+        },
         root,
       ),
       'modeling_task_complete',
@@ -1057,9 +1093,7 @@ describe('evaluation delivery runtime wiring (local fixture, not formal product 
     expect(expired.status).toBe('blocked')
     expect(expired.reasons).toContain('decision-expired')
 
-    source.emit(
-      decisionEvent(taskId, 'c'.repeat(64), { decision_id: 'decision-other-geometry' }),
-    )
+    source.emit(decisionEvent(taskId, 'c'.repeat(64), { decision_id: 'decision-other-geometry' }))
     const other = service.verifyReference({
       decision_id: 'decision-other-geometry',
       observation: decisionBinding(taskId, 'c'.repeat(64)),
@@ -1096,7 +1130,11 @@ describe('evaluation delivery runtime wiring (local fixture, not formal product 
       await callTask(
         stack.tool,
         'modeling_task_complete',
-        { task_id: taskId, acceptance_version: 1, evidence_ids: [ids.observationId, ids.verdictId] },
+        {
+          task_id: taskId,
+          acceptance_version: 1,
+          evidence_ids: [ids.observationId, ids.verdictId],
+        },
         root,
       ),
       'modeling_task_complete',
@@ -1174,7 +1212,10 @@ describe('evaluation delivery runtime wiring (local fixture, not formal product 
     expect(swappedNode).toMatchObject({ status: 'stale_done', staleDone: true, done: false })
     expect(evidenceFresh(swappedNode)).toBe(false)
     expect(asRecord(swappedNode.delivery)).toMatchObject({ status: 'blocked', clean: false })
-    expect(asRecord(swapped.snapshot.deliveryGate)).toMatchObject({ status: 'blocked', clean: false })
+    expect(asRecord(swapped.snapshot.deliveryGate)).toMatchObject({
+      status: 'blocked',
+      clean: false,
+    })
   })
 
   it('keeps visible findings while stale and refuses stale completion after reopen', async () => {
@@ -1215,28 +1256,66 @@ describe('evaluation delivery runtime wiring (local fixture, not formal product 
     const stale = expectReadOk(
       await fixture.call('snapshot', { token: opened.token }, ownerPeer()),
     ) as ModelingReadUpdateValue
-    const staleDelivery = asRecord(nodeOf(stale.snapshot, taskId).delivery)
+    const staleNode = nodeOf(stale.snapshot, taskId)
+    expect(evidenceFresh(staleNode)).toBe(false)
+    expect(
+      (staleNode.evidence as Array<Record<string, unknown>>).every((item) =>
+        (item.staleReasons as string[]).includes('rule-version'),
+      ),
+    ).toBe(true)
+    const staleDelivery = asRecord(staleNode.delivery)
     expect(staleDelivery.status).toBe('blocked')
-    expect(staleDelivery.reasons).toContain('evidence-stale')
+    expect(staleDelivery.reasons).toEqual(
+      expect.arrayContaining(['resource-unavailable', 'evaluation-delivery-blocked']),
+    )
     expect(staleDelivery.findings).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ findingId: 'finding-1', accepted: false }),
       ]),
     )
 
+    const home2 = tempHome()
+    const fixture2 = createHostFixture('web')
+    const root2 = fixture2.addMain(ROOT_ID)
+    const stack2 = createStack(fixture2, home2, 'pass')
+    registerRead(fixture2, home2, stack2)
+    const reopenTask = await createRootTask(stack2.tool, root2, '重开拒绝旧通过')
+    const passDomain = expectOk(await evaluateTask(stack2, reopenTask, root2), 'modeling_evaluate')
+    const passEvaluation = asRecord(passDomain.evaluation)
+    const passIds = await submitEvaluation(stack2.tool, reopenTask, passEvaluation, root2)
     expectOk(
       await callTask(
-        stack.tool,
+        stack2.tool,
+        'modeling_task_complete',
+        {
+          task_id: reopenTask,
+          acceptance_version: 1,
+          evidence_ids: [passIds.observationId, passIds.verdictId],
+        },
+        root2,
+      ),
+      'modeling_task_complete',
+    )
+    const passOpen = expectReadOk(
+      await fixture2.call('open', { sessionId: ROOT_ID }, ownerPeer()),
+    ) as ModelingReadOpenValue
+    expect(asRecord(nodeOf(passOpen.snapshot, reopenTask).delivery)).toMatchObject({
+      status: 'released',
+      clean: true,
+    })
+    expectOk(
+      await callTask(
+        stack2.tool,
         'modeling_task_reopen',
-        { task_id: taskId, acceptance_version: 1, reason: 'regress' },
-        root,
+        { task_id: reopenTask, acceptance_version: 1, reason: 'regress' },
+        root2,
       ),
       'modeling_task_reopen',
     )
     const reopened = expectReadOk(
-      await fixture.call('snapshot', { token: opened.token }, ownerPeer()),
+      await fixture2.call('snapshot', { token: passOpen.token }, ownerPeer()),
     ) as ModelingReadUpdateValue
-    const reopenedNode = nodeOf(reopened.snapshot, taskId)
+    const reopenedNode = nodeOf(reopened.snapshot, reopenTask)
     expect(reopenedNode).toMatchObject({ done: false, staleDone: true })
     expect(
       (reopenedNode.evidence as Array<Record<string, unknown>>).every((item) =>
@@ -1248,10 +1327,14 @@ describe('evaluation delivery runtime wiring (local fixture, not formal product 
     expect(reopenedDelivery.clean).toBe(false)
     expect(reopenedDelivery.reasons).toEqual(expect.arrayContaining(['evidence-stale', 'reopened']))
     const rejected = await callTask(
-      stack.tool,
+      stack2.tool,
       'modeling_task_complete',
-      { task_id: taskId, acceptance_version: 1, evidence_ids: [ids.observationId] },
-      root,
+      {
+        task_id: reopenTask,
+        acceptance_version: 1,
+        evidence_ids: [passIds.observationId, passIds.verdictId],
+      },
+      root2,
     )
     expectFailure(rejected, 'modeling_task_complete', 'modeling_evidence_missing')
   })
