@@ -370,7 +370,7 @@ def _dv_finalize_verify(raw, state):
     failed = [c["name"] for c in checks if isinstance(c, dict) and not c.get("ok")]
     passed = len([c for c in checks if isinstance(c, dict) and c.get("ok")])
     result["passed"], result["failed"], result["failed_checks"] = passed, len(failed), failed
-    declared_ok = result.get("ok") is not False
+    declared_ok = result.get("ok") is True
     final_ok = bool(declared_ok and not failed and not rejected)
     if not final_ok and not rejected:
         rejected.append({"kind": "check_failed", "detail": "未通过检查: %s" % ", ".join(failed)})
@@ -388,4 +388,7 @@ def _dv_finalize_verify(raw, state):
     result["external_checks"] = ext_records
     result["note"] = ("逐项核对；任何一项 FAIL 都意味着这个交付物不能按清单归档；"
                       "通过仅代表文件与清单一致（格式层），不代表建模质量，也不构成交付授权")
+    if state.get("hash_only"):
+        result["note"] = "仅核对清单所列文件的字节数和 SHA-256，不验证文件格式、模型质量或交付授权"
+        result["quality"]["note"] = result["note"]
     return _dv_dump(result)
