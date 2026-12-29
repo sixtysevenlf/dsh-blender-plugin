@@ -182,6 +182,7 @@ def test_scope_sources_do_not_call_legacy_geo_auto_apply_or_private_helpers():
     recipes_text = "\n".join(p.read_text(encoding="utf-8") for p in sorted(RECIPE_DIR.rglob("*.py")))
     assert "bound_call" in recipes_text and "actions" in recipes_text
     assert "validate_trusted_context" in recipes_text
+    assert "modeling_effect_add" in recipes_text
 
 
 def test_existing_recipe_entrypoints_delegate_to_formal_recipes_when_scope_is_bound():
