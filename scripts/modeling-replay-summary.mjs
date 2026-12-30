@@ -853,7 +853,7 @@ function validateReviewer(reviewer, config, label) {
   }
 }
 
-function validateBlinding(blinding, config, label) {
+function validateBlinding(blinding, config, label, taskSet) {
   if (!isObject(blinding)) fail('REVIEW_NOT_BLINDED', label + ' is missing blinding metadata')
   if (blinding.blinded !== true || blinding.reviewer_saw_arm_identity !== false) {
     fail('REVIEW_NOT_BLINDED', label + ' must be blinded and hide arm identity')
@@ -870,6 +870,10 @@ function validateBlinding(blinding, config, label) {
       labels.baseline === labels.candidate
     ) {
       fail('REVIEW_NOT_BLINDED', label + ' requires distinct opaque labels for both arms')
+    }
+    const identities = RUN_ARMS.flatMap((arm) => [arm, taskSet[arm].id.toLowerCase()])
+    if (RUN_ARMS.some((arm) => identities.includes(labels[arm].trim().toLowerCase()))) {
+      fail('REVIEW_NOT_BLINDED', label + ' labels must not identify either arm')
     }
   }
   const order = blinding.arm_order
@@ -896,6 +900,16 @@ function validateScore(score, config, label, requiredCode) {
   }
 }
 
+function rejectReviewSubstitution(record) {
+  if (
+    record.review_kind === 'objective_proxy' ||
+    record.substituted_by !== undefined ||
+    record.objective_substitute !== undefined
+  ) {
+    fail('HUMAN_REVIEW_REQUIRED', 'objective or agent scores cannot substitute for human review')
+  }
+}
+
 function validateReviewRecord(record, taskSet, config) {
   if (!isObject(record)) fail('REVIEW_INVALID', 'human review record must be an object')
   if (!isNonEmptyString(record.review_id)) fail('REVIEW_INVALID', 'review requires review_id')
@@ -903,9 +917,7 @@ function validateReviewRecord(record, taskSet, config) {
   if (record.review_kind !== 'human_blinded_visual') {
     fail('HUMAN_REVIEW_REQUIRED', 'review must be a human blinded visual review')
   }
-  if (record.substituted_by !== undefined || record.objective_substitute !== undefined) {
-    fail('HUMAN_REVIEW_REQUIRED', 'objective or agent scores cannot substitute for human review')
-  }
+  rejectReviewSubstitution(record)
   if (!isNonEmptyString(record.task_id) || !ENDS.includes(record.end)) {
     fail('REVIEW_INVALID', 'review has invalid task or end')
   }
@@ -918,7 +930,7 @@ function validateReviewRecord(record, taskSet, config) {
     fail('PAIRING_MISMATCH', 'review pair_id must match its end and task')
   }
   validateReviewer(record.reviewer, config, 'review ' + record.review_id)
-  validateBlinding(record.blinding, config, 'review ' + record.review_id)
+  validateBlinding(record.blinding, config, 'review ' + record.review_id, taskSet)
   if (
     !isObject(record.scores) ||
     !isObject(record.scores.baseline) ||
@@ -958,6 +970,7 @@ function validateAdjudicationRecord(record, taskSet, config) {
   if (record.pair_id !== record.end + ':' + record.task_id) {
     fail('PAIRING_MISMATCH', 'adjudication pair_id must match its end and task')
   }
+  rejectReviewSubstitution(record)
   validateReviewer(record.adjudicator, config, 'adjudication ' + record.adjudication_id)
   if (record.blinded !== true) {
     fail('REVIEW_NOT_BLINDED', 'adjudication must remain blinded')
@@ -1066,6 +1079,9 @@ function loadSealedBundle(options) {
   const manifestSha256 = sha256Hex(manifestBytes)
   const manifest = parseJsonBytes(manifestBytes, 'manifest', 'MANIFEST_INVALID')
   validateManifestShape(manifest)
+  if (allowSynthetic && !manifest.synthetic) {
+    fail('SYNTHETIC_PROVENANCE_MISMATCH', 'formal evidence cannot use synthetic test mode')
+  }
 
   const declaredGatePath = resolveInside(manifestDir, manifest.gate.path, 'manifest.gate.path')
   const declaredTaskSetPath = resolveInside(
@@ -1577,10 +1593,12 @@ function aggregateEnd(end, bundle, index) {
       required: config.sampling.minPairedTasksPerEnd,
     })
   }
-  if (missingOrAborted.length > config.sampling.maxMissingOrAborted) {
+  // 每端每题对应一个配对，missingOrAborted 则保留各臂的独立原因。
+  const missingOrAbortedPairCount = tasks.length - validPairCount
+  if (missingOrAbortedPairCount > config.sampling.maxMissingOrAborted) {
     evidenceIssues.push({
       id: 'missing_or_aborted_above_maximum',
-      actual: missingOrAborted.length,
+      actual: missingOrAbortedPairCount,
       required: config.sampling.maxMissingOrAborted,
     })
   }
@@ -1640,9 +1658,10 @@ function aggregateEnd(end, bundle, index) {
     wall_time_ms: relativeReduction(baselineMedianWall, candidateMedianWall),
     total_tokens: relativeReduction(baselineMedianTokens, candidateMedianTokens),
   }
-  const efficiencyGoalMet = Object.values(reductions).some(
-    (value) => value !== null && value >= config.efficiency.minRelativeReduction - EPS,
-  )
+  const efficiencyReductions = Object.values(reductions)
+  const efficiencyGoalMet =
+    efficiencyReductions.every((value) => value !== null && value >= 0) &&
+    efficiencyReductions.some((value) => value >= config.efficiency.minRelativeReduction - EPS)
   const goalResults = {
     objective_delivery: {
       met: objectiveGoalMet,
@@ -1742,6 +1761,7 @@ export function aggregateReplay(options = {}) {
       gate_id: bundle.gate.gate_id,
       version: bundle.gate.version,
       status: bundle.gate.status,
+      approval_ref: bundle.gate.approval.approval_ref,
       content_sha256: bundle.hashes.gate_content_sha256,
       file_sha256: bundle.hashes.gate_file_sha256,
     },

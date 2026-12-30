@@ -57,6 +57,17 @@ RULEPACK_SCHEMA_VERSION = 1
 SUPPORTED_PACK_VERSIONS = ("v1",)
 UNKNOWN_CALIBRATION_REASON = "unknown-calibration-slot"
 _EXPIRED_STATUSES = frozenset({"expired", "deprecated", "retired"})
+# V1 quantity identities are stable even when a measurement is unavailable.
+# No numeric budget or user-specified limit is inferred from this metadata.
+_UNIT_DIMENSIONS = {"count": "count", "duration-ms": "time", "memory-mb": "memory", "length-mm": "length"}
+_METRIC_UNITS = {
+    "triangle-count": "count", "instance-count": "count",
+    "render-duration": "duration-ms", "texture-memory": "memory-mb",
+}
+_V1_SLOTS = frozenset({
+    "realtime-prop.triangle-count", "realtime-prop.instance-count", "static-render.render-duration",
+    "static-render.texture-memory", "print-manufacture.triangle-count",
+})
 _FACT_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
 _WINDOWS_DRIVE_RE = re.compile(r"^[A-Za-z]:")
 
@@ -396,7 +407,11 @@ class RulePack:
 
 def _parse_unit(value: Any, path: str) -> UnitDef:
     obj = require_object(value, path, ("id", "dimension", "description"))
-    return UnitDef(obj["id"], obj["dimension"], obj["description"])
+    unit = UnitDef(obj["id"], obj["dimension"], obj["description"])
+    expected = _UNIT_DIMENSIONS.get(unit.id)
+    if expected is not None and expected != unit.dimension:
+        fail("invalid-value", path + ".dimension", f"unit {unit.id} requires dimension {expected}")
+    return unit
 
 
 def _parse_profile(value: Any, path: str) -> PurposeProfile:
@@ -453,6 +468,17 @@ def _parse_slot(value: Any, path: str, profiles: Mapping[str, PurposeProfile], u
         fail("invalid-value", path + ".purpose_profile", "unknown purpose profile " + slot.purpose_profile)
     if slot.unit not in units:
         fail("invalid-value", path + ".unit", "unknown unit " + slot.unit)
+    if slot.id in _V1_SLOTS:
+        purpose, metric = slot.id.split(".", 1)
+        if slot.purpose_profile != purpose:
+            fail("invalid-value", path + ".purpose_profile", f"slot {slot.id} belongs to {purpose}")
+        if slot.metric != metric:
+            fail("invalid-value", path + ".metric", f"slot {slot.id} measures {metric}")
+    expected_unit = _METRIC_UNITS.get(slot.metric)
+    if expected_unit is not None and slot.unit != expected_unit:
+        fail("invalid-value", path + ".unit", f"metric {slot.metric} requires unit {expected_unit}")
+    if units[slot.unit].dimension == "count" and isinstance(slot.value, float) and not slot.value.is_integer():
+        fail("invalid-value", path + ".value", "a count cannot have a fractional part")
     return slot
 
 

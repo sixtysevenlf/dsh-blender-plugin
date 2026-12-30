@@ -142,7 +142,9 @@ def observation(vertices, faces, face_normals, vertex_normals, *, view="evaluate
     }
 
 
-def smooth_attributes(faces, vertices, *, sharp_edges=(), has_custom_normals=False, corner_override=None):
+def smooth_attributes(
+    faces, vertices, *, mesh_normals_domain="POINT", sharp_edges=(), has_custom_normals=False, corner_override=None
+):
     corner_normals = []
     per_vertex = vertex_normals(vertices, faces)
     for face in faces:
@@ -151,6 +153,7 @@ def smooth_attributes(faces, vertices, *, sharp_edges=(), has_custom_normals=Fal
     if corner_override is not None:
         corner_normals = corner_override
     return {
+        "mesh_normals_domain": mesh_normals_domain,
         "corner_normals": [list(vector) for vector in corner_normals],
         "smooth_faces": [True] * len(faces),
         "sharp_edges": list(sharp_edges),
@@ -214,6 +217,38 @@ def test_controlled_plane_reports_normals_domain_and_complete_coverage():
     assert data["grade"] is None and data["calibration"]["status"] == "uncalibrated"
 
 
+@pytest.mark.parametrize("domain", ["FACE", "POINT", "CORNER"])
+def test_mesh_normals_domain_is_an_observed_fact_separate_from_coverage(domain):
+    vertices, faces, face_normals, verts = plane_geometry()
+    obs = observation(vertices, faces, face_normals, verts)
+    attrs = smooth_attributes(faces, vertices, mesh_normals_domain=domain)
+    report = sh.analyze_shading(obs, attributes=attrs)
+    data = report.to_dict()
+    assert report.mesh_normals_domain == data["mesh_normals_domain"] == domain
+    assert data["normals_domain"] == "normals"
+    assert data["coverage"]["status"] == "complete"
+    assert {"normals", "mesh-normals-domain"} <= set(data["coverage"]["covered"])
+    assert data["grade"] is None
+
+
+@pytest.mark.parametrize("extra", [{}, {"mesh_normals_domain": None}, {"mesh_normals_domain": "EDGE"},
+                                   {"mesh_normals_domain": ["POINT"]}])
+def test_unavailable_mesh_normals_domain_preserves_other_facts_without_guessing(extra):
+    vertices, faces, face_normals, verts = plane_geometry()
+    obs = observation(vertices, faces, face_normals, verts)
+    attrs = smooth_attributes(faces, vertices)
+    del attrs["mesh_normals_domain"]
+    attrs.update(extra)
+    data = sh.analyze_shading(obs, attributes=attrs).to_dict()
+    assert data["coverage"]["status"] == "partial"
+    assert data["mesh_normals_domain"] is None and data["normals_domain"] == "normals"
+    assert "mesh-normals-domain" not in data["coverage"]["covered"]
+    assert any(gap["domain"] == "mesh-normals-domain" and gap["reason"] for gap in data["coverage"]["gaps"])
+    assert {"normals", "shading-attributes"} <= set(data["coverage"]["covered"])
+    assert len(data["smooth_fans"]) == 4 and data["custom_normals"]["state"] == "none"
+    assert data["grade"] is None
+
+
 def test_missing_support_crease_is_uncalibrated_signal_not_grade():
     vertices, faces, face_normals, verts = crease_geometry()
     obs = observation(vertices, faces, face_normals, verts)
@@ -240,7 +275,9 @@ def test_custom_or_wrong_normals_report_deviation_locations():
     vertices, faces, face_normals, verts = plane_geometry()
     obs = observation(vertices, faces, face_normals, verts)
     tilted = [0.0, 0.5, math.sqrt(3.0) / 2.0]
-    attrs = smooth_attributes(faces, vertices, has_custom_normals=True, corner_override=[tilted] * 4)
+    attrs = smooth_attributes(
+        faces, vertices, mesh_normals_domain="CORNER", has_custom_normals=True, corner_override=[tilted] * 4
+    )
     report = sh.analyze_shading(obs, attributes=attrs)
     data = report.to_dict()
     assert data["custom_normals"]["state"] == "custom_normals"
@@ -265,7 +302,9 @@ def test_sharp_edge_splits_fans_and_is_reported_without_deviation():
     for face in faces:
         normal = face_normal(vertices, face)
         corner_normals.extend([list(normal) for _ in face])
-    attrs = smooth_attributes(faces, vertices, sharp_edges=[shared], corner_override=corner_normals)
+    attrs = smooth_attributes(
+        faces, vertices, mesh_normals_domain="CORNER", sharp_edges=[shared], corner_override=corner_normals
+    )
     report = sh.analyze_shading(obs, attributes=attrs)
     data = report.to_dict()
     assert data["coverage"]["status"] == "complete"
@@ -309,6 +348,7 @@ def test_missing_attributes_degrade_coverage_and_observation_face_deviation_is_v
     assert data["coverage"]["status"] == "partial"
     gaps = {(gap["domain"], gap["reason"]) for gap in data["coverage"]["gaps"]}
     assert ("shading-attributes", "missing_shading_attributes") in gaps
+    assert data["mesh_normals_domain"] is None
     assert data["custom_normals"]["state"] == "unavailable"
     assert data["smooth_fans"] == [] and data["suspicious_fans"] == []
     locations = data["deviation_locations"]

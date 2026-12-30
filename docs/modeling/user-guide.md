@@ -118,28 +118,32 @@ await tools.blender_op({ action: 'plan', op: 'catalog', args: { family: 'modelin
 
 ## 4. 建任务树、登记证据与完成
 
-账本动作是 `blender_op` 的 `op` 值，Host-local、不占 Blender 写租约；`modeling` 是顶层的闭合参数对象（多余或未知字段被拒）。回执统一为 `version:1`、`ok`、`op`、`targets`、`affected`、`failure`，任务字段在 `domain.task`（含 `id`、`acceptance_version`、`state`、`progress`、`evidence`、`completion`）。
+账本动作使用 `blender_op` 的顶层 `modeling` 对象，由宿主执行，不占 Blender 写租约。任务详情在 `domain.task`。下面第 4、5、6 节各取第一个代码块，按顺序放在同一次 `run_code` 里运行。请先使用空测试场景，确认本端已启用账本、效果、基体、几何节点和评估动作，并替换第 5 节的会话占位符。示例只完成一张几何观察子卡，根任务保留供下一步复核。
 
 ```js
-// 建根任务与子任务；不需要 session_id
-const root = await tools.blender_op({ action: 'plan', op: 'modeling_task_create', modeling: {
-  requirements: {
-    goal: '车体总装', constraints: '保持水密', delivery: '可编辑交付',
-    acceptance: '子任务全部新鲜完成', parameters: '单位毫米', budgets: [],
-  },
-} })
-const rootId = root.domain.task.id
-const child = await tools.blender_op({ action: 'plan', op: 'modeling_task_create', modeling: {
-  parent_id: rootId,
-  requirements: {
-    goal: '车壳建模', constraints: '保持水密', delivery: '可编辑交付',
-    acceptance: '曲面平顺、尺寸达标', parameters: '单位毫米', budgets: [],
-  },
-} })
+const checked = async (op, modeling, session) => {
+  const r = await tools.blender_op({
+    action: 'plan', op, modeling, ...(session ? { session_id: session } : {}),
+  })
+  if (r?.version !== 1 || r.op !== op || r.ok !== true || r.failure !== null) {
+    throw new Error(op + ' ' + JSON.stringify(r?.failure ?? r))
+  }
+  return r
+}
+const requirements = {
+  goal: '记录倒角和程序网格的实测结果', constraints: '保留可调参数',
+  delivery: '当前几何观察记录', acceptance: '取得本修订的求值记录',
+  parameters: '尺寸用毫米', budgets: [],
+}
+const root = await checked('modeling_task_create', { requirements })
+const child = await checked('modeling_task_create', {
+  parent_id: root.domain.task.id,
+  requirements: { ...requirements, goal: '记录倒角方块的求值结果' },
+})
 const childId = child.domain.task.id
-await tools.blender_op({ action: 'plan', op: 'modeling_task_progress', modeling: {
-  task_id: childId, acceptance_version: 1, state: 'in_progress', note: '开始车壳建模',
-} })
+await checked('modeling_task_progress', {
+  task_id: childId, acceptance_version: 1, state: 'in_progress', note: '准备测量倒角方块',
+})
 ```
 
 | 动作 | 必填／可选参数（`?` 可选） | 说明 |
@@ -158,66 +162,66 @@ await tools.blender_op({ action: 'plan', op: 'modeling_task_progress', modeling:
 
 ## 5. 混合 live、效果与 GN：可执行参数形状
 
-场景动作都带 `session_id`（已 attach 的 `user-gui:<instance>`），写动作需要已授权写范围。下面在同一个 `run_code` 内先建基体，再做 live 倒角并加几何节点：
+先确认 `blender_session` 已附着且 `doctor` 返回 `ok`，操作在已授权的空场景执行。方块的基础网格保持 6 面，倒角后求值为 54 面。第二个对象生成 4 行网格，列数从 3 改到 5，顶点应从 12 变为 20。结构编辑传节点树引用，实例调参传对象和节点树两个引用。每次写入都以最新回执为准。
 
 ```js
 const SESSION = '<已 attach 的 user-gui:<instance>>'
-const call = async (op, modeling) => {
-  const r = await tools.blender_op({ action: 'plan', op, modeling, session_id: SESSION })
-  if (!r || r.version !== 1 || r.op !== op || r.ok !== true) {
-    throw new Error('OP_REJECTED ' + op + ' ' + JSON.stringify(r?.failure ?? r))
-  }
-  return r
+const call = (op, modeling) => checked(op, modeling, SESSION)
+const makeBox = async (name, x_mm) => {
+  const r = await call('modeling_box_create', {
+    name, length_mm: 100, width_mm: 100, height_mm: 100, x_mm, persistence: 'bake',
+  })
+  return r.domain.created.object
+}
+const body = await makeBox('Body', 0)
+const added = await call('modeling_effect_add', {
+  target: body, effect: 'bevel', persistence: 'keep_live',
+  parameters: { width_mm: 10, segments: 2, angle_deg: 30 },
+})
+const tuned = await call('modeling_effect_set', {
+  target: added.affected[0], modifier: added.domain.modifier, parameters: { width_mm: 20 },
+})
+const bodyRef = tuned.affected[0]
+const base = await call('modeling_observe', { targets: [bodyRef], view: 'base' })
+const live = await call('modeling_observe', { targets: [bodyRef], view: 'evaluated' })
+if (base.observations[0].data.counts.faces !== 6 || live.observations[0].data.counts.faces !== 54) {
+  throw new Error('倒角结果与示例不符，停止后续写入')
 }
 
-// 1) 切形状基体：启用 8.3 后直接用公开原语，不再需要 blender_py + resources.adopt
-const box = await call('modeling_box_create', {
-  length_mm: 100, width_mm: 100, height_mm: 100, x_mm: 0, y_mm: 0, z_mm: 0,
-  name: 'Base', persistence: 'bake',
-})
-let target = box.affected[0]            // 新对象引用 revision 1；box.created.mesh 为新网格引用
-
-// 2) 可调效果（8.2）：观察 → live Bevel → 调参 → 完整求值观察
-await call('modeling_observe', { targets: [target], view: 'base' })
-const added = await call('modeling_effect_add', {
-  target, effect: 'bevel',
-  parameters: { width_mm: 10, segments: 2, angle_deg: 30 }, persistence: 'keep_live',
-})
-target = added.affected[0]              // 目标对象新引用
-const bevel = added.modifier            // 修改器引用
-const set = await call('modeling_effect_set', {
-  target, modifier: bevel, parameters: { width_mm: 20 },
-})
-target = set.affected[0]                // 继续用回执返回的新引用与修订
-const observed = await call('modeling_observe', { targets: [target], view: 'evaluated' })
-
-// 3) 几何节点（需同时启用 5.10）：先查目录，再建私有树、加节点、暴露控制
-const refOf = (r, kind) => [...(r.targets ?? []), ...(r.affected ?? [])].find((x) => x && x.kind === kind)
-let cur = target
+// 用第二个对象承载程序网格，保留第一个对象的倒角结果。
 await call('modeling_gn_catalog', { query: 'grid' })
-const created = await call('modeling_gn_create', { target: cur, name: 'GnDemo' })
-cur = refOf(created, 'object') ?? cur
-const grid = await call('modeling_gn_add', { target: cur, node_type: 'GeometryNodeMeshGrid' })
-cur = refOf(grid, 'object') ?? cur
-const math = await call('modeling_gn_add', { target: cur, node_type: 'ShaderNodeMath' })
-cur = refOf(math, 'object') ?? cur
-// 节点/端口句柄与连线以 modeling_gn_inspect 回执为准（如 n1:input:Size X）；树与修改器引用用最新回执
-const gridNode = grid.domain.gn.handles.node
-const mathNode = math.domain.gn.handles.node
-await call('modeling_gn_default', { target: cur, node: gridNode, socket: 'Vertices X', value: 3 })
-await call('modeling_gn_property', { target: cur, node: mathNode, property: 'operation', choice: 'MULTIPLY' })
-await call('modeling_gn_expose', {
-  target: cur, name: 'Span', socket_type: 'NodeSocketFloat', direction: 'INPUT',
-  default_value: 2, minimum: 0.5, maximum: 12,
+const made = await call('modeling_gn_create', { target: await makeBox('Grid', 1500), name: 'GridDemo' })
+const gridObject = made.affected[0]
+let tree = made.domain.gn.tree_ref
+const editTree = async (op, fields) => {
+  const r = await call(op, { target: tree, ...fields })
+  tree = r.affected[0]
+  return r.domain.gn
+}
+const grid = (await editTree('modeling_gn_add', { node_type: 'GeometryNodeMeshGrid' })).node.handle
+await editTree('modeling_gn_default', { node: grid, socket: 'Vertices Y', value: 4 })
+const output = await editTree('modeling_gn_expose', {
+  name: 'Geometry', socket_type: 'NodeSocketGeometry', direction: 'OUTPUT',
 })
-const inspected = await call('modeling_gn_inspect', { target: cur })
-const latestTree = inspected.domain.gn.handles.tree
-await call('modeling_gn_sample', { target: cur, tree: latestTree })
-const valued = await call('modeling_gn_value', {
-  target: cur, tree: latestTree, identifier: 'Socket_1', value: 2.5,
+const ports = await call('modeling_gn_inspect', { target: tree, node: 'group_output' })
+const destination = ports.domain.gn.node.inputs.find(p => p.id === output.interface.bpy_identifier)
+if (!destination) throw new Error('找不到几何输出插口')
+await editTree('modeling_gn_connect', { source: grid + ':output:Mesh', destination: destination.handle })
+const exposed = await editTree('modeling_gn_expose', {
+  name: 'Columns', socket_type: 'NodeSocketInt', direction: 'INPUT',
+  default_value: 3, minimum: 1, maximum: 12,
 })
-const target4 = refOf(valued, 'object') ?? cur
-const after = await call('modeling_observe', { targets: [target4], view: 'evaluated' })
+// 端口使用当前 Blender 插口标识，调参使用持久控制标识。两者可能不同。
+const columnId = exposed.interface.identifier
+await editTree('modeling_gn_connect', {
+  source: 'group_input:output:' + exposed.interface.bpy_identifier, destination: grid + ':input:Vertices X',
+})
+const before = await call('modeling_gn_sample', { target: gridObject, tree })
+const changed = await call('modeling_gn_value', { target: gridObject, tree, identifier: columnId, value: 5 })
+const after = await call('modeling_gn_sample', { target: changed.affected[0], tree })
+if (before.observations[0].data.counts.vertices !== 12 || after.observations[0].data.counts.vertices !== 20) {
+  throw new Error('网格调参后求值未符合预期')
+}
 ```
 
 - **发现（8.9）：** 用第 3 节的 `action=help args={family:'modeling'}` 与 `catalog args={family:'modeling'}` 查看当前实际已启用能力；动作的具体字段与错误目录用 `args={family:'modeling', op:'modeling_effect_add'}` 这类查询获取。目录与帮助不需要 Blender 会话。
@@ -246,30 +250,31 @@ const preview = await tools.blender_op({
 
 ## 6. 评估证据、任务联测与恢复
 
-`modeling_evaluate` 是只读评估动作（需启用 6.9 前置），为指定任务与验收版本记录当前对象的几何观察与独立质量判定：
+`modeling_evaluate` 需要 6.9 的前置能力。这里用最新的 `bodyRef` 评估方块，登记当前几何观察。该子任务只要求取得求值记录。若用户要求质量通过，必须额外核对判定、覆盖和交付状态，不能照搬本例的完成条件。
 
 ```js
-const ev = await tools.blender_op({ action: 'plan', op: 'modeling_evaluate', session_id: SESSION, modeling: {
-  target: target3, task_id: childId, acceptance_version: 1,
-} })
-// ev.domain.evaluation = { delivery, verdict, coverage, evidence, verdict_evidence }
-const ids = []
-for (const evidence of [ev.domain.evaluation.evidence, ev.domain.evaluation.verdict_evidence]) {
-  if (!evidence) continue
-  await tools.blender_op({ action: 'plan', op: 'modeling_task_evidence', modeling: {
-    task_id: childId, acceptance_version: 1, evidence,
-  } })
-  ids.push(evidence.id)
-}
-await tools.blender_op({ action: 'plan', op: 'modeling_task_complete', modeling: {
-  task_id: childId, acceptance_version: 1, evidence_ids: ids,
-} })
+const ev = await call('modeling_evaluate', {
+  target: bodyRef, task_id: childId, acceptance_version: 1,
+})
+const assessment = ev.domain.evaluation
+const evidence = assessment.evidence
+if (!evidence) throw new Error('没有可登记的几何观察，保留进行中状态')
+await checked('modeling_task_evidence', { task_id: childId, acceptance_version: 1, evidence })
+await checked('modeling_task_complete', {
+  task_id: childId, acceptance_version: 1, evidence_ids: [evidence.id],
+})
+const current = await checked('modeling_task_read', { task_id: childId })
+console.log({
+  task: current.domain.task.id, verdict: assessment.verdict, delivery: assessment.delivery,
+  gridVertices: after.observations[0].data.counts.vertices,
+})
 ```
 
 - `verdict` 三态 `pass`／`fail`／`degraded`，`delivery` 三态 `blocked`／`deferred`／`released`；`degraded` 不是通过，只有 `released` 且 `pass`、覆盖完整、无阻断才算干净通过。本次双端联测的真实结果为 `degraded` + `blocked`，只证明链路可用。
 - 子任务证据登记并完成后，父任务才能完成；子任务未完成或证据过期时父完成被拒 `modeling_task_blocked`。评估证据绑定任务、验收版本、规则版本与资源修订，不能手改或复用其他版本的证据。
 - **过期与恢复：** 经合法 ops 或 `blender_py`（4.9 栅栏）推进 live 资源修订后，旧证据立即过期（`stale`）：旧版本证据再提交完成会被拒（`modeling_evidence_missing`／`modeling_task_blocked`），用旧目标修订再评估会被拒 `modeling_revision_conflict`。恢复路径：`modeling_task_reopen {task_id, acceptance_version, reason}` 保留历史并重开受影响节点（必要时 `modeling_task_revise` 追加新验收版本）→ 重新观察/评估并登记新证据 → 用最新 `acceptance_version` 再次完成。双端联测中重开并重建有效证据后再次完成被接受，历史保留。
 - **约束分层：** 任务 `requirements.budgets` 的 `kind` 区分 `hard`（用户硬约束）与 `planned`（可覆盖的数值推荐计划）；规则包与推荐档位只是可覆盖计划，不凌驾用户硬约束。截图／图片属于软规范：缺失只记录 `required:false`、不阻断，也不由图片本身产生 `pass`。
+- **怎样核对实例预算。** 一个方块是 6 个四边面，三角化后为 12 个三角面。节点树保留原方块并追加两个实例时，求值应为 3 件、2 个未展开实例、36 个三角面。把实例展开后，三角面总数不变，未展开实例归零。检查 `coverage`，不可读取的实例不能当作零成本。详见[校准测量与适用限制](calibration-report.md)。当前五项推荐值均为空。
 
 ## 7. 只读进度视图
 
@@ -301,6 +306,7 @@ await tools.blender_op({ action: 'plan', op: 'modeling_task_complete', modeling:
 
 - 9.11 正式推荐切换未执行：新路径保持显式 opt-in，`blender-all` 仍保留。
 - 8.2–8.7 未在双端 PTC 真机链上逐项实测：当前证据为真实 Blender 4.2 后台夹具 `catalog_help_smoke.py` 与各域夹具；不要写成双端全路径已通过。
-- 旧建模算子未获批准退役（8.10／8.11 未执行）；旧名与新的效果／立即几何入口并存，不提供隐藏 alias。
+- 旧建模算子尚未获准退役。218 条旧记录已完成[逐项建账](operator-retirement-ledger.md)，其中 22 项仍待迁移裁决。旧名与新的效果、立即几何入口保持可用。
+- 本轮同包的宿主安装、原生知识读取、回退对照和仍缺的正式证据见[验收记录](refactor-acceptance-report.md)。两端退出试用后仍能选择 `blender-all`。
 - 正式双端可见界面验收（含只读视图、可见 Desktop 登录后流程）尚无通过记录。
 - DNN 泛用模型由各自 change 负责，不在本指南范围。

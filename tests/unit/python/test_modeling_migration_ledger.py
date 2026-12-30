@@ -1,6 +1,7 @@
 """Validate the versioned modeling operator retirement ledger against the 1.7 inventory and golden fixtures."""
 
 import copy
+import hashlib
 import json
 import re
 from collections import Counter
@@ -302,6 +303,10 @@ def validate_entry(entry, inventory_entry, golden, ledger):
     deferral = entry["deferral"]
     if deferral is not None:
         validate_approval(deferral, expected_scope="deferral")
+        assert deferral.get("operator_id") == op_id, "deferral.operator_id must match the legacy operator"
+        text_value(deferral.get("usage_scope"), "deferral.usage_scope")
+        text_value(deferral.get("deadline"), "deferral.deadline")
+        assert_real_person(deferral.get("owner"), "deferral.owner")
         assert approval_status != "approved" and status != "retired", "deferral is not retirement approval"
     if status == "pending_verification":
         assert evidence["acceptance"] == "unverified"
@@ -464,6 +469,93 @@ def validate_ledger(ledger, inventory, golden, generation):
 def test_ledger_matches_inventory_and_has_no_retirement_without_approval():
     ledger, inventory, golden, generation = load_inputs()
     validate_ledger(ledger, inventory, golden, generation)
+
+
+def _validate_runtime_observations(ledger):
+    snapshot = ledger.get("runtime_observations")
+    assert isinstance(snapshot, dict), "missing per-operator runtime observations"
+    assert set(snapshot) == {"version", "source_commit", "probes", "entries"}
+    assert snapshot["version"] == 1
+    assert re.fullmatch(r"[0-9a-f]{40}", snapshot["source_commit"])
+    rows = snapshot["entries"]
+    assert [row["id"] for row in rows] == [item["id"] for item in ledger["operators"]], "observation coverage"
+    mappings = {item["id"]: item for item in ledger["migration_audit"]["entries"]}
+    probes = snapshot["probes"]
+    assert set(probes) == {row["group"] for row in rows}, "observation groups"
+    grouped = {name: [] for name in probes}
+    fields = {"id", "route", "sample", "observed", "effect", "outcome", "limit"}
+    for row in rows:
+        assert set(row) == fields | {"group", "target_names", "relationship"}, "observation fields"
+        mapping = mappings[row["id"]]
+        assert row["target_names"] == mapping["new_actions"], "observation target drift"
+        assert row["relationship"] == mapping["relationship"], "observation relationship drift"
+        assert row["outcome"] in {"success", "rejected", "unsupported"}, "unmeasured operator"
+        assert isinstance(row["limit"], str)
+        if row["outcome"] != "success":
+            assert row["limit"].strip(), "rejection needs a boundary"
+        for field in ("route", "sample", "observed", "effect"):
+            value = row[field]
+            assert isinstance(value, str) and value.strip().lower() not in PLACEHOLDERS | {""}, "empty observation"
+        grouped[row["group"]].append({key: row[key] for key in fields})
+    for name, records in grouped.items():
+        source = probes[name]
+        assert set(source) == {"engine", "probe_sha256", "rows_sha256"}
+        text_value(source["engine"], "engine")
+        assert re.fullmatch(r"[0-9a-f]{64}", source["probe_sha256"])
+        raw = json.dumps(records, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        assert hashlib.sha256(raw).hexdigest() == source["rows_sha256"], "observation digest mismatch"
+
+
+def test_runtime_observations_match_the_inventory_and_preserve_actual_failure_results():
+    ledger, _, _, _ = load_inputs()
+    _validate_runtime_observations(ledger)
+    rows = ledger["runtime_observations"]["entries"]
+    assert any(row["outcome"] != "success" for row in rows)
+    assert any(row["outcome"] == "success" for row in rows)
+    for key, bad, reason in (
+        ("observed", "", "empty observation"),
+        ("observed", "altered measurement", "observation digest"),
+        ("outcome", "unverified", "unmeasured operator"),
+        ("target_names", ["modeling_invented"], "observation target drift"),
+        ("relationship", "equivalent", "observation relationship drift"),
+        ("approval", True, "observation fields"),
+    ):
+        original = rows[0]
+        rows[0] = {**original, key: bad}
+        with pytest.raises(AssertionError, match=reason):
+            _validate_runtime_observations(ledger)
+        rows[0] = original
+    rejected = next(row for row in rows if row["outcome"] != "success")
+    limit = rejected["limit"]
+    rejected["limit"] = ""
+    with pytest.raises(AssertionError, match="rejection needs a boundary"):
+        _validate_runtime_observations(ledger)
+    rejected["limit"] = limit
+    rows[0] = rows[1]
+    with pytest.raises(AssertionError, match="observation coverage"):
+        _validate_runtime_observations(ledger)
+
+
+def test_deferral_must_identify_the_affected_operator_scope_deadline_and_responsible_owner():
+    ledger, inventory, golden, _ = load_inputs()
+    entry = copy.deepcopy(next(row for row in ledger["operators"] if row["id"] == "plan.sculpt_apply"))
+    original = next(row for row in inventory["operators"] if row["id"] == entry["id"])
+    # This local shape test is never inserted into the real approval ledger.
+    record = {
+        "scope": "deferral", "approver_kind": "real_developer", "approver_id": "dev-example",
+        "source": "fixture-only", "author_id": "author-example", "reviewer_id": "reviewer-example",
+        "operator_id": entry["id"], "usage_scope": "fixture-only", "deadline": "2030-01-01", "owner": "owner-example",
+    }
+    entry["deferral"] = record
+    validate_entry(entry, original, golden, ledger)
+    for field in ("operator_id", "usage_scope", "deadline", "owner"):
+        entry["deferral"] = {key: value for key, value in record.items() if key != field}
+        with pytest.raises(AssertionError, match=field):
+            validate_entry(entry, original, golden, ledger)
+    for field, value in (("operator_id", "plan.sculpt_scan"), ("deadline", "  "), ("owner", "agent-worker")):
+        entry["deferral"] = {**record, field: value}
+        with pytest.raises(AssertionError, match=field):
+            validate_entry(entry, original, golden, ledger)
 
 
 def test_rejects_duplicate_operator_ids():

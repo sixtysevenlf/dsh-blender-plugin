@@ -130,6 +130,18 @@ def test_business_constraints_are_looked_up_by_node_type_and_field():
     assert constraint_for_prop("ShaderNodeMath", "not_a_prop") is None
 
 
+@pytest.mark.parametrize("identifier", ["Vertices X", "Vertices Y"])
+def test_grid_constraints_preserve_stable_identifiers_and_stricter_declared_bounds(identifier):
+    rule = constraint_for_socket("GeometryNodeMeshGrid", "Size X", identifier)
+    assert rule == POSITIVE_INT
+    with pytest.raises(ValidationError) as exc:
+        validate_constrained("Samples", -3, FieldSpec.integer(minimum=-5), rule)
+    assert exc.value.domain["minimum"] == 1
+    with pytest.raises(ValidationError) as exc:
+        validate_constrained("Samples", 1, FieldSpec.integer(minimum=2, maximum=8), rule)
+    assert exc.value.domain["minimum"] == 2 and exc.value.domain["maximum"] == 8
+
+
 def test_validate_constrained_merges_business_rules_without_clamping():
     with pytest.raises(ValidationError) as exc:
         validate_constrained("Columns", -3, FieldSpec.integer(), POSITIVE_INT)

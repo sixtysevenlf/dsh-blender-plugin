@@ -101,6 +101,28 @@ def _validate_pipe_steps(payload):
             )
 
 
+def _validate_batch_resets(payload):
+    """A cleanup=false batch must retain every item, including shared collections."""
+    models = payload.get("models")
+    if not isinstance(models, (list, tuple)):
+        return
+    base = str(payload.get("collection") or "BLOCKOUT-BATCH").strip() or "BLOCKOUT-BATCH"
+    used = set()
+    for index, model in enumerate(models):
+        if not isinstance(model, dict):
+            continue
+        # Match the legacy batch's default per-model collection and boolean input.
+        raw = str(model.get("name") or ("m%02d" % index)).strip()
+        name = re.sub(r"[^\w.-]+", "_", raw).strip("_.-")[:64]
+        collection = str(model.get("collection") or (base + "-" + name))
+        reset = model.get("reset")
+        if isinstance(reset, str):
+            reset = reset.strip().lower() in ("1", "true", "yes", "on", "y")
+        if reset and collection in used:
+            raise resources.ModelingError("invalid_params", "batch reset would remove an earlier model")
+        used.add(collection)
+
+
 def _validate_input(recipe, payload):
     if not isinstance(payload, dict):
         raise resources.ModelingError("invalid_params", "recipe input must be an object")
@@ -119,6 +141,8 @@ def _validate_input(recipe, payload):
             "blockout_batch requires explicit cleanup=false; cleanup removes built objects "
             "and cannot provide live receipt evidence; no write was performed",
         )
+    if recipe == "blockout_batch":
+        _validate_batch_resets(payload)
     if recipe == "pipe_run" and payload.get("dry_run") is not True:
         _validate_pipe_steps(payload)
     return payload
@@ -367,6 +391,9 @@ def _batch_success(result):
     for item in items:
         normalized = _write_success("blockout_base", item)
         if normalized is None:
+            return None
+        removed = {target["id"] for target in normalized["targets"]}
+        if any(ref["id"] in removed for ref in affected):
             return None
         targets.extend(normalized["targets"])
         affected.extend(normalized["affected"])

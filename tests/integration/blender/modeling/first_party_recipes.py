@@ -11,6 +11,7 @@ import json
 import sys
 import types
 from pathlib import Path
+from unittest.mock import patch
 
 import bpy
 
@@ -343,6 +344,352 @@ def test_plan_build_recipe_equivalence_unsupported_and_guards():
     assert scene_objects() == [], scene_objects()
 
 
+def _recipe_state():
+    return {
+        "blocks": {key: sorted((item.name, item.as_pointer()) for item in getattr(bpy.data, key))
+                   for key in ("objects", "meshes", "collections", "materials")},
+        "links": sorted((ob.name, sorted(col.name for col in ob.users_collection)) for ob in bpy.data.objects),
+        "collections": sorted(col.name for col in bpy.context.scene.collection.children_recursive),
+        "index": bpy.context.scene.get(resources.INDEX_NAMESPACE),
+    }
+
+
+def _expect_rollback(receipt, before, originals):
+    assert receipt["ok"] is False and receipt["committed"] is False and receipt["complete"] is False, receipt
+    assert receipt["failure"]["recovery"] == "compensated" and receipt["failure"]["scene_changed"] is False, receipt
+    assert not receipt["affected"] and not receipt["observations"] and not receipt["artifacts"], receipt
+    assert _recipe_state() == before, (receipt["failure"], _recipe_state(), before)
+    for ref, block in originals:
+        resolved = resources.resolve(ref)
+        assert resolved.block == block and resolved.ref == ref, ref
+
+
+def _originals(receipt):
+    originals = []
+    for ref in receipt["affected"]:
+        ob = resources.resolve(ref).block
+        originals.extend([(ref, ob), (resources.current_ref(ob.data, "mesh"), ob.data)])
+        for mod in ob.modifiers:
+            originals.append((resources.current_ref(mod, "modifier", owner=ob), mod))
+    return originals
+
+
+def _expect_recovery(receipt):
+    assert receipt["ok"] is False and receipt["committed"] is False and receipt["complete"] is False, receipt
+    assert receipt["failure"] == {"code": "modeling_recovery_required", "scene_changed": "unknown",
+                                  "recovery": "needs_recovery"}, receipt
+    assert not receipt["affected"] and not receipt["observations"] and not receipt["artifacts"], receipt
+
+
+def test_plan_replace_validates_offsets_and_keeps_originals_until_observed():
+    reset()
+    plan = {"components": [{"id": "rod"}, {"id": "end"}],
+            "connections": [{"id": "joint", "a": "rod", "b": "end", "offset": {"translate": [1, 0, 0]}}]}
+    assert json.loads(workflow_plan.p_load(plan))["ok"] is True
+    with recipes.bound_recipe_call(ctx()):
+        previous = json.loads(workflow_plan.p_build(dry_run=False))
+        expect_unified_success(previous, recipes.OP_PLAN_BUILD, "bake")
+        originals = _originals(previous)
+        holder = bpy.data.objects.new("unchanged", None)
+        bpy.context.scene.collection.objects.link(holder)
+        holder.parent = originals[0][1]
+        before = _recipe_state()
+        bad = dict(plan, connections=[{"id": "joint", "a": "rod", "b": "end", "offset": {"translate": [1]}}])
+        assert json.loads(workflow_plan.p_load(bad))["ok"] is True
+        rejected = json.loads(workflow_plan.p_build(dry_run=False, replace=True))
+        assert _recipe_state() == before, (rejected, scene_objects())
+        expect_failure(rejected, "invalid_params")
+        assert json.loads(workflow_plan.p_load(plan))["ok"] is True
+        with patch.object(recipes.common, "observe_ref", side_effect=RuntimeError("observation failed")):
+            failed = json.loads(workflow_plan.p_build(dry_run=False, replace=True))
+        _expect_rollback(failed, before, originals)
+        assert holder.parent == originals[0][1]
+        built = json.loads(workflow_plan.p_build(dry_run=False, replace=True))
+    expect_unified_success(built, recipes.OP_PLAN_BUILD, "bake")
+    assert built["removed"] == ["PLAN_rod", "PLAN_end"] and built["objects"] == previous["objects"]
+    assert [resources.resolve(ref).block.name for ref in built["affected"]] == built["all_objects"]
+    assert sorted(bpy.data.meshes.keys()) == ["PLAN_end", "PLAN_rod"]
+    _expect_deleted(originals)
+
+
+def _expect_deleted(originals):
+    index = resources.IdentityIndex.from_json(bpy.context.scene.get(resources.INDEX_NAMESPACE))
+    for ref, _ in originals:
+        assert index.entry(ref["id"])["status"] == "deleted", ref
+        try:
+            resources.resolve(ref)
+        except resources.ModelingError as error:
+            assert error.code == "modeling_resource_missing", error.code
+        else:
+            raise AssertionError("replaced resource is still live: %r" % ref)
+
+
+def test_blockout_reset_retains_real_live_resources_and_removes_only_owned_blocks():
+    previous, old_rows = blockout_recipe()
+    originals = _originals(previous)
+    outside = bpy.data.objects.new("BO-other", originals[0][1].data)
+    bpy.context.scene.collection.objects.link(outside)
+    before = _recipe_state()
+    with recipes.bound_recipe_call(ctx()):
+        with patch.object(recipes.common, "observe_ref", side_effect=RuntimeError("after live bevel")):
+            failed = blockout_ops.blockout_base(name="new", parts=BLOCKOUT_PARTS, reset=True, bevel_mm=1.5)
+        _expect_rollback(failed, before, originals)
+        for row in old_rows:
+            assert evaluated_counts(bpy.data.objects[row["name"]]) == row["eval"]
+        built = blockout_ops.blockout_base(name="new", parts=BLOCKOUT_PARTS, reset=True, bevel_mm=1.5)
+    expect_unified_success(built, recipes.OP_BLOCKOUT, "keep_live")
+    assert built["objects"] == previous["objects"] and sorted(built["reset_removed"]) == sorted(previous["objects"])
+    assert [resources.resolve(ref).block.name for ref in built["affected"]] == built["objects"]
+    assert built["parts"][0]["mirror_object"] == "BO-new-p0-m"
+    assert resources.resolve(originals[1][0]).block == outside.data == originals[1][1]
+    _expect_deleted(originals[:1] + originals[2:])
+
+
+def test_blockout_failure_restores_setup_and_preserves_nested_recovery():
+    reset()
+    spec = {"name": "temp", "parts": [{"id": "part", "prim": "box", "size_bu": [1, 1, 1]}], "reset": True}
+    before = _recipe_state()
+    with patch.object(recipes.common, "observe_ref", side_effect=RuntimeError("after live bevel")):
+        failed = recipes.dispatch(recipes.OP_BLOCKOUT, spec, ctx())
+    _expect_rollback(failed, before, [])
+    detached = bpy.data.collections.new("BLOCKOUT")
+    before = _recipe_state()
+    execute = recipes.common.execute_action
+    applied = []
+
+    def unresolved_effect(op, args, context):
+        result = execute(op, args, context)
+        if result["ok"]:
+            applied.append(resources.resolve(result["affected"][0]).block.modifiers[0].type)
+        return recipes.common.failure(op, "modeling_recovery_required", targets=result["affected"],
+                                      scene_changed="unknown", recovery="needs_recovery")
+
+    with patch.object(recipes.common, "execute_action", side_effect=unresolved_effect):
+        failed = recipes.dispatch(recipes.OP_BLOCKOUT, spec, ctx())
+    _expect_recovery(failed)
+    assert applied == ["BEVEL"]
+    assert _recipe_state() == before and bpy.data.collections["BLOCKOUT"] == detached
+
+
+def test_plan_partial_removal_stops_and_reports_recovery():
+    reset()
+    args = {"plan": {"components": [{"id": "first"}, {"id": "second"}]}, "replace": True}
+    old = recipes.dispatch(recipes.OP_PLAN_BUILD, args, ctx())
+    expect_unified_success(old, recipes.OP_PLAN_BUILD, "bake")
+    first, second = old["affected"]
+    survivor = resources.resolve(second).block
+    delete = resources.delete
+
+    def fault(ref, **kwargs):
+        result = delete(ref, **kwargs)
+        if result == first:
+            raise resources.ModelingError("unsupported", "failed after removing the first old object")
+        return result
+
+    with patch.object(resources, "delete", side_effect=fault):
+        failed = recipes.dispatch(recipes.OP_PLAN_BUILD, args, ctx())
+    _expect_recovery(failed)
+    assert first in failed["targets"]
+    assert resources.resolve(second).block == survivor and survivor.name == "PLAN_second"
+    assert resources.IdentityIndex.from_json(bpy.context.scene.get(resources.INDEX_NAMESPACE)).entry(first["id"])["status"] == "deleted"
+
+
+def test_bake_failure_restores_previous_mesh_and_revision():
+    reset()
+    spec = {"name": "baked", "parts": [{"id": "part", "prim": "box", "size_bu": [1, 1, 1]}],
+            "reset": True, "persistence": "bake"}
+    old = recipes.dispatch(recipes.OP_BLOCKOUT, spec, ctx())
+    expect_unified_success(old, recipes.OP_BLOCKOUT, "bake")
+    originals = _originals(old)
+    before = _recipe_state()
+    with patch.object(recipes.common, "observe_ref", side_effect=RuntimeError("after explicit bake")):
+        failed = recipes.dispatch(recipes.OP_BLOCKOUT, spec, ctx())
+    _expect_rollback(failed, before, originals)
+
+
+def test_replace_rejects_copied_identity_without_invalidating_its_owner():
+    reset()
+    args = {"plan": {"components": [{"id": "same"}]}, "replace": True}
+    old = recipes.dispatch(recipes.OP_PLAN_BUILD, args, ctx())
+    expect_unified_success(old, recipes.OP_PLAN_BUILD, "bake")
+    original = resources.resolve(old["affected"][0]).block
+    clone = original.copy()
+    clone.name = "unrelated"
+    bpy.context.scene.collection.objects.link(clone)
+    before = _recipe_state()
+    expect_failure(recipes.dispatch(recipes.OP_PLAN_BUILD, args, ctx()), "scope_conflict")
+    assert _recipe_state() == before and resources.resolve(old["affected"][0]).block == original
+
+
+def test_batch_reset_does_not_discard_earlier_members():
+    from dsh_blender_runtime.kernel import offline_bootstrap
+    from dsh_blender_runtime.modeling.recipes import entry
+
+    reset()
+    offline_bootstrap.boot([])
+    payload = {"cleanup": False, "models": [
+        {"name": "one", "collection": "shared", "parts": BLOCKOUT_PARTS[:1]},
+        {"name": "two", "collection": "shared", "parts": BLOCKOUT_PARTS[1:], "reset": True},
+    ]}
+    before = _recipe_state()
+    result = entry.execute("blockout_batch", payload, ctx())
+    expect_failure(result, "invalid_params")
+    assert _recipe_state() == before
+    payload["models"].reverse()
+    result = entry.execute("blockout_batch", payload, ctx())
+    expect_unified_success(result, "blockout_batch", "keep_live")
+    assert len(result["affected"]) == 3 and len(scene_objects()) == 3
+    assert recipes.active_context() is None
+
+
+def test_recipe_rollback_preserves_unrelated_resource_registration():
+    reset()
+    other = bpy.data.objects.new("unrelated", None)
+    bpy.context.scene.collection.objects.link(other)
+    registered = []
+
+    def register_then_fail(ref, scene):
+        registered.append(resources.adopt(other, "object", scene=scene))
+        raise RuntimeError("unrelated registration during observation")
+
+    args = {"plan": {"components": [{"id": "base"}]}, "replace": True}
+    with patch.object(recipes.common, "observe_ref", side_effect=register_then_fail):
+        failed = recipes.dispatch(recipes.OP_PLAN_BUILD, args, ctx())
+    _expect_recovery(failed)
+    assert len(registered) == 1 and resources.resolve(registered[0]).block == other
+    assert scene_objects() == ["unrelated"] and not bpy.data.meshes
+
+
+def _base_plan():
+    return recipes.dispatch(recipes.OP_PLAN_BUILD, {"plan": {"components": [{"id": "base"}]}, "replace": True}, ctx())
+
+
+def test_registration_during_first_rollback_delete_survives():
+    reset()
+    other = bpy.data.objects.new("late", None)
+    bpy.context.scene.collection.objects.link(other)
+    registered = []
+    delete = resources.delete
+
+    def register_after_delete(ref, **kwargs):
+        result = delete(ref, **kwargs)
+        if not registered:
+            registered.append(resources.adopt(other, "object"))
+        return result
+
+    with patch.object(resources, "delete", side_effect=register_after_delete):
+        with patch.object(recipes.common, "observe_ref", side_effect=RuntimeError("observation failed")):
+            failed = _base_plan()
+    _expect_recovery(failed)
+    assert len(registered) == 1 and resources.resolve(registered[0]).block == other
+    assert scene_objects() == ["late"] and not bpy.data.meshes
+
+
+def test_rollback_does_not_remove_mesh_gained_by_another_user():
+    reset()
+    other = bpy.data.objects.new("borrower", bpy.data.meshes.new("initial"))
+    bpy.context.scene.collection.objects.link(other)
+    retained = []
+
+    def share_then_fail(ref, scene):
+        other.data = resources.resolve(ref, scene=scene).block.data
+        retained.append(resources.current_ref(other.data, "mesh"))
+        raise RuntimeError("mesh now shared")
+
+    with patch.object(recipes.common, "observe_ref", side_effect=share_then_fail):
+        failed = _base_plan()
+    _expect_recovery(failed)
+    assert bpy.data.objects.get("borrower") == other and len(retained) == 1
+    assert resources.resolve(retained[0]).block == other.data and len(other.data.vertices) == 8
+    assert retained[0] in failed["targets"]
+
+
+def test_replaced_names_survive_duplicate_and_reopen():
+    reset()
+    expect_unified_success(_base_plan(), recipes.OP_PLAN_BUILD, "bake")
+    made = _base_plan()
+    expect_unified_success(made, recipes.OP_PLAN_BUILD, "bake")
+    ob = bpy.data.objects["PLAN_base"]
+    obj_ref = made["affected"][0]
+    mesh_ref = resources.current_ref(ob.data, "mesh")
+    index = resources.IdentityIndex.from_json(bpy.context.scene.get(resources.INDEX_NAMESPACE))
+    names = [index.entry(ref["id"])["name"] for ref in (obj_ref, mesh_ref)]
+    clone = ob.copy()
+    clone.data = ob.data.copy()
+    bpy.context.scene.collection.objects.link(clone)
+    path = str(Path(bpy.app.tempdir) / "replacement-identity.blend")
+    bpy.ops.wm.save_as_mainfile(filepath=path)
+    bpy.ops.wm.open_mainfile(filepath=path)
+    resources.reset_session_cache()
+    assert resources.reconcile()["reassigned"] == 2
+    actual = [resources.resolve(ref).block.name for ref in (obj_ref, mesh_ref)]
+    assert names == actual == ["PLAN_base", "PLAN_base"], (names, actual)
+    assert bpy.data.objects["PLAN_base"].data == resources.resolve(mesh_ref).block
+
+
+def test_public_feature_source_never_resolves_a_temporary_suffix():
+    reset()
+    expect_unified_success(_base_plan(), recipes.OP_PLAN_BUILD, "bake")
+    plan = {"components": [{"id": "base"}, {"id": "base.001", "kind": "cylinder"}],
+            "features": [{"id": "rail", "kind": "array", "src": "PLAN_base.001", "count": 1}]}
+    result = recipes.dispatch(recipes.OP_PLAN_BUILD, {"plan": plan, "replace": True}, ctx())
+    expect_unified_success(result, recipes.OP_PLAN_BUILD, "bake")
+    blocks = [resources.resolve(ref).block for ref in result["affected"]]
+    counts = [len(ob.data.vertices) for ob in blocks]
+    assert counts == [8, 64, 64], counts
+    assert [ob.name for ob in blocks] == result["domain"]["all_objects"] == ["PLAN_base", "PLAN_base.001", "PLAN_rail_1"]
+
+
+def test_detached_collection_is_unlinked_before_rollback_verification():
+    reset()
+    detached = bpy.data.collections.new("BLOCKOUT")
+    bystander = bpy.data.objects.new("untouched", None)
+    detached.objects.link(bystander)
+    before = _recipe_state()
+    spec = {"name": "temp", "parts": [{"id": "x", "prim": "box", "size_bu": [1, 1, 1]}], "reset": True}
+    with patch.object(recipes.common, "observe_ref", side_effect=RuntimeError("after temporary link")):
+        failed = recipes.dispatch(recipes.OP_BLOCKOUT, spec, ctx())
+    _expect_rollback(failed, before, [])
+    assert not scene_objects() and detached.objects.get("untouched") == bystander
+
+
+def test_reset_rejects_cross_collection_removal_before_writing():
+    reset()
+    spec = {"name": "temp", "parts": [{"id": "x", "prim": "box", "size_bu": [1, 1, 1]}], "reset": True}
+    old = recipes.dispatch(recipes.OP_BLOCKOUT, spec, ctx())
+    expect_unified_success(old, recipes.OP_BLOCKOUT, "keep_live")
+    ob = resources.resolve(old["affected"][0]).block
+    outside = bpy.data.collections.new("other")
+    bpy.context.scene.collection.children.link(outside)
+    outside.objects.link(ob)
+    before = _recipe_state()
+    expect_failure(recipes.dispatch(recipes.OP_BLOCKOUT, spec, ctx()), "scope_conflict")
+    assert _recipe_state() == before and outside.objects.get(ob.name) == ob
+    assert resources.resolve(old["affected"][0]).block == ob
+
+
+def test_retire_rechecks_collection_links_after_each_delete():
+    reset()
+    args = {"plan": {"components": [{"id": "first"}, {"id": "second"}]}, "replace": True}
+    old = recipes.dispatch(recipes.OP_PLAN_BUILD, args, ctx())
+    first, second = old["affected"]
+    survivor = resources.resolve(second).block
+    outside = bpy.data.collections.new("other")
+    bpy.context.scene.collection.children.link(outside)
+    delete = resources.delete
+
+    def link_after_delete(ref, **kwargs):
+        result = delete(ref, **kwargs)
+        if ref == first:
+            outside.objects.link(survivor)
+        return result
+
+    with patch.object(resources, "delete", side_effect=link_after_delete):
+        failed = recipes.dispatch(recipes.OP_PLAN_BUILD, args, ctx())
+    _expect_recovery(failed)
+    assert outside.objects.get("PLAN_second") == survivor == resources.resolve(second).block
+
+
 def test_pipeline_blocks_legacy_geo_auto_apply_helper_in_recipe_scope():
     for op in ("apply_mods", "bevel", "boolean", "tube", "hole_cut", "slots_cut"):
         assert pipeline.legacy_geo_step_blocked("geometry.geo", op) is True
@@ -374,4 +721,19 @@ if __name__ == "__main__":
     test_shape_revolve_recipe_equivalence_and_guards()
     test_plan_build_recipe_equivalence_unsupported_and_guards()
     test_pipeline_blocks_legacy_geo_auto_apply_helper_in_recipe_scope()
+    test_plan_replace_validates_offsets_and_keeps_originals_until_observed()
+    test_blockout_reset_retains_real_live_resources_and_removes_only_owned_blocks()
+    test_blockout_failure_restores_setup_and_preserves_nested_recovery()
+    test_plan_partial_removal_stops_and_reports_recovery()
+    test_bake_failure_restores_previous_mesh_and_revision()
+    test_replace_rejects_copied_identity_without_invalidating_its_owner()
+    test_batch_reset_does_not_discard_earlier_members()
+    test_recipe_rollback_preserves_unrelated_resource_registration()
+    test_registration_during_first_rollback_delete_survives()
+    test_rollback_does_not_remove_mesh_gained_by_another_user()
+    test_replaced_names_survive_duplicate_and_reopen()
+    test_public_feature_source_never_resolves_a_temporary_suffix()
+    test_detached_collection_is_unlinked_before_rollback_verification()
+    test_reset_rejects_cross_collection_removal_before_writing()
+    test_retire_rechecks_collection_links_after_each_delete()
     print("PASS first_party_recipes")

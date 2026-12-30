@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
+import { isDeepStrictEqual } from 'node:util'
 import { describe, expect, it } from 'vitest'
 import {
   MODELING_ACTION_DESCRIPTORS,
@@ -516,7 +517,36 @@ function assertWave1Gate(ledgerValue: Ledger): void {
       throw new Error('audit entry approval status drifted: ' + entry.id)
     }
   }
-  if (deferrals !== 0 && audit.summary.deferred !== deferrals) {
+  const reviews = new Map(audit.entries.map((entry) => [entry.id, entry.review]))
+  for (const row of ledgerValue.operators) {
+    const review = reviews.get(row.id)
+    if (
+      !review ||
+      row.approval_status !== review.approval_status ||
+      !isDeepStrictEqual(row.approval, review.approval) ||
+      (row.status === 'retired') !== review.retired
+    ) {
+      throw new Error('operator approval or retirement does not match its audit: ' + row.id)
+    }
+    if (row.wave === 'wave1' || row.wave === 'later') {
+      if (row.approval_status !== 'approved' || row.approval === null) {
+        throw new Error('wave assigned without approval for this operator: ' + row.id)
+      }
+    }
+    if (!isDeepStrictEqual(row.deferral, review.deferral)) {
+      throw new Error('operator deferral does not match its audit: ' + row.id)
+    }
+  }
+  if (
+    approvals !== ledgerValue.operators.filter((row) => row.approval !== null).length ||
+    audit.summary.approved !== approvals
+  ) {
+    throw new Error('approval records disagree with operator approvals')
+  }
+  if (
+    deferrals !== ledgerValue.operators.filter((row) => row.deferral !== null).length ||
+    audit.summary.deferred !== deferrals
+  ) {
     throw new Error('deferral summary disagrees with recorded deferrals')
   }
 }
@@ -556,6 +586,38 @@ describe('8.10 retired wave1 gate — approval is empty, so no old name may be r
     const audit = brokenAudit.migration_audit as Audit
     audit.entries[0].review.retired = true
     expect(() => assertWave1Gate(brokenAudit)).toThrow(/unapproved retirement/)
+  })
+
+  it('does not count an unrelated record as approval for a different legacy operator', () => {
+    const copy = structuredClone(ledger)
+    const [first, second] = copy.operators
+    copy.change_control.recorded_approvals.push({ operator_id: first.id, scope: 'retirement' })
+    second.wave = 'wave1'
+    second.status = 'retired'
+    second.approval_status = 'approved'
+    second.approval = { operator_id: second.id, scope: 'retirement' }
+    expect(() => assertWave1Gate(copy)).toThrow(/approval|retirement/)
+  })
+
+  it('keeps a candidate out of wave1 when only a different operator has a review', () => {
+    const copy = structuredClone(ledger)
+    const [first, second] = copy.operators
+    copy.change_control.recorded_approvals.push({ operator_id: first.id, scope: 'retirement' })
+    second.wave = 'wave1'
+    expect(() => assertWave1Gate(copy)).toThrow(/approval|wave/)
+  })
+
+  it('rejects a pending row with an unrecorded deferral even if its audit is unchanged', () => {
+    const copy = structuredClone(ledger)
+    copy.operators[0].deferral = { scope: 'deferral', operator_id: copy.operators[0].id }
+    expect(() => assertWave1Gate(copy)).toThrow(/deferral/)
+  })
+
+  it('rejects a nonzero deferral summary without any actual decision', () => {
+    const copy = structuredClone(ledger)
+    const audit = copy.migration_audit as Audit
+    audit.summary.deferred = 1
+    expect(() => assertWave1Gate(copy)).toThrow(/deferral/)
   })
 
   it('keeps every legacy name present in generated surfaces and marks none removed', () => {

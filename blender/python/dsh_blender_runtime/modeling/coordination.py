@@ -11,7 +11,7 @@ this module does not import bpy.
 import threading
 import time
 
-from . import writesets
+from . import resources, writesets
 
 
 def validate_plan(plan):
@@ -47,6 +47,10 @@ def required_ids(plan):
 
 def scope_decision(scope, plan):
     """Check a trusted host scope against a plan; returns {ok, code, missing}."""
+    try:
+        plan = validate_plan(plan)
+    except (resources.ModelingError, TypeError, ValueError):
+        return {"ok": False, "code": "invalid_params", "missing": []}
     if not isinstance(scope, dict) or scope.get("kind") not in ("exclusive", "resources"):
         return {"ok": False, "code": "scope_forbidden", "missing": []}
     if "resources" in scope and not isinstance(scope["resources"], list):

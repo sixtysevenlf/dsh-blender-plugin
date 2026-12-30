@@ -1,0 +1,333 @@
+{
+  "version": 1,
+  "change": "rebuild-agent-modeling-workflow",
+  "task": "9.12",
+  "state": "incomplete",
+  "formal_evidence": false,
+  "ready_for_release": false,
+  "tested_source": "aead25c6c4f541e1ccf2e19a0c02b28735e431f0",
+  "package_commit": "aead25c6c4f541e1ccf2e19a0c02b28735e431f0",
+  "package_sha256": "74aa2c3ffdb3ef0ec7a328825f2a0abb338b8101ca81b0fe765d25403fa8a934",
+  "bridge_sha256": "6f928874c24e18ba487b524edfa2cd6b29a63b2811f50d124363d49cd9a7009f",
+  "host_profiles": {
+    "web": {
+      "host": "0.4.0-alpha.2",
+      "mode": "Web CLI",
+      "model_steps": 0,
+      "ui_verified": false,
+      "preset": true,
+      "entry_sha256": "f84c568714a2bce3f11c386a308f7714e9fa467a13c3a4d8e3d4bd2072b21180",
+      "native_reads": [
+        "references/foundation/projection-and-scale.md",
+        "references/methods/modeling-task-hygiene.md",
+        "references/recipes/procedural-gn-iteration.md"
+      ],
+      "native_task_ops": [
+        "modeling_task_create",
+        "modeling_task_assign",
+        "modeling_task_progress",
+        "modeling_task_complete",
+        "modeling_task_read",
+        "modeling_task_complete",
+        "modeling_task_read"
+      ],
+      "observed_rejections": [
+        "scope_forbidden",
+        "modeling_evidence_missing"
+      ],
+      "compatibility": {
+        "profile": true,
+        "disabled": true,
+        "compat": true,
+        "zeroActions": true
+      },
+      "receipt_sha256": {
+        "trial": "ebb6baf08824eb13b818329bcad614bb38718cf1788560580051053ce6b7cc36",
+        "default": "3a9cb3373980eaea57ce40654fb1efce200afae229fbd84e311459350dc7636d"
+      },
+      "controlled_sdk": {
+        "distinct_from_host": true,
+        "reopen_actions": 34,
+        "sqlite_events": 13,
+        "projection_states": [
+          "done",
+          "stale_done",
+          "stale_done",
+          "done",
+          "stale_done",
+          "stale_done"
+        ],
+        "gn_actions": 36,
+        "guide_actions": 25,
+        "guide_quality": "degraded",
+        "guide_delivery": "blocked",
+        "gn_receipts_sha256": "811356790b3f319f0c0af2b7077e31ebbf6297ec405f5d53450b65ed7cbd765c",
+        "sqlite_history_sha256": "0638ecd36cb95b35e646db4307a95918ca5af88ffd1c78f9095e54eb17d22fd9"
+      }
+    },
+    "desktop": {
+      "host": "0.4.0-alpha.2",
+      "mode": "DesktopHostProcess",
+      "model_steps": 0,
+      "ui_verified": false,
+      "preset": true,
+      "entry_sha256": "f84c568714a2bce3f11c386a308f7714e9fa467a13c3a4d8e3d4bd2072b21180",
+      "native_reads": [
+        "references/foundation/projection-and-scale.md",
+        "references/methods/modeling-task-hygiene.md",
+        "references/recipes/procedural-gn-iteration.md"
+      ],
+      "native_task_ops": [
+        "modeling_task_create",
+        "modeling_task_assign",
+        "modeling_task_progress",
+        "modeling_task_complete",
+        "modeling_task_read",
+        "modeling_task_complete",
+        "modeling_task_read"
+      ],
+      "observed_rejections": [
+        "scope_forbidden",
+        "modeling_evidence_missing"
+      ],
+      "compatibility": {
+        "profile": true,
+        "disabled": true,
+        "compat": true,
+        "zeroActions": true
+      },
+      "receipt_sha256": {
+        "trial": "e6ffa03c3d76325cd40e6ce58694a6cc7840f418a314b5b8adbc7d6cc53eba15",
+        "default": "4ad96a995eec0a9422ee86880171176048ab22cfa0652e86bcb24fa83dc6ef22"
+      },
+      "controlled_sdk": {
+        "distinct_from_host": true,
+        "reopen_actions": 34,
+        "sqlite_events": 13,
+        "projection_states": [
+          "done",
+          "stale_done",
+          "stale_done",
+          "done",
+          "stale_done",
+          "stale_done"
+        ],
+        "gn_actions": 36,
+        "guide_actions": 25,
+        "guide_quality": "degraded",
+        "guide_delivery": "blocked",
+        "gn_receipts_sha256": "b96ec3a84bad665a6e26d240552365a644f979cedc8b9499d9ebe0d5bf1ca8fd",
+        "sqlite_history_sha256": "8cdccb467829bbcefe162a70abf3ff0c8a3883d9f38b75bbe80f7d10839d520c"
+      }
+    }
+  },
+  "native_blender": {
+    "version": "Blender 4.2.23 LTS d0cbe84903e8",
+    "passed": 50,
+    "tests": [
+      "boolean_live_dependencies.py",
+      "catalog_help_smoke.py",
+      "coordination_serialized.py",
+      "delivery_consistency.py",
+      "eval_assessment.py",
+      "eval_budget_stack.py",
+      "eval_exception_invalidation.py",
+      "eval_ledger_flow.py",
+      "eval_shading_signals.py",
+      "eval_topology_advanced.py",
+      "eval_topology_core.py",
+      "evaluation_action.py",
+      "external_py_fence.py",
+      "failure_taint.py",
+      "first_party_recipes.py",
+      "gate_scope.py",
+      "gn_actions.py",
+      "gn_catalog.py",
+      "gn_controls.py",
+      "gn_eval_coverage.py",
+      "gn_golden_tasks.py",
+      "gn_graph_ownership.py",
+      "gn_guard.py",
+      "gn_invalid_inputs.py",
+      "gn_invalidation_math.py",
+      "gn_links.py",
+      "gn_node_edit.py",
+      "guarded_dispatch.py",
+      "headless_batch.py",
+      "immediate_geometry_family.py",
+      "join_world_space.py",
+      "kernel_dispatch.py",
+      "legacy_geometry_semantics.py",
+      "live_bevel_stack.py",
+      "mesh_fix_adapters.py",
+      "migrated_adapters.py",
+      "migrated_dispatch.py",
+      "migrated_effects.py",
+      "migrated_geometry.py",
+      "modifier_family_live.py",
+      "observe_evaluated.py",
+      "recipe_entry.py",
+      "resource_identity.py",
+      "retired_names_runtime.py",
+      "revision_dependencies.py",
+      "scoped_compensation.py",
+      "sculpt_adapters.py",
+      "shared_write_adversarial.py",
+      "visual_review.py",
+      "writeplan_intents.py"
+    ]
+  },
+  "knowledge": {
+    "registered": 17,
+    "preview_only": [
+      "budget-calibration",
+      "live-dependencies-and-recovery"
+    ],
+    "content_approval_recorded": [],
+    "preview_source": "1ac86d4370859297cd7b4716c98847fee026245d",
+    "in_memory_only": true
+  },
+  "migration": {
+    "old_entries": 218,
+    "measured": 218,
+    "observations": {
+      "success": 204,
+      "rejected": 10,
+      "unsupported": 4
+    },
+    "candidates_awaiting_review": [
+      "plan.sculpt_apply",
+      "plan.sculpt_remesh",
+      "plan.fix_repair",
+      "plan.fix_decimate",
+      "plan.shape_draft",
+      "plan.shape_draft_check",
+      "plan.shape_plan",
+      "plan.shape_help",
+      "geometry.geo.apply_mods",
+      "geometry.geo.shade_auto",
+      "geometry.geo.shade_flat",
+      "geometry.geo.recalc_normals",
+      "geometry.geo.box",
+      "geometry.geo.cyl",
+      "geometry.geo.prism",
+      "geometry.geo.loft",
+      "geometry.geo.stack",
+      "geometry.geo.hole_cut",
+      "geometry.geo.slots_cut",
+      "geometry.geo.join",
+      "geometry.surface.surface_spec_normalize",
+      "geometry.surface.surface_mesh_data"
+    ],
+    "approved": 0,
+    "retired": 0,
+    "deferred": 0
+  },
+  "replay": {
+    "decision_gate": "modeling-replay-v1",
+    "status": "approved",
+    "version": "1.0.0-proposed",
+    "approval_ref": "ask_9d5e2e67381583f2ca762dff",
+    "gate_content_sha256": "c5afd5e7c5a25a0f5456a1a8141ea80caa48364249a16fe14f61eb454cb5735f",
+    "task_set_version": "1.0.1",
+    "sealed_baseline": false,
+    "sealed_candidate": false,
+    "sealed_human_reviews": false,
+    "formal_verdict_available": false
+  },
+  "pending": {
+    "3.11": "在真实 DSH Web 与 DSH Desktop 两端打包安装走通建模会话账本只读视图",
+    "3.12": "在 DSH Web 与 DSH Desktop 实测真实会话上下文压缩与进程重启后的账本连续性和恢复",
+    "3.13": "完成账本运维、恢复与用户查看说明",
+    "3.14": "接入 DSH Web 与 DSH Desktop 的可信用户决定来源，作为唯一签发方并注入短期 DecisionGrant",
+    "5.10": "实现 GN 模型可见增量动作、接口错误与统一回执，并通过真实 blender_op 调用",
+    "5.11": "增加 GN 黄金任务与知识文档验收，确认可编辑而非只跟脚本",
+    "6.4": "实现“已声明、待确认”例外叠加层、指纹失效与高风险门，并仅验证消费可信 DecisionGrant",
+    "6.7": "增强 blender_see 取图回执的证据关联并保留原回传、去重与只读语义",
+    "6.8": "定义版本化规则包、预算校准协议与未知项降级口径",
+    "7.5": "实现可持久恢复状态、失败不发布修订与证据失效联动",
+    "7.8": "编写多 Agent 协作、恢复与故障排查指南",
+    "8.8": "清理第一方 recipe／blockout／shapegen 等私有自动 apply 旁路并接入正式动作",
+    "8.9": "按能力整理建模算子发现、命名、帮助与过时攻略，减少重复入口",
+    "8.10": "在真实对照与调用者迁移完成后立即退役第一批已替代旧建模名",
+    "8.11": "完成剩余能力迁移审计、延期批准记录与用户文档",
+    "9.2": "在 DSH Web 与 DSH Desktop 联测内核、评估、账本与只读视图的证据新鲜度和重开恢复",
+    "9.4": "在固定回放集上独立运行并依据已批准决策门封存重构前基线",
+    "9.5": "在相同固定回放集、已批准决策门与条件下独立运行并封存候选新预设／ops",
+    "9.6": "汇总基线与候选差异、完成盲化视觉人评并按预注册门公开逐端结论与负面发现",
+    "9.7": "以公开指导与真实回放证据校准预算推荐档位及着色阈值为版本化规则包",
+    "9.9": "更新用户操作、恢复与新预设使用文档（中英同步，覆盖双端）",
+    "9.11": "让新路径在 DSH Web 与 DSH Desktop 都成为正式推荐入口并清理功能旗标",
+    "9.12": "在双端跑完整交付门、打包与扩展检查并完成总验收报告"
+  },
+  "package_files": 1946,
+  "package_integrity": "sha512-qyGQCbZ4dw+8Occb520NaaMV9yuiyvmcHVGFxoIJdA9G8I4dcySpqW2dPsuW5Fql7mdfoAMm4YkR7LSjlwiWXw==",
+  "windows": {
+    "gate_passed": 28,
+    "gate_failed": 0,
+    "gate_blocked": 0,
+    "independent_commands": [
+      {
+        "name": "typecheck",
+        "exit": 0
+      },
+      {
+        "name": "build",
+        "exit": 0
+      },
+      {
+        "name": "build-extension",
+        "exit": 0
+      },
+      {
+        "name": "check-extension",
+        "exit": 0
+      },
+      {
+        "name": "format-check",
+        "exit": 0
+      },
+      {
+        "name": "check-python-imports",
+        "exit": 0
+      },
+      {
+        "name": "check-python-static",
+        "exit": 0
+      },
+      {
+        "name": "test-unit",
+        "exit": 0
+      },
+      {
+        "name": "test-integration",
+        "exit": 0
+      },
+      {
+        "name": "test-contract",
+        "exit": 0
+      },
+      {
+        "name": "test-python",
+        "exit": 0
+      },
+      {
+        "name": "pack-dry",
+        "exit": 0
+      }
+    ],
+    "tests": {
+      "unit": 2818,
+      "integration": 854,
+      "contract": 654,
+      "python": 1857,
+      "python_contract": 5,
+      "extension": 312
+    },
+    "existing_skips": {
+      "macos_only": 2,
+      "onnxruntime": 2
+    },
+    "gate_log_sha256": "4cdd27f93a1c73c66ac67378355b0692e231bedc1da4120197fad9e8e29d8f8e"
+  }
+}

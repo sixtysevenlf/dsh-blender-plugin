@@ -88,6 +88,30 @@ def controlled_plane():
     }
 
 
+def evaluated_normals_domains():
+    reset()
+    flat, _ = mesh_object("FlatPlane", PLANE_VERTS, [(0, 1, 2, 3)], smooth=False)
+    smooth, _ = mesh_object("SmoothPlane", PLANE_VERTS, [(0, 1, 2, 3)])
+    sharp, mesh = mesh_object("SharpCrease", CREASE_VERTS, CREASE_FACES)
+    next(edge for edge in mesh.edges if set(edge.vertices) == {2, 3}).use_edge_sharp = True
+    mesh.update()
+    weighted, base = mesh_object("WeightedCube", CUBE_VERTS, CUBE_FACES)
+    modifier = weighted.modifiers.new("Weighted", "WEIGHTED_NORMAL")
+    resources.adopt_modifier(weighted, modifier)
+    native = {}
+    reported = {}
+    for ob in (flat, smooth, sharp, weighted):
+        _, _, _, data = shading_report(ob)
+        native[ob.name] = ob.evaluated_get(bpy.context.evaluated_depsgraph_get()).data.normals_domain
+        reported[ob.name] = data.get("mesh_normals_domain")
+        assert data["normals_domain"] == "normals"
+        assert data["coverage"]["status"] == "complete" and data["grade"] is None
+    assert base.normals_domain == "POINT"
+    assert native == {"FlatPlane": "FACE", "SmoothPlane": "POINT", "SharpCrease": "CORNER", "WeightedCube": "CORNER"}, native
+    assert reported == native, (reported, native)
+    return reported
+
+
 def support_edges():
     reset()
     ob, _ = mesh_object("SupportCube", CUBE_VERTS, CUBE_FACES)
@@ -280,6 +304,7 @@ def main():
         "custom_normals_deviation": custom_normals_deviation,
         "low_segment_sphere": low_segment_sphere,
         "render_evidence_hook": render_evidence_hook,
+        "evaluated_normals_domains": evaluated_normals_domains,
     }
     snapshot = {}
     for case_id, run_case in cases.items():

@@ -30,7 +30,7 @@ There are three logical processes and one inbound endpoint:
 
 - the DSH host and the Gateway run in Node (the Gateway may be embedded in the host);
 - the Blender addon runs inside Blender and dials the Gateway; it has no inbound listener;
-- the addon is the only process that calls bpy;
+- the addon runs bpy calls in live GUI sessions. Headless jobs run them in separate Blender processes.
 - the Gateway owns jobs, leases, sessions, receipts, and routing;
 - the host owns the model-facing tools and the headless/fallback policy.
 
@@ -82,14 +82,20 @@ The modeling workflow keeps the six model-facing tools unchanged: modeling actio
 `apply()` resolves the host profile (web or desktop) and private home, registers the guidance,
 preset and native knowledge catalog, and — only when the profile mode, home layout and profile name
 all agree — builds the profile-scoped modeling binding from the kernel transport, the read-only
-evaluation runtime and the task invoker bridge. `registerModelingReadSurface` registers the
-read-only RPC transport only when its selector opens. Every feature flag, default and off/on branch
-lives in `src/modeling/rollout.ts`; all other entries call its lazy selectors and never branch on
-flags. Every slice defaults off and is opted in per target through `DSH_BLENDER_MODELING_ROLLOUT`.
+evaluation runtime, task invoker bridge, pure computations and guarded recipes.
+`registerModelingReadSurface` registers the read-only RPC transport only when its selector opens.
+`src/modeling/rollout.ts` owns modeling flags, defaults and branches. Other entries use its lazy selectors.
+
+All slices default off. For each DSH Web or DSH Desktop profile, verify the host runs
+`0.4.0-alpha.2`, set `modelingTrialVersion` to that exact value in the plugin settings, restart
+that host and select `blender-modeling` in a new session. `trialPolicy` gives an explicit
+`DSH_BLENDER_MODELING_ROLLOUT` plan precedence even when empty or malformed. Check the source,
+current preset and available actions in `WORKFLOW` via `blender_session(action="help")`.
+See [trial settings and rollback](modeling/rollout-and-rollback.md).
 
 `src/modeling/` is split by ownership: `guidance/` (preset, knowledge catalog metadata, optional
 preload adapter), `operators/` (registry, invoker, adapters, kernel transport, versioned
-`OperatorReceipt` v1), `tasks/` (durable ledger, acceptance versions, evidence freshness,
+`OperatorReceipt` v1), `tasks/` (ledger schema v1, acceptance revisions, evaluation evidence v1 and freshness,
 evaluation verification, fail-closed delivery gate, trusted human decisions) and `web/` (read-only
 projection contract, read transport and view). The Python side is the internal `modeling` domain
 under `blender/python/dsh_blender_runtime/modeling/`, the only bpy adapter for resource identity,
@@ -103,7 +109,8 @@ user-decision source (`src/modeling/tasks/host-user-source-web.ts` and
 `host-user-source-desktop.ts`, both currently `unavailable` so high-risk exemptions stay blocked).
 Keep geometry observations, quality verdicts and task completion separate. A completed task may still have a blocked delivery gate.
 The integration owner generates the projections from `contracts/source/modeling.json` with `node scripts/gen.mjs`. Never hand-edit them.
-The 62 actions (8 H + 48 P + 6 C) cover eight local ledger operations, 48 scene operations and six fixed computations. Slice 8.3 includes `modeling_box_create`.
+The 62 declared actions (8 H + 48 P + 6 C) cover eight local ledger operations, 48 scene operations and six fixed computations. Slice 8.3 includes `modeling_box_create`.
+`blender_run` accepts a limited subset of enabled scene actions through `modeling_batch` in a fresh headless project.
 `blender_op` exposes only installed and enabled actions. `op=catalog` with `args={"family":"modeling"}` lists the current set. The five guarded recipe names retain their plan interface under slice 8.8.
 The formal replay and visible Desktop acceptance remain open. No operator retirement has been approved. See [modeling architecture](modeling/architecture.md) for receipt versions, evidence, validation and recovery.
 

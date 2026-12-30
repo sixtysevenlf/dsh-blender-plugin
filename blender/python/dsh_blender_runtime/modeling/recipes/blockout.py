@@ -10,6 +10,7 @@ shared kernel creation batch. Importing this module does not import bpy/bmesh.
 from .. import resources
 from ..immediate import common as immediate_common
 from . import common
+from .replacement import ReplacementBatch
 
 OP = "modeling_recipe_blockout"
 _PART_KEYS = {
@@ -203,28 +204,31 @@ def _mirror_mesh(source_mesh, name):
     return mesh
 
 
-def _ensure_collection(scene, name):
-    bpy = immediate_common.bpy_module()
-    col = bpy.data.collections.get(name)
-    if col is not None:
-        try:
-            linked = any(item == col for item in scene.collection.children_recursive)
-        except Exception:
-            linked = True
-        if not linked:
-            scene.collection.children.link(col)
-        return col
-    col = bpy.data.collections.new(name)
-    scene.collection.children.link(col)
+def _discard_unused(blocks, block):
+    if block.users:
+        raise resources.ModelingError("scope_conflict", "recipe setup block is still in use")
+    blocks.remove(block)
+
+
+def _ensure_collection(scene, name, undo):
+    collections = immediate_common.bpy_module().data.collections
+    col = collections.get(name)
+    if col is None:
+        col = collections.new(name)
+        undo.callback(_discard_unused, collections, col)
+    if col not in list(scene.collection.children_recursive):
+        scene.collection.children.link(col)
+        undo.callback(scene.collection.children.unlink, col)
     return col
 
 
-def _ensure_material(name):
+def _ensure_material(name, undo):
     bpy = immediate_common.bpy_module()
     mat = bpy.data.materials.get(name)
     if mat is not None:
         return mat
     mat = bpy.data.materials.new(name)
+    undo.callback(_discard_unused, bpy.data.materials, mat)
     mat.use_nodes = True
     try:
         for node in mat.node_tree.nodes:
@@ -239,29 +243,11 @@ def _ensure_material(name):
     return mat
 
 
-def _clear_bo(scene, collection):
-    bpy = immediate_common.bpy_module()
-    removed = []
-    for ob in list(collection.objects):
-        if not str(ob.name).startswith("BO-"):
-            continue
-        name = str(ob.name)
-        data = ob.data if ob.type == "MESH" else None
-        try:
-            ref = resources.current_ref(ob, "object", scene=scene)
-        except resources.ModelingError:
-            ref = None
-        if ref is not None:
-            resources.delete(ref, scene=scene)
-        else:
-            bpy.data.objects.remove(ob, do_unlink=True)
-        removed.append(name)
-        if data is not None and data.users == 0:
-            try:
-                bpy.data.meshes.remove(data, do_unlink=True)
-            except Exception:
-                pass
-    return removed
+def _existing(spec):
+    if spec["reset"]:
+        collection = immediate_common.bpy_module().data.collections.get(spec["collection"])
+        if collection is not None:
+            yield from (ob for ob in collection.objects if ob.name.startswith("BO-"))
 
 
 def _place_object(ob, part, dz):
@@ -272,11 +258,11 @@ def _place_object(ob, part, dz):
     ob.rotation_euler = Euler([value * _RAD for value in part["rot_deg"]], "XYZ")
 
 
-def _apply_bevel(ref, spec, context):
+def _apply_bevel(item, spec, context, batch):
     receipt = common.execute_action(
         "modeling_effect_add",
         {
-            "target": ref,
+            "target": item["object_ref"],
             "effect": "bevel",
             "parameters": {
                 "width_mm": spec["bevel_mm"],
@@ -289,7 +275,7 @@ def _apply_bevel(ref, spec, context):
     )
     if not receipt.get("ok"):
         raise _RecipeFailure(receipt)
-    return receipt["affected"][0]
+    return batch.record_effect(item, receipt["affected"][0])
 
 
 def _mm_per_unit(scene):
@@ -331,7 +317,7 @@ def _create_bases(scene, spec, normalized, batch, collection, material, dz, scal
         ref = item["object_ref"]
         record = _part_record(part, item, dz, scale)
         if spec["bevel_mm"] > 0:
-            ref = _apply_bevel(ref, spec, normalized)
+            ref = _apply_bevel(item, spec, normalized, batch)
             if live:
                 record["modifiers"] = ["Bevel"]
         record["ref"] = dict(ref)
@@ -344,12 +330,11 @@ def _create_mirrors(scene, spec, normalized, batch, collection, material, record
     from mathutils import Matrix
 
     live = spec["persistence"] == "keep_live"
-    bpy = immediate_common.bpy_module()
     for index, part in enumerate(spec["parts"]):
         if not part["mirror"]:
             continue
         source = records[index]
-        source_ob = bpy.data.objects.get(source["object"])
+        source_ob = batch.lookup(source["object"])
         mirror_name = source["object"] + "-m"
         mesh = _mirror_mesh(source_ob.data, mirror_name)
         mesh.materials.clear()
@@ -359,21 +344,11 @@ def _create_mirrors(scene, spec, normalized, batch, collection, material, record
         item["object"].matrix_world = flip @ source_ob.matrix_world @ flip
         ref = item["object_ref"]
         if spec["bevel_mm"] > 0 and live:
-            ref = _apply_bevel(ref, spec, normalized)
+            ref = _apply_bevel(item, spec, normalized, batch)
         source["mirror_object"] = item["name"]
         source["mirror_ref"] = dict(ref)
         refs.append(dict(ref))
     return refs
-
-
-def _observe_all(refs, scene):
-    observations = []
-    artifacts = []
-    for ref in refs:
-        observation, artifact = common.observe_ref(ref, scene)
-        observations.append(observation)
-        artifacts.append(artifact)
-    return observations, artifacts
 
 
 def build(args, context, scene=None):
@@ -381,43 +356,23 @@ def build(args, context, scene=None):
     try:
         spec = validate_args(args)
         normalized = common.normalize_context(context)
+        scene_obj = common.require_scene(scene)
+        batch = ReplacementBatch(scene_obj, normalized, _existing(spec))
     except resources.ModelingError as error:
         return common.failure(op, error.code, detail=error.message)
-    scene_obj = common.require_scene(scene)
-    try:
-        collection = _ensure_collection(scene_obj, spec["collection"])
-        material = _ensure_material(spec["material"])
-    except Exception as error:
-        return common.failure(op, "unsupported", detail=str(error))
-    removed = _clear_bo(scene_obj, collection) if spec["reset"] else []
-    dz = _anchor_dz(spec["parts"], spec["anchor"])
-    scale = _mm_per_unit(scene_obj)
-    batch = immediate_common.CreationBatch(scene_obj)
     persistence = spec["persistence"] if spec["bevel_mm"] > 0 else "bake"
     try:
+        dz = _anchor_dz(spec["parts"], spec["anchor"])
+        scale = _mm_per_unit(scene_obj)
+        collection = _ensure_collection(scene_obj, spec["collection"], batch.undo_setup)
+        material = _ensure_material(spec["material"], batch.undo_setup)
         records, refs = _create_bases(scene_obj, spec, normalized, batch, collection, material, dz, scale)
         refs = _create_mirrors(scene_obj, spec, normalized, batch, collection, material, records, refs)
-        observations, artifacts = _observe_all(refs, scene_obj)
+        observations, artifacts = batch.finish(refs)
     except _RecipeFailure as failed:
-        restored = batch.rollback()
-        failure_info = failed.receipt.get("failure") or {}
-        return common.failure(
-            op,
-            failure_info.get("code") or "modeling_recovery_required",
-            detail=failed.receipt.get("detail"),
-            scene_changed=False if restored else "unknown",
-            recovery="compensated" if restored else "needs_recovery",
-        )
+        return batch.failure(op, failed, nested=failed.receipt)
     except Exception as error:
-        restored = batch.rollback()
-        code = error.code if isinstance(error, resources.ModelingError) else "unsupported"
-        return common.failure(
-            op,
-            code,
-            detail=str(error),
-            scene_changed=False if restored else "unknown",
-            recovery="compensated" if restored else "needs_recovery",
-        )
+        return batch.failure(op, error)
     objects = [record["object"] for record in records]
     objects += [record["mirror_object"] for record in records if record["mirror_object"]]
     domain = {
@@ -430,10 +385,11 @@ def build(args, context, scene=None):
         "parts": records,
         "bevel_mm": spec["bevel_mm"],
         "persistence": persistence,
-        "reset_removed": removed,
+        "reset_removed": list(batch.originals),
     }
     return common.success(
         op,
+        targets=batch.targets,
         affected=refs,
         observations=observations,
         artifacts=artifacts,

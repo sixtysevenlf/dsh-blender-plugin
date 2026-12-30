@@ -31,8 +31,10 @@ __all__ = [
     "read_shading_attributes",
 ]
 
+# Stable observation coverage key. Mesh.normals_domain is a separate Blender fact.
 NORMALS_DOMAIN = "normals"
-SHADING_EXTRACTOR = ev.ExtractorVersion("shading-signals", "1")
+_MESH_NORMALS_DOMAINS = frozenset({"FACE", "POINT", "CORNER"})
+SHADING_EXTRACTOR = ev.ExtractorVersion("shading-signals", "2")
 # Numeric comparison tolerance for floating-point normals, not an aesthetic threshold.
 NUMERIC_TOLERANCE_DEG = 0.25
 CALIBRATION = {
@@ -259,7 +261,11 @@ def _attributes_parsed(attributes: Any, faces: list[list[int]]) -> dict[str, Any
         attributes,
         "shading_attributes",
         ("corner_normals", "smooth_faces", "sharp_edges", "has_custom_normals"),
+        ("mesh_normals_domain",),
     )
+    domain = obj.get("mesh_normals_domain")
+    if not isinstance(domain, str) or domain not in _MESH_NORMALS_DOMAINS:
+        domain = None
     corner_count = sum(len(face) for face in faces)
     corner_raw = cov.require_sequence(obj["corner_normals"], "shading_attributes.corner_normals")
     corner_normals = [_norm(cov.require_sequence(item, "shading_attributes.corner_normals[%d]" % index)) for index, item in enumerate(corner_raw)]
@@ -276,6 +282,7 @@ def _attributes_parsed(attributes: Any, faces: list[list[int]]) -> dict[str, Any
     if not isinstance(has_custom, bool):
         cov.fail("invalid-type", "shading_attributes.has_custom_normals", "expected boolean")
     return {
+        "mesh_normals_domain": domain,
         "corner_normals": corner_normals,
         "corner_count": corner_count,
         "smooth_faces": [bool(item) for item in smooth_raw],
@@ -674,6 +681,7 @@ def _coverage(
     raw_coverage: Mapping[str, Any],
     has_geometry: bool,
     has_normals: bool,
+    mesh_normals_domain: str | None,
     attrs: dict[str, Any] | None,
     corners_ok: bool,
 ) -> cov.Coverage:
@@ -684,9 +692,16 @@ def _coverage(
     else:
         gaps.append(cov.CoverageGap("geometry", "missing_geometry", "vertices or faces are missing"))
     if has_normals:
-        covered.append("normals")
+        covered.append(NORMALS_DOMAIN)
     else:
-        gaps.append(cov.CoverageGap("normals", "missing_normals", "observation normals are missing"))
+        gaps.append(cov.CoverageGap(NORMALS_DOMAIN, "missing_normals", "observation normals are missing"))
+    if mesh_normals_domain is None:
+        gaps.append(cov.CoverageGap(
+            "mesh-normals-domain", "unavailable_mesh_normals_domain",
+            "evaluated Mesh.normals_domain is missing or unsupported (expected FACE, POINT or CORNER)",
+        ))
+    else:
+        covered.append("mesh-normals-domain")
     if view != "evaluated":
         gaps.append(cov.CoverageGap("evaluated", "evaluated_view_required", "shading extraction expects an evaluated observation"))
     if raw_coverage.get("complete") is False:
@@ -728,6 +743,7 @@ class ShadingReport:
     evidence_hooks: tuple[Mapping[str, Any], ...]
     calibration: Mapping[str, Any]
     grade: None = None
+    mesh_normals_domain: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return ev.thaw_json(
@@ -738,6 +754,7 @@ class ShadingReport:
                     "digest": self.digest,
                     "extractor": self.extractor.to_dict(),
                     "normals_domain": self.normals_domain,
+                    "mesh_normals_domain": self.mesh_normals_domain,
                     "custom_normals": self.custom_normals,
                     "smooth_fans": list(self.smooth_fans),
                     "suspicious_fans": list(self.suspicious_fans),
@@ -766,6 +783,7 @@ def analyze_shading(
     face_normals = [_face_normal(vertices, face) for face in faces]
     edge_stats, _ = _edge_stats(vertices, edges, faces, face_normals)
     attrs = _attributes_parsed(attributes, faces)
+    mesh_normals_domain = attrs["mesh_normals_domain"] if attrs is not None and view == "evaluated" else None
     corners_ok = attrs is not None and len(attrs["corner_normals"]) == attrs["corner_count"]
     if attrs is not None and not corners_ok:
         attrs_for_fans = None
@@ -791,7 +809,7 @@ def analyze_shading(
     silhouette = _silhouette(faces, edge_stats, attrs_for_fans)
     coverage = _coverage(
         view, raw_coverage, bool(vertices or faces), obs_face is not None or obs_vertex is not None,
-        attrs_for_fans, corners_ok,
+        mesh_normals_domain, attrs_for_fans, corners_ok,
     )
     signals = _sorted_unique(signals)
     locations = _sorted_unique(locations)
@@ -801,6 +819,7 @@ def analyze_shading(
         digest=digest,
         extractor=SHADING_EXTRACTOR,
         normals_domain=NORMALS_DOMAIN,
+        mesh_normals_domain=mesh_normals_domain,
         custom_normals=_custom_state(attrs_for_fans),
         smooth_fans=tuple(sorted(fans, key=lambda fan: (fan["vertex"], fan["faces"]))),
         suspicious_fans=tuple(sorted(suspicious, key=lambda fan: (fan["vertex"], fan["faces"], fan["reason"]))),
@@ -837,12 +856,12 @@ def read_shading_attributes(ref: Any, *, scene: Any = None) -> dict[str, Any]:
     mesh = None
     ob_eval = None
     try:
+        bpy.context.view_layer.update()
+        depsgraph = bpy.context.evaluated_depsgraph_get()
         if kind == "mesh":
-            mesh = resolved.block
+            mesh = resolved.block.evaluated_get(depsgraph)
         elif kind == "object":
             ob = resolved.block
-            bpy.context.view_layer.update()
-            depsgraph = bpy.context.evaluated_depsgraph_get()
             ob_eval = ob.evaluated_get(depsgraph)
             mesh = ob_eval.to_mesh()
             matrix = ob.matrix_world
@@ -859,6 +878,7 @@ def read_shading_attributes(ref: Any, *, scene: Any = None) -> dict[str, Any]:
                 vector = normal_matrix @ vector
             corner_normals.append(_norm([vector[0], vector[1], vector[2]]))
         return {
+            "mesh_normals_domain": getattr(mesh, "normals_domain", None),
             "corner_normals": corner_normals,
             "smooth_faces": [bool(poly.use_smooth) for poly in mesh.polygons],
             "sharp_edges": [index for index, edge in enumerate(mesh.edges) if bool(getattr(edge, "use_edge_sharp", False))],
