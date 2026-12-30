@@ -1,6 +1,9 @@
 # DSH × Blender
 
-[简体中文](docs/zh/README.md)
+[简体中文](docs/zh/README.md) · <a name="support"></a>**[❤️ Support development on Afdian (爱发电)](https://afdian.com/a/sixtysevenlf)**
+
+<a name="sponsors"></a>
+![Exa logo](https://exa.imgix.net/site/brand/exa-mark-email.png) Sponsored by **Exa**, the search engine for AI. [Try Exa Search →](https://exa.ai/?utm_source=github&utm_medium=readme&utm_campaign=oss_builder_grant&utm_content=oss_d96cda460cc01f935ee2e96444311edb)
 
 DSH × Blender connects DeepSeek Harness to Blender so an agent can build, inspect, validate, and export 3D scenes in a real Blender session. The normal workflow is GUI-first: start Blender, connect the addon, and let the agent look, change, and verify. When no GUI is available, background headless jobs (`blender_run(kind="headless")`) still execute scripts and return rendered frames.
 
@@ -24,7 +27,6 @@ plugin 3.1.0-alpha.3 · addon 2.2.0
 - [Documentation](#documentation)
 - [Troubleshooting](#troubleshooting)
 - [Development](#development)
-- [Support](#support)
 - [License](#license)
 
 ## Features
@@ -261,10 +263,6 @@ See [docs/modeling/user-guide.md](docs/modeling/user-guide.md) for the full guid
 - Test layers, fixtures, and per-layer commands: [`tests/README.md`](tests/README.md).
 - Contribution workflow: [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`docs/zh/CONTRIBUTING.md`](docs/zh/CONTRIBUTING.md).
 - Bundled skill source: `skills/blender-modeling/`.
-
-## Support
-
-If this project is useful to you, you can support its development on Afdian (爱发电): <https://afdian.com/a/sixtysevenlf>
 
 ## License
 
