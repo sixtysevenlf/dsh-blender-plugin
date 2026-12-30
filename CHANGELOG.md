@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- 行为修复（issue #152：3.0.6 留下、升级后仍驻留的旧版 Gateway 孤儿）：`src/supervisor.ts` 不再把缺少当前 `gateway.hostId` 的监听者当作可用 Gateway 收养。Windows 上仅在旧 `/health` 的 `backend.pid` 与操作系统监听 PID 一致、进程命令行确为当前插件旧的 `lib/runtime/server.js --port <端口>`、可执行体匹配、启动时间可用且创建者已消失（或该 PID 已被更晚的进程复用）时，才定向结束该旧进程树；确认原进程代次已退出且端口释放后，由当前 Supervisor 启动并持有替代 Gateway（`adopted=false`）。父宿主仍存活、身份缺失/不符、CIM 或终止失败、退出未确认、其他平台均以 `GATEWAY_IN_USE` 失败关闭，不盲杀、不并行 spawn、不冒充就绪；现有宿主自有 Gateway 的 parent watcher、正常 stop 与其他 host 隔离不变。回归：`tests/unit/js/{legacy-gateway,win-process-info,supervisor,backend-owner-guard}.test.ts`、`tests/integration/js/{legacy-gateway-orphan,backend-owner-reload}.test.ts`（真实 Windows detached 孤儿被替换并随 dispose 清理；活父进程后端保持不动）。
+
 - 新功能（插件图标）：新增方形透明底 `icon.svg`，并在 `package.json` 的 `icon` 与 `files` 中声明，DSH 插件管理器的已安装列表不再显示默认拼图占位图。回归：`package-contract`（打包清单包含 `icon.svg`，且 SVG 尺寸不超过 256 KiB、viewBox 为方形）。
 
 - 行为修复（issue #110 评论：字符串形式的 `resolution` 被静默丢弃）：`blender_run(kind="render")` 现在把 `"[256, 256]"` 这类 JSON 字符串按数组处理（含 `passes` 路径与缓存键）；其它无法识别的值（如 `"256x256"`、非正数）在启动 Blender 前以 `invalid_params` 拒绝，不再沿用 .blend 分辨率并报 `completed`。回归：`tests/unit/js/{render-pass-executor,render-cache-key,jobs-cache}.test.ts`。

@@ -177,7 +177,7 @@ describe('HostGatewaySupervisor', () => {
     expect(spawns).toBe(0)
   })
 
-  it('adopts a listening Gateway whose health payload has no owner hostId', async () => {
+  it('fails closed for an ownerless legacy listener when no verified retirement is available', async () => {
     let spawns = 0
     const supervisor = createSupervisor(
       makeDeps({
@@ -192,9 +192,178 @@ describe('HostGatewaySupervisor', () => {
 
     const result = await supervisor.ensureReady()
 
-    expect(result).toEqual({ ok: true, adopted: true })
+    expect(result.ok).toBe(false)
+    expect(result.failure).toMatchObject({ code: 'GATEWAY_IN_USE', stage: 'config' })
+    expect(result.failure?.root_cause).toContain('legacy')
     expect(spawns).toBe(0)
+    expect(supervisor.lastFailure()?.code).toBe('GATEWAY_IN_USE')
+  })
+
+  it('retires a verified legacy orphan before spawning an owned Gateway', async () => {
+    let listening = true
+    let spawned = false
+    let spawns = 0
+    const order: string[] = []
+    const child = fakeChild()
+    const retire = vi.fn(async (input: { port: number; health: Record<string, unknown> }) => {
+      order.push('retire')
+      expect(input).toEqual({ port: PORT, health: { ok: true, backend: { pid: 5151 } } })
+      listening = false
+      return { ok: true as const, pid: 5151, alreadyExited: false }
+    })
+    const supervisor = createSupervisor(
+      makeDeps({
+        probePort: async () => (listening ? 'listening' : 'free'),
+        healthProbe: async () => {
+          if (!listening) return null
+          return spawned
+            ? { ok: true, gateway: { hostId: SELF_HOST, pid: child.pid } }
+            : { ok: true, backend: { pid: 5151 } }
+        },
+        retireLegacyGateway: retire,
+        spawnGateway: () => {
+          order.push('spawn')
+          spawns += 1
+          spawned = true
+          listening = true
+          return child
+        },
+        killTree: async () => {
+          order.push('killTree')
+        },
+      }),
+    )
+
+    expect(await supervisor.ensureReady()).toEqual({ ok: true, adopted: false })
+    expect(order).toEqual(['retire', 'spawn'])
+    expect(spawns).toBe(1)
+    expect(retire).toHaveBeenCalledTimes(1)
     expect(supervisor.lastFailure()).toBeNull()
+    await supervisor.stop()
+    expect(order).toEqual(['retire', 'spawn', 'killTree'])
+  })
+
+  it('does not kill, adopt or spawn when legacy retirement is refused', async () => {
+    let spawns = 0
+    const retire = vi.fn(async () => ({
+      ok: false as const,
+      code: 'legacy_owner_alive' as const,
+      detail: 'legacy parent 777 is still alive',
+      evidence: { pid: 5151, parentPid: 777 },
+    }))
+    const supervisor = createSupervisor(
+      makeDeps({
+        probePort: async () => 'listening',
+        healthProbe: async () => ({ ok: true, backend: { pid: 5151 } }),
+        retireLegacyGateway: retire,
+        spawnGateway: () => {
+          spawns += 1
+          return fakeChild()
+        },
+      }),
+    )
+
+    const result = await supervisor.ensureReady()
+
+    expect(result.ok).toBe(false)
+    expect(result.failure).toMatchObject({
+      code: 'GATEWAY_IN_USE',
+      stage: 'config',
+      evidence: {
+        port: PORT,
+        legacyRetirement: { code: 'legacy_owner_alive', evidence: { pid: 5151, parentPid: 777 } },
+      },
+    })
+    expect(result.failure?.root_cause).toContain('legacy parent 777 is still alive')
+    expect(retire).toHaveBeenCalledTimes(1)
+    expect(spawns).toBe(0)
+    expect(supervisor.lastFailure()?.code).toBe('GATEWAY_IN_USE')
+    await supervisor.stop()
+  })
+
+  it('does not spawn when retirement reports success but the port remains occupied', async () => {
+    let spawns = 0
+    const retire = vi.fn(async () => ({ ok: true as const, pid: 5151, alreadyExited: false }))
+    const supervisor = createSupervisor(
+      makeDeps({
+        probePort: async () => 'listening',
+        healthProbe: async () => ({ ok: true, backend: { pid: 5151 } }),
+        retireLegacyGateway: retire,
+        spawnGateway: () => {
+          spawns += 1
+          return fakeChild()
+        },
+      }),
+    )
+    const result = await supervisor.ensureReady()
+    expect(result.ok).toBe(false)
+    expect(result.failure?.code).toBe('GATEWAY_IN_USE')
+    expect(result.failure?.root_cause).toContain('still occupies')
+    expect(retire).toHaveBeenCalledTimes(1)
+    expect(spawns).toBe(0)
+    await supervisor.stop()
+  })
+
+  it('maps a thrown retirement probe to GATEWAY_IN_USE without spawning', async () => {
+    let spawns = 0
+    const retire = vi.fn(async () => {
+      throw new Error('cim unavailable')
+    })
+    const supervisor = createSupervisor(
+      makeDeps({
+        probePort: async () => 'listening',
+        healthProbe: async () => ({ ok: true, backend: { pid: 5151 } }),
+        retireLegacyGateway: retire,
+        spawnGateway: () => {
+          spawns += 1
+          return fakeChild()
+        },
+      }),
+    )
+    const result = await supervisor.ensureReady()
+    expect(result.ok).toBe(false)
+    expect(result.failure).toMatchObject({
+      code: 'GATEWAY_IN_USE',
+      evidence: { legacyRetirement: { code: 'legacy_reclaim_failed' } },
+    })
+    expect(result.failure?.root_cause).toContain('cim unavailable')
+    expect(spawns).toBe(0)
+    await supervisor.stop()
+  })
+
+  it('waits for an in-flight legacy retirement on stop and never spawns afterward', async () => {
+    let release: (value: { ok: true; pid: number; alreadyExited: boolean }) => void = () => {}
+    let spawns = 0
+    const retire = vi.fn(
+      () =>
+        new Promise<{ ok: true; pid: number; alreadyExited: boolean }>((resolve) => {
+          release = resolve
+        }),
+    )
+    const supervisor = createSupervisor(
+      makeDeps({
+        probePort: async () => 'listening',
+        healthProbe: async () => ({ ok: true, backend: { pid: 5151 } }),
+        retireLegacyGateway: retire,
+        spawnGateway: () => {
+          spawns += 1
+          return fakeChild()
+        },
+      }),
+    )
+    const ensuring = supervisor.ensureReady()
+    await vi.waitFor(() => expect(retire).toHaveBeenCalledTimes(1))
+    let stopped = false
+    const stopping = supervisor.stop().then(() => {
+      stopped = true
+    })
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(stopped).toBe(false)
+    release({ ok: true, pid: 5151, alreadyExited: false })
+    await stopping
+    expect((await ensuring).ok).toBe(false)
+    expect(stopped).toBe(true)
+    expect(spawns).toBe(0)
   })
 
   it('restarts once after two watchdog misses and returns to ready', async () => {
@@ -277,7 +446,7 @@ describe('HostGatewaySupervisor', () => {
     const supervisor = createSupervisor(
       makeDeps({
         probePort: async () => 'listening',
-        healthProbe: async () => ({ ok: true }),
+        healthProbe: async () => ({ ok: true, gateway: { hostId: SELF_HOST } }),
       }),
     )
     expect(await supervisor.ensureReady()).toEqual({ ok: true, adopted: true })
@@ -390,7 +559,7 @@ describe('HostGatewaySupervisor', () => {
     const supervisor = createSupervisor(
       makeDeps({
         probePort: async () => 'listening',
-        healthProbe: async () => (probing ? health : { ok: true }),
+        healthProbe: async () => (probing ? health : { ok: true, gateway: { hostId: SELF_HOST } }),
         setTimeout: clock.setTimeout,
         clearTimeout: clock.clearTimeout,
       }),

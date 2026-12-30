@@ -170,6 +170,107 @@ export function winPortListenerPids(port: unknown, opts: WinProcOptions = {}): n
   }
 }
 
+/** One Windows process generation as reported by CIM; optional fields may be unavailable. */
+export interface WinProcessInfo {
+  pid: number
+  parentPid: number | null
+  commandLine: string
+  executablePath: string
+  /** Epoch milliseconds derived from UTC-normalized CIM CreationDate, or null when unavailable. */
+  startedAt: number | null
+}
+
+export type WinProcessLookup =
+  | { state: 'found'; info: WinProcessInfo }
+  | { state: 'absent' }
+  | { state: 'unknown'; detail: string }
+
+function positivePid(value: unknown): number | null {
+  const n =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string' && /^\d+$/.test(value)
+        ? Number(value)
+        : NaN
+  return Number.isSafeInteger(n) && n > 0 ? n : null
+}
+
+function optionalParentPid(value: unknown): number | null {
+  if (value === null || value === undefined) return null
+  const n =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string' && /^\d+$/.test(value)
+        ? Number(value)
+        : NaN
+  return Number.isSafeInteger(n) && n >= 0 ? n : null
+}
+
+function processStartedAt(value: unknown): number | null {
+  if (typeof value !== 'string' || !value.trim()) return null
+  // PowerShell 'o' may carry 7 fractional digits; Date.parse accepts the normalized millisecond form.
+  const parsed = Date.parse(value.trim().replace(/(\.\d{3})\d+/, '$1'))
+  return Number.isFinite(parsed) ? parsed : null
+}
+
+/** Parse `winProcessInfo()` stdout. Empty successful output is absent; malformed output is unknown. */
+export function parseWinProcessLookup(text: string | null | undefined): WinProcessLookup {
+  const raw = String(text == null ? '' : text).trim()
+  if (!raw) return { state: 'absent' }
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    return { state: 'unknown', detail: 'invalid_process_json' }
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { state: 'unknown', detail: 'invalid_process_identity' }
+  }
+  const row = parsed as Record<string, unknown>
+  const pid = positivePid(row.ProcessId)
+  if (pid === null) return { state: 'unknown', detail: 'invalid_process_identity' }
+  return {
+    state: 'found',
+    info: {
+      pid,
+      parentPid: optionalParentPid(row.ParentProcessId),
+      commandLine: typeof row.CommandLine === 'string' ? row.CommandLine : '',
+      executablePath: typeof row.ExecutablePath === 'string' ? row.ExecutablePath : '',
+      startedAt: processStartedAt(row.startedAt),
+    },
+  }
+}
+
+/** Bounded read-only CIM lookup. Absence requires a successful command with empty output. */
+export function winProcessInfo(pid: unknown, opts: WinProcOptions = {}): WinProcessLookup {
+  if (!IS_WIN) return { state: 'unknown', detail: 'not_windows' }
+  const id = positivePid(pid)
+  if (id === null) return { state: 'unknown', detail: 'invalid_process_pid' }
+  const timeoutMs = timeoutOption(opts.timeoutMs, 8000, 2000, 15000)
+  const script = [
+    "$ErrorActionPreference = 'Stop'",
+    '[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)',
+    "$p = Get-CimInstance Win32_Process -Filter 'ProcessId = " + String(id) + "'",
+    "if ($null -ne $p) { $p | Select-Object ProcessId,ParentProcessId,CommandLine,ExecutablePath,@{n='startedAt';e={if ($_.CreationDate) {$_.CreationDate.ToUniversalTime().ToString('o')}}} | ConvertTo-Json -Compress }",
+  ].join('; ')
+  let out: string
+  try {
+    out = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
+      encoding: 'utf8',
+      timeout: timeoutMs,
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    })
+  } catch {
+    return { state: 'unknown', detail: 'cim_probe_failed' }
+  }
+  const parsed = parseWinProcessLookup(out)
+  if (parsed.state === 'found' && parsed.info.pid !== id) {
+    return { state: 'unknown', detail: 'cim_pid_mismatch' }
+  }
+  return parsed
+}
+
 /** Windows 上"占着本端口的同族后端"：先按命令行归属，再按端口 + 同名映像兜底。 */
 export function winSamePortHolders(port: unknown): number[] {
   if (!IS_WIN) return []
