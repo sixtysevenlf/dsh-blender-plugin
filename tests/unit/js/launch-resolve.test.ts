@@ -1,3 +1,8 @@
+import { execFileSync } from 'node:child_process'
+import {
+  ADDON_PROTOCOL_VERSION,
+  ADDON_VERSION,
+} from '../../../runtime/transport/gateway-schema.generated.js'
 import { testConfig } from '../../helpers/config.js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -58,6 +63,71 @@ describe('addon name hints', () => {
     expect(LAUNCH_BOOT_PY).toContain('bpy.context.preferences.addons.keys()')
     expect(LAUNCH_BOOT_PY).toContain('bl_ext.*.dsh_blender_bridge')
     expect(LAUNCH_BOOT_PY).toContain('protocol == 13')
+  })
+})
+
+describe('launch boot script', () => {
+  it.each(['ready', 'delayed', 'stopped'])('reports an enabled %s addon once', (mode) => {
+    const python = process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3')
+    const input = `
+import json, os, sys, tempfile
+from pathlib import Path
+from types import SimpleNamespace as NS
+
+tmp = tempfile.TemporaryDirectory()
+root = Path(tmp.name)
+status = root / "launch-status.json"
+fallback = root / "dsh_blender_bridge.py"
+fallback.write_text("raise RuntimeError('already registered')", encoding="utf-8")
+name = "dsh_blender_bridge"
+os.environ.update(DSH_BLENDER_ADDON_MODULE=name, DSH_BLENDER_ADDON_FILE=str(fallback),
+                  BLENDER_USER_SCRIPTS=str(root), DSH_BLENDER_LAUNCH_STATUS=str(status))
+version = tuple(map(int, "${ADDON_VERSION}".split(".")))
+addon = NS(__name__=name, __path__=[], ADDON_VERSION=version, ADDON_PROTOCOL_VERSION=${ADDON_PROTOCOL_VERSION})
+sys.modules[name] = addon
+sys.modules["addon_utils"] = NS(modules=lambda: [addon], enable=lambda *a, **kw: addon,
+                                check=lambda n: (True, True))
+pending = []
+timers = NS(register=lambda fn, **kw: pending.append(fn))
+types = NS()
+if sys.argv[1] == "ready":
+    types.dshbb_server = NS(running=True)
+sys.modules["bpy"] = NS(app=NS(background=False, timers=timers), types=types)
+
+${LAUNCH_BOOT_PY}
+
+if sys.argv[1] == "ready":
+    assert not pending
+else:
+    assert len(pending) == 1
+for callback in pending:
+    for tick in range(100):
+        if tick == 1 and sys.argv[1] == "delayed":
+            types.dshbb_server = NS(running=True)
+        if callback() is None:
+            break
+    else:
+        raise AssertionError("startup timer did not stop")
+print(json.dumps(json.loads(status.read_text(encoding="utf-8"))))
+tmp.cleanup()
+`
+    const output = execFileSync(python, ['-I', '-X', 'utf8', '-', mode], {
+      input,
+      windowsHide: true,
+      encoding: 'utf8',
+    })
+    const [report, file, ...extra] = output.trim().split('\n')
+    expect(extra).toEqual([])
+    expect(report).toMatch(/^DSH_LAUNCH /)
+    const status = JSON.parse(file!)
+    expect(JSON.parse(report!.slice('DSH_LAUNCH '.length))).toEqual(status)
+    expect(status).toMatchObject({
+      loaded_by: 'addon_utils:dsh_blender_bridge',
+      errors: [],
+      addon_ok: true,
+      server_running: mode !== 'stopped',
+      ok: mode !== 'stopped',
+    })
   })
 })
 
