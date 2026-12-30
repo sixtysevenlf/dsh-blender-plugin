@@ -6,6 +6,7 @@
  * a hanging request without touching the product code.
  */
 import http from 'node:http'
+import { hostIdentity } from '../../src/host/backend/host-id.js'
 
 export const TINY_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAFgwJ/lVf1WQAAAABJRU5ErkJggg==',
@@ -18,8 +19,14 @@ const json = (body, status = 200, headers = {}) => ({
   body: Buffer.from(JSON.stringify(body)),
 })
 
-function defaults(key, body) {
-  if (key === 'GET /health') return json({ ok: true, stats: {}, lease: { active: false } })
+function defaults(key, body, gatewayHostId) {
+  if (key === 'GET /health')
+    return json({
+      ok: true,
+      gateway: { hostId: gatewayHostId },
+      stats: {},
+      lease: { active: false },
+    })
   if (key === 'GET /status') {
     return json({
       ok: true,
@@ -194,6 +201,7 @@ export async function startFakeBackend(options = {}) {
   const sockets = new Set()
   const handlers = new Map(Object.entries(options.handlers || {}))
   const hang = new Set(options.hang || [])
+  const gatewayHostId = options.hostId ?? (() => hostIdentity())
 
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://127.0.0.1')
@@ -213,7 +221,9 @@ export async function startFakeBackend(options = {}) {
     const handler = handlers.get(key)
     let out
     try {
-      out = handler ? await handler(body, req) : defaults(key, body)
+      out = handler
+        ? await handler(body, req)
+        : defaults(key, body, typeof gatewayHostId === 'function' ? gatewayHostId() : gatewayHostId)
     } catch (e) {
       out = json({ ok: false, error: String((e && e.message) || e) }, 500)
     }

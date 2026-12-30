@@ -17,6 +17,7 @@ import { getActiveHostLogger } from './observability/index.js'
 import type { GatewayBinding, GatewayBindingTarget } from './gateway-binding.js'
 import { hostIdentity } from './backend/host-id.js'
 import { killGatewayTree, spawnGatewayChild } from './backend/spawn.js'
+import { createLegacyGatewayRetirer } from './backend/legacy-gateway.js'
 
 /** Production dependencies for one port (health comes from the bound client). */
 export function productionDeps(
@@ -46,6 +47,7 @@ export function productionDeps(
       return client ? probeHealth(client, signal) : Promise.resolve(null)
     },
     hostId: () => hostIdentity(),
+    retireLegacyGateway: createLegacyGatewayRetirer(),
     killTree: (target) => killGatewayTree(target as unknown as ChildProcess),
     now: () => Date.now(),
     setTimeout: (handler, ms) => setTimeout(handler, ms),

@@ -17,6 +17,7 @@ import { asRecord } from './contracts/dynamic.js'
 import { isPaused } from './host/backend/index.js'
 import type { EventLogger, LogFields, LogLevel } from '#shared/observability/types.js'
 import { killBackendByCmd } from './host/backend/process-scan.js'
+import type { LegacyGatewayRetirer } from './host/backend/legacy-gateway.js'
 import {
   canRestartGateway,
   noteGatewayRestartFailure,
@@ -70,6 +71,8 @@ export interface SupervisorDeps {
   setTimeout(handler: () => void, ms: number): Timer
   clearTimeout(timer: Timer): void
   logger?: EventLogger
+  /** Verified retirement of a v3.0.6 orphan before this host starts its own Gateway. */
+  retireLegacyGateway?: LegacyGatewayRetirer
 }
 
 /** Structured refusal: the port belongs to another DSH host (or an unknown service). */
@@ -189,14 +192,26 @@ function gatewayInUse(
   }
 }
 
-/** One ownership rule: an empty owner is a legacy/test Gateway we may adopt. */
+function gatewayOwnerHost(health: HealthPayload): string {
+  const gateway = asRecord(asRecord(health).gateway)
+  return typeof gateway.hostId === 'string' ? gateway.hostId.trim() : ''
+}
+
+/** Current Gateway health must name an owner. Ownerless listeners require verified retirement. */
 function ownershipFailure(
   state: SupervisorState,
   health: HealthPayload,
 ): BackendOwnerFailure | null {
   const gateway = asRecord(asRecord(health).gateway)
-  const ownerHost = typeof gateway.hostId === 'string' ? gateway.hostId : ''
-  if (!ownerHost || ownerHost === state.deps.hostId()) return null
+  const ownerHost = gatewayOwnerHost(health)
+  if (!ownerHost) {
+    return gatewayInUse(
+      state.deps.port,
+      gateway,
+      '上的 Gateway 没有当前 gateway.hostId，不能作为当前 Gateway 收养或报告就绪。',
+    )
+  }
+  if (ownerHost === state.deps.hostId()) return null
   const ownerPid = typeof gateway.pid === 'number' ? gateway.pid : null
   return gatewayInUse(
     state.deps.port,
@@ -206,6 +221,31 @@ function ownershipFailure(
       (ownerPid === null ? '' : ' pid=' + String(ownerPid)) +
       '）；本 host 不共享、不 attach、不复用该 Gateway。',
   )
+}
+
+function legacyRetirementFailure(
+  state: SupervisorState,
+  legacy: { code: string; detail: string; evidence: Record<string, unknown> },
+): BackendOwnerFailure {
+  const pid = legacy.evidence.pid
+  const owner = typeof pid === 'number' ? { legacy: true, pid } : { legacy: true }
+  return {
+    ok: false,
+    stage: 'config',
+    code: 'GATEWAY_IN_USE',
+    root_cause:
+      '端口 ' + String(state.deps.port) + ' 上的无 owner Gateway 未被接管：' + legacy.detail,
+    fix: '若这是旧版插件残留的后端，请结束该进程或重启 DSH 后重试；未确认归属的进程不会被终止。',
+    fallback: {
+      kind: 'unavailable',
+      summary: '旧版 Gateway 未被当前宿主收养；只有经核验回收后才能启动当前 Gateway。',
+    },
+    evidence: {
+      port: state.deps.port,
+      owner,
+      legacyRetirement: { code: legacy.code, detail: legacy.detail, evidence: legacy.evidence },
+    },
+  }
 }
 
 function unknownListenerFailure(state: SupervisorState): BackendOwnerFailure {
@@ -515,12 +555,81 @@ function failEnsure(state: SupervisorState, failure?: GatewayEnsureFailure): Ens
   return failure ? { ok: false, failure } : { ok: false }
 }
 
+/** Retire a verified legacy orphan first; unlike adoption, the replacement will be an owned child. */
+async function retireLegacyFromPort(
+  state: SupervisorState,
+  health: HealthPayload,
+): Promise<EnsureResult> {
+  const retire = state.deps.retireLegacyGateway
+  if (!retire) {
+    const detail =
+      'an ownerless legacy listener (no gateway.hostId) has no verified retirement capability'
+    logLifecycle(state, 'warn', 'legacy_gateway_retirement_failed', {
+      code: 'legacy_retirement_unavailable',
+    })
+    return failEnsure(
+      state,
+      legacyRetirementFailure(state, {
+        code: 'legacy_retirement_unavailable',
+        detail,
+        evidence: { port: state.deps.port },
+      }),
+    )
+  }
+  let outcome
+  try {
+    outcome = await retire({ port: state.deps.port, health })
+  } catch (error) {
+    outcome = {
+      ok: false as const,
+      code: 'legacy_reclaim_failed' as const,
+      detail: error instanceof Error ? error.message : String(error),
+      evidence: { port: state.deps.port },
+    }
+  }
+  if (state.stopped) return { ok: false }
+  if (!outcome.ok) {
+    logLifecycle(state, 'warn', 'legacy_gateway_retirement_failed', {
+      pid: typeof outcome.evidence.pid === 'number' ? outcome.evidence.pid : null,
+      code: outcome.code,
+    })
+    return failEnsure(state, legacyRetirementFailure(state, outcome))
+  }
+  logLifecycle(state, 'info', 'legacy_gateway_retired', {
+    pid: outcome.pid,
+    alreadyExited: outcome.alreadyExited,
+  })
+  await waitForPortFree(state)
+  if (state.stopped) return { ok: false }
+  let occupied: boolean
+  try {
+    occupied = (await state.deps.probePort(state.deps.port)) === 'listening'
+  } catch {
+    occupied = true
+  }
+  if (occupied) {
+    const detail =
+      'port ' + String(state.deps.port) + ' still occupies a listener after legacy retirement'
+    logLifecycle(state, 'warn', 'legacy_gateway_port_not_released', { pid: outcome.pid })
+    return failEnsure(
+      state,
+      legacyRetirementFailure(state, {
+        code: 'legacy_port_not_released',
+        detail,
+        evidence: { pid: outcome.pid, port: state.deps.port },
+      }),
+    )
+  }
+  return spawnAndWait(state)
+}
+
 /** Adopt a listening Gateway after the hostId check, or fail closed. */
 async function adoptFromPort(state: SupervisorState): Promise<EnsureResult> {
   if (state.stopped) return { ok: false }
   const health = await safeHealth(state)
   if (state.stopped) return { ok: false }
   if (!health) return failEnsure(state, unknownListenerFailure(state))
+  if (!gatewayOwnerHost(health)) return retireLegacyFromPort(state, health)
   const failure = ownershipFailure(state, health)
   if (failure) return failEnsure(state, failure)
   return adoptGateway(state)

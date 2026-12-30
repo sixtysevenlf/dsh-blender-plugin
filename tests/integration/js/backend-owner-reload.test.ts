@@ -58,12 +58,44 @@ describe('Gateway owner identity across plugin reloads', () => {
     await second.stop()
   })
 
-  it('adopts a legacy Gateway without an owner hostId', async () => {
+  it('replaces a verified legacy orphan only through retirement and owns the replacement', async () => {
     const spawns = { count: 0 }
-    const supervisor = createSupervisor(deps({ ok: true }, spawns))
-    expect(await supervisor.ensureReady()).toEqual({ ok: true, adopted: true })
-    expect(spawns.count).toBe(0)
+    let listening = true
+    let current = false
+    const order: string[] = []
+    const replacement = { ...child(), pid: 5152 }
+    const legacyHealth = { ok: true, backend: { pid: 5151 } }
+    const supervisor = createSupervisor({
+      ...deps(legacyHealth, spawns),
+      probePort: async () => (listening ? 'listening' : 'free'),
+      healthProbe: async () => {
+        if (!listening) return null
+        return current ? { ok: true, gateway: { hostId: hostIdentity(), pid: 5152 } } : legacyHealth
+      },
+      retireLegacyGateway: async ({ port, health }) => {
+        order.push('retire')
+        expect(port).toBe(PORT)
+        expect(health).toEqual(legacyHealth)
+        listening = false
+        return { ok: true, pid: 5151, alreadyExited: false }
+      },
+      spawnGateway: () => {
+        order.push('spawn')
+        spawns.count += 1
+        listening = true
+        current = true
+        return replacement
+      },
+      killTree: async () => {
+        order.push('kill')
+        replacement.exitCode = 0
+      },
+    })
+    expect(await supervisor.ensureReady()).toEqual({ ok: true, adopted: false })
+    expect(order).toEqual(['retire', 'spawn'])
+    expect(spawns.count).toBe(1)
     await supervisor.stop()
+    expect(order).toEqual(['retire', 'spawn', 'kill'])
   })
 
   it('fails closed with GATEWAY_IN_USE for another host', async () => {

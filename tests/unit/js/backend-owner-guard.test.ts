@@ -101,7 +101,7 @@ describe('supervisor attach checks the Gateway owner hostId', () => {
     expect(spawns).toBe(0)
   })
 
-  it('keeps compatibility with a /health response that has no owner', async () => {
+  it('does not adopt or spawn for a /health response without an owner', async () => {
     let spawns = 0
     const supervisor = createSupervisor(
       makeDeps({
@@ -114,8 +114,11 @@ describe('supervisor attach checks the Gateway owner hostId', () => {
       }),
     )
 
-    expect(await supervisor.ensureReady()).toEqual({ ok: true, adopted: true })
-    expect(supervisor.lastFailure()).toBeNull()
+    const result = await supervisor.ensureReady()
+    expect(result.ok).toBe(false)
+    expect(result.failure?.code).toBe('GATEWAY_IN_USE')
+    expect(result.failure?.root_cause).toContain('gateway.hostId')
+    expect(supervisor.lastFailure()?.code).toBe('GATEWAY_IN_USE')
     expect(spawns).toBe(0)
   })
 
