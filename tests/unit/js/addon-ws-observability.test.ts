@@ -429,6 +429,47 @@ describe('AddonGateway public structured observability', () => {
     expect(onEvents.filter((e) => e.type === 'addon_log_degraded')).toHaveLength(1)
   })
 
+  it('keeps log_state on reconnect when a stale view exists for the same instance', async () => {
+    const started = await startGateway()
+    closers.push(started.close)
+    const first = await openEarlyAddon(started.port, 'inst-reconnect')
+    const initial = logStateEvent('inst-reconnect', {
+      logPath: 'C:\\logs\\addon\\inst-reconnect\\addon-100.log',
+      pid: 100,
+    })
+    first.addon.ws.send(JSON.stringify(initial.frame))
+    first.addon.ws.send(
+      JSON.stringify({ type: 'settings_ack', settings: settingsAck(first.handshakeOk.settings) }),
+    )
+    await waitUntil(() =>
+      started.gateway.list().some((x) => x.instanceId === 'inst-reconnect' && x.ready),
+    )
+    const firstView = started.gateway.list().find((x) => x.instanceId === 'inst-reconnect')!
+    expect(firstView.logState).toEqual(initial.payload)
+    const firstEpoch = firstView.epoch
+    first.addon.close()
+    await waitUntil(
+      () => started.gateway.list().find((x) => x.instanceId === 'inst-reconnect')?.ready === false,
+    )
+    await new Promise((resolve) => setTimeout(resolve, 60))
+
+    const second = await openEarlyAddon(started.port, 'inst-reconnect')
+    const next = logStateEvent('inst-reconnect', {
+      logPath: 'C:\\logs\\addon\\inst-reconnect\\addon-200.log',
+      pid: 200,
+      level: 'debug',
+    })
+    second.addon.ws.send(JSON.stringify(next.frame))
+    second.addon.ws.send(
+      JSON.stringify({ type: 'settings_ack', settings: settingsAck(second.handshakeOk.settings) }),
+    )
+    await waitUntil(() => {
+      const view = started.gateway.list().find((x) => x.instanceId === 'inst-reconnect')
+      return view?.ready === true && view.epoch > firstEpoch
+    })
+    const current = started.gateway.list().find((x) => x.instanceId === 'inst-reconnect')!
+    expect(current.logState).toEqual(next.payload)
+  })
   it('does not leak pending log_state from a connection that closed before registration', async () => {
     const started = await startGateway()
     closers.push(started.close)
