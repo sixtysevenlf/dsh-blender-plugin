@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- 行为修复（issue #108：Windows 上 Blender 装在非 C 盘时自动探测返回 `not-found`）：`detectBlenderExe` 的官方安装只扫 `%ProgramFiles%\Blender Foundation`，而 `%ProgramFiles%` 在装到 `D:\Program Files` 的机器上仍是 `C:\Program Files`，于是 `blender_run` 报 `blender_exe_missing`。现在 Steam 之后再扫 `%ProgramW6432%` 与 `C:`–`H:` 的 `Program Files\Blender Foundation\Blender*`（来源仍为 `auto:install`）。`%ProgramFiles%` 和 Steam 仍优先，新候选排在 `PATH` 之前。
+
 ### 3.1.0-alpha.3 · 建模工作流试用包
 
 - 同步 DSH 插件、包清单和 Windows 辅助程序的版本。Blender 侧使用随包 Bridge `2.2.0`，协议 `13`。测试包文件名为 `dsh-blender-plugin-3.1.0-alpha.3.tgz`。
