@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="title desc">
+  <title id="title">dsh-blender-plugin</title>
+  <desc id="desc">An isometric cube with an orange modeling accent</desc>
+  <defs>
+    <linearGradient id="top-face" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFC46B"/>
+      <stop offset="1" stop-color="#FFA23F"/>
+    </linearGradient>
+    <linearGradient id="left-face" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FB923C"/>
+      <stop offset="1" stop-color="#EA580C"/>
+    </linearGradient>
+    <linearGradient id="right-face" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F97316"/>
+      <stop offset="1" stop-color="#C2410C"/>
+    </linearGradient>
+  </defs>
+  <g stroke="#1F2937" stroke-width="8" stroke-linejoin="round" stroke-linecap="round">
+    <path fill="url(#top-face)" d="M128 28 224 84 128 140 32 84Z"/>
+    <path fill="url(#left-face)" d="M32 84 128 140v88L32 172Z"/>
+    <path fill="url(#right-face)" d="M224 84 128 140v88l96-56Z"/>
+  </g>
+  <circle cx="199" cy="58" r="15" fill="#38BDF8" stroke="#0C4A6E" stroke-width="7"/>
+</svg>
