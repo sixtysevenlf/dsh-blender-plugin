@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- 修复 GUI 启动诊断（#113）：插件已启用但仍在等待自动启动时，避免再次导入和注册。启动脚本识别插件导出的版本元组，通过 Blender 定时器最多复查 20 次（每次间隔 0.25 秒）再写入服务状态。
+- Fixed GUI launch diagnostics (#113). The launcher recognizes the packaged addon's version tuple, avoids importing an enabled addon twice and checks for deferred startup on Blender's timer before reporting the server state (up to 20 checks at 0.25 s intervals).
+
 ### 3.1.0-alpha.3 · 建模工作流试用包
 
 - 同步 DSH 插件、包清单和 Windows 辅助程序的版本。Blender 侧使用随包 Bridge `2.2.0`，协议 `13`。测试包文件名为 `dsh-blender-plugin-3.1.0-alpha.3.tgz`。
