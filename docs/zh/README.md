@@ -23,6 +23,7 @@ DSH × Blender 把 DeepSeek Harness 接到 Blender，让 AI 能在真实 Blender
 - [文档](#文档)
 - [常见问题](#常见问题)
 - [开发](#开发)
+- [赞助商](#赞助商)
 - [支持](#支持)
 - [许可](#许可)
 
@@ -237,6 +238,10 @@ Windows 与 Linux 上 Gateway 可以为 agent 拉起一个隔离的 Blender GUI�
 - 测试分层、fixture 与各层命令：[`tests/README.md`](../../tests/README.md)。
 - 贡献流程：[English CONTRIBUTING](../../CONTRIBUTING.md) · [中文 CONTRIBUTING](./CONTRIBUTING.md)。
 - 随包 skill 真源：`skills/blender-modeling/`。
+
+## 赞助商
+
+![Exa logo](https://exa.imgix.net/site/brand/exa-mark-email.png) Sponsored by **Exa**, the search engine for AI. [Try Exa Search →](https://exa.ai/?utm_source=github&utm_medium=readme&utm_campaign=oss_builder_grant&utm_content=oss_d96cda460cc01f935ee2e96444311edb)
 
 ## 支持
 

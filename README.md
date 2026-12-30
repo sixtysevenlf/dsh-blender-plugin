@@ -23,6 +23,7 @@ plugin 3.1.0-alpha.2.1 · addon 2.1.1
 - [Documentation](#documentation)
 - [Troubleshooting](#troubleshooting)
 - [Development](#development)
+- [Sponsors](#sponsors)
 - [Support](#support)
 - [License](#license)
 
@@ -241,6 +242,10 @@ On Windows and Linux the Gateway can launch an isolated Blender GUI for the agen
 - Test layers, fixtures, and per-layer commands: [`tests/README.md`](tests/README.md).
 - Contribution workflow: [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`docs/zh/CONTRIBUTING.md`](docs/zh/CONTRIBUTING.md).
 - Bundled skill source: `skills/blender-modeling/`.
+
+## Sponsors
+
+![Exa logo](https://exa.imgix.net/site/brand/exa-mark-email.png) Sponsored by **Exa**, the search engine for AI. [Try Exa Search →](https://exa.ai/?utm_source=github&utm_medium=readme&utm_campaign=oss_builder_grant&utm_content=oss_d96cda460cc01f935ee2e96444311edb)
 
 ## Support
 
