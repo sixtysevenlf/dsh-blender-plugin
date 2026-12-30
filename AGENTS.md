@@ -4,7 +4,7 @@
 > Humans: [README.md](README.md) (English) · [docs/zh/README.md](docs/zh/README.md) (Chinese).
 > Contribution entry: [CONTRIBUTING.md](CONTRIBUTING.md) · [docs/zh/CONTRIBUTING.md](docs/zh/CONTRIBUTING.md).
 
-This repository is the **DSH × Blender plugin** (v3.1.0-alpha.2): a DeepSeek Harness plugin that drives a live
+This repository is the **DSH × Blender plugin** (v3.1.0-alpha.2.1): a DeepSeek Harness plugin that drives a live
 Blender session over a loopback TCP bridge. Model surface: **6 tools** (`blender_session` / `blender_op` / `blender_py` / `blender_see` / `blender_run` / `blender_inspect`); planning surface:
 **36 families / 239 ops**; Blender addon **v2.1.1 / protocol 13** (Blender extension install); Gateway `127.0.0.1:29877`, addon dials the Gateway (no inbound port). Historical note: the retired defaults 39877/9877 appear only in historical records. Ports, config keys, and paths are facts of [docs/配置参考.md](docs/配置参考.md) — never invent them.
 
@@ -15,7 +15,7 @@ Blender session over a loopback TCP bridge. Model surface: **6 tools** (`blender
 25 commands · 26 wire · protocol 13
 <!-- dsh:counts:addon:end -->
 <!-- dsh:counts:version:start -->
-plugin 3.1.0-alpha.2 · addon 2.1.1
+plugin 3.1.0-alpha.2.1 · addon 2.1.1
 <!-- dsh:counts:version:end -->
 
 ## 1. Commands (single source)
@@ -70,7 +70,7 @@ Flow: DSH host → `src/` tools → backend HTTP → engine dispatch → Blender
 - **Verdicts are three-state** (`pass` / `fail` / `degraded`); `degraded` is not a pass; delivery gates use `gate_preflight` / `gate_checkpoint` / `gate_deliver` and `deliver_export(require_gate=true)`.
 - **Migrate in slices** ([architecture](docs/architecture.md)): one module or boundary per change,
   no behavior change while moving code, and the old file is deleted in the same change.
-- **Boundaries are explicit.** Every tracked `.py` must live under a declared ruff root (`blender/python/dsh_blender_runtime`, `tests`, `blender/addon/dsh_blender_bridge`, `scripts`, `docs/examples`) and respect the declared import-linter contracts; every `src` / `runtime` directory and root-file category is registered in `eslint.config.mjs`. New scope or a cross-element import updates the declaration, never a per-file waiver.
+- **Boundaries are explicit.** Every tracked `.py` must live under a declared ruff root (`blender/python/dsh_blender_runtime`, `runtime/vision/worker`, `tests`, `blender/addon/dsh_blender_bridge`, `scripts`, `docs/examples`, `skills/blender-modeling/references`) and respect the declared import-linter contracts; every `src` / `runtime` directory and root-file category is registered in `eslint.config.mjs`. New scope or a cross-element import updates the declaration, never a per-file waiver.
 - **Workspace hygiene.** Test artifacts go under `temp/test-artifacts` (gitignored, created on
   demand, cleaned automatically) and must not be left at the repository root. Do not redirect the
   product's own OS-temp/home behavior in tests. `local-workspace/` is disposable agent scratch; fix

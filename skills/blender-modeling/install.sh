@@ -18,10 +18,11 @@ fetch() {
 }
 
 fetch "SKILL.md" "$DEST/SKILL.md"
+fetch "HANDBOOK.md" "$DEST/HANDBOOK.md"
 fetch "README.md" "$DEST/README.md"
 fetch "NOTICE.md" "$DEST/NOTICE.md"
 fetch "LICENSE" "$DEST/LICENSE"
-for f in modeling-overview.md multiview-calibration.md 参考图通用还原SOP.md 验收清单.md 曲面算法.md; do
+for f in clay_edges.py contact_lines.py joint_gaps.py modeling-overview.md multiview-calibration.md object_fit.py plane_seat.py saddle_joint.py shape-check.mjs shape_bands.py side_profile.py 参考图通用还原SOP.md 实物建模实战.md 曲面算法.md 静态场景与摄影.md 验收清单.md; do
   fetch "references/$f" "$DEST/references/$f"
 done
 

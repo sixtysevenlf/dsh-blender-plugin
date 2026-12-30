@@ -158,8 +158,8 @@
       "sha256": "42b788ddf96bad5e165a589e606ca968a7f4f8166ad42afa4cb9e914631498b4"
     },
     "vehicle": {
-      "version": "3.0.1",
-      "sha256": "b6a10b19684def3f675822b23f1841e04e00d34b0ee1e6260cb72afc754e8987"
+      "version": "3.0.2",
+      "sha256": "dea487634368b05298e43d3c1208a72197a35eb1b8b038ce20ee78b1ea03b71f"
     },
     "view": {
       "version": "2.2.4",

@@ -33,7 +33,7 @@ function changeLineVersion(inputs: ReturnType<typeof currentInputs>, file: strin
 }
 
 function currentInputs() {
-  return { ...readReleaseInputs(undefined), version: '3.1.0-alpha.2' }
+  return { ...readReleaseInputs(undefined), version: '3.1.0-alpha.2.1' }
 }
 
 describe('release version consistency', () => {
@@ -54,7 +54,7 @@ describe('release version consistency', () => {
   it('fails when the release workflow default drifts to alpha.1', () => {
     const inputs = currentInputs()
     const workflow = String(inputs.workflow).replace(
-      /default:\s*'3\.1\.0-alpha\.2'/,
+      /default:\s*'3\.1\.0-alpha\.2\.1'/,
       "default: '3.1.0-alpha.1'",
     )
     expect(workflow).toContain("default: '3.1.0-alpha.1'")
@@ -72,7 +72,7 @@ describe('release version consistency', () => {
         'scripts/checks/workflow-coverage.mjs',
         {
           workflowCoverage: String(inputs.workflowCoverage).replace(
-            "default: '3.1.0-alpha.2'",
+            "default: '3.1.0-alpha.2.1'",
             "default: '3.1.0-alpha.1'",
           ),
         },
@@ -101,7 +101,7 @@ describe('release version consistency', () => {
   it('reads package-lock and every active doc/skill/GUI version source', () => {
     const inputs = currentInputs()
     expect(inputs.packageLock).toBeTypeOf('object')
-    expect(inputs.packageLock.version).toBe('3.1.0-alpha.2')
+    expect(inputs.packageLock.version).toBe('3.1.0-alpha.2.1')
     for (const file of ACTIVE_DOCS) expect(inputs.docs[file], file).toBeTypeOf('string')
   })
 
@@ -134,7 +134,7 @@ describe('release version consistency', () => {
         ...inputs,
         docs: {
           ...inputs.docs,
-          [file]: '插件 v3.1.0-alpha.2，Blender 侧 addon **v2.1.0** / protocol 13',
+          [file]: '插件 v3.1.0-alpha.2.1，Blender 侧 addon **v2.1.0** / protocol 13',
         },
       })
       expect(result.ok, file).toBe(false)
@@ -161,9 +161,9 @@ describe('release version consistency', () => {
       'addon supports Electron 35.0.0 / protocol 13',
       'addon supports Vite 6.0.0 / protocol 13',
       'addon supports Foo 1.2.3 / protocol 13',
-      'addon supports plugin 3.1.0-alpha.2 / protocol 13',
+      'addon supports plugin 3.1.0-alpha.2.1 / protocol 13',
       'addon version is 2.1.1 and Blender 4.2.23 / protocol 13',
-      'addon is compatible with DSH 2.1.0; plugin 3.1.0-alpha.2 / protocol 13',
+      'addon is compatible with DSH 2.1.0; plugin 3.1.0-alpha.2.1 / protocol 13',
       'addon supports DSH 2.1.0 / protocol 13',
       'addon supports Node 24.9.0 / protocol 13',
     ]
@@ -241,7 +241,7 @@ describe('release version consistency', () => {
       docs: {
         ...inputs.docs,
         'docs/example.md':
-          'Blender 4.2.23 addon is compatible with DSH 2.1.0; plugin 3.1.0-alpha.2',
+          'Blender 4.2.23 addon is compatible with DSH 2.1.0; plugin 3.1.0-alpha.2.1',
         'CHANGELOG.md': 'old addon v2.1.0 and plugin 3.1.0-alpha.1 (historical)',
         'MIGRATIONS.md': 'upgrade addon 2.1.1 -> 2.1.0 history; plugin 3.1.0-alpha.1',
       },

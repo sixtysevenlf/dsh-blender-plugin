@@ -78,7 +78,7 @@
       "route": "/status",
       "aspect": "normal",
       "status": "PASS",
-      "evidence": "200 application/json · ok=true plugin.version=3.1.0-alpha.2"
+      "evidence": "200 application/json · ok=true plugin.version=3.1.0-alpha.2.1"
     },
     {
       "route": "/doctor",

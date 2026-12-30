@@ -106,7 +106,8 @@ Blender 侧：从 release 的 zip 安装 addon，启用并点 **Connect**。只�
 ## 边界规则
 
 - 每个已入库的 Python 文件都必须落在静态根之一：`blender/python/dsh_blender_runtime`、`tests`、
-  `blender/addon/dsh_blender_bridge`、`scripts` 或 `docs/examples`。新模块放进已有的根与域；新域必须同时
+  `blender/addon/dsh_blender_bridge`、`runtime/vision/worker`、`scripts`、`docs/examples` 或
+  `skills/blender-modeling/references`。新模块放进已有的根与域。新域必须同时
   登记到 `contracts/source/python.json`（生成 `blender/python/dsh_blender_runtime/generated/registry.py`）和 `pyproject.toml` 的 import-linter layers 契约。
 - `npm run check:python-static` 会拒绝落在这些根之外的已入库文件，以及不存在的 pyright include。
   `npm run check:python-imports` 运行 import-linter 契约：runtime 五个域互相独立且穷尽检查，addon 已声明

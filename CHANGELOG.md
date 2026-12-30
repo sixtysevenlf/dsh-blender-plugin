@@ -4,6 +4,8 @@
 
 - 新集成（Meshy 3D 生成）：addon 新增 Meshy（https://docs.meshy.ai）作为模型生成服务，与 Hyper3D Rodin / Hunyuan3D 并列。key 存 add-on preferences（`meshy_api_key`，密码字段），环境变量 `DSHBB_MESHY_API_KEY` 为后备；「模型生成」面板新增 `dshbb_use_meshy` 开关与默认模型（`latest` / `meshy-6` / `meshy-6-lite`）。server 新增 `get_meshy_status` / `create_meshy_job` / `poll_meshy_job_status` / `import_generated_asset_meshy`，走 Meshy API v2：Text to 3D / Image to 3D / Multi-Image to 3D 各一次调用生成带贴图模型（`should_texture` + `texture_model`，默认 `meshy-7`，Meshy 6 Lite 几何配 `meshy-6-lite`；不用 2027-03-15 停用的 preview / refine 与 v1 接口），状态统一读 `GET /openapi/v2/tasks/{id}`；错误按 v2 `code` 给出说明，并返回 `retryable` / `retry_after`（只有 429、5xx、网络错误可重试）；结果 GLB 下载不带 API key，导入沿用 `clean_imported_glb`。与 Hyper3D / Hunyuan3D 的生成一样不注册 wire 命令，经 `blender_py` 调用；命令计数、protocol 13 与 6 tools 不变。扩展 zip 重建为 82 entries。回归：`tests/unit/python/test_addon_meshy.py`（假 HTTP：提交 → 轮询 → GLB 导入、v2 错误码分支与可否重试、失败信息透出、下载不带 key、开关与 online access 门控）。
 
+- 新功能（插件图标）：新增方形透明底 `icon.svg`，并在 `package.json` 的 `icon` 与 `files` 中声明，DSH 插件管理器的已安装列表不再显示默认拼图占位图。回归：`package-contract`（打包清单包含 `icon.svg`，且 SVG 尺寸不超过 256 KiB、viewBox 为方形）。
+
 - 工程（Node 版本范围对齐上游 DSH）：`package.json` 的 `engines.node` 从 `>=24.9.0` 改为 `^24.22.3 || >=26.13.1`，与 `deepseek-ai/deepseek-harness` master（0.3.0-rc.4）一致；`scripts/setup-dev.mjs` 按同一范围校验，README、CONTRIBUTING、AGENTS 与操作教程同步更新，CI 继续使用 Node 24。回归：`tests/unit/js/scripts/setup-dev-node-range.test.ts`。
 
 - 工程（发布门 Windows helper 校验）：`scripts/check-win-helper.mjs` 拿 `git rev-parse --short HEAD` 与 helper `build.json` 里的提交逐字比较，但 git 的缩写长度取自各自的对象库（helper 构建 job 给 7 位、校验 job 给 8 位），同一个提交会被判成不一致；现在接受任一侧是另一侧的前缀，真正不同的提交仍然失败，`sourceSha256` 校验不变。
@@ -86,6 +88,11 @@
 - 动画采样统一用 `dt = frame_step / effective_fps`，`frame_step > 1` 不再把速度放大（加速度也不再平方放大）；输入校验失败归 `stage=input`，非骨架对象返回 `animation_input_invalid`，无法解析的网格穿插记 `skipped` + degraded。
 - `DSH_BLENDER_DNN` 只接受 `on/true/1` 与 `off/false/0`，其它值忽略并报 `dnn_env_invalid`；`DSH_BLENDER_PLUGIN_CONFIG` 只序列化非默认键，不再用旧默认值遮蔽 home 配置。
 - `vision_pass` 增加预算：单 PNG ≤ 256 MiB、单 manifest ≤ 8 MiB、每次调用 4×10^8 像素与 60 s，超限返回 `vision_pass_budget_exceeded`，意外错误返回 `vision_pass_failed`。
+
+## v3.1.0-alpha.2.1（2026-12-24）
+
+- 插件随包提供建模技能 R54。此版本沿用 Blender Bridge 2.1.1 和协议 13。
+- 建模技能 R54 更新参考图还原 SOP 与验收清单，将长篇配方拆到 `HANDBOOK.md`，补充实物建模、静态场景和摄影指引。随包脚本支持检查剖面、支承、整机连通和多处接点，分区测线保留间隙、重叠和不确定项。独立安装脚本同步下载分册和检查脚本。
 
 ## v3.1.0-alpha.1（2026-11-09）
 

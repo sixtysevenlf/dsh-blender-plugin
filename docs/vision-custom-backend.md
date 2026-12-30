@@ -1,6 +1,6 @@
 # 视觉检测自定义后端（DNN / ONNX Runtime） · Vision custom backend
 
-适用版本：v3.1.0-alpha.2（OpenSpec change `blender-vision-opencv`）。本文件是 DNN 自定义推理环境的完整事实源；模型目录里的 `GPU-DIY.md` 是同一内容的快捷版。
+适用版本：v3.1.0-alpha.2.1（OpenSpec change `blender-vision-opencv`）。本文件是 DNN 自定义推理环境的完整事实源；模型目录里的 `GPU-DIY.md` 是同一内容的快捷版。
 
 ## 中文
 

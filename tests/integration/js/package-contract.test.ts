@@ -86,6 +86,7 @@ describe('npm package install contract', () => {
       'blender/addon/dsh_blender_bridge.zip',
     ])
     expect(files).toContain('package.json')
+    expect(files).toContain('icon.svg')
     expect(files).toContain('lib/client.js')
     expect(files).toContain('lib/client.js.map')
     expect(files).toContain('runtime/vision/worker/main.py')
@@ -97,7 +98,16 @@ describe('npm package install contract', () => {
       expect(files).toContain('vendor/win-hidden-desktop/dsh-blender-hidden-desktop.exe')
       expect(files).toContain('vendor/win-hidden-desktop/build.json')
     }
-    expect(files.some((f: string) => f.startsWith('skills/'))).toBe(true)
+    const bundled = files.filter((f: string) => f.startsWith('skills/blender-modeling/'))
+    expect(bundled).toContain('skills/blender-modeling/HANDBOOK.md')
+    expect(bundled).toContain('skills/blender-modeling/install.sh')
+    const installer = fs.readFileSync(pkgPath('skills/blender-modeling/install.sh'), 'utf8')
+    for (const asset of bundled) {
+      if (!asset.endsWith('/install.sh')) expect(installer).toContain(path.basename(asset))
+    }
+    for (const name of ['assembled', 'interfaces', 'joints', 'shell', 'wheel_contacts']) {
+      expect(files).toContain('blender/python/dsh_blender_runtime/assembly/vehicle/' + name + '.py')
+    }
     expect(files.some((f: string) => f.startsWith('docs/'))).toBe(false)
     expect(files.some((f: string) => f.startsWith('tests/'))).toBe(false)
     expect(files.some((f: string) => f.startsWith('src/'))).toBe(false)
@@ -118,6 +128,21 @@ describe('npm package install contract', () => {
     expect(meta.size).toBeLessThan(10 * 1024 * 1024)
     expect(meta.entryCount).toBeGreaterThan(200)
   }, 120000)
+
+  it('declares a square SVG plugin icon within the manager limits', () => {
+    const pkg = JSON.parse(fs.readFileSync(pkgPath('package.json'), 'utf8')) as { icon?: string }
+    expect(pkg.icon).toBe('./icon.svg')
+
+    const icon = pkgPath('icon.svg')
+    expect(fs.existsSync(icon)).toBe(true)
+    expect(fs.statSync(icon).size).toBeLessThanOrEqual(256 * 1024)
+
+    const svg = fs.readFileSync(icon, 'utf8')
+    const viewBox = /viewBox="([^"]+)"/.exec(svg)
+    expect(viewBox).not.toBeNull()
+    const [minX, minY, width, height] = (viewBox as RegExpExecArray)[1].split(/\s+/).map(Number)
+    expect({ minX, minY, width, height }).toEqual({ minX: 0, minY: 0, width: 256, height: 256 })
+  })
 
   it('installs the tarball offline and exposes a syntax-valid entry point', () => {
     const outDir = path.join(tmpRoot, 'install-pack')
