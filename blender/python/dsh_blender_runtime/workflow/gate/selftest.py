@@ -272,6 +272,10 @@ def gate_help():
         "ops": ["gate_plan（只读，列门）", "gate_run（执行；overrides={门id:{args…}} 可给 preset 补现场参数）",
                 "gate_selftest", "gate_help"],
         "spec": {"name": "包名", "units": "mm", "tolerance_mm": 3.0,
+                 "scope": "[可选] 声明的整组验收范围：{objects:[…]} 或 […] 或 {scope:'ALL|SELECTED|VISIBLE|ACTIVE'} "
+                          "或集合名（亦可用 acceptance_scope / acceptance / objects）；声明后每个整组门必须覆盖整组，漏件/缩减即 fail",
+                 "exceptions": "[可选] [{gate?|gates?, objects:[…], reason, evidence, source}]：显式原因/证据/来源；"
+                               "声明例外不是审批，只把受影响门/总门最多降为 degraded 并保留 unverified_objects；缺字段或未知门 fail",
                  "gates": [{"id": "门名", "op": "audit_scene|audit_mesh|audit_connectivity|audit_interference|"
                                              "print_report|uv_stats|material_scan|fix_repair|audit_drift|deliver_verify…",
                             "args": "该 op 的参数", "pass_if": "受限表达式，例如 clean == True",
@@ -279,7 +283,26 @@ def gate_help():
                                                 "v3 起 skipped 会把顶层压成 degraded）",
                             "degrade_if": "[可选] 受限表达式：判据为真但证据不可信 ⇒ 该门 degraded（不许假通过）",
                             "echo": "[可选] [点路径…]：把这些真实字段（如 detail.walls.objects.0.resolution_mm）"
-                                    "取进回执做证据"}]},
+                                    "取进回执做证据",
+                            "exceptions": "[可选] 该门专属的声明例外（同顶层 exceptions 结构，自动绑定本门 id）"}]},
+        "scope_lock": {"plan": "gate_plan(...) 返回 scope_lock / scope_lock_id / scope_audit；scope_lock 固定 spec 摘要、"
+                              "整组身份与范围、每门目标对象域及场景成员快照",
+                       "run": "gate_run(..., scope_lock=<scope_lock 对象|JSON 字符串|整个 plan 回执>)：执行前先校验；"
+                              "spec/门范围/验收组/场景成员变更、篡改锁或旧锁 ⇒ blocked_before_execution=true、verdict=fail、"
+                              "ran=0，不执行任何门（别名参数 lock= 等价）",
+                       "automatic": "不传 scope_lock 也会自动对齐各门请求对象集/scope 与回执覆盖：真子集事后缩减 "
+                                    "post_hoc_reduction、声明范围遗漏 scope_omission、回执漏件 missing_items、"
+                                    "作用域变更 scope_changed、无效例外 invalid_exception、锁不一致 lock_mismatch 均不得 pass；"
+                                    "成对/干涉/漂移门与独立单对象门不参与整组比较，互不相交的不同对象域不误报"},
+        "scope_receipt_keys": {"top": ["scope_audit", "scope_state", "scope_verdict", "scope_violations", "scope_lock_id",
+                                        "unverified_objects", "scope_failed", "blocked_before_execution"],
+                               "scope_audit": ["state", "verdict", "acceptance", "gates", "violations", "exceptions",
+                                               "unverified.objects", "unverified.by_gate", "lock.valid", "lock.matches",
+                                               "lock.lock_id"],
+                               "gate_row": ["audited_state", "state", "scope_violation", "scope_exception",
+                                            "scope_codes", "unverified_objects", "excluded_objects", "missing_objects"],
+                               "violation": ["code", "gate", "objects", "disposition", "uncovered_objects",
+                                             "relative_to", "removed", "added", "count_deficit"]},
         "spec_sources": ["内联 dict", ".json 文件", ".py 模块（SPEC = {...} 或 NAME/UNITS/TOLERANCE_MM/GATES）", "preset"],
         "presets": PRESETS,
         "pass_if_examples": {
@@ -307,7 +330,11 @@ def gate_help():
                   "echo 里的真实字段就是降级证据",
                   "声明 skip_if_missing 的门未配置来源时记 skipped：列在 skipped/coverage 里，"
                   "并把顶层压成 degraded",
-                  "回执默认只回 pass_if 用到的字段 + 失败时的 reason/error + echo 的取证字段"],
+                  "回执默认只回 pass_if 用到的字段 + 失败时的 reason/error + echo 的取证字段",
+                  "执行前 scope_lock 锁定整组身份/范围并校验（改了 spec/门范围/场景成员 → fail 且不执行）；"
+                  "不传锁也自动拒绝事后 50→40 缩减、声明范围遗漏、回执漏件与未核准排除（无例外时 fail）",
+                  "声明例外必须同时有 reason/evidence/source；它绝不是审批，最多 degraded，未验项保留在 "
+                  "unverified_objects / scope_audit.unverified.by_gate，只有完整复查全组并通过才可 pass"],
         "why": "现场为一次装配手写了 interference / redcheck / selfint_diag ≈600 行；这些应该由插件负责执行与取证",
     })
 

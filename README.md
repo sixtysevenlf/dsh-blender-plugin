@@ -11,7 +11,7 @@ DSH × Blender connects DeepSeek Harness to Blender so an agent can build, inspe
 25 commands · 26 wire · protocol 13
 <!-- dsh:counts:addon:end -->
 <!-- dsh:counts:version:start -->
-plugin 3.1.0-alpha.2 · addon 2.2.0
+plugin 3.1.0-alpha.3 · addon 2.2.0
 <!-- dsh:counts:version:end -->
 
 ## Contents
@@ -55,6 +55,8 @@ plugin 3.1.0-alpha.2 · addon 2.2.0
 
 ### Option A: install from npm
 
+> **Alpha 3 test build.** For a local test, use the supplied `dsh-blender-plugin-3.1.0-alpha.3.tgz` in an isolated profile and install its matching Blender Bridge `2.2.0`. The registry commands below apply once that version is published. The new modeling workflow remains opt-in.
+
 This is the supported installation path. It does not require `git clone`, `npm ci`, or `npm run build`.
 
 1. **Install the bundled addon first.** Download `dsh_blender_bridge.zip` from the [latest GitHub Release](https://github.com/sixtysevenlf/dsh-blender-plugin/releases/latest), then in Blender open `Edit > Preferences > Extensions > Install from Disk...`, select the zip, enable **DSH Blender Bridge**, open the `N` panel in the 3D view, and click **Connect**.
@@ -63,11 +65,11 @@ This is the supported installation path. It does not require `git clone`, `npm c
 
    - **DSH Web or DSH TUI:** install into the profile you actually run:
 
-         dsh plugin --profile <profile> add dsh-blender-plugin@3.1.0-alpha.2
+         dsh plugin --profile <profile> add dsh-blender-plugin@3.1.0-alpha.3
 
      Then restart DSH in step 3.
 
-   - **DSH Desktop:** open the Plugins page and install the bundle `dsh-blender-plugin@3.1.0-alpha.2`. DSH Desktop applies the bundle from the Plugins page and does not need a DSH restart.
+   - **DSH Desktop:** open the Plugins page and install the bundle `dsh-blender-plugin@3.1.0-alpha.3`. DSH Desktop applies the bundle from the Plugins page and does not need a DSH restart.
 
 3. **Restart DSH (DSH Web and DSH TUI only).** If you installed from the DSH Desktop Plugins page, skip this step.
 
@@ -91,7 +93,7 @@ Copy this prompt into an agent that can run commands:
     ), disable it; do not uninstall the user's other addons and
     do not ask them to.
     Then install the DSH × Blender plugin from npm for my DSH profile:
-    dsh plugin --profile <profile> add dsh-blender-plugin@3.1.0-alpha.2
+    dsh plugin --profile <profile> add dsh-blender-plugin@3.1.0-alpha.3
     Read docs/AI-安装提示词.md first, follow it exactly,
     and finish with the acceptance check: doctor must return kind=ok for the
     GUI route, or a blender_run headless submit + wait must return outputs for the headless-only route.
@@ -206,9 +208,11 @@ On Windows and Linux the Gateway can launch an isolated Blender GUI for the agen
 
 ## Modeling workflow (experimental, opt-in)
 
-The new modeling workflow (`blender-modeling` preset with the native knowledge catalog, task ledger and read-only progress view, minimal kernel and Geometry Nodes actions, and evaluation evidence) is **off by default** and **not yet the recommended entry** (the 9.11 switch has not run). An operator enables it per target with the process environment variable `DSH_BLENDER_MODELING_ROLLOUT`; DSH Web and DSH Desktop decide independently per profile, and `version` must be exactly `0.4.0-alpha.2` — `0.4.0-alpha.1`, invalid JSON, unknown slices or a plan written for the other target fail closed to the legacy path. There is no UI or model switch.
+The `blender-modeling` preset, native knowledge catalog, task ledger, read-only progress view, modeling kernel and evaluation workflow remain **off by default**. The 9.11 change to the recommended entry is pending. Check the DSH version separately for Web and Desktop. On `0.4.0-alpha.2`, set `modelingTrialVersion` to that exact value in the chosen profile's plugin configuration. Restart the host and create a session with the new preset. An explicit `DSH_BLENDER_MODELING_ROLLOUT` environment value takes priority, even when empty or invalid. Clear both settings to opt out. Agents cannot turn the trial on.
 
-- **Install and start:** install as above (DSH Web: `dsh plugin --profile <profile> add dsh-blender-plugin@3.1.0-alpha.2` then restart; DSH Desktop: install the bundle from the Plugins page, no restart), reload the plugin, then create a **new** session and choose the `blender-modeling` preset (requires slice `2.1`; the knowledge catalog and short router use `2.2`/`2.3`, optional preload `2.8` may be unavailable and active reading still works, soft guidance `2.9`). Ledger actions and the read-only view are Host-local and need no Blender connection; kernel and Geometry Nodes actions need a ready GUI session with `doctor` kind `ok`.
+Run `blender_session(action="help")` offline. `WORKFLOW` reports the configured target, registered skill entry, active preset when known and available actions. Confirm which skill the agent actually loaded. For a new background project, `blender_run(action="help")` lists the active `modeling_batch` subset. Use `wait` for the terminal summary and `collect` for omitted details. Check the original `scope_lock` and verify the final files before claiming completion.
+
+- **Install and start:** install as above (DSH Web: `dsh plugin --profile <profile> add dsh-blender-plugin@3.1.0-alpha.3` then restart; DSH Desktop: install the bundle from the Plugins page, no restart), reload the plugin, then create a **new** session and choose the `blender-modeling` preset (requires slice `2.1`; the knowledge catalog and short router use `2.2`/`2.3`, optional preload `2.8` may be unavailable and active reading still works, soft guidance `2.9`). Ledger actions and the read-only view are Host-local and need no Blender connection; kernel and Geometry Nodes actions need a ready GUI session with `doctor` kind `ok`.
 - **Parameter shapes and recovery:** every modeling action is a `blender_op` op with a closed top-level `modeling` object: task tree `modeling_task_*` (`modeling_task_create` takes `requirements {goal, constraints, delivery, acceptance, parameters, budgets}`), kernel `modeling_observe` / `modeling_bevel_*` / `modeling_boolean_add`, Geometry Nodes `modeling_gn_*` (shared-tree writes need explicit `shared: true`), and read-only evaluation `modeling_evaluate` whose evidence is recorded with `modeling_task_evidence` before `modeling_task_complete`. Failures return `failure {code, scene_changed, recovery}`. Stop writing on `needs_recovery` and inspect the scene. For stale evidence, reopen with `modeling_task_reopen`, re-evaluate and complete with the current `acceptance_version`. Numeric budgets are overridable `planned` values unless marked `hard`; screenshots are soft norms that neither block nor create a pass.
 - **Discover actions** with `blender_op` using `op=catalog` and `args={"family":"modeling"}`. A fully enabled installation offers 62 actions (8 H + 48 P + 6 C). These cover eight host tasks, 48 scene operations and six calculations without a Blender session. The 8.3 slice includes `modeling_box_create`. For an adjustable result use `modeling_effect_add` with `keep_live`. Baking requires `bake`. Scene actions take `session_id`. The five protected plans in 8.8 keep `args` and require an exclusive session even for previews. Use `cleanup:false` for `blockout_batch`.
 - **Current evidence and limits.** Earlier controlled Web and Desktop sessions ran 45 Geometry Nodes operations, one setup script and 19 ledger events per target without model inference. The assessment was `degraded` and delivery remained `blocked`. Visible Desktop acceptance still requires sign-in on the clean profile. The new actions remain opt-in and the legacy operators are retained. DNN work is tracked separately.

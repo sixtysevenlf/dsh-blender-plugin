@@ -2,6 +2,12 @@
 
 [第 2 组](../../openspec/changes/rebuild-agent-modeling-workflow/tasks.md)从策略开始。[版本 1 的矩阵](../../src/modeling/rollout.ts)逐项记录任务号、旧路径、候选行为、Web 与 Desktop 的目标版本。两个目标的 `targets` 保留 `0.4.0-alpha.1` 基线。`versions` 按任务和目标分别列出可试用版本。2.1、2.2、2.3、2.8、2.9、算子面的 4.1、4.2、3.6、3.7，以及只读视图与 SDK 用户侧的 3.8、3.9、3.10、4.9、4.10、6.7 另接受精确的 `0.4.0-alpha.2`，3.1 至 3.5、3.11 至 3.14 等内部切片与未实现的后续切片没有随同扩展版本。版本必须精确匹配，混入其它版本的切片会拒绝该端整份计划。另一目标独立生效。宿主试验与限制见[早期探针](early-host-probes.md)。矩阵行表示预留的选择位置。是否已接入、是否被真实宿主验证由各片测试和实测记录说明。登记本身不会安装预设、执行新动作或改变推荐顺序。
 
+## 当前端的完整试用
+
+先从宿主自身核实版本。仅当运行的是 DSH `0.4.0-alpha.2` 时，才在该端的插件设置中将 `modelingTrialVersion` 填为 `0.4.0-alpha.2`。留空为关闭。重新启动该端，在新会话中选择「Blender 建模」。该设置选取本端此版本支持的试用项，不写进程环境或另一端配置，也不为旧会话切换预设。
+
+用 `blender_session(action="help")` 查看 `WORKFLOW`。`source=settings` 表示使用插件设置，`source=environment` 表示显式环境计划优先，`source=default` 表示两者都未配置。环境变量存在时，即使值为空或不合法也不会回退到插件设置。`target` 仅表示声明的版本。按本端列出的动作数与提示排查缺件，另行确认实际技能正文、所选预设和场景连接。
+
 ## 如何在隔离测试进程中选择
 
 启动前给 **本次进程** 的 `DSH_BLENDER_MODELING_ROLLOUT` 传 JSON。下例只让 Web 选择预设、目录与短入口，Desktop 维持原路径。`version` 是操作者核实后填写的目标版本，不是自动识别或对宿主版本的证明。目标取自宿主的 profile，不能用环境声明替换实际 profile。未识别的目标保留原路径。
@@ -41,7 +47,7 @@
 
 1. 在对应切片的范围内先提交失败回归。让实际入口只依赖 `modelingSelectors(profile)`、`operatorSelectors(profile)` 或 `workflowSelectors(profile)` 返回的命名选择器，传入两个惰性回调。旧路径不得提前创建候选资源。工具层、Web 层和插件入口不能保存、读取或判断开关。ESLint 对这些位置执行同一规则。
 2. 在 Web 与 Desktop 的各自测试中覆盖缺省、显式开启、清空和错误版本。`inspect` 供策略诊断使用，未知目标、未知切片、版本不符或错误格式返回带 `code` 的拒绝。候选已执行后发生异常时不能重放旧写入。每次选择都重新读取环境。注册在启动时完成的预设和 provider 需要重载对应插件或启用全新隔离进程，不对既有会话强行换装。
-3. 回退时删除该端 `enable` 中的显式开关条目（例如 `3.8`、`3.9`、`3.10`、`4.9`、`4.10` 或 `6.7`），或移除本次 `DSH_BLENDER_MODELING_ROLLOUT` 环境设置。保留账本、工程、证据和未知的后续 schema 字段。若需回到包含旧实现的构建，连同匹配版本的声明与生成物回退。运行时不重新发布已退役的旧名。
+3. 回退时删除该端 `enable` 中的显式开关条目（例如 `3.8`、`3.9`、`3.10`、`4.9`、`4.10` 或 `6.7`），或同时清空 `modelingTrialVersion`、移除本次 `DSH_BLENDER_MODELING_ROLLOUT` 并重启。只移除环境变量会恢复插件设置。保留账本、工程、证据和未知的后续 schema 字段。若需回到包含旧实现的构建，连同匹配版本的声明与生成物回退。运行时不重新发布已退役的旧名。
 4. 只有 9.3 的批准门版本和哈希可核实、9.6 两端分别通过、7.3 联合探针、9.7 校准和迁移审计均通过后，才在 9.11 清除开关并验证常开路径。任一端失败或证据不足时保持显式选择。保留综合预设与合法 Python 通道。
 
 The two targets opt in independently. An entry in the matrix is not an installation or acceptance record. Removing a selection preserves project data and never replays a failed write.

@@ -43,6 +43,17 @@ type Baseline = {
   aggregateSha256: string
   method: string
 }
+type SignatureChange = { full_name: string; oldSignature: string; newSignature: string }
+type SignatureBaseline = {
+  opsFile: string
+  fileCount: number
+  aggregateSha256: string
+  internalSha256: string
+  oldOpsSha256: string
+  newOpsSha256: string
+  method: string
+  changes: SignatureChange[]
+}
 type Fixture = {
   source: { sha256: string; tool: string; counts: Record<string, number> }
   baseline: Baseline & { sourceCommit: string; catalogAdditions: CatalogAddition[] }
@@ -54,6 +65,7 @@ type Fixture = {
     aggregateSha256: string
     internalSha256: string
   }
+  signatureBaseline: SignatureBaseline
   previousBaseline: Baseline
   assetBaseline: Baseline & { catalogAdditions: CatalogAddition[]; internalSha256: string }
   internalDomains: {
@@ -274,6 +286,65 @@ function checkActBaselines(files: File[], key: 'internalSha256' | 'aggregateSha2
     row.file === bootPath ? { file: bootPath, content: original } : row,
   )
   eq(aggregateSha(oldFiles), fixture.assetBaseline[key], 'all historical projections')
+}
+function restoreSignedOps(files: File[]): File[] {
+  const signed = fixture.signatureBaseline
+  expect(signed, 'missing signature baseline').toBeDefined()
+  eq(files.length, signed.fileCount, 'signed file count')
+  eq(files.map((entry) => entry.file).sort(), [...generatedFiles].sort(), 'signed generated files')
+  const ops = files.filter((entry) => entry.file === signed.opsFile)
+  eq(ops.length, 1, 'unique signed ops projection')
+  const raw = ops[0].content
+  eq(sha256(raw), signed.newOpsSha256, 'new ops digest')
+  expect(raw.endsWith('\n'), 'new ops trailing newline').toBe(true)
+  expect(raw.includes('\r'), 'new ops LF newlines').toBe(false)
+  const currentDoc = obj(JSON.parse(raw), 'current ops')
+  const currentRows = arr(currentDoc.ops, 'current ops rows').map((row) =>
+    obj(row, 'current ops row'),
+  )
+  eq(raw, JSON.stringify(currentDoc, null, 2) + '\n', 'new ops canonical JSON')
+  const historicalDoc = obj(JSON.parse(raw), 'historical ops')
+  const historicalRows = arr(historicalDoc.ops, 'historical ops rows').map((row) =>
+    obj(row, 'historical ops row'),
+  )
+  eq(historicalRows.length, currentRows.length, 'ops row count')
+  const declared = signed.changes.map((change) => change.full_name)
+  eq(new Set(declared).size, declared.length, 'declared signature names are unique')
+  for (const change of signed.changes) {
+    expect(change.newSignature, change.full_name + ' extension').not.toBe(change.oldSignature)
+    const matches = currentRows.filter((row) => row.full_name === change.full_name)
+    eq(matches.length, 1, 'unique ops row ' + change.full_name)
+    const index = currentRows.indexOf(matches[0])
+    const row = matches[0]
+    const historicalRow = historicalRows[index]
+    eq(Object.keys(historicalRow), Object.keys(row), change.full_name + ' keys')
+    for (const [field, value] of Object.entries(row))
+      if (field !== 'signature')
+        eq(historicalRow[field], value, change.full_name + '.' + field + ' untouched')
+    eq(row.signature, change.newSignature, change.full_name + ' new signature')
+    historicalRow.signature = change.oldSignature
+    eq(historicalRow.signature, change.oldSignature, change.full_name + ' old signature')
+  }
+  const changed = currentRows
+    .map((row, index) =>
+      JSON.stringify(row) === JSON.stringify(historicalRows[index]) ? '' : String(row.full_name),
+    )
+    .filter(Boolean)
+    .sort()
+  eq(changed, [...declared].sort(), 'exact changed ops rows')
+  const historicalRaw = JSON.stringify(historicalDoc, null, 2) + '\n'
+  expect(historicalRaw.endsWith('\n'), 'historical ops trailing newline').toBe(true)
+  expect(historicalRaw.includes('\r'), 'historical ops LF newlines').toBe(false)
+  eq(sha256(historicalRaw), signed.oldOpsSha256, 'historical ops digest')
+  return files.map((entry) =>
+    entry.file === signed.opsFile ? { file: signed.opsFile, content: historicalRaw } : entry,
+  )
+}
+function checkSignedActBaseline(files: File[], key: 'internalSha256' | 'aggregateSha256'): File[] {
+  const signed = fixture.signatureBaseline
+  expect(signed, 'missing signature baseline').toBeDefined()
+  eq(aggregateSha(files), signed[key], 'new ' + key)
+  return restoreSignedOps(files)
 }
 function sdkSchema(value: unknown, atLabel: string): JsonSchemaNode {
   const schema = obj(value, atLabel)
@@ -619,7 +690,8 @@ describe('modeling contract generation', () => {
     const internal = fixture.internalDomains
     eq(renderedEmpty.length, fixture.baseline.fileCount)
     eq(renderedEmpty.length, internal.baseline.fileCount)
-    checkActBaselines(renderedEmpty, 'internalSha256')
+    const historicalEmpty = checkSignedActBaseline(renderedEmpty, 'internalSha256')
+    checkActBaselines(historicalEmpty, 'internalSha256')
     expect(fixture.assetBaseline.internalSha256).not.toBe(fixture.assetBaseline.aggregateSha256)
     expect(internal.baseline.aggregateSha256).not.toBe(fixture.baseline.aggregateSha256)
     eq(snapshotGenerated(), before)
@@ -746,14 +818,16 @@ describe('modeling contract generation', () => {
     }
     eq(renderedReverted.length, fixture.baseline.fileCount)
     eq(renderedReverted.length, fixture.assetBaseline.fileCount)
-    checkActBaselines(renderedReverted, 'aggregateSha256')
+    const historicalReverted = checkSignedActBaseline(renderedReverted, 'aggregateSha256')
+    checkActBaselines(historicalReverted, 'aggregateSha256')
 
     const render = await loadRender()
     const empty = structuredClone(realSource)
     empty.actions = []
     const renderedNew = await render(isolatedRoot, JSON.stringify(empty, null, 2))
     eq(renderedNew.length, internal.baseline.fileCount)
-    checkActBaselines(renderedNew, 'internalSha256')
+    const historicalNew = checkSignedActBaseline(renderedNew, 'internalSha256')
+    checkActBaselines(historicalNew, 'internalSha256')
 
     const oldMap = filesMap(renderedReverted)
     const newMap = filesMap(renderedNew)
@@ -950,6 +1024,30 @@ describe('modeling contract generation', () => {
       eq(snapshotGenerated(), before)
     },
   )
+
+  it('pins the refreshed generated signatures and restores the historical ops bytes by reversing only the five extensions', async () => {
+    const signed = fixture.signatureBaseline
+    expect(signed, 'missing signature baseline').toBeDefined()
+    eq(signed.opsFile, PY_OPS)
+    eq(signed.fileCount, fixture.baseline.fileCount)
+    eq(signed.method, fixture.baseline.method)
+    eq(signed.internalSha256, 'cd439fc4c730f05f84c97d0a2e426ec36f147e58f40d95b7c41a7d55efb7c2bc')
+    eq(signed.aggregateSha256, 'b2f03bf3053d993eefb58bfcb06a6518ed64eb8e36b0b7d94f29be28cd85ce3b')
+    eq(signed.oldOpsSha256, '9da3eba1b242285be26e0d8d45b224328173a553804f445ce94829aa0883046c')
+    eq(signed.newOpsSha256, '5a740affe035dbc8ae1a1031532c5577ebe45450a5aeed96ce47ce1916c76252')
+    eq(
+      signed.changes.map((change) => change.full_name).sort(),
+      ['deliver_verify', 'gate_deliver', 'gate_plan', 'gate_run', 'visualreport_report'],
+      'exact five signature extensions',
+    )
+    const result = await loadReal()
+    const restored = restoreSignedOps(result.files)
+    eq(restored.length, fixture.baseline.fileCount)
+    eq(restored.map((entry) => entry.file).sort(), [...generatedFiles].sort())
+    const ops = restored.filter((entry) => entry.file === PY_OPS)
+    eq(ops.length, 1, 'unique restored ops projection')
+    eq(sha256(ops[0].content), signed.oldOpsSha256, 'restored ops digest')
+  })
 
   it('pins the dev baseline and aligns the Vision, Tripo and Modeling public contracts', async () => {
     const baseline = fixture.baseline

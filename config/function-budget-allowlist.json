@@ -922,15 +922,6 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "runtime/execution/headless/script.ts",
-      "name": "buildHeadlessScript",
-      "lines": 83,
-      "classification": "formatting",
-      "reason": "Python script assembly: ordered prelude/body/completion sections where order is the contract.",
-      "owner": "host",
-      "reviewBy": "2027-06-30"
-    },
-    {
       "file": "runtime/execution/ledger/recover.ts",
       "name": "recoverFromDisk",
       "lines": 103,
@@ -1414,15 +1405,6 @@
       "classification": "orchestration",
       "reason": "Job terminal result/promote/complete orchestration across store and render cache.",
       "owner": "runtime",
-      "reviewBy": "2027-06-30"
-    },
-    {
-      "file": "runtime/execution/headless/receipt.ts",
-      "name": "buildHeadlessReceipt",
-      "lines": 82,
-      "classification": "formatting",
-      "reason": "Receipt formatter: field order is the public headless receipt contract.",
-      "owner": "host",
       "reviewBy": "2027-06-30"
     },
     {

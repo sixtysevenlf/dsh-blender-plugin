@@ -4,6 +4,7 @@
 from . import common as _common_mod
 globals().update({_k: _v for _k, _v in vars(_common_mod).items() if not _k.startswith('__')})
 from .export import deliver_export
+from .consistency import _dv_resolve_declared, _dv_within, _deliver_verify_consistency, _dv_finalize_verify
 
 # ---------------------------------------------------------------- 读回自检
 
@@ -11,11 +12,14 @@ def _dv_scan_obj(path):
     """读回 OBJ 自己数：f（三角面）/ g / usemtl 行数与唯一材质名 / v / vn + **从 v 行重算 bbox**。"""
     n_f = n_g = n_u = n_v = n_vn = 0
     u_names = set()
+    libraries = set()
     lo = [1e30, 1e30, 1e30]
     hi = [-1e30, -1e30, -1e30]
     with open(path, "r", encoding="utf-8", errors="replace") as fh:
         for line in fh:
-            if line.startswith("f "):
+            if line.lstrip().split(maxsplit=1)[:1] == ["mtllib"]:
+                libraries.add(line.lstrip()[6:].strip())
+            elif line.startswith("f "):
                 n_f += 1
             elif line.startswith("g "):
                 n_g += 1
@@ -37,7 +41,7 @@ def _dv_scan_obj(path):
             elif line.startswith("vn "):
                 n_vn += 1
     out = {"triangles": n_f, "groups": n_g, "usemtl": n_u, "usemtl_unique": len(u_names),
-           "vertices": n_v, "normals": n_vn}
+           "vertices": n_v, "normals": n_vn, "mtllib": sorted(libraries)}
     if n_v:
         out["bbox_min"] = [_dv_r(x) for x in lo]
         out["bbox_max"] = [_dv_r(x) for x in hi]
@@ -116,11 +120,17 @@ def _deliver_verify_p1(_state):
         if manifest and manifest != "auto" and str(manifest) != "memory":
             man_path = _dv_win(manifest)
             if os.path.isfile(man_path):
-                try:
-                    man = json.loads(open(man_path, encoding="utf-8").read())
-                    man_src = "explicit"
-                except Exception as e:
-                    chk("manifest_loadable", False, "清单解析失败（%s）：%s" % (type(e).__name__, e), path=man_path)
+                if not _dv_within(os.path.realpath(str(d)), os.path.realpath(man_path)):
+                    chk("manifest_within_root", False, "指定的清单不在交付目录内（含链接逃逸）：%s" % man_path, path=man_path)
+                else:
+                    try:
+                        man = json.loads(open(man_path, encoding="utf-8").read())
+                        man_src = "explicit"
+                    except Exception as e:
+                        chk("manifest_loadable", False, "清单解析失败（%s）：%s" % (type(e).__name__, e), path=man_path)
+                    if man is not None and not isinstance(man, dict):
+                        chk("manifest_loadable", False, "清单必须是 JSON 对象（得到 %s）" % type(man).__name__, path=man_path)
+                        man, man_src = None, None
             else:
                 chk("manifest_exists", False, "指定的清单不存在：%s" % man_path, path=man_path)
         else:
@@ -134,20 +144,28 @@ def _deliver_verify_p1(_state):
                 prefer = os.path.join(d, stem + "_manifest.json")
                 if os.path.isfile(prefer):
                     cands = [prefer] + [c for c in cands if c != prefer]
-            if len(cands) > 1 and st and st.get("last") and st["last"].get("manifest"):
+            if not target_file and len(cands) > 1 and st and st.get("last") and st["last"].get("manifest"):
                 lm = _dv_win(st["last"]["manifest"])
                 if lm in cands:
                     cands = [lm] + [c for c in cands if c != lm]
             if cands:
                 man_path = cands[0]
-                try:
-                    man = json.loads(open(man_path, encoding="utf-8").read())
-                    man_src = "auto"
-                except Exception as e:
-                    chk("manifest_loadable", False, "清单解析失败（%s）：%s" % (type(e).__name__, e), path=man_path)
+                if not _dv_within(os.path.realpath(str(d)), os.path.realpath(man_path)):
+                    chk("manifest_within_root", False, "清单文件不在交付目录内（含链接逃逸）：%s" % man_path, path=man_path)
+                else:
+                    try:
+                        man = json.loads(open(man_path, encoding="utf-8").read())
+                        man_src = "auto"
+                    except Exception as e:
+                        chk("manifest_loadable", False, "清单解析失败（%s）：%s" % (type(e).__name__, e), path=man_path)
+                    if man is not None and not isinstance(man, dict):
+                        chk("manifest_loadable", False, "清单必须是 JSON 对象（得到 %s）" % type(man).__name__, path=man_path)
+                        man, man_src = None, None
             elif str(manifest) == "memory" and st and st.get("last"):
                 man = st["last"]
                 man_src = "memory(显式 memory 模式，比磁盘清单弱)"
+                if not isinstance(man, dict):
+                    man, man_src = None, None
         chk("manifest_available", man is not None,
             ("清单来源=%s path=%s" % (man_src, man_path)) if man is not None
             else "目录 %s 里没有 *_manifest.json（manifest=False 导出或路径给错）—— 显式传 manifest=<路径>；"
@@ -173,12 +191,12 @@ def _deliver_verify_p2(_state):
     base, dev, exists, exp_g, exp_hi, exp_lo, exp_u, ext, f, fp, got_bytes, got_md5, mt, nb, sc, want = (_state.get("base"), _state.get("dev"), _state.get("exists"), _state.get("exp_g"), _state.get("exp_hi"), _state.get("exp_lo"), _state.get("exp_u"), _state.get("ext"), _state.get("f"), _state.get("fp"), _state.get("got_bytes"), _state.get("got_md5"), _state.get("mt"), _state.get("nb"), _state.get("sc"), _state.get("want"))
     try:
         for f in flist:
-            fp = _dv_win(f.get("path") or "")
-            if not fp or not os.path.isfile(fp):
-                if target_file and os.path.basename(fp) == os.path.basename(target_file):
-                    fp = target_file
-            base = os.path.basename(str(fp))
-            exists = bool(fp) and os.path.isfile(fp)
+            if not isinstance(f, dict):
+                continue
+            res = _dv_resolve_declared(_state.get("d") or os.path.dirname(str(_state.get("man_path") or "")), f, target_file)
+            fp = res.get("path") or ""
+            base = os.path.basename(str(fp)) or str(f.get("name") or "entry")
+            exists = res.get("status") == "ok" and bool(fp) and os.path.isfile(fp)
             chk("file_exists:" + base, exists, ("存在 %s" % fp) if exists else "清单里的文件不存在: %s" % fp, path=fp)
             if not exists:
                 continue
@@ -186,7 +204,7 @@ def _deliver_verify_p2(_state):
             got_md5 = _dv_md5(fp)
             obs["files"][base] = {"bytes": got_bytes, "md5": got_md5}
             chk("file_nonempty:" + base, got_bytes > 0, "%d 字节" % got_bytes, bytes=got_bytes)
-            chk("md5_match:" + base, (not f.get("md5")) or got_md5 == f.get("md5"),
+            chk("md5_match:" + base, bool(f.get("md5")) and got_md5 == f.get("md5"),
                 "文件 md5=%s / 清单 md5=%s" % (got_md5, f.get("md5")), md5=got_md5, manifest_md5=f.get("md5"))
             if f.get("bytes") is not None:
                 chk("size_match:" + base, int(f["bytes"]) == got_bytes,
@@ -301,20 +319,36 @@ def _deliver_verify_p3(_state):
     finally:
         _state.update((k, v) for k, v in locals().items() if k != "_state")
 
-def deliver_verify(path_or_dir=None, manifest="auto"):
-    """读回产物逐项自检。返回 {ok, checks:[{name, ok, detail, ...数字}], passed, failed}。
+def deliver_verify(path_or_dir=None, manifest="auto", external_checks=None, required_files=None):
+    """读回产物逐项自检（正式入口：由插件逐文件重读，不依赖调用方自写脚本）。
 
-    检查项：清单可用 / 文件存在且有字节 / md5 与清单一致 / 三角面数与清单一致 /
-    OBJ 的 g 与 usemtl 行数（= 对象数）与清单一致；usemtl_unique 只作唯一材质数诊断，
-    旧清单（3.0.0 及更早，usemtl 为唯一材质数）按 legacy 口径兼容。
+    返回 {ok, checks:[{name, ok, detail, ...数字}], passed, failed, scope, quality,
+    authorization, uncovered, rejected, consistency, external_checks}。
+    检查项：清单完整（格式/名称/计数/非空 files/必需 role）与逐条身份/摘要/尺寸/字节 /
+    文件路径必须在交付目录内（越界拒绝）/ 应交与已交一致（含未申报的同名交付物）/
+    文件存在且非空 / md5 与清单一致（缺 md5 直接 FAIL）/ 三角面数与清单一致 /
+    OBJ 的 g 与 usemtl 行数（= 对象数）与清单一致；旧清单（usemtl 为唯一材质数）按 legacy 兼容。
     单位块带单位 / 归一化可反推（scale+center+原 bbox）。
     `manifest="auto"` → 目录里找 `<name>_manifest.json`（多个则用最近一次导出的那个）。
+    `external_checks=[{"name","status","exit_code"?,"timed_out"?,"complete"?}, ...]` → 仅作外部诊断状态输入：
+    本插件是只读复查，绝不执行任何外部进程或脚本；含 cmd/argv/command/script 或未知字段直接拒绝且不启动程序；
+    非零、缺状态、超时、不完整一律阻断；手填成功不可信（executed=false, trusted=false），外部状态永远不会使交付通过。
+    清单文件本身必须位于交付目录内（含 junction/symlink 逃逸拒绝且不读取）。
+    本接口仅做文件与清单一致性（格式层）核对：ok 不代表建模质量通过，也不签发任何交付授权。
     """
+    from .required_files import verify_required_files
+
     _state = dict(locals())
-    for _fn_ in (_deliver_verify_p1, _deliver_verify_p2, _deliver_verify_p3):
-        _r = _fn_(_state)
-        if _r is not None:
-            return _r
+    try:
+        if required_files is not None:
+            return verify_required_files(path_or_dir, required_files, manifest, external_checks)
+        for _fn_ in (_deliver_verify_p1, _deliver_verify_p2, _deliver_verify_consistency, _deliver_verify_p3):
+            _r = _fn_(_state)
+            if _r is not None:
+                return _dv_finalize_verify(_r, _state)
+    except (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError, OverflowError) as exc:
+        return _dv_finalize_verify({"ok": False, "checks": _state.get("checks", []),
+                                    "error": "文件或清单无法核对：%s" % type(exc).__name__}, _state)
 
 
 def deliver_help():
@@ -324,8 +358,12 @@ def deliver_help():
         "ops": {
             "export": "export(dir, objects=None, scope=None, name='model', fmt='obj'|'stl', normalize=True, "
                       "target_half_extent=1.0, per_part_materials=True, manifest=True, units_note=True, include_hidden=False)",
-            "verify": "verify(path_or_dir=None, manifest='auto') → 逐项 PASS/FAIL（md5 / 面数 / g 与 usemtl 行数 / 单位 / 归一化可反推）；"
-                      "manifest='auto' 只认磁盘上的 *_manifest.json，manifest='memory' 才是拿最近一次导出的内存记录（较弱）",
+            "verify": "verify(path_or_dir=None, manifest='auto', external_checks=None, required_files=None) → 逐项 PASS/FAIL（清单完整性 / 清单必须位于交付目录内 / 文件身份、md5、字节、面数、g 与 usemtl 行数 / 路径必须在交付目录内（含 junction/symlink 逃逸拒绝）/ 应交与已交 / 单位 / 归一化可反推）；"
+                      "manifest='auto' 只认磁盘上的 *_manifest.json，manifest='memory' 才是拿最近一次导出的内存记录（较弱）；"
+                      "required_files=[{path,bytes,sha256}] 可独立核对任意格式的非空文件，使用交付目录内相对路径与定稿摘要，不混用显式 manifest，只核对字节和摘要。"
+                      "external_checks=[{name?, status, exit_code?, timed_out?, complete?}] 仅是外部诊断状态输入：本插件只读复查、绝不执行任何外部进程或脚本，cmd/argv/command/script 或未知字段直接拒绝且不启动；"
+                      "非零/缺状态/超时/不完整阻断，手填成功不可信（executed=false, trusted=false），外部状态永远不会使交付通过；"
+                      "返回 scope=delivery_file_consistency、quality.assessed=false、authorization.granted=false：只核格式与清单一致，不代表建模质量，也不签发授权",
             "help": "help() → 本速查",
         },
         "typical": "K.api('export.deliver')['export']({'dir': 'D:/Blender/house', 'scope': 'House', 'name': 'house'}) "
@@ -335,7 +373,9 @@ def deliver_help():
                   "OBJ：每对象一个 g + usemtl（共享材质也每对象一行；usemtl_unique 只记唯一材质数）；"
                   "MTL 的 Kd 来自材质，取不到给确定性灰阶并在 guessed_colors 里点名",
                   "STL 不携带材质（per_part_materials 对 stl 无效）",
-                  "坐标轴：Blender 世界系 Z-up 原样写出，不做 Y-up 转换"],
+                  "坐标轴：Blender 世界系 Z-up 原样写出，不做 Y-up 转换",
+                  "交付一致性复核的正式入口是 verify（blender_op deliver_verify）：插件只读、逐文件重读，不执行任何外部进程/脚本；文件消失/替换/越界（含 junction/symlink）/未申报/清单越界/外部状态阻断都不会干净通过；"
+                  "uncovered 列明未覆盖范围，rejected 列明拒绝项；通过只代表文件与清单一致，不是建模质量判定，也不能替代 gate 或签发授权"],
     })
 
 
