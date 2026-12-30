@@ -1,6 +1,9 @@
 # DSH × Blender 直连实时插件
 
-[English](../../README.md)
+[English](../../README.md) · <a name="支持"></a>**[❤️ 在爱发电支持作者](https://afdian.com/a/sixtysevenlf)**
+
+<a name="赞助商"></a>
+![Exa logo](https://exa.imgix.net/site/brand/exa-mark-email.png) Sponsored by **Exa**, the search engine for AI. [Try Exa Search →](https://exa.ai/?utm_source=github&utm_medium=readme&utm_campaign=oss_builder_grant&utm_content=oss_d96cda460cc01f935ee2e96444311edb)
 
 DSH × Blender 把 DeepSeek Harness 接到 Blender，让 AI 能在真实 Blender 会话里建模、检查、验收和导出。默认走 GUI：先打开 Blender、连接 addon，AI 对着你正在看的场景做“看一眼 → 改一步 → 再确认”。没有 GUI 时，后台无头作业（`blender_run(kind="headless")`）仍能执行脚本并返回渲染图。
 
@@ -23,8 +26,6 @@ DSH × Blender 把 DeepSeek Harness 接到 Blender，让 AI 能在真实 Blender
 - [文档](#文档)
 - [常见问题](#常见问题)
 - [开发](#开发)
-- [赞助商](#赞助商)
-- [支持](#支持)
 - [许可](#许可)
 
 ## 功能
@@ -238,14 +239,6 @@ Windows 与 Linux 上 Gateway 可以为 agent 拉起一个隔离的 Blender GUI�
 - 测试分层、fixture 与各层命令：[`tests/README.md`](../../tests/README.md)。
 - 贡献流程：[English CONTRIBUTING](../../CONTRIBUTING.md) · [中文 CONTRIBUTING](./CONTRIBUTING.md)。
 - 随包 skill 真源：`skills/blender-modeling/`。
-
-## 赞助商
-
-![Exa logo](https://exa.imgix.net/site/brand/exa-mark-email.png) Sponsored by **Exa**, the search engine for AI. [Try Exa Search →](https://exa.ai/?utm_source=github&utm_medium=readme&utm_campaign=oss_builder_grant&utm_content=oss_d96cda460cc01f935ee2e96444311edb)
-
-## 支持
-
-如果这个项目对你有帮助，欢迎在爱发电支持开发：<https://afdian.com/a/sixtysevenlf>
 
 ## 许可
 
