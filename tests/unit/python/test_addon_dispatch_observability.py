@@ -559,6 +559,53 @@ def test_connection_settings_failure_and_degraded_log_state(configured, tmp_path
         remove()
 
 
+def test_connection_stop_is_not_reported_as_connect_failure(configured):
+    holder = {}
+
+    class _StopOnRecv:
+        def __init__(self):
+            self.calls = 0
+
+        def connect(self, timeout=5.0):
+            return self
+
+        def send_text(self, _text):
+            pass
+
+        def recv_text(self, timeout=None):
+            self.calls += 1
+            if self.calls == 1:
+                return json.dumps({"type": "handshake_ok"})
+            holder["conn"].stop()
+            raise OSError("[WinError 10038] socket closed during intentional stop")
+
+        def close(self):
+            pass
+
+    client = _StopOnRecv()
+    conn = gateway_module.GatewayConnection(
+        host="127.0.0.1",
+        port=1234,
+        instance_id="inst-d",
+        session_kind="user-gui",
+        version="2.2.0",
+        protocol=13,
+        capabilities=(),
+        settings=SimpleNamespace(apply_handshake=lambda *_args: True),
+        on_message=lambda _text, _send: None,
+        client_factory=lambda _h, _p, path=None: client,
+    )
+    holder["conn"] = conn
+    conn.running = True
+    conn._gateway_loop()
+    events = _events(configured)
+    disconnected = _by_name(events, "gateway_disconnected")
+    assert len(disconnected) == 1
+    assert disconnected[0]["reason"] == "stopped"
+    assert disconnected[0]["level"] == "info"
+    assert "traceback" not in disconnected[0]
+    assert _by_name(events, "gateway_connect_failed") == []
+
 def test_connection_port_change_callback_failure_is_logged(configured, monkeypatch):
     conn = gateway_module.GatewayConnection(
         host="127.0.0.1",
