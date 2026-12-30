@@ -36,11 +36,11 @@ EXPECTED_PACKAGE_FILES = [
     "config.py", "gateway_schema.py", "integrations/__init__.py", "integrations/hunyuan_client.py",
     "integrations/hyper3d_client.py", "integrations/polyhaven_client.py", "integrations/polyhaven_spec.py",
     "integrations/polypizza_client.py", "integrations/sketchfab_client.py", "protocol/__init__.py", "protocol/commands.py", "commands/registry.py", "dispatch/__init__.py", "generated/commands.py", "generated/settings_schema.py",
-    "failure.py", "presence_draw.py", "presence_frustum.py", "state/__init__.py", "state/pause.py", "state/presence.py", "state/scene.py", "recorders/__init__.py", "recorders/activity.py",
+    "failure.py", "log_setup.py", "presence_draw.py", "presence_frustum.py", "state/__init__.py", "state/pause.py", "state/presence.py", "state/scene.py", "recorders/__init__.py", "recorders/activity.py",
     "recorders/user_edit.py", "registration.py", "selection/__init__.py",
     "selection/caps.py", "selection/payload.py", "server.py",
     "connection/__init__.py", "connection/gateway.py", "connection/reconnect.py", "session/dispatcher.py", "ui/__init__.py", "ui/install.py", "ui/lists.py", "ui/operators.py",
-    "ui/panels/__init__.py", "ui/panels/api.py", "ui/panels/env.py",
+    "ui/panels/__init__.py", "ui/panels/api.py", "ui/panels/asset_browser.py", "ui/panels/env.py",
     "ui/panels/index.py", "ui/panels/model.py", "ui/preferences.py",
 ]
 
@@ -48,7 +48,7 @@ EXPECTED_PACKAGE_FILES = [
 def test_package_layout_is_exactly_the_two_level_split():
     actual = sorted(path.relative_to(ADDON_DIR).as_posix() for path in ADDON_DIR.rglob("*.py"))
     assert actual == sorted(EXPECTED_PACKAGE_FILES)
-    assert len(actual) == 91
+    assert len(actual) == 93
     assert not (ADDON_DIR.parent / "dsh_blender_bridge.py").exists()
 
 
@@ -92,10 +92,11 @@ def test_zip_manifest_has_package_root_and_all_python_files():
         init_source = archive.read(PACKAGE_ROOT + "/__init__.py").decode("utf-8")
         assert "bl_info" not in init_source
         assert archive.read(PACKAGE_ROOT + "/gateway_schema.py").decode("utf-8").find("ADDON_PROTOCOL_VERSION = 13") != -1
+        assert PACKAGE_ROOT + "/log_setup.py" in names
         manifest = archive.read(PACKAGE_ROOT + "/blender_manifest.toml").decode("utf-8")
         assert 'schema_version = "1.0.0"' in manifest
         assert 'id = "dsh_blender_bridge"' in manifest
-        assert 'version = "2.1.1"' in manifest
+        assert 'version = "2.2.0"' in manifest
         assert 'license = ["SPDX:GPL-3.0-or-later"]' in manifest
         assert "GNU GENERAL PUBLIC LICENSE" in archive.read(PACKAGE_ROOT + "/LICENSE").decode("utf-8")
         notice = archive.read(PACKAGE_ROOT + "/NOTICE").decode("utf-8")
@@ -127,7 +128,7 @@ def test_zip_installs_as_package_and_registers_from_any_cwd(tmp_path, monkeypatc
     package = importlib.import_module(PACKAGE_ROOT)
     try:
         assert Path(package.__file__).resolve() == package_init.resolve()
-        assert package.ADDON_VERSION == (2, 1, 1)
+        assert package.ADDON_VERSION == (2, 2, 0)
         assert not hasattr(package, "bl_info")
         assert package.ADDON_PROTOCOL_VERSION == 13
 
@@ -162,8 +163,9 @@ def test_zip_contains_the_whole_module_package_without_the_old_single_file():
     with zipfile.ZipFile(ZIP_PATH) as archive:
         names = archive.namelist()
     expected = _package_entries()
-    assert len(expected) == 94
+    assert len(expected) == 96
     assert names == expected
+    assert PACKAGE_ROOT + "/log_setup.py" in names
     assert PACKAGE_ROOT + ".py" not in names
     assert PACKAGE_ROOT + "/blender_manifest.toml" in names
     assert not any(name.endswith(".pyc") for name in names)

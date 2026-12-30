@@ -8,11 +8,18 @@ import { asRecord, text } from '../../contracts/dynamic.js'
 import type { HostContext } from '../../host/context.js'
 import { fetchFrame, fetchView } from '../../gateway-client/frame.js'
 import { dedupeNote, frameDedupe } from '../../utils/frame-cache.js'
-import { toAttachment } from '../../utils/image.js'
+import { toAttachment, type AttachmentRef } from '../../utils/image.js'
 import { toolError } from '../errors.js'
 import { publishNotice, publishView } from '../shared/session.js'
 import { vec3 } from './pose.js'
-import { appendCaptureWarning, formatViewText, pngSize, type ViewLike } from './presenter.js'
+import {
+  appendCaptureWarning,
+  formatViewText,
+  pngSize,
+  type ViewEvidenceCaptureFacts,
+  type ViewEvidenceHook,
+  type ViewLike,
+} from './presenter.js'
 import type { FramePlan } from './validate.js'
 import type { GatewayBinding } from '../../host/gateway-binding.js'
 
@@ -63,9 +70,25 @@ async function attach(
   ctx: HostContext,
   png: Uint8Array,
   name: string,
-): Promise<{ ref: unknown } | null> {
+): Promise<{ ref: AttachmentRef } | null> {
   const img = await toAttachment(ctx, png, name)
   return img.ref ? { ref: img.ref } : null
+}
+
+async function appendEvidence(
+  out: Record<string, unknown>,
+  evidence: ViewEvidenceHook | undefined,
+  facts: ViewEvidenceCaptureFacts,
+): Promise<void> {
+  if (!evidence) return
+  try {
+    const line = await evidence(facts)
+    if (typeof line === 'string' && line) {
+      out.text = text(out.text) + String.fromCharCode(10) + line
+    }
+  } catch {
+    /* evidence is additive; a successful capture must still return its frame */
+  }
 }
 
 /** 相机视角：当前帧 evaluated 相机；PANO 明确指向 blender_run。 */
@@ -76,6 +99,7 @@ export async function captureCamera(
   maxSize: unknown,
   sessionId?: string,
   instanceId = '',
+  evidence?: ViewEvidenceHook,
 ): Promise<unknown> {
   let fv
   try {
@@ -110,9 +134,13 @@ export async function captureCamera(
   let t = formatViewText('camera', dims, fv as unknown as ViewLike, {})
   if (dedupe.dup) t += dedupeNote(dedupe.repeats)
   const out: Record<string, unknown> = { text: appendCaptureWarning(t, mt.warning) }
+  let attachment: AttachmentRef | null = null
   if (!dedupe.dup) {
     const img = await attach(ctx, fv.png, 'see-camera-' + String(Date.now()) + '.png')
-    if (img) out.image = img.ref
+    if (img) {
+      out.image = img.ref
+      attachment = img.ref
+    }
   }
   if (sessionId)
     await publishView(
@@ -123,6 +151,16 @@ export async function captureCamera(
         frame: mt.frame,
       }),
     )
+  await appendEvidence(out, evidence, {
+    viewpoint: 'camera',
+    full: false,
+    png: fv.png,
+    meta: mt,
+    dedupe,
+    attachment,
+    sessionId,
+    instanceId,
+  })
   return out
 }
 
@@ -133,6 +171,7 @@ export async function captureFull(
   plan: FramePlan,
   sessionId?: string,
   instanceId = '',
+  evidence?: ViewEvidenceHook,
 ): Promise<unknown> {
   // No area means the whole window (screen.screenshot); an explicit area keeps
   // the single-editor grab for callers that asked for one.
@@ -165,11 +204,25 @@ export async function captureFull(
     '要可信画面请用 viewpoint=custom 或 camera。'
   if (dedupe.dup) t += dedupeNote(dedupe.repeats)
   const out: Record<string, unknown> = { text: t }
+  let attachment: AttachmentRef | null = null
   if (!dedupe.dup) {
     const img = await attach(ctx, fr.png, 'see-full-' + String(Date.now()) + '.png')
-    if (img) out.image = img.ref
+    if (img) {
+      out.image = img.ref
+      attachment = img.ref
+    }
   }
   if (sessionId) await publishNotice(binding, sessionId, 'SEE full · 整窗口截图，未记录观察位姿')
+  await appendEvidence(out, evidence, {
+    viewpoint: 'viewport',
+    full: true,
+    png: fr.png,
+    meta: {},
+    dedupe,
+    attachment,
+    sessionId,
+    instanceId,
+  })
   return out
 }
 
@@ -213,6 +266,7 @@ export async function captureView(
   plan: FramePlan,
   sessionId?: string,
   instanceId = '',
+  evidence?: ViewEvidenceHook,
 ): Promise<unknown> {
   const spec = viewSpec(plan)
   let fv
@@ -240,14 +294,28 @@ export async function captureView(
   if (dedupe.dup) t += dedupeNote(dedupe.repeats)
   t = appendCaptureWarning(t, mt.warning)
   const out: Record<string, unknown> = { text: t }
+  let attachment: AttachmentRef | null = null
   if (!dedupe.dup) {
     const img = await attach(
       ctx,
       fv.png,
       'see-' + plan.viewpoint + '-' + String(Date.now()) + '.png',
     )
-    if (img) out.image = img.ref
+    if (img) {
+      out.image = img.ref
+      attachment = img.ref
+    }
   }
   if (sessionId) await publishPlanView(binding, sessionId, plan, mt)
+  await appendEvidence(out, evidence, {
+    viewpoint: plan.viewpoint,
+    full: false,
+    png: fv.png,
+    meta: mt,
+    dedupe,
+    attachment,
+    sessionId,
+    instanceId,
+  })
   return out
 }

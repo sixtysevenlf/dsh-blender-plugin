@@ -256,6 +256,70 @@
       "reason": "Jobs service barrel exposes model/store/queue/cache/surface as one domain import path; the files keep the implementation and tests target them directly.",
       "owner": "runtime",
       "reviewBy": "2027-06-30"
+    },
+    {
+      "id": "EXC-FILE-BUDGET-ASSET-SELECTION",
+      "kind": "file-budget",
+      "path": "blender/addon/dsh_blender_bridge/commands/selection.py",
+      "reason": "Selection payload builders (objects/collections/assets) and the shared asset path/source classifier keep one POST/no-partial-send contract in one module; the dual-path AssetRepresentation fix (full_library_path vs asset URI, current_file priority, Essentials/online rejection) added 10 lines to an already 598-line module without changing the 600-line architecture threshold elsewhere.",
+      "owner": "asset-library",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "id": "EXC-FILE-BUDGET-OBS-GATEWAY-CLIENT",
+      "kind": "file-budget",
+      "path": "src/gateway-client/index.ts",
+      "reason": "Offline/local observability and gateway client call framing keep request correlation, RPC diagnostics and backend failure handling in one client module to preserve wire contract and timeouts.",
+      "owner": "host",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "id": "EXC-FILE-BUDGET-OBS-SUPERVISOR",
+      "kind": "file-budget",
+      "path": "src/supervisor.ts",
+      "reason": "Local observability bootstrap and backend lifecycle supervision keep logging setup, shutdown and restart reconciliation in one host supervisor state machine.",
+      "owner": "host",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "id": "EXC-FILE-BUDGET-OBS-RUNTIME-APP",
+      "kind": "file-budget",
+      "path": "runtime/app.ts",
+      "reason": "App composition root wires logging, metrics, trusted health, monitor lifecycle, HTTP routes and queue binding in one stateful orchestration boundary.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "id": "EXC-FILE-BUDGET-OBS-HEALTH-COLLECTORS",
+      "kind": "file-budget",
+      "path": "runtime/core/observability/collectors.ts",
+      "reason": "Trusted health collectors keep fixed issue codes, policy thresholds and per-domain evidence checks in one read-only collector module.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "id": "EXC-FILE-BUDGET-OBS-ADDON-WS",
+      "kind": "file-budget",
+      "path": "runtime/transport/addon-ws.ts",
+      "reason": "Addon control channel keeps handshake, pending request broker, log_state and disconnect lifecycle in one protocol state machine.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "id": "EXC-FILE-BUDGET-OBS-ADDON-LOG-SETUP",
+      "kind": "file-budget",
+      "path": "blender/addon/dsh_blender_bridge/log_setup.py",
+      "reason": "Addon stdlib JSONL logging keeps per-process lock/rotation, redaction bounds, log_state and stderr degradation in one standalone logging module.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "id": "EXC-SINGLE-LINE-REEXPORT-DIAGNOSTICS-BARREL",
+      "kind": "single-line-reexport",
+      "path": "runtime/diagnostics/index.ts",
+      "reason": "Diagnostics CLI aggregation barrel re-exports policy/sources/events/summary/trace/collect/config/format/cli from one stable module path so CLI and tests do not duplicate the public surface; no logic lives in the barrel.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
     }
   ]
 }

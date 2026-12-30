@@ -584,7 +584,7 @@ export const ROWS = [
     runsOn: ['ubuntu'],
     network: false,
     timeoutMs: 900000,
-    requires: [],
+    requires: ['venv'],
     needs: ['build'],
     writes: ['coverage/'],
   },

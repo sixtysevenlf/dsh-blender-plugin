@@ -10,6 +10,8 @@ import { createTxnApi } from '../../execution/txn.js'
 import { createPresetApi } from '../../execution/preset.js'
 import { createEngineApi } from '../engine-api/index.js'
 import { createPlanCallInner } from '../dispatcher/index.js'
+import { localAssetOp } from '../plan/asset/index.js'
+import { homePath } from '../../home.js'
 import { createPlanDispatch } from '../plan-dispatch.js'
 import { createHeadlessRun } from '../../execution/headless/index.js'
 import type { EngineSurface } from './index.js'
@@ -50,12 +52,29 @@ export function assembleEngine(ctx: EngineContext): {
     perfCall: async () => ({}),
     vision,
   })
+  let headlessRun: ((opts: Record<string, unknown>) => Promise<Record<string, unknown>>) | null =
+    null
+  const assetOp = (op: string, payload?: unknown) =>
+    localAssetOp(op, payload, {
+      runHeadless: (opts) => {
+        if (!headlessRun) {
+          return Promise.reject(
+            Object.assign(new Error('headless runner is not ready'), {
+              code: 'headless_not_ready',
+            }),
+          )
+        }
+        return headlessRun(opts)
+      },
+      dshRoot: runtime.paths.toBlenderPath(homePath('assets')),
+    })
   const planDispatch = createPlanDispatch({
     ...shared,
     ...loopApi,
     loopStatus: loopApi.loopStatus as (limit: number) => Promise<Record<string, unknown> | null>,
     planCallInner: dispatchApi.planCallInner,
     visionOp,
+    assetOp,
   })
   const perfCall = planDispatch.perfCall
   const engineApi = createEngineApi({ ...shared, perfCall, vision })
@@ -64,6 +83,9 @@ export function assembleEngine(ctx: EngineContext): {
     ...engineApi,
     metrics: ctx.metrics,
   })
+  headlessRun = headlessApi.headless as (
+    opts: Record<string, unknown>,
+  ) => Promise<Record<string, unknown>>
   const surface: EngineSurface = {
     ...engineApi,
     addon,

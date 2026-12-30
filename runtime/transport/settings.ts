@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url'
 import type { RuntimeEnv } from '../app-context.js'
 import type { EnvSettings } from '../paths/create.js'
 import { resolvePkgRoot, resolvePyRoot } from '../config/defaults.js'
+import { homePath } from '../home.js'
 import {
   captureDefaults,
   diagnosticsDefaults,
@@ -46,6 +47,8 @@ export interface RuntimeSettings {
 
 export interface SettingsPayload {
   runtime: RuntimeSettings
+  /** 资产库根（profile 私有 home 下的 assets）；由 host 映射为 Blender 侧路径。 */
+  assets: { root: string }
   /** 路径事实：add-on 应用后写进会话记录，Blender 侧 `K.paths` 读它。 */
   env?: EnvSettings
   /** 探针节奏与回执分段耗时（连接线程应用）。 */
@@ -228,6 +231,7 @@ export function buildSettings(runtime: RuntimeEnv): SettingsBuild {
       versions: built.versions,
       manifest_ms: built.manifest_ms,
     },
+    assets: { root: runtime.paths.toBlenderPath(homePath('assets')) },
     env: runtime.paths.ENV_SETTINGS,
     engine: { default: engineDefault(runtime.config) },
     capture: compactCapture(captureDefaults(runtime.config)),
@@ -351,7 +355,7 @@ export type SettingsValidation =
     }
 
 const SETTINGS_FIX =
-  '升级 Blender 中的 DSH Blender Bridge 扩展到 2.1.1（protocol 13），或在 contracts/source/protocol.json 修正 settings.schema 后重新生成。'
+  '升级 Blender 中的 DSH Blender Bridge 扩展到 2.2.0（protocol 13），或在 contracts/source/protocol.json 修正 settings.schema 后重新生成。'
 
 /** Validate an outgoing payload (and a handshake that claims to be one). */
 export function validateSettings(value: unknown): SettingsValidation {

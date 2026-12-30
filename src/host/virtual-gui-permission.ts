@@ -14,6 +14,9 @@ import { handleVirtualGuiPanel, resetVirtualGuiInstall } from './virtual-gui-pan
 import { handleDnnRpc } from '../features/dnn/config.js'
 import { handleWebGatewayRpc } from './web-gateway-rpc.js'
 import type { GatewayBinding } from './gateway-binding.js'
+import { handleUiDiagnosticsEvent, withHostRpcDiagnostics } from './ui-diagnostics.js'
+import { logRpcRegistrationFailure } from '#shared/observability/rpc.js'
+import type { EventLogger } from '#shared/observability/types.js'
 
 export type VirtualGuiPermissionSource = 'config' | 'runtime'
 
@@ -118,14 +121,21 @@ function connectionOf(ctx: unknown): ConnectionService | null {
   return service as unknown as ConnectionService
 }
 
+export interface VirtualGuiRpcOptions {
+  logger?: EventLogger
+  now?: () => number
+  nextRequestId?: () => string
+}
+
 /** Exported for unit tests; the returned handler is the owner-only RPC surface. */
-export function dispatchVirtualGuiRpc(binding: GatewayBinding) {
+export function dispatchVirtualGuiRpc(binding: GatewayBinding, options: VirtualGuiRpcOptions = {}) {
   return async (
     endpoint: string,
     payload: unknown,
     signal?: unknown,
     peer?: unknown,
   ): Promise<unknown> => {
+    if (endpoint === 'ui-event') return handleUiDiagnosticsEvent(payload, peer, options)
     if (endpoint === 'virtual-gui')
       return handleVirtualGuiPanel(payload, peer, binding, virtualGuiPermissionView())
     // DNN 配置端点（apply/status/cancel-pending/rollback/download/probe）：
@@ -137,19 +147,60 @@ export function dispatchVirtualGuiRpc(binding: GatewayBinding) {
   }
 }
 
-/** 把权限/安装端点挂到 DSH 的认证 RPC 通道；没有 connection 服务时静默跳过。 */
-export function registerVirtualGuiPermissionRpc(ctx: HostContext, binding: GatewayBinding): void {
-  if (typeof ctx.inject !== 'function') return
-  ctx.inject(['connection'], (scope: HostContext) => {
-    const connection = connectionOf(scope)
-    if (!connection) return
-    try {
-      connection.rpc.handle('/dsh-blender', dispatchVirtualGuiRpc(binding))
-    } catch (error) {
-      ctx.logger?.warn?.(
-        '[dsh-blender] virtual-gui permission RPC unavailable: ' +
-          text(error instanceof Error ? error.message : error),
-      )
-    }
-  })
+/** 把权限/安装端点挂到 DSH 的认证 RPC 通道；没有 connection 服务时记录并跳过。 */
+export function registerVirtualGuiPermissionRpc(
+  ctx: HostContext,
+  binding: GatewayBinding,
+  options: VirtualGuiRpcOptions = {},
+): void {
+  const channel = '/dsh-blender'
+  if (typeof ctx.inject !== 'function') {
+    logRpcRegistrationFailure({
+      logger: options.logger,
+      channel,
+      stage: 'unavailable',
+      errorName: 'Error',
+      message: 'DSH connection inject service unavailable',
+    })
+    return
+  }
+  const handler = withHostRpcDiagnostics(dispatchVirtualGuiRpc(binding, options), {
+    logger: options.logger,
+    now: options.now,
+    nextRequestId: options.nextRequestId,
+  }) as (endpoint: string, payload: unknown, signal?: unknown, peer?: unknown) => Promise<unknown>
+  // DSH 0.4 HostConnectionService registers the route via owner.effect and
+  // requires webServer on that effect; wait for both services so startup order
+  // cannot drop the route before the HTTP server service exists.
+  try {
+    ctx.inject(['connection', 'webServer'], (scope: HostContext) => {
+      const connection = connectionOf(scope)
+      if (!connection) {
+        logRpcRegistrationFailure({
+          logger: options.logger,
+          channel,
+          stage: 'unavailable',
+          errorName: 'Error',
+          message: 'DSH connection RPC service unavailable',
+        })
+        return
+      }
+      try {
+        connection.rpc.handle(channel, handler)
+      } catch (error) {
+        logRpcRegistrationFailure({
+          logger: options.logger,
+          channel,
+          stage: 'register',
+          error,
+        })
+        ctx.logger?.warn?.(
+          '[dsh-blender] virtual-gui permission RPC unavailable: ' +
+            text(error instanceof Error ? error.message : error),
+        )
+      }
+    })
+  } catch (error) {
+    logRpcRegistrationFailure({ logger: options.logger, channel, stage: 'register', error })
+  }
 }

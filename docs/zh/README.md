@@ -5,13 +5,13 @@
 DSH × Blender 把 DeepSeek Harness 接到 Blender，让 AI 能在真实 Blender 会话里建模、检查、验收和导出。默认走 GUI：先打开 Blender、连接 addon，AI 对着你正在看的场景做“看一眼 → 改一步 → 再确认”。没有 GUI 时，后台无头作业（`blender_run(kind="headless")`）仍能执行脚本并返回渲染图。
 
 <!-- dsh:counts:model:start -->
-6 个工具 · 36 families · 240 ops
+6 个工具 · 37 families · 246 ops
 <!-- dsh:counts:model:end -->
 <!-- dsh:counts:addon:start -->
 25 个命令 · 26 条 wire · protocol 13
 <!-- dsh:counts:addon:end -->
 <!-- dsh:counts:version:start -->
-插件 3.1.0-alpha.2 · addon 2.1.1
+插件 3.1.0-alpha.3 · addon 2.2.0
 <!-- dsh:counts:version:end -->
 
 ## 目录
@@ -20,6 +20,7 @@ DSH × Blender 把 DeepSeek Harness 接到 Blender，让 AI 能在真实 Blender
 - [快速开始](#快速开始)
 - [工具](#工具)
 - [Agent 预设（`blender-all`）](#agent-预设blender-all)
+- [建模工作流（实验性，显式开启）](#建模工作流实验性显式开启)
 - [文档](#文档)
 - [常见问题](#常见问题)
 - [开发](#开发)
@@ -37,6 +38,7 @@ DSH × Blender 把 DeepSeek Harness 接到 Blender，让 AI 能在真实 Blender
 - **视觉验收与交付门。** 同机位对比渲染与参考图，输出带裁剪和量测的缺陷报告，跑缺陷注入评估；门不是 pass 就拦住交付。
 - **自动化与长任务。** `blender_run` 提交渲染或无头作业后立即返回 job id；参数搜索与批量校验在 GUI 会话里通过 `blender_op` 执行。两者都不会全程占用 GUI。
 - **原生选中。** 在 Blender 里选中物体或集合，一键送进当前 DSH 草稿。
+- **资产库与 Asset Browser。** 六个 `asset_*` op（`asset_save` / `asset_list` / `asset_get` / `asset_import` / `asset_selftest` / `asset_help`）统一使用 `AssetRef` `{source, library, id_type, name}`，覆盖 `dsh` / `user` / `essentials` / `current_file` 四类本地来源与 36 种可资产化 ID 类型（Blender 4.2.23 实测，KEY/LIBRARY/WINDOWMANAGER 不可资产化）。保存只新建不覆盖、原子落位、保护当前文件、跨平台清理 Windows 文件名、缩略图 best-effort；临时清理失败仍成功并返回 `temp_cleanup_failed` warning 对象。Essentials 是本地可导入来源，`asset_not_local` 只用于 addon 发送边界。Asset Browser 工具侧栏新增只读 `DSH Assets` 面板，把 1–20 个本地资产发送进当前 DSH 草稿（`selection.kind=asset`）。详见 [配置参考](../配置参考.md) §14。
 - **dsh-TUI 里也能用。** 在 dsh-TUI 里，Blender 选中会以上下文 chip 的形式挂到下一条消息上；页脚显示 Blender 通道状态（连接 / AI 暂停 / 渲染 / 作业）；`@` 可以提及场景里的对象、材质和集合；`/blender status|doctor|jobs|presence` 不经过模型直接查状态或列出哪些 agent 观察过 Blender。这些都要 dsh-TUI 提供对应接缝，没有就自动不启用。
 
 ## 快速开始
@@ -53,6 +55,8 @@ DSH × Blender 把 DeepSeek Harness 接到 Blender，让 AI 能在真实 Blender
 
 ### 方案 A：从 npm 安装
 
+> **Alpha 3 试用包。** 本地测试请在独立配置中使用提供的 `dsh-blender-plugin-3.1.0-alpha.3.tgz` 和配套的 Blender Bridge `2.2.0`。下方按包名安装的命令适用于该版本已发布到 npm 的情形。新版建模工作流仍需显式启用。
+
 这是支持的安装方式，不需要 `git clone`、`npm ci` 或 `npm run build`。
 
 1. **先安装随包 addon。** 从 [最新 GitHub Release](https://github.com/sixtysevenlf/dsh-blender-plugin/releases/latest) 下载 `dsh_blender_bridge.zip`；在 Blender 中打开 `Edit > Preferences > Extensions > Install from Disk...`，选择 zip，启用 **DSH Blender Bridge**，在 3D 视图按 `N` 打开面板，点 **Connect**。
@@ -61,11 +65,11 @@ DSH × Blender 把 DeepSeek Harness 接到 Blender，让 AI 能在真实 Blender
 
    - **DSH Web / DSH TUI：** 使用你实际运行的 profile：
 
-         dsh plugin --profile <profile> add dsh-blender-plugin@3.1.0-alpha.2
+         dsh plugin --profile <profile> add dsh-blender-plugin@3.1.0-alpha.3
 
      装完后按第 3 步重启 DSH。
 
-   - **DSH Desktop：** 打开 Plugins 页面，安装 bundle `dsh-blender-plugin@3.1.0-alpha.2`。DSH Desktop 通过 Plugins 页面安装后不需要重启 DSH。
+   - **DSH Desktop：** 打开 Plugins 页面，安装 bundle `dsh-blender-plugin@3.1.0-alpha.3`。DSH Desktop 通过 Plugins 页面安装后不需要重启 DSH。
 
 3. **重启 DSH（仅 DSH Web / DSH TUI）。** 从 DSH Desktop 的 Plugins 页面安装的用户跳过这一步。
 
@@ -87,7 +91,7 @@ addon 仍然是唯一支持的 Blender 侧 agent 桥。其他 Blender 侧 agent 
     如果已有桥接类 addon（MCP for Blender / blender_mcp，或任何 Blender 侧桥接服务
     提供服务的 addon），先停用它；不要卸载用户的其他 addon，也不要要求用户这么做。
     然后从 npm 安装 DSH × Blender 插件到我的 DSH profile：
-    dsh plugin --profile <profile> add dsh-blender-plugin@3.1.0-alpha.2
+    dsh plugin --profile <profile> add dsh-blender-plugin@3.1.0-alpha.3
     先读 docs/AI-安装提示词.md 并严格照做；
     最后必须验收：GUI 路线 doctor 返回 kind=ok，
     纯无头路线用 blender_run 的 headless 提交 + wait 能返回产物。
@@ -162,15 +166,16 @@ addon 仍然是唯一支持的 Blender 侧 agent 桥。其他 Blender 侧 agent 
 - **Gateway 端口**：默认 **29877**。DSH Web 配置页（设置 → Blender 与已安装插件行配置）修改当前 profile 的端口，确认停止活跃会话（已停止会话**不会自动恢复**），无需重载插件即可热重启 Gateway。切换期间请求快速返回 `switch_in_progress`（HTTP 409）；失败返回 `switch_failed` 并尽可能恢复旧 Gateway/配置。宿主崩溃时 Gateway 子进程随之退出，不留 guard 或孤儿。
 - **Blender add-on 发现**：addon 从 `DSH_BLENDER_SHARED_HOME`（或偏好 `shared_home`）只读共享端点记录（`host-<sha256(hostId)[:16]>.json`），在 N 面板列出多个 host，保存 `bound_host_id`/`bound_port` 或手工 `gateway_port`。`auto_follow` 默认关闭：绑定 host 端口变化需确认/拒绝，开启后自动跟随；显式 env/手工端口锁定优先。
 - **迁移与视觉**：profile 模式首次启动一次性把旧用户/旧共享配置迁移到 profile home，并写 `.dsh-blender-config-migration.json`；端口/监听键不迁移，旧文件不被改写。共享视觉资产位于 `<shared root>/vision/` 并被各 profile 复用；旧 `vision_detect` / `models.yml` 路径仍为 YOLOv5 only（`YOLOv5 only`，每个 profile 默认 `yolov5n`），通用 `vision_infer` 通过 `model.json` manifest 支持 classification、embedding、object_detection、semantic_segmentation、face_detection 等已验收任务（见 [vision-models.md](../vision-models.md)）。DNN 有三条并行路径——默认 OpenCV CPU、可选托管 ONNX Runtime（CPU/CUDA/DirectML，仅人工确认后安装）、自备 `vision.venv` / 高级 `executionProfile`——绝不自动下载模型或自动安装运行时。详见 [配置参考](../配置参考.md) §2.2、§6、[vision-custom-backend.md](../vision-custom-backend.md)、[vision-runtimes.md](../vision-runtimes.md) 与 [MIGRATIONS.md](../../MIGRATIONS.md)。
+- **资产库**：DSH 托管库根是 `<profile home>/assets`，由当前 profile 私有 home 派生，经握手 `settings.assets.root` 下发给 addon（headless 读 `DSH_ASSET_ROOT`）；**没有 host `assetLibraryDir` 配置键**。用户选的外部可写 Blender 库保存时资产归属该库；Python saver 只写显式 `SaveTarget`，由 `register_target_provider` seam 注入。`asset_list` / `asset_get` / `asset_help` 对文件库 session-free，但 `current_file` 参数即使 `dry_run` 也要求只读 GUI 会话；`asset_save` / `asset_import` / `asset_selftest` 需写门。`asset_get` 最多附 1 张临时 PNG 并总是 best-effort 清理；列表不返回像素。详见 [配置参考](../配置参考.md) §14 与 [操作教程](../操作教程.md) §13。
 
 ## 工具
 
-插件提供 6 个模型工具；plan、审计、装配、导出、评估等操作都收在 `blender_op`（36 family / 240 op）里，所以工具面保持很小。
+插件提供 6 个模型工具；plan、审计、装配、导出、评估等操作都收在 `blender_op`（37 family / 246 op）里，所以工具面保持很小。
 
 | 工具 | 它能给你什么 |
 |---|---|
 | blender_session | GUI 会话生命周期与归属：list/status/doctor、attach、claim/release、写作用域 grant/revoke、暂停状态、presence，以及 `action=txn` 快照/标记回滚。Blender 与 Gateway 由宿主管理。 |
-| blender_op | 能力目录（`op="catalog"`，36 family / 240 op）与执行入口，覆盖建模、审计、装配、交付、评估；另有 `action=loop|opt|preset`。执行 op 需要 ready 的 GUI 会话。 |
+| blender_op | 能力目录（`op="catalog"`，37 family / 246 op）与执行入口，覆盖建模、审计、装配、交付、评估；另有 `action=loop|opt|preset`。执行 op 需要 ready 的 GUI 会话。 |
 | blender_py | 在已 attach 的 GUI 会话里执行 Python，内核跨调用保留；`see=true` 顺带回一帧。仅 GUI，没有无头回退。 |
 | blender_see | 仅用于 GUI 取帧：`viewpoint=viewport|camera|custom`、`mode=frame|sequence`，固定宽高比分档。相机动画与批量渲染走 `blender_run(kind="render")`。 |
 | blender_run | 唯一作业入口：`action=submit` 配 `kind=render|headless` 立即返回 job id；`status/wait/collect/cancel/list` 管理作业；`action=tune` 管渲染性能。 |
@@ -198,10 +203,25 @@ DSH Web 客户端在右侧栏提供 Blender Presence 标签页（右侧栏引导
 
 Windows 与 Linux 上 Gateway 可以为 agent 拉起一个隔离的 Blender GUI。Windows 在 V0 验收后默认 `auto`；Linux 是需要显式开启的 preview。agent 启动仍默认被拒绝：插件配置 `allowVirtualGui` 默认 `false`，人类需在 DSH Blender Presence 标签页打开开关（开关只在当前 DSH 进程生效，重载后回到配置值）；该标签页同时显示已连接的 user-gui Blender 数量。缺依赖时绝不静默启动：`blender_session start kind=virtual-gui` 返回 `stage=config` 和确切安装命令，`/blender doctor --fix`（或 addon 偏好设置按钮）只执行同一份安装计划。一键安装仅限 Ubuntu 22.04/24.04 与 Debian 12 的 `xvfb`（走 `pkexec`）；VirtualGL 必须来自官方仓库，GPU 驱动只检测不安装，不支持的平台给手动命令。详见 [配置参考 §5.7](../配置参考.md)。
 
+## 建模工作流（实验性，显式开启）
+
+新建模工作流包括 `blender-modeling` 预设、原生知识目录、任务账本、只读进度视图、建模内核与评估。它**默认关闭**，9.11 的推荐入口切换仍待验收。分别核实 DSH Web 和 Desktop 的版本。仅在 `0.4.0-alpha.2` 上，将该端插件配置 `modelingTrialVersion` 填为这个精确版本，重启宿主后新建「Blender 建模」会话。进程环境变量 `DSH_BLENDER_MODELING_ROLLOUT` 优先，即使为空或格式错误也不会改用插件设置。回退时同时清空设置并移除环境变量。模型不能自行开启试用。
+
+离线调用 `blender_session(action="help")` 即可查看 `WORKFLOW` 中的目标版本、注册的技能入口、可识别的当前预设和可用动作数。还要核对模型实际读取的技能。若要在后台新建工程，先从 `blender_run(action="help")` 查询 `modeling_batch` 可用子集。用 `wait` 看终态摘要，缺细节时再 `collect`。交付前用原始 `scope_lock` 复核范围并核对最终文件。
+
+- **安装与启动：** 按上文安装（DSH Web：`dsh plugin --profile <profile> add dsh-blender-plugin@3.1.0-alpha.3` 后重启；DSH Desktop：Plugins 页面安装 bundle，无需重启），重新加载插件后**新建**会话并选择预设 `blender-modeling`（需切片 `2.1`；知识目录与短入口用 `2.2`／`2.3`，可选预载 `2.8` 可能不可用、继续主动读取即可，软指引 `2.9`）。账本动作与只读视图是 Host-local，不要求 Blender 连接；内核与几何节点动作需要 `doctor` 为 `ok` 的 ready GUI 会话。
+- **参数形状与恢复：** 建模动作都是 `blender_op` 的 op，带顶层闭合 `modeling` 对象：任务树 `modeling_task_*`（`modeling_task_create` 的 `requirements {goal, constraints, delivery, acceptance, parameters, budgets}`）、内核 `modeling_observe`／`modeling_bevel_*`／`modeling_boolean_add`、几何节点 `modeling_gn_*`（共享树写入需显式 `shared: true`）、只读评估 `modeling_evaluate`（证据经 `modeling_task_evidence` 登记后再 `modeling_task_complete`）。失败时检查 `failure {code, scene_changed, recovery}`。遇到 `needs_recovery` 先停写并核查现场。旧证据过期时，用 `modeling_task_reopen` 重开、重新评估并用当前 `acceptance_version` 完成。数值预算未标 `hard` 时是可覆盖的 `planned` 计划；截图是软规范，既不阻断也不产生 `pass`。
+- **查询可用动作**时，用 `blender_op` 传入 `op=catalog` 和 `args={"family":"modeling"}`。全部启用且运行依赖齐全时共 62 项（8 H + 48 P + 6 C），包括 8 个宿主任务动作、48 个场景动作、6 个无需会话的纯计算动作。8.3 包含 `modeling_box_create`。需要保留可调效果时，用 `modeling_effect_add` 配合 `keep_live`，固化须显式选择 `bake`。场景动作要传 `session_id`。8.8 的五个受保护计划仍用 `args`，预览也需要独占会话。`blockout_batch` 须传 `cleanup:false`。
+- **当前证据与限制。** 此前双端受控联测未调用推理，每端完成 45 次几何节点操作、1 次初始化脚本并记录 19 条账本事件。质量判定为 `degraded`，交付门保持 `blocked`。可见 Desktop 干净配置仍需本人登录验收。新动作保持显式开启，旧入口继续保留。DNN 由独立变更负责。
+
+完整说明见[建模工作流用户指南](../modeling/user-guide.md)、只读视图双端步骤见[建模任务只读视图说明](../modeling/tasks-guide.md)、开关与回退见[启用与回退](../modeling/rollout-and-rollback.md)、操作教程见[操作教程](../操作教程.md) §1.11。
+
 ## 文档
 
 - 曲面算法：[skills/blender-modeling/references/曲面算法.md](../../skills/blender-modeling/references/曲面算法.md)
 - 操作教程：[docs/操作教程.md](../操作教程.md)
+- 建模工作流（实验性，显式开启）：[docs/modeling/user-guide.md](../modeling/user-guide.md)
+- 建模任务只读视图（DSH Web / DSH Desktop 安装与打开）：[docs/modeling/tasks-guide.md](../modeling/tasks-guide.md)
 - 配置参考：[docs/配置参考.md](../配置参考.md)
 - AI 安装提示词：[docs/AI-安装提示词.md](../AI-安装提示词.md)
 - 部署 SOP：[docs/部署SOP.md](../部署SOP.md)

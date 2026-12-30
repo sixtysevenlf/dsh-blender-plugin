@@ -130,20 +130,23 @@ describe('virtual-gui config core hook', () => {
     const hook = useVirtualGuiConfigCore()
     await expect(hook.writePermission(true)).rejects.toThrow('denied')
     await hook.loadStatus()
-    expect((hooks.states[0] as VirtualGuiView).error).toBe('denied')
+    expect((hooks.states[0] as VirtualGuiView).error).toContain('denied')
+    expect((hooks.states[0] as VirtualGuiView).error).toMatch(/requestId: ui-/)
 
     data.setPresenceRpc(async () => {
       throw new Error('offline')
     })
     await hook.loadStatus()
-    expect((hooks.states[0] as VirtualGuiView).error).toBe('offline')
+    expect((hooks.states[0] as VirtualGuiView).error).toContain('offline')
+    expect((hooks.states[0] as VirtualGuiView).error).toMatch(/requestId: ui-/)
 
     const noRpc = makeHooks()
     bindConfig(noRpc.react, createData())
     const noRpcHook = useVirtualGuiConfigCore()
     await expect(noRpcHook.writePermission(true)).rejects.toThrow('DSH 连接服务不可用')
     await noRpcHook.loadStatus()
-    expect((noRpc.states[0] as VirtualGuiView).error).toBe('DSH 连接服务不可用')
+    expect((noRpc.states[0] as VirtualGuiView).error).toContain('DSH 连接服务不可用')
+    expect((noRpc.states[0] as VirtualGuiView).error).toMatch(/requestId: ui-/)
   })
 
   it('ignores late status updates after unmount', async () => {

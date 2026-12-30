@@ -59,10 +59,10 @@ function syntheticOps() {
 }
 
 describe('real catalog and ops.json parity', () => {
-  it('keeps 36 families and 240 catalog ops', () => {
-    expect(sourceFamilies).toHaveLength(36)
-    expect(PLAN_CATALOG).toHaveLength(36)
-    expect(PLAN_CATALOG.flatMap((family) => family.ops)).toHaveLength(240)
+  it('keeps 37 families and 246 catalog ops', () => {
+    expect(sourceFamilies).toHaveLength(37)
+    expect(PLAN_CATALOG).toHaveLength(37)
+    expect(PLAN_CATALOG.flatMap((family) => family.ops)).toHaveLength(246)
     expect(catalogErrors(source, opsDoc)).toEqual([])
   })
 
@@ -75,12 +75,36 @@ describe('real catalog and ops.json parity', () => {
     }
     expect(
       sourceFamilies.reduce((sum, family) => sum + expectedFamilyOps(family, opsDoc).length, 0),
-    ).toBe(240)
+    ).toBe(246)
+    expect(sourceFamilies.map((family: any) => family.f)).toContain('asset')
+    const assetRows = opsDoc.ops.filter((row: { family?: string }) => row.family === 'asset')
+    expect(assetRows.map((row: { op: string }) => row.op).sort()).toEqual([
+      'get',
+      'import',
+      'list',
+      'save',
+      'selftest',
+    ])
+    expect(assetRows.find((row: { op: string }) => row.op === 'import')).toMatchObject({
+      family: 'asset',
+      op: 'import',
+      full_name: 'asset_import',
+      address: 'workflow.asset',
+      target: 'import_asset',
+      kind: 'api',
+      catalog: true,
+    })
+    expect(
+      opsDoc.ops.some(
+        (row: { op?: string; full_name?: string }) =>
+          row.op === 'import_asset' || row.full_name === 'asset_import_asset',
+      ),
+    ).toBe(false)
   })
 
   it('keeps (address, op) unique and render_help singular', () => {
     const apiRows = opsDoc.ops.filter((row: { kind?: string }) => row.kind === 'api')
-    expect(apiRows).toHaveLength(335)
+    expect(apiRows).toHaveLength(340)
     expect(apiRows.filter((row: { catalog?: boolean }) => row.catalog === false)).toHaveLength(131)
     const keys = opsDoc.ops.map(
       (row: { address: string; op: string }) => row.address + '|' + row.op,

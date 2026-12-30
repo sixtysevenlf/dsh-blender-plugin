@@ -1,8 +1,13 @@
 // engine 生命周期：指标 / addon.send 包装
 import { gatewayInstances } from '../../transport/addon-ws.js'
+import { classifyAddonFailure } from '../../transport/addon-errors.js'
+import { snapshotObservationContext } from '#shared/observability/context.js'
+import type { EventLogger } from '#shared/observability/types.js'
 import { errorMessage } from '../json.js'
 import type { EngineMetrics } from './index.js'
 import type { AddonClient as AddonClientType } from '../../transport/probes.js'
+import type { GatewayMetrics } from '../observability/metrics.js'
+import type { BpyEvidenceCache } from '../observability/bpy-evidence.js'
 
 export interface RenderFlagView {
   present: boolean
@@ -41,6 +46,11 @@ export function createEngineMetrics(): EngineMetrics {
     workerExecs: 0,
     lastErrorAt: null,
     aiPausedAt: null,
+    lastOutcome: null,
+    lastRequestId: null,
+    lastAddonRequestId: null,
+    lastInstanceId: null,
+    inflightRecords: [],
   }
   return metrics
 }
@@ -99,7 +109,7 @@ function gatewayTransportDiagnosis(
       error: err,
       summary:
         'Gateway 在，但没有 Blender addon 连接到 Gateway —— Blender 未启动、扩展未启用/未连接，或仍在握手。',
-      fix: '启动 Blender 4.2.10 LTS，在 3D 视图 N 面板启用「DSH Blender Bridge」2.1.1（protocol 13）；确认扩展显示已连接 Gateway。纯渲染/批处理可改用 blender_run。',
+      fix: '启动 Blender 4.2.10 LTS，在 3D 视图 N 面板启用「DSH Blender Bridge」2.2.0（protocol 13）；确认扩展显示已连接 Gateway。纯渲染/批处理可改用 blender_run。',
       hint: 'Gateway /health 只证明 Gateway 进程存活，不代表 blender/addon/bpy 可用。',
     }
   }
@@ -117,12 +127,230 @@ function gatewayTransportDiagnosis(
   }
 }
 
+interface AddonSendIds {
+  requestId: string | null
+  addonRequestId: string | null
+  instanceId: string | null
+}
+
+function addonSendIds(
+  error: unknown,
+  opts: { instanceId?: string } | undefined,
+  observation: ReturnType<typeof snapshotObservationContext>,
+): AddonSendIds {
+  const structured = error as {
+    requestId?: unknown
+    addonRequestId?: unknown
+    instanceId?: unknown
+    instanceIds?: unknown
+  }
+  const requestId =
+    typeof structured?.requestId === 'string'
+      ? structured.requestId
+      : (observation?.requestId ?? null)
+  const addonRequestId =
+    typeof structured?.addonRequestId === 'string' ? structured.addonRequestId : null
+  const instanceId =
+    typeof structured?.instanceId === 'string'
+      ? structured.instanceId
+      : opts?.instanceId
+        ? opts.instanceId
+        : Array.isArray(structured?.instanceIds) && typeof structured.instanceIds[0] === 'string'
+          ? structured.instanceIds[0]
+          : null
+  return { requestId, addonRequestId, instanceId }
+}
+
+function addonInstanceId(
+  addon: AddonClientType,
+  opts: { instanceId?: string } | undefined,
+  observation: ReturnType<typeof snapshotObservationContext>,
+): string {
+  if (typeof opts?.instanceId === 'string' && opts.instanceId) return opts.instanceId
+  if (typeof observation?.instanceId === 'string' && observation.instanceId)
+    return observation.instanceId
+  const instances = gatewayInstances(addon)
+  const ready = instances?.find((x) => x.ready)
+  return ready?.instanceId || 'unknown'
+}
+
+function logAddonRequestCompleted(
+  logger: EventLogger | undefined,
+  type: string,
+  durationMs: number,
+  observation: ReturnType<typeof snapshotObservationContext>,
+  instanceId: string | undefined,
+): void {
+  try {
+    logger?.debug('addon_request_completed', {
+      type,
+      outcome: 'success',
+      durationMs,
+      ...(observation?.requestId ? { requestId: observation.requestId } : {}),
+      ...(instanceId ? { instanceId } : {}),
+    })
+  } catch {
+    /* logging must not break requests */
+  }
+}
+
+function recordAddonSendFailure(
+  addon: AddonClientType,
+  metrics: EngineMetrics,
+  error: unknown,
+  type: string,
+  opts: { instanceId?: string } | undefined,
+  observation: ReturnType<typeof snapshotObservationContext>,
+  now: () => number,
+  startedAt: number,
+  logger: EventLogger | undefined,
+  gatewayMetrics?: GatewayMetrics,
+  bpyEvidence?: BpyEvidenceCache,
+  instanceId?: string,
+): Error {
+  const message = errorMessage(error)
+  const at = now()
+  metrics.errors++
+  metrics.lastError = message
+  metrics.lastErrorAt = at
+  const structured = error as {
+    code?: unknown
+    stage?: unknown
+    retryable?: unknown
+    renderBusy?: boolean
+    renderGuard?: unknown
+    diagnosis?: unknown
+    kind?: string
+  }
+  const failureCode = structured?.code
+  const failureStage = structured?.stage
+  const ids = addonSendIds(error, opts, observation)
+  metrics.lastRequestId = ids.requestId
+  metrics.lastAddonRequestId = ids.addonRequestId
+  metrics.lastInstanceId = ids.instanceId
+  if (failureCode === 'human_paused') metrics.aiPausedAt = at
+  const classification = classifyAddonFailure(error)
+  if (gatewayMetrics) {
+    const code = typeof failureCode === 'string' ? failureCode : ''
+    const outcome =
+      classification.kind === 'timeout'
+        ? 'timeout'
+        : classification.transport
+          ? code.includes('invalid') || code.includes('response')
+            ? 'invalid_response'
+            : code.includes('disconnect') ||
+                code.includes('connection') ||
+                code.includes('no_addon') ||
+                code.includes('handshake')
+              ? 'disconnected'
+              : 'transport_error'
+          : 'business_error'
+    try {
+      gatewayMetrics.recordAddon({ outcome, durationMs: Math.max(0, at - startedAt) })
+    } catch {
+      /* metrics must not mask the request failure */
+    }
+  }
+  if (bpyEvidence) {
+    try {
+      if (classification.transport)
+        bpyEvidence.clear(instanceId && instanceId !== 'unknown' ? instanceId : undefined)
+      else
+        bpyEvidence.finish(instanceId || 'unknown', {
+          ok: false,
+          source: 'engine',
+          ...(typeof failureCode === 'string' ? { errorCode: failureCode } : {}),
+          error: message.slice(0, 300),
+        })
+    } catch {
+      /* evidence must not mask errors */
+    }
+  }
+  if (classification.transport) metrics.timeouts++
+  metrics.lastOutcome =
+    classification.kind === 'timeout'
+      ? 'timeout'
+      : classification.transport
+        ? 'transport_error'
+        : 'business_error'
+  const err = error as Error & {
+    renderBusy?: boolean
+    renderGuard?: unknown
+    diagnosis?: unknown
+    kind?: string
+  }
+  if (classification.transport) {
+    try {
+      err.diagnosis = gatewayTransportDiagnosis(addon, error)
+      metrics.lastDiagnosis = err.diagnosis
+    } catch {
+      /* diagnosis failure must not hide the original error */
+    }
+  } else {
+    err.kind = 'execution'
+  }
+  try {
+    const fields: Record<string, unknown> = {
+      type,
+      outcome: classification.kind,
+      errorCode: typeof failureCode === 'string' ? failureCode : 'unknown',
+      stage: typeof failureStage === 'string' ? failureStage : classification.stage,
+      retryable: classification.retryable,
+      message: message.slice(0, 512),
+      durationMs: Math.max(0, at - startedAt),
+      ...(ids.requestId ? { requestId: ids.requestId } : {}),
+      ...(ids.addonRequestId ? { addonRequestId: ids.addonRequestId } : {}),
+      ...(ids.instanceId ? { instanceId: ids.instanceId } : {}),
+    }
+    if (classification.transport) logger?.error('addon_request_failed', fields)
+    else logger?.warn('addon_request_failed', fields)
+  } catch {
+    /* logging must not break requests */
+  }
+  return err
+}
+
+function makeInflightRecord(
+  type: string,
+  observation: { requestId?: unknown } | null | undefined,
+  instanceId: string,
+  startedAt: number,
+  timeout: number,
+): Record<string, unknown> {
+  return {
+    type,
+    requestId: observation?.requestId ?? null,
+    addonRequestId: null,
+    instanceId,
+    startedAt,
+    timeoutMs: timeout,
+    deadline: startedAt + timeout,
+  }
+}
+
+function removeInflightRecord(metrics: EngineMetrics, record: Record<string, unknown>): void {
+  if (!Array.isArray(metrics.inflightRecords)) return
+  const idx = metrics.inflightRecords.indexOf(record)
+  if (idx >= 0) metrics.inflightRecords.splice(idx, 1)
+}
+
 export function installAddonSend(
   addon: AddonClientType,
   metrics: EngineMetrics,
   readRenderFlag: () => RenderFlagView,
+  logger?: EventLogger,
+  clock?: () => number,
+  gatewayMetrics?: GatewayMetrics,
+  bpyEvidence?: BpyEvidenceCache,
 ): void {
   const rawSend = addon.send.bind(addon)
+  const now = (): number => {
+    try {
+      return clock ? clock() : Date.now()
+    } catch {
+      return Date.now()
+    }
+  }
   addon.send = async (
     type: string,
     params: Record<string, unknown> = {},
@@ -133,48 +361,89 @@ export function installAddonSend(
       const g = readRenderFlag()
       if (g.present && !g.stale) throw renderBusyError(g, metrics)
     }
+    const startedAt = now()
+    const observation = snapshotObservationContext()
     metrics.calls++
     metrics.inflight++
     metrics.lastCmd = type
-    metrics.lastCmdAt = Date.now()
+    metrics.lastCmdAt = startedAt
+    const instanceId = addonInstanceId(addon, opts, observation)
+    const timeout = Math.max(1, Number(timeoutMs) || 120000)
+    const inflightRecord = makeInflightRecord(type, observation, instanceId, startedAt, timeout)
+    if (Array.isArray(metrics.inflightRecords)) metrics.inflightRecords.push(inflightRecord)
     try {
-      const r = await rawSend(type, params, timeoutMs, opts)
-      metrics.lastOkAt = Date.now()
-      metrics.lastDiagnosis = null
+      gatewayMetrics?.addonBegin()
+    } catch {
+      /* ignore */
+    }
+    try {
+      bpyEvidence?.begin(instanceId, { source: 'engine' })
+    } catch {
+      /* ignore */
+    }
+    try {
+      const result = await rawSend(type, params, timeoutMs, opts)
+      try {
+        gatewayMetrics?.recordAddon({
+          outcome: 'success',
+          durationMs: Math.max(0, now() - startedAt),
+        })
+      } catch {
+        /* ignore */
+      }
+      try {
+        const failed =
+          result !== null &&
+          typeof result === 'object' &&
+          !Array.isArray(result) &&
+          (result as { ok?: unknown }).ok === false
+        if (failed)
+          bpyEvidence?.finish(instanceId, {
+            ok: false,
+            source: 'engine',
+            error: 'addon returned ok=false',
+          })
+        else bpyEvidence?.finish(instanceId, { ok: true, source: 'engine' })
+      } catch {
+        /* ignore */
+      }
+      metrics.lastOkAt = now()
+      metrics.lastOutcome = 'success'
+      metrics.lastRequestId = observation?.requestId ?? null
+      metrics.lastAddonRequestId = null
+      metrics.lastInstanceId = opts?.instanceId ?? null
       metrics.aiPausedAt = null
-      return r
-    } catch (e) {
-      const msg = errorMessage(e)
-      metrics.errors++
-      metrics.lastError = msg
-      metrics.lastErrorAt = Date.now()
-      const failureCode =
-        e && typeof e === 'object' && 'code' in e ? (e as { code?: unknown }).code : undefined
-      if (failureCode === 'human_paused') metrics.aiPausedAt = metrics.lastErrorAt
-      const transport =
-        /timeout|closed|ECONN|ECONNRESET|socket|no_addon|addon_write_failed|instance_not_found|instance_disconnected|没有 Blender addon|没有可路由/i.test(
-          msg,
-        )
-      if (transport) metrics.timeouts++
-      const err = e as Error & {
-        renderBusy?: boolean
-        renderGuard?: unknown
-        diagnosis?: unknown
-        kind?: string
-      }
-      if (transport) {
-        try {
-          err.diagnosis = gatewayTransportDiagnosis(addon, e)
-          metrics.lastDiagnosis = err.diagnosis
-        } catch (x) {
-          /* 诊断自身失败不影响原错误 */
-        }
-      } else {
-        err.kind = 'execution'
-      }
-      throw err
+      logAddonRequestCompleted(
+        logger,
+        type,
+        Math.max(0, now() - startedAt),
+        observation,
+        opts?.instanceId,
+      )
+      return result
+    } catch (error) {
+      throw recordAddonSendFailure(
+        addon,
+        metrics,
+        error,
+        type,
+        opts,
+        observation,
+        now,
+        startedAt,
+        logger,
+        gatewayMetrics,
+        bpyEvidence,
+        instanceId,
+      )
     } finally {
       metrics.inflight--
+      removeInflightRecord(metrics, inflightRecord)
+      try {
+        gatewayMetrics?.addonEnd()
+      } catch {
+        /* ignore */
+      }
     }
   }
 }

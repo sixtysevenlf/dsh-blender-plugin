@@ -3,7 +3,7 @@
 // Regenerate: node scripts/gen.mjs
 // source-sha256: 663f71a9c62cae2936f3f871dc68dc8d034cf47574088c37c3c071422e138318
 // act-source: blender/python/dsh_blender_runtime/kernel/act.py
-// act-sha256: 923e5bc90ff511851dca0e4064db40df11e6811a51e27d05a8bbe44c4aa8e9b7
+// act-sha256: cd6fa9d318806c58d08ab3e61df22538ac24fe1cc6228bb1235c41e33cef02ef
 
 export const BOOT = {
   path: 'blender/python/dsh_blender_runtime/kernel/boot.py',
@@ -12,5 +12,5 @@ export const BOOT = {
 
 export const ACT = {
   path: 'blender/python/dsh_blender_runtime/kernel/act.py',
-  sha256: '923e5bc90ff511851dca0e4064db40df11e6811a51e27d05a8bbe44c4aa8e9b7',
+  sha256: 'cd6fa9d318806c58d08ab3e61df22538ac24fe1cc6228bb1235c41e33cef02ef',
 } as const

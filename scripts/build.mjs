@@ -30,6 +30,19 @@ if (printed.status !== 0) {
 }
 const tsc = (printed.stdout || '').trim()
 
+function buildPolicy() {
+  const script = path.join(HERE, 'build-modeling-policy.mjs')
+  console.log(
+    'build: modeling evaluation policy (config + approved rulepack → lib/modeling/evaluation-policy-v1.json)',
+  )
+  if (!fs.existsSync(script)) {
+    console.error('build: scripts/build-modeling-policy.mjs 不存在 —— 评估策略无法打包')
+    return 1
+  }
+  const r = spawnSync(process.execPath, [script], { cwd: ROOT, stdio: 'inherit', env: process.env })
+  return typeof r.status === 'number' ? r.status : 1
+}
+
 function buildClient() {
   const script = path.join(HERE, 'build-client.mjs')
   console.log('build: client half (src/surfaces/web → lib/client.next.js)')
@@ -41,6 +54,9 @@ function buildClient() {
   return typeof r.status === 'number' ? r.status : 1
 }
 
+const policyCode = buildPolicy()
+if (policyCode !== 0) process.exit(policyCode)
+
 console.log('build: project references (shared → runtime → host) · tsc=' + tsc)
 const r = spawnSync(process.execPath, [tsc, '-b', path.join(ROOT, 'tsconfig.build.json')], {
   cwd: ROOT,
@@ -50,5 +66,25 @@ const r = spawnSync(process.execPath, [tsc, '-b', path.join(ROOT, 'tsconfig.buil
 if (r.status !== 0) process.exit(typeof r.status === 'number' ? r.status : 1)
 const clientCode = buildClient()
 if (clientCode !== 0) process.exit(clientCode)
+const clientPath = path.join(ROOT, 'lib', 'client.js')
+if (fs.existsSync(clientPath)) {
+  const bundle = fs.readFileSync(clientPath, 'utf8')
+  const forbidden = [
+    /require\(['"](?:node:)?(?:fs|path|net|http|https|child_process|crypto|sqlite|os|url)['"]\)/,
+    /\bhost-read-transport-state\b/,
+    /\breadTaskProjection\b/,
+    /\bopenLedgerStore\b/,
+    /\bbetter-sqlite3\b/,
+    /\bnode:sqlite\b/,
+    /\brandomBytes\b/,
+  ]
+  for (const pattern of forbidden) {
+    if (pattern.test(bundle)) {
+      console.error('build: lib/client.js contains server-only marker ' + String(pattern))
+      process.exit(1)
+    }
+  }
+  console.log('build: client bundle browser-safe (' + bundle.length + ' B)')
+}
 console.log('build: all targets OK')
 process.exit(0)

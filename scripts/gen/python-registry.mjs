@@ -12,6 +12,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { sourceSha256 } from './source-hash.mjs'
+import { loadModeling, modelingProvenance } from './modeling.mjs'
+import { errorCodes } from './tools.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 
@@ -29,6 +31,7 @@ const TARGET_DOMAINS = [
   'animation',
 ]
 const COMPAT_DOMAINS = ['core', 'geometry', 'assembly', 'render', 'export', 'animation']
+export const INTERNAL_DOMAINS = ['modeling']
 
 const fail = (message) => {
   throw new Error('python-registry: ' + message)
@@ -78,6 +81,9 @@ function validate(config) {
   if (!target || typeof target !== 'object' || Array.isArray(target))
     fail('target must be an object')
   assertExactDomains(target.domains, TARGET_DOMAINS, 'target.domains')
+  if (Object.hasOwn(target, 'internalDomains')) {
+    assertExactDomains(target.internalDomains, INTERNAL_DOMAINS, 'target.internalDomains')
+  }
   assertStringArray(target.nonAddresses, 'target.nonAddresses')
   assertStringArray(target.packages, 'target.packages')
   if (!target.packageRoot || typeof target.packageRoot !== 'object')
@@ -111,7 +117,7 @@ function validate(config) {
   if (!modules || typeof modules !== 'object' || Array.isArray(modules))
     fail('modules must be an object')
   const names = Object.keys(modules).sort()
-  if (names.length !== 43) fail('modules must contain 43 entries, found ' + names.length)
+  if (names.length !== 44) fail('modules must contain 44 entries, found ' + names.length)
 
   const targetDomains = new Set(target.domains)
   const compatDomains = new Set(compat.domains)
@@ -121,21 +127,32 @@ function validate(config) {
     const at = 'modules.' + name
     if (!module || typeof module !== 'object' || Array.isArray(module))
       fail(at + ' must be an object')
-    for (const field of ['targetDomain', 'legacyDomain', 'legacyModule'])
-      assertString(module[field], at + '.' + field)
+    assertString(module.targetDomain, at + '.targetDomain')
     if (!targetDomains.has(module.targetDomain))
       fail(at + '.targetDomain is not in target.domains: ' + module.targetDomain)
-    if (!compatDomains.has(module.legacyDomain))
-      fail(at + '.legacyDomain is not in compat.domains: ' + module.legacyDomain)
-    expectedModuleMap[name] = module.legacyDomain + '.' + module.legacyModule
+    const hasLegacy =
+      module.legacyDomain !== undefined ||
+      module.legacyModule !== undefined ||
+      Object.prototype.hasOwnProperty.call(compat.moduleMap, name)
+    if (hasLegacy) {
+      // Legacy modules remain strictly validated: both fields plus the compat map are mandatory.
+      for (const field of ['legacyDomain', 'legacyModule'])
+        assertString(module[field], at + '.' + field)
+      if (!compatDomains.has(module.legacyDomain))
+        fail(at + '.legacyDomain is not in compat.domains: ' + module.legacyDomain)
+      expectedModuleMap[name] = module.legacyDomain + '.' + module.legacyModule
+    } else if (module.legacyDomain !== undefined || module.legacyModule !== undefined) {
+      fail(at + ' must either declare both legacy fields or omit both')
+    }
   }
   const moduleMapNames = Object.keys(compat.moduleMap).sort()
+  const legacyNames = Object.keys(expectedModuleMap).sort()
   if (
-    moduleMapNames.length !== names.length ||
-    moduleMapNames.some((name, index) => name !== names[index])
+    moduleMapNames.length !== legacyNames.length ||
+    moduleMapNames.some((name, index) => name !== legacyNames[index])
   )
-    fail('compat.moduleMap must name every target module exactly once')
-  for (const name of names) {
+    fail('compat.moduleMap must name every legacy module exactly once')
+  for (const name of legacyNames) {
     if (compat.moduleMap[name] !== expectedModuleMap[name])
       fail('compat.moduleMap.' + name + ' must be ' + expectedModuleMap[name])
   }
@@ -200,8 +217,10 @@ export function retiredAddresses(config) {
     const meta = config.modules[name]
     const target = meta.targetDomain + '.' + name
     const compat = config.compat && config.compat.moduleMap ? config.compat.moduleMap[name] : ''
-    const old = compat || meta.legacyDomain + '.' + meta.legacyModule
-    if (old !== target) retired[old] = target
+    const old =
+      compat ||
+      (meta.legacyDomain && meta.legacyModule ? meta.legacyDomain + '.' + meta.legacyModule : '')
+    if (old && old !== target) retired[old] = target
   }
   return Object.fromEntries(
     Object.keys(retired)
@@ -720,8 +739,9 @@ function renderOps(root, config) {
       else if (/^[A-Za-z_]\w*$/.test(value)) table = parseNamedDict(text, value)
       if (table) for (const [key, item] of table) if (!entries.has(key)) entries.set(key, item)
     }
-    const legacy = meta.legacyDomain + '.' + meta.legacyModule
-    const familyInfo = familyByAddress[legacy] ||
+    const legacy =
+      meta.legacyDomain && meta.legacyModule ? meta.legacyDomain + '.' + meta.legacyModule : ''
+    const familyInfo = (legacy && familyByAddress[legacy]) ||
       familyByAddress[address] || { family: name, prefix: '' }
     for (const [op, value] of entries) {
       if (op === 'version' || op === 'dispatch' || op === 'default_op') continue
@@ -808,7 +828,7 @@ function renderOps(root, config) {
   }
 }
 
-function renderRegistry(config, hash, opsDoc) {
+function renderRegistry(config, hash, opsDoc, modeling) {
   const modules = {}
   const packages = new Set(config.target.packages)
   for (const name of Object.keys(config.modules).sort()) {
@@ -828,7 +848,7 @@ function renderRegistry(config, hash, opsDoc) {
     if (!dispatch[row.address]) dispatch[row.address] = {}
     dispatch[row.address][row.op] = row.dispatch_key
   }
-  return [
+  const lines = [
     '# -*- coding: utf-8 -*-',
     '# AUTO-GENERATED FILE — generated by scripts/gen.mjs; do not edit.',
     '# Source: ' + SOURCE,
@@ -836,6 +856,9 @@ function renderRegistry(config, hash, opsDoc) {
     '',
     'DOMAINS = ' + JSON.stringify(config.target.domains),
     '',
+    ...(Array.isArray(config.target.internalDomains) && config.target.internalDomains.length
+      ? ['INTERNAL_DOMAINS = ' + JSON.stringify(config.target.internalDomains), '']
+      : []),
     'NON_ADDRESSES = ' + JSON.stringify(config.target.nonAddresses),
     '',
     'PACKAGES = ' + JSON.stringify(config.target.packages),
@@ -851,10 +874,27 @@ function renderRegistry(config, hash, opsDoc) {
         .replace(/"([^"]+)":/g, "'$1':")
         .replace(/"/g, "'"),
     '',
-  ].join('\n')
+  ]
+  if (modeling.actions.length) {
+    lines.push(
+      ...modelingProvenance(modeling, '#'),
+      '',
+      'MODELING_ACTIONS = {',
+      ...Object.entries(modeling.pythonActions).map(([op, row], index, entries) => {
+        const fields = Object.entries(row).map(
+          ([key, value]) => '        ' + JSON.stringify(key) + ': ' + JSON.stringify(value),
+        )
+        const comma = index + 1 < entries.length ? ',' : ''
+        return '    ' + JSON.stringify(op) + ': {\n' + fields.join(',\n') + '\n    }' + comma
+      }),
+      '}',
+      '',
+    )
+  }
+  return lines.join('\n')
 }
 
-function renderProjection(root) {
+function renderProjection(root, modeling = loadModeling(root, new Set(errorCodes(root)))) {
   const { raw: sourceRaw, value: config } = readJson(root, SOURCE)
   validate(config)
   const addressDoc = renderAddresses(config)
@@ -862,7 +902,7 @@ function renderProjection(root) {
   const ts = renderAddressesTs(addressDoc, sourceSha256(addressesRaw))
   const opsDoc = renderOps(root, config)
   const opsRaw = JSON.stringify(opsDoc, null, 2) + '\n'
-  const registry = renderRegistry(config, sourceSha256(sourceRaw), opsDoc)
+  const registry = renderRegistry(config, sourceSha256(sourceRaw), opsDoc, modeling)
   return {
     config,
     addressDoc,
@@ -876,8 +916,8 @@ function renderProjection(root) {
 }
 
 /** gen.mjs step: pure render of the address table and its TypeScript projection. */
-export async function render(root) {
-  return { files: renderProjection(root).files }
+export async function render(root, modeling = loadModeling(root, new Set(errorCodes(root)))) {
+  return { files: renderProjection(root, modeling).files }
 }
 
 function writeProjection(root) {

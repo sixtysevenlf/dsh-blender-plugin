@@ -63,6 +63,8 @@ export async function executeHeadless(input: {
       String(p.blenderExe || '') +
       '）：' +
       String((res.spawnErr && res.spawnErr.message) || res.spawnErr)
+    const errno = String((res.spawnErr as NodeJS.ErrnoException).code || '')
+    const missing = !errno || errno === 'ENOENT'
     const hint =
       '自动探测没找到 blender 可执行文件。三种配置方式（任选一种）：' +
       '① 环境变量 DSH_BLENDER_EXE=' +
@@ -73,7 +75,28 @@ export async function executeHeadless(input: {
           : '/mnt/d/.../blender.exe') +
       ' ② 包根写 dsh-blender.config.json: {"blenderExe":"..."}' +
       ' ③ ~/.dsh/dsh-blender.config.json。当前探测结果见 blender_session op=doctor 的 config 字段。'
-    throw Object.assign(new Error(msg), { code: 'blender_exe_missing', hint: hint })
+    if (missing) {
+      throw Object.assign(new Error(msg), {
+        code: 'blender_exe_missing',
+        stage: 'config',
+        hint: hint,
+        fix: hint,
+      })
+    }
+    throw Object.assign(new Error(msg), {
+      code: 'job_spawn_failed',
+      stage: 'spawn',
+      hint: hint,
+      fix: '检查 Blender 可执行文件权限与启动环境（EACCES/EPERM 需修正权限或改用可执行路径）。',
+      root_cause: msg,
+      evidence: {
+        spawnError: errno || null,
+        errno: errno || null,
+        message: msg,
+        blenderExe: String(p.blenderExe || ''),
+      },
+      fallback: { kind: 'unavailable', summary: 'Blender 进程未能启动' },
+    })
   }
   return { res, stdout: String(res.so || ''), stderr: String(res.se || ''), ms, logsClosed }
 }

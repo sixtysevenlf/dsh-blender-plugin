@@ -3,6 +3,7 @@ import { extractLoop } from '../output/index.js'
 import type { PlanCallDeps } from './index.js'
 import { MAIN_ROUTES, MODULE_ROUTES } from './routes.generated.js'
 import type { GuiRoute } from './routes.generated.js'
+import { isLegacyModelingOp, modelingFailure } from './modeling.js'
 
 export type RouteDecision = { matched: true; result: Promise<unknown> } | { matched: false }
 
@@ -42,13 +43,15 @@ export async function dispatchViaKernelModule(
   timeoutMs: number,
 ): Promise<unknown> {
   const body =
-    'print("LOOP " + K.api(' +
+    'def _dsh_loop_text(_value):' +
+    '\n    return _value if isinstance(_value, str) else _json.dumps(_value, ensure_ascii=False)' +
+    '\nprint("LOOP " + _dsh_loop_text(K.api(' +
     JSON.stringify(addr) +
     ')["dispatch"](' +
     JSON.stringify(subOp) +
     ', _json.dumps(_json.loads(' +
     JSON.stringify(JSON.stringify(payload || {})) +
-    '))))'
+    ')))))'
   return extractLoop(
     await E.addon.send(
       'execute_code',
@@ -60,6 +63,7 @@ export async function dispatchViaKernelModule(
 
 /** 生成表共用的匹配/切片口径：exact 行按 op 全等，prefix 行按前缀命中。 */
 export function routeMatches(route: GuiRoute, o: string): boolean {
+  if (isLegacyModelingOp(o)) return false
   return route.match === 'exact' ? o === route.op : o.indexOf(route.prefix) === 0
 }
 
@@ -277,6 +281,15 @@ async function routeTable(
   payload: unknown,
   routes: readonly GuiRoute[],
 ): Promise<RouteDecision> {
+  if (isLegacyModelingOp(o)) {
+    return hit(
+      modelingFailure(
+        'unsupported',
+        'legacy /plan cannot call modeling_*; use the closed modeling envelope',
+        { op: o },
+      ),
+    )
+  }
   for (const route of routes) {
     if (!routeMatches(route, o)) continue
     return hit(handleRoute(E, route, o, payload))

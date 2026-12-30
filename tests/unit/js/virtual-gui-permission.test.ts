@@ -69,7 +69,7 @@ describe('host virtual-gui permission', () => {
     const registered: { channel?: string; handler?: unknown } = {}
     const ctx = {
       inject(names: string[], callback: (scope: unknown) => void) {
-        expect(names).toEqual(['connection'])
+        expect(names).toEqual(['connection', 'webServer'])
         callback({
           get: () => ({
             rpc: {

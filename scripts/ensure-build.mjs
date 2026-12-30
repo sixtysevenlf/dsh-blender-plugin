@@ -13,10 +13,12 @@
  *   node scripts/ensure-build.mjs          # 需要时重建
  *   node scripts/ensure-build.mjs --force  # 强制重建
  */
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { PACKAGED_POLICY_RELATIVE_PATH, renderModelingPolicy } from './build-modeling-policy.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(HERE, '..')
@@ -34,6 +36,7 @@ const NEED = [
   'lib/shared/platform/win-proc.js',
   'lib/shared/platform/file-guard.js',
   'lib/shared/platform/ports.js',
+  'lib/modeling/evaluation-policy-v1.json',
 ]
 const WATCH_DIRS = ['src', 'runtime', 'shared', 'scripts', 'tests/helpers']
 const WATCH_FILES = [
@@ -44,6 +47,9 @@ const WATCH_FILES = [
   'runtime/tsconfig.json',
   'tests/tsconfig.json',
   'scripts/tsconfig.json',
+  'config/modeling-policy-approval-v1.json',
+  'tests/fixtures/modeling/evaluation-rules-v1.json',
+  'tests/fixtures/modeling/high-risk-v1.json',
 ]
 
 function collectTimes(dir, out) {
@@ -54,11 +60,7 @@ function collectTimes(dir, out) {
     const full = path.join(dir, entry.name)
     if (entry.isDirectory()) collectTimes(full, out)
     else if (/\.(?:ts|mjs|json)$/.test(entry.name)) {
-      try {
-        out.push(fs.statSync(full).mtimeMs)
-      } catch {
-        /* 竞态删除可忽略 */
-      }
+      out.push(fs.statSync(full).mtimeMs)
     }
   }
 }
@@ -67,10 +69,18 @@ function newestSource() {
   const times = []
   for (const rel of WATCH_DIRS) collectTimes(path.join(ROOT, rel), times)
   for (const rel of WATCH_FILES) {
-    const full = path.join(ROOT, rel)
-    if (fs.existsSync(full)) times.push(fs.statSync(full).mtimeMs)
+    times.push(fs.statSync(path.join(ROOT, rel)).mtimeMs)
   }
   return times.length ? Math.max(...times) : 0
+}
+
+function policyFingerprint() {
+  const rendered = renderModelingPolicy({ root: ROOT })
+  const outputPath = path.join(ROOT, ...PACKAGED_POLICY_RELATIVE_PATH.split('/'))
+  if (fs.readFileSync(outputPath, 'utf8') !== rendered.text) {
+    throw new Error('packaged policy differs from approved sources')
+  }
+  return crypto.createHash('sha256').update(rendered.text, 'utf8').digest('hex')
 }
 
 export function artifactsExist() {
@@ -80,6 +90,9 @@ export function artifactsExist() {
 function fresh() {
   if (!artifactsExist() || !fs.existsSync(MARKER)) return false
   try {
+    const fingerprint = policyFingerprint()
+    const marker = JSON.parse(fs.readFileSync(MARKER, 'utf8'))
+    if (!marker || marker.policySha256 !== fingerprint) return false
     return fs.statSync(MARKER).mtimeMs >= newestSource()
   } catch {
     return false
@@ -98,7 +111,18 @@ function build(log) {
     env: process.env,
   })
   if (result.status !== 0) return false
-  fs.writeFileSync(MARKER, JSON.stringify({ builtAt: new Date().toISOString() }, null, 2) + '\n')
+  try {
+    const fingerprint = policyFingerprint()
+    fs.writeFileSync(
+      MARKER,
+      JSON.stringify({ builtAt: new Date().toISOString(), policySha256: fingerprint }, null, 2) +
+        '\n',
+    )
+  } catch (error) {
+    if (log)
+      console.error('ensure-build: ' + (error && error.message ? error.message : String(error)))
+    return false
+  }
   return true
 }
 

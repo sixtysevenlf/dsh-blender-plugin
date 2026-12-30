@@ -26,9 +26,14 @@ import type {
   JobRecord,
   JobSlot,
   JobState,
+  JobTrace,
   QueueCapacity,
 } from './model.js'
 import { DEFAULT_CAPACITY } from './model.js'
+import { snapshotObservationContext } from '#shared/observability/context.js'
+import { isWorkerRpcError } from '../../execution/workers/api.js'
+import type { EventLogger } from '#shared/observability/types.js'
+import type { GatewayMetrics } from '../../core/observability/metrics.js'
 import { parseResolution } from './executors/args.js'
 import { planRenderCacheWithReason, RENDER_PASSES_MANIFEST_VERSION } from './cache.js'
 import type { PromoteFrame, RenderCache, RenderCacheEntry, RenderCachePlan } from './cache.js'
@@ -46,6 +51,8 @@ export interface QueueOptions {
   now?: () => number
   /** Render-pass cache; null/absent keeps every submission on the old path. */
   renderCache?: RenderCache | null
+  logger?: EventLogger
+  gatewayMetrics?: GatewayMetrics
 }
 
 export interface CancelResult {
@@ -166,6 +173,91 @@ async function within<T>(promise: Promise<T>, ms: number): Promise<Within<T>> {
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
+}
+
+function traceFields(trace: JobTrace | undefined): Record<string, unknown> {
+  if (!trace) return {}
+  const fields: Record<string, unknown> = { trace }
+  for (const key of [
+    'requestId',
+    'hostId',
+    'sessionId',
+    'agentId',
+    'agentRole',
+    'parentAgentId',
+    'callId',
+    'turnId',
+  ] as const) {
+    if (trace[key]) fields[key] = trace[key]
+  }
+  return fields
+}
+
+function buildJobTrace(caller: CallerIdentity & { parentAgentId?: string }, now: number): JobTrace {
+  const ctx = snapshotObservationContext()
+  const trace: JobTrace = { submittedAt: now }
+  const set = (key: keyof Omit<JobTrace, 'submittedAt'>, value: unknown): void => {
+    if (typeof value === 'string' && value) trace[key] = value
+  }
+  set('requestId', ctx?.requestId)
+  set('hostId', ctx?.hostId ?? caller.hostId)
+  set('sessionId', ctx?.sessionId ?? caller.dshSessionId)
+  set('agentId', ctx?.agentId ?? caller.agentId)
+  set('agentRole', ctx?.agentRole)
+  set('parentAgentId', ctx?.parentAgentId ?? caller.parentAgentId)
+  set('callId', ctx?.callId)
+  set('turnId', ctx?.turnId)
+  return trace
+}
+
+export interface JobQueueStats {
+  queued: number
+  assigned: number
+  running: number
+  completed: number
+  failed: number
+  canceled: number
+  capacity: QueueCapacity
+  oldestQueuedAt: number | null
+  oldestRunningAt: number | null
+  lastProgressAt: number
+  promoteFailures: number
+}
+
+export interface CreateJobQueueOptions extends QueueOptions {
+  logger?: EventLogger
+  clock?: () => number
+}
+
+/** Composition-root helper: inject logger/clock into the single JobQueue. */
+function workerRpcJobFailure(job: JobRecord, error: unknown): AvailabilityFailure {
+  const rpc = isWorkerRpcError(error) ? error : null
+  const timeout = !!(rpc && (rpc.timedOut || rpc.rpcReason === 'worker_timeout'))
+  const evidence = rpc
+    ? { jobId: job.id, ...rpc.evidence() }
+    : { jobId: job.id, message: errorText(error) }
+  return availabilityFailure({
+    stage: job.kind === 'render' ? 'render' : 'spawn',
+    code: timeout ? 'job_timeout' : 'job_execution_failed',
+    rootCause: errorText(error),
+    fix: timeout
+      ? 'The worker did not answer in time; reduce the workload or raise the timeout, then retry.'
+      : 'Read the worker RPC evidence and logs, fix the reported cause, then resubmit.',
+    fallback: {
+      kind: 'unavailable',
+      summary: timeout ? 'retry with a larger timeout' : 'resubmit the job',
+    },
+    evidence,
+  })
+}
+
+export function createJobQueue(options: CreateJobQueueOptions): JobQueue {
+  const { logger, clock, ...rest } = options
+  return new JobQueue({
+    ...rest,
+    ...(clock ? { now: clock } : {}),
+    ...(logger ? { logger } : {}),
+  })
 }
 
 // ── admission policy ──────────────────────────────────────────────────────────
@@ -289,12 +381,16 @@ export class JobQueue {
   private readonly reservedGpu: () => number
   private readonly now: () => number
   private readonly renderCache: RenderCache | null
+  private readonly logger?: EventLogger
+  private readonly gatewayMetrics?: GatewayMetrics
   private readonly handles = new Map<string, JobHandle>()
   /** Why a pass render bypassed the cache (too many frames); reported on finish. */
   private readonly cacheSkips = new Map<string, string>()
   /** Cancel intent: a late finish/promote result must be discarded. */
   private readonly canceling = new Set<string>()
   private closed = false
+  private lastProgressAt = 0
+  private promoteFailures = 0
 
   constructor(opts: QueueOptions) {
     this.executor = opts.executor
@@ -303,6 +399,9 @@ export class JobQueue {
     this.reservedGpu = opts.reservedGpu || (() => 0)
     this.now = opts.now || (() => Date.now())
     this.renderCache = opts.renderCache ?? null
+    this.logger = opts.logger
+    this.gatewayMetrics = opts.gatewayMetrics
+    this.lastProgressAt = this.now()
     if (this.renderCache) {
       try {
         this.renderCache.startupCleanup()
@@ -340,9 +439,18 @@ export class JobQueue {
     const kind = this.validateSubmit(input)
     const id = this.store.newId()
     const now = this.now()
-    const cached = this.cacheFor(id, kind, input, caller, now)
+    const trace = buildJobTrace(caller, now)
+    try {
+      this.gatewayMetrics?.recordJobSubmitted(kind)
+    } catch {
+      /* metrics must not break submission */
+    }
+    const cached = this.cacheFor(id, kind, input, caller, now, trace)
     if (cached.hit) {
       this.store.put(cached.hit)
+      this.touch(now)
+      this.emitSubmitted(cached.hit)
+      this.emitCacheHitFinished(cached.hit)
       this.pump()
       return this.store.get(id) as JobRecord
     }
@@ -356,7 +464,7 @@ export class JobQueue {
         ),
       )
     }
-    const job = this.newQueuedJob(id, kind, input, caller, now)
+    const job = this.newQueuedJob(id, kind, input, caller, now, trace)
     if (cached.state) {
       job.cache = cached.state
       job.params.outdir = cached.state.stagingDir
@@ -364,8 +472,70 @@ export class JobQueue {
       this.cacheSkips.set(job.id, cached.skip)
     }
     this.store.put(job)
+    this.touch(now)
+    this.emitSubmitted(job)
     this.pump()
     return this.store.get(id) as JobRecord
+  }
+
+  private touch(at = this.now()): void {
+    this.lastProgressAt = at
+  }
+
+  private emitSubmitted(job: JobRecord): void {
+    const fields = {
+      type: 'job_submitted',
+      jobId: job.id,
+      kind: job.kind,
+      queuedAt: job.createdAt,
+      at: job.createdAt,
+      ...traceFields(job.trace),
+    }
+    try {
+      this.logger?.info('job_submitted', fields)
+    } catch {
+      /* logging must not break submission */
+    }
+    this.store.recordLifecycleEvent?.(fields)
+    const stateFields = {
+      type: 'job_state',
+      jobId: job.id,
+      kind: job.kind,
+      state: job.state,
+      from: null,
+      to: job.state,
+      at: job.createdAt,
+      reason: job.state === 'queued' ? 'submitted' : 'render cache hit',
+      ...traceFields(job.trace),
+    }
+    try {
+      this.logger?.info('job_state', stateFields)
+    } catch {
+      /* logging must not break submission */
+    }
+    this.store.recordLifecycleEvent?.(stateFields)
+  }
+
+  private emitCacheHitFinished(job: JobRecord): void {
+    const fields = {
+      type: 'job_finished',
+      jobId: job.id,
+      kind: job.kind,
+      state: job.state,
+      outcome: 'completed',
+      exitCode: job.result?.exitCode ?? 0,
+      errorCode: null,
+      durationMs: 0,
+      queueWaitMs: 0,
+      at: job.finishedAt ?? this.now(),
+      ...traceFields(job.trace),
+    }
+    try {
+      this.logger?.info('job_finished', fields)
+    } catch {
+      /* logging must not break submission */
+    }
+    this.store.recordLifecycleEvent?.(fields)
   }
 
   private validateSubmit(input: Record<string, unknown>): JobKind {
@@ -403,6 +573,7 @@ export class JobQueue {
     input: Record<string, unknown>,
     caller: CallerIdentity,
     now: number,
+    trace?: JobTrace,
   ): { hit: JobRecord | null; state: JobCacheState | null; skip: string | null } {
     // An unusable resolution goes to the executor to be rejected, never to a cache hit.
     if (!this.renderCache || kind !== 'render' || parseResolution(input.resolution) === false)
@@ -422,6 +593,7 @@ export class JobQueue {
           caller,
           cache,
           now,
+          trace,
         ),
         state: null,
         skip: null,
@@ -449,10 +621,12 @@ export class JobQueue {
     input: Record<string, unknown>,
     caller: CallerIdentity,
     now: number,
+    trace?: JobTrace,
   ): JobRecord {
     return {
       id,
       kind,
+      ...(trace ? { trace } : {}),
       params: { ...input, kind },
       state: 'queued',
       priority: clampPriority(input.priority),
@@ -482,6 +656,7 @@ export class JobQueue {
     caller: CallerIdentity,
     cache: RenderCache,
     now: number,
+    trace?: JobTrace,
   ): JobRecord {
     const userOutdir =
       typeof input.outdir === 'string' && input.outdir.trim() ? String(input.outdir) : null
@@ -499,6 +674,7 @@ export class JobQueue {
     const hitJob: JobRecord = {
       id,
       kind,
+      ...(trace ? { trace } : {}),
       params: { ...input, kind },
       state: 'completed',
       priority: clampPriority(input.priority),
@@ -618,6 +794,18 @@ export class JobQueue {
     this.canceling.add(id)
     try {
       const job = await this.store.cancel(id, caller)
+      if (job.state === 'canceled') {
+        try {
+          const started = job.startedAt ?? job.assignedAt ?? job.createdAt
+          this.gatewayMetrics?.recordJobFinished(
+            job.kind,
+            'canceled',
+            Math.max(0, this.now() - started),
+          )
+        } catch {
+          /* ignore */
+        }
+      }
       this.discardRuntime(job)
       return {
         job,
@@ -640,6 +828,28 @@ export class JobQueue {
     return this.store
       .list(filter)
       .filter((job) => !caller || canManageJob(caller, job.owner).allowed)
+  }
+
+  stats(): JobQueueStats {
+    const jobs = this.store.snapshot()
+    const count = (state: JobState): number => jobs.filter((job) => job.state === state).length
+    const running = jobs.filter((job) => job.state === 'running')
+    return {
+      queued: count('queued'),
+      assigned: count('assigned'),
+      running: count('running'),
+      completed: count('completed'),
+      failed: count('failed'),
+      canceled: count('canceled'),
+      capacity: { ...this.capacity },
+      oldestQueuedAt: this.oldestQueuedAt(jobs),
+      oldestRunningAt:
+        running.length === 0
+          ? null
+          : Math.min(...running.map((job) => job.startedAt ?? job.assignedAt ?? job.createdAt)),
+      lastProgressAt: this.lastProgressAt,
+      promoteFailures: this.promoteFailures,
+    }
   }
 
   perf(): Record<string, unknown> {
@@ -719,6 +929,7 @@ export class JobQueue {
       })
       // Cancel may have won between the snapshot and the write: drop this pass.
       if (!assigned) continue
+      this.touch()
       this.start(assigned)
     }
   }
@@ -738,6 +949,10 @@ export class JobQueue {
     try {
       handle = this.executor.start(snapshot(job))
     } catch (e) {
+      if (isWorkerRpcError(e)) {
+        this.fail(job.id, workerRpcJobFailure(job, e))
+        return
+      }
       this.fail(
         job.id,
         availabilityFailure({
@@ -771,14 +986,16 @@ export class JobQueue {
       (error) =>
         this.fail(
           job.id,
-          availabilityFailure({
-            stage: job.kind === 'render' ? 'render' : 'spawn',
-            code: 'job_execution_failed',
-            rootCause: errorText(error),
-            fix: 'Read the job logs, fix the reported cause, then resubmit.',
-            fallback: { kind: 'unavailable', summary: 'resubmit the job' },
-            evidence: { jobId: job.id },
-          }),
+          isWorkerRpcError(error)
+            ? workerRpcJobFailure(job, error)
+            : availabilityFailure({
+                stage: job.kind === 'render' ? 'render' : 'spawn',
+                code: 'job_execution_failed',
+                rootCause: errorText(error),
+                fix: 'Read the job logs, fix the reported cause, then resubmit.',
+                fallback: { kind: 'unavailable', summary: 'resubmit the job' },
+                evidence: { jobId: job.id },
+              }),
         ),
     )
   }
@@ -794,6 +1011,15 @@ export class JobQueue {
     this.store.update(id, (record) => ({
       ...record,
       logs: { stdout: result.stdout, stderr: result.stderr },
+      ...(result.stdoutCapture || result.stderrCapture || result.logCaptureFailures
+        ? {
+            logsMeta: {
+              stdoutCapture: result.stdoutCapture || null,
+              stderrCapture: result.stderrCapture || null,
+              logCaptureFailures: result.logCaptureFailures || [],
+            },
+          }
+        : {}),
       result: {
         exitCode: result.exitCode,
         signal: result.signal,
@@ -834,24 +1060,61 @@ export class JobQueue {
     // Promotion is asynchronous; the terminal transition waits for it so a
     // waiter that sees `completed` also sees the final artifact locations.
     void this.promote(id)
-      .then(() => this.complete(id, 'process exited 0'))
-      .catch(() => {
+      .then(() => {
+        this.touch()
+        this.complete(id, 'process exited 0')
+      })
+      .catch((error) => {
+        const message = errorText(error)
+        const code =
+          error &&
+          typeof error === 'object' &&
+          typeof (error as { code?: unknown }).code === 'string'
+            ? (error as { code: string }).code
+            : undefined
+        const at = this.now()
+        this.promoteFailures++
+        try {
+          this.gatewayMetrics?.recordQueuePromoteFailure()
+        } catch {
+          /* ignore */
+        }
+        this.touch(at)
         const record = this.store.get(id)
-        if (record?.result)
-          this.store.update(id, (next) => ({
-            ...next,
-            result: next.result
-              ? {
-                  ...next.result,
-                  cache: {
-                    hit: false,
-                    keys: next.cache?.keys || [],
-                    skipped: 'promote_failed',
-                    corrupt: false,
-                  },
-                }
-              : null,
-          }))
+        const diagnostic = { message: message.slice(0, 512), ...(code ? { code } : {}), at }
+        this.store.update(id, (next) => ({
+          ...next,
+          promoteError: diagnostic,
+          lastErrorAt: at,
+          result: next.result
+            ? {
+                ...next.result,
+                cache: {
+                  hit: false,
+                  keys: next.cache?.keys || [],
+                  skipped: 'promote_failed',
+                  reason: diagnostic.message,
+                  error: diagnostic.message,
+                  corrupt: false,
+                },
+              }
+            : null,
+        }))
+        const fields = {
+          type: 'job_promote_failed',
+          jobId: id,
+          kind: record?.kind ?? current.kind,
+          errorCode: 'promote_failed',
+          message: diagnostic.message,
+          at,
+          ...traceFields(record?.trace ?? current.trace),
+        }
+        try {
+          this.logger?.error('job_promote_failed', fields)
+        } catch {
+          /* logging must not block completion */
+        }
+        this.store.recordLifecycleEvent?.(fields)
         this.complete(id, 'process exited 0')
       })
   }
@@ -865,6 +1128,18 @@ export class JobQueue {
       pid: null,
     })
     if (!done) return
+    const record = this.store.get(id)
+    try {
+      const started = record?.startedAt ?? record?.assignedAt ?? record?.createdAt ?? this.now()
+      this.gatewayMetrics?.recordJobFinished(
+        record?.kind ?? 'unknown',
+        'completed',
+        Math.max(0, this.now() - started),
+      )
+    } catch {
+      /* ignore */
+    }
+    this.touch()
     this.cacheSkips.delete(id)
     this.pump()
   }
@@ -882,6 +1157,17 @@ export class JobQueue {
     this.attachCacheFailure(record)
     const failed = this.store.applyTransition(id, 'failed', { reason, slot: null, pid: null })
     if (!failed) return
+    try {
+      const started = record.startedAt ?? record.assignedAt ?? record.createdAt
+      this.gatewayMetrics?.recordJobFinished(
+        record.kind,
+        'failed',
+        Math.max(0, this.now() - started),
+      )
+    } catch {
+      /* ignore */
+    }
+    this.touch()
     this.cacheSkips.delete(id)
     this.pump()
   }
@@ -1005,17 +1291,50 @@ export class JobQueue {
     if (job.tempDir) {
       try {
         fs.rmSync(job.tempDir, { recursive: true, force: true })
-      } catch {
-        /* temp cleanup is best effort */
+      } catch (error) {
+        this.recordCleanupFailure(job, 'temp_dir', error)
       }
     }
     if (this.renderCache && job.cache?.stagingDir) {
       try {
         this.renderCache.discardStaging(job.id)
-      } catch {
-        /* a broken cache must never block cancel */
+      } catch (error) {
+        this.recordCleanupFailure(job, 'render_cache', error)
       }
     }
+  }
+
+  private recordCleanupFailure(job: JobRecord, phase: string, error: unknown): void {
+    const message = errorText(error)
+    const at = this.now()
+    const diagnostic = { message: message.slice(0, 512), code: 'cleanup_failed', at }
+    try {
+      if (!this.closed) {
+        this.store.update(job.id, (record) => ({
+          ...record,
+          storageError: diagnostic,
+          lastErrorAt: at,
+        }))
+      }
+    } catch {
+      /* record may already be terminal/closed */
+    }
+    const fields = {
+      type: 'job_cleanup_failed',
+      jobId: job.id,
+      kind: job.kind,
+      phase,
+      errorCode: 'cleanup_failed',
+      message: diagnostic.message,
+      at,
+      ...traceFields(job.trace),
+    }
+    try {
+      this.logger?.warn('job_cleanup_failed', fields)
+    } catch {
+      /* cleanup failure logging is best effort */
+    }
+    this.store.recordLifecycleEvent?.(fields)
   }
 
   private authorize(caller: CallerIdentity, job: JobRecord, action: JobManageAction): void {

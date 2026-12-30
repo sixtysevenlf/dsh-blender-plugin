@@ -44,7 +44,7 @@ export interface PythonInvoker {
   readonly bootSourcePath: string
   readonly actSourcePath: string
   boot(payload: BootPayload): string
-  act(code: string, payload: BootPayload): string
+  act(code: string, payload: BootPayload, resultMode?: 'modeling'): string
 }
 
 const sha256 = (text: string): string =>
@@ -107,9 +107,10 @@ export function createPythonInvoker(input: {
       entry('boot', `_dsh_boot.invoke(_dsh_json.loads(${pyLiteral(payload)}), globals())`).join(
         '\n',
       ),
-    act: (code, payload) =>
-      entry('act', `_dsh_act.main(_dsh_json.loads(${pyLiteral({ code, boot: payload })}))`).join(
-        '\n',
-      ),
+    act: (code, payload, resultMode) =>
+      entry(
+        'act',
+        `_dsh_act.main(_dsh_json.loads(${pyLiteral({ code, boot: payload, resultMode })}))`,
+      ).join('\n'),
   }
 }

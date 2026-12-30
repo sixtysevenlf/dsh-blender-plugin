@@ -127,4 +127,55 @@ describe('host selection flow', () => {
     })
     expect(malformed.status).toBe(400)
   })
+
+  it('stores valid asset selections and rejects invalid asset payloads with 400', async () => {
+    const before = await backend.get('/host/selection/latest')
+    const seqBefore = before.json.seq as number
+
+    const bad = await backend.post('/host/selection', {
+      source: 'blender-addon',
+      selection: { kind: 'asset', assets: [] },
+    })
+    expect(bad.status).toBe(400)
+    expect(bad.json).toMatchObject({ ok: false, error: 'invalid_asset_selection' })
+
+    const afterBad = await backend.get('/host/selection/latest')
+    expect(afterBad.json.seq).toBe(seqBefore)
+
+    const goodRef = {
+      source: 'dsh',
+      library: '/assets/library.blend',
+      id_type: 'OBJECT',
+      name: 'Chair',
+      tags: ['wood'],
+    }
+    const good = await backend.post('/host/selection', {
+      source: 'blender-addon',
+      sent_at: 1710000001000,
+      selection: {
+        kind: 'asset',
+        count: 99,
+        names: ['ignored-by-host'],
+        assets: [goodRef],
+      },
+      scene: { name: 'Scene', file: '/tmp/asset.blend' },
+      activity: { state: 'idle', human_active: true, agent_active: false },
+    })
+    expect(good.status).toBe(200)
+    expect(good.json).toMatchObject({ ok: true, seq: seqBefore + 1 })
+
+    const latest = await backend.get('/host/selection/latest')
+    expect(latest.json.unconsumed).toBe(true)
+    expect(latest.json.selection).toMatchObject({
+      kind: 'asset',
+      count: 1,
+      names: ['Chair'],
+      assets: [goodRef],
+      objects: [],
+      collections: [],
+    })
+    expect(latest.json.selection).not.toHaveProperty('sourceVersion')
+    expect(latest.json.selection).not.toHaveProperty('thumbnail')
+    expect(latest.json.selection).not.toHaveProperty('pixels')
+  })
 })

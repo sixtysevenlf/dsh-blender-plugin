@@ -16,7 +16,9 @@
 import fs from 'node:fs'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { createApp } from '../../../../runtime/app.js'
+import { PLUGIN_VERSION as HOST_PLUGIN_VERSION } from '../../../../src/constants.js'
 import { createRuntimeEnv } from '../../../../runtime/app-context.js'
+import { PLUGIN_VERSION } from '../../../../runtime/core/evidence.js'
 import { CONTRACT_PATHS } from '../../../../runtime/http/routes.generated.js'
 
 type Row = {
@@ -95,7 +97,7 @@ const engine: any = {
   status: async () =>
     ok('status', {
       region: { window: null, views: [] },
-      plugin: { version: '3.1.0-alpha.1' },
+      plugin: { version: PLUGIN_VERSION },
       runs: [],
       jobs: [],
       ledger: { writable: true },
@@ -396,6 +398,7 @@ const NORMAL: Array<[string, () => Promise<string>]> = [
       const j = expectJson(await call('/status'), 200)
       expect(j.ok).toBe(true)
       expect(j.plugin.version).toBeTruthy()
+      expect(j.plugin.version).toBe(HOST_PLUGIN_VERSION)
       return '200 application/json · ok=true plugin.version=' + String(j.plugin.version)
     },
   ],
@@ -704,6 +707,20 @@ describe('normal：29 条路由的正常请求', () => {
 })
 
 // ───────────────────────────── invalid input ─────────────────────────────
+function expectInvalidJson(res: any): any {
+  const j = expectJson(res, 400)
+  expect(j).toMatchObject({
+    ok: false,
+    code: 'invalid_params',
+    error: 'invalid_json',
+    root_cause: expect.any(String),
+    fix: expect.any(String),
+    fallback: { kind: 'unavailable' },
+    evidence: { requestId: expect.any(String) },
+  })
+  return j
+}
+
 const INVALID: Array<[string, () => Promise<string>]> = [
   [
     '/health',
@@ -735,9 +752,9 @@ const INVALID: Array<[string, () => Promise<string>]> = [
     '/launch',
     async () => {
       const bad = await call('/launch', { method: 'POST', raw: '{not-json' })
-      expectJson(bad, 200) // JSON parse 失败 ⇒ payload {}，按正常流程
+      expectInvalidJson(bad)
       expectJson(await call('/launch'), 405)
-      return 'malformed JSON→200 json；GET→404（非 500）'
+      return 'malformed JSON→400 invalid_json；GET→405（非 500）'
     },
   ],
   [
@@ -751,18 +768,17 @@ const INVALID: Array<[string, () => Promise<string>]> = [
   [
     '/lease',
     async () => {
-      expectJson(await call('/lease', { method: 'POST', raw: 'not-json' }), 200) // payload {} → anonymous
-      await releaseLease()
+      expectInvalidJson(await call('/lease', { method: 'POST', raw: 'not-json' }))
       expectJson(await call('/lease'), 405)
-      return 'malformed JSON→200 json；GET→404（非 500）'
+      return 'malformed JSON→400 invalid_json；GET→405（非 500）'
     },
   ],
   [
     '/release',
     async () => {
-      expectJson(await call('/release', { method: 'POST', raw: 'not-json' }), 200)
+      expectInvalidJson(await call('/release', { method: 'POST', raw: 'not-json' }))
       expectJson(await call('/release'), 405)
-      return 'malformed JSON→200 json；GET→404（非 500）'
+      return 'malformed JSON→400 invalid_json；GET→405（非 500）'
     },
   ],
   [
@@ -785,9 +801,9 @@ const INVALID: Array<[string, () => Promise<string>]> = [
     '/act',
     async () => {
       const bad = await call('/act', { method: 'POST', raw: 'not-json' })
-      expectJson(bad, 200)
+      expectInvalidJson(bad)
       expectJson(await call('/act'), 405)
-      return 'malformed JSON→200 json；GET→404（非 500）'
+      return 'malformed JSON→400 invalid_json；GET→405（非 500）'
     },
   ],
   [
@@ -801,92 +817,89 @@ const INVALID: Array<[string, () => Promise<string>]> = [
   [
     '/cmd',
     async () => {
-      expectJson(await call('/cmd', { method: 'POST', raw: 'not-json' }), 200)
+      expectInvalidJson(await call('/cmd', { method: 'POST', raw: 'not-json' }))
       expectJson(await call('/cmd'), 405)
-      return 'malformed JSON→200 json；GET→404（非 500）'
+      return 'malformed JSON→400 invalid_json；GET→405（非 500）'
     },
   ],
   [
     '/loop',
     async () => {
-      expectJson(await call('/loop', { method: 'POST', raw: 'not-json' }), 200)
+      expectInvalidJson(await call('/loop', { method: 'POST', raw: 'not-json' }))
       expectJson(await call('/loop'), 405)
-      return 'malformed JSON→200 json；GET→404（非 500）'
+      return 'malformed JSON→400 invalid_json；GET→405（非 500）'
     },
   ],
   [
     '/perf',
     async () => {
-      expectJson(await call('/perf', { method: 'POST', raw: 'not-json' }), 200)
+      expectInvalidJson(await call('/perf', { method: 'POST', raw: 'not-json' }))
       expectJson(await call('/perf'), 405)
-      return 'malformed JSON→200 json；GET→404（非 500）'
+      return 'malformed JSON→400 invalid_json；GET→405（非 500）'
     },
   ],
   [
     '/opt',
     async () => {
-      expectJson(await call('/opt', { method: 'POST', raw: 'not-json' }), 200)
+      expectInvalidJson(await call('/opt', { method: 'POST', raw: 'not-json' }))
       expectJson(await call('/opt'), 405)
-      return 'malformed JSON→200 json；GET→404（非 500）'
+      return 'malformed JSON→400 invalid_json；GET→405（非 500）'
     },
   ],
   [
     '/view',
     async () => {
-      const png = await callBytes('/view', { method: 'POST', raw: 'not-json' })
-      expectPng(png)
-      expect(png.bytes.equals(TINY_PNG)).toBe(true)
-      expect(png.headers.get('x-dsh-view')).toBeTruthy()
+      expectInvalidJson(await call('/view', { method: 'POST', raw: 'not-json' }))
       expectJson(await call('/view'), 405)
-      return 'malformed JSON→200 image/png（字节等于 TINY_PNG）；GET→404（非 500）'
+      return 'malformed JSON→400 invalid_json；GET→405（非 500）'
     },
   ],
   [
     '/headless',
     async () => {
-      expectNdjson(await call('/headless', { method: 'POST', raw: 'not-json' }))
+      expectInvalidJson(await call('/headless', { method: 'POST', raw: 'not-json' }))
       expectJson(await call('/headless'), 405)
-      return 'malformed JSON→200 x-ndjson；GET→404（非 500）'
+      return 'malformed JSON→400 invalid_json；GET→405（非 500）'
     },
   ],
   [
     '/plan',
     async () => {
-      expectJson(await call('/plan', { method: 'POST', raw: 'not-json' }), 200)
+      expectInvalidJson(await call('/plan', { method: 'POST', raw: 'not-json' }))
       expectJson(await call('/plan'), 405)
-      return 'malformed JSON→200 json；GET→404（非 500）'
+      return 'malformed JSON→400 invalid_json；GET→405（非 500）'
     },
   ],
   [
     '/worker',
     async () => {
-      expectNdjson(await call('/worker', { method: 'POST', raw: 'not-json' }))
+      expectInvalidJson(await call('/worker', { method: 'POST', raw: 'not-json' }))
       expectJson(await call('/worker'), 405)
-      return 'malformed JSON→200 x-ndjson；GET→404（非 500）'
+      return 'malformed JSON→400 invalid_json；GET→405（非 500）'
     },
   ],
   [
     '/txn',
     async () => {
-      expectNdjson(await call('/txn', { method: 'POST', raw: 'not-json' }))
+      expectInvalidJson(await call('/txn', { method: 'POST', raw: 'not-json' }))
       expectJson(await call('/txn'), 405)
-      return 'malformed JSON→200 x-ndjson；GET→404（非 500）'
+      return 'malformed JSON→400 invalid_json；GET→405（非 500）'
     },
   ],
   [
     '/preset',
     async () => {
-      expectNdjson(await call('/preset', { method: 'POST', raw: 'not-json' }))
+      expectInvalidJson(await call('/preset', { method: 'POST', raw: 'not-json' }))
       expectJson(await call('/preset'), 405)
-      return 'malformed JSON→200 x-ndjson；GET→404（非 500）'
+      return 'malformed JSON→400 invalid_json；GET→405（非 500）'
     },
   ],
   [
     '/job',
     async () => {
-      expectJson(await call('/job', { method: 'POST', raw: 'not-json' }), 200)
+      expectInvalidJson(await call('/job', { method: 'POST', raw: 'not-json' }))
       expectJson(await call('/job'), 405)
-      return 'malformed JSON→200 json；GET→404（非 500）'
+      return 'malformed JSON→400 invalid_json；GET→405（非 500）'
     },
   ],
   [
@@ -927,10 +940,10 @@ const INVALID: Array<[string, () => Promise<string>]> = [
     '/host/selection',
     async () => {
       const bad = await call('/host/selection', { method: 'POST', raw: 'not-json' })
-      const j = expectJson(bad, 400)
-      expect(j.error).toBe('invalid_payload')
-      expectJson(await call('/host/selection', { method: 'GET' }), 404) // GET 无此路由 → hostJson 404
-      return 'malformed JSON→400 json invalid_payload；GET→404（非 500）'
+      const j = expectInvalidJson(bad)
+      expect(j.code).toBe('invalid_params')
+      expectJson(await call('/host/selection', { method: 'GET' }), 404)
+      return 'malformed JSON→400 invalid_json；GET→404（非 500）'
     },
   ],
   [
@@ -948,8 +961,8 @@ const INVALID: Array<[string, () => Promise<string>]> = [
       const j = expectJson(bad, 400)
       expect(j.error).toBe('invalid_seq')
       const malformed = await call('/host/selection/consume', { method: 'POST', raw: 'not-json' })
-      expectJson(malformed, 400)
-      return '非法 seq→400 json invalid_seq；malformed JSON→400（非 500）'
+      expectInvalidJson(malformed)
+      return '非法 seq→400 json invalid_seq；malformed JSON→400 invalid_json（非 500）'
     },
   ],
 ]

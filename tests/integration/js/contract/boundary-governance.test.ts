@@ -33,9 +33,9 @@ describe('python import boundary governance', () => {
     expect(runtime).toBeTruthy()
     expect(runtime).toContain('type = "layers"')
     expect(runtime).toContain('containers = ["dsh_blender_runtime"]')
-    // 2.4：core 删除后，层方向收为应用域 → workflow → kernel。
+    // The fixed pure worker composes existing domains. The four layers below it stay isolated.
     expect(runtime).toContain(
-      'layers = ["animation | assembly | export | geometry | render", "workflow", "kernel"]',
+      'layers = ["pure_modeling", "animation | assembly | export | geometry | render", "modeling", "workflow", "kernel"]',
     )
     expect(runtime).toContain('exhaustive = true')
     expect(runtime).toContain('exhaustive_ignores = ["_migration"]')
@@ -54,6 +54,22 @@ describe('python import boundary governance', () => {
     expect(panels).toContain('source_modules = ["dsh_blender_bridge.ui.panels"]')
     expect(panels).toContain('forbidden_modules = ["dsh_blender_bridge.integrations"]')
     expect(panels).toContain('allow_indirect_imports = true')
+  })
+
+  it('places only the fixed pure worker above the four existing layers', () => {
+    const runtime = contracts(read(PYPROJECT)).find((block) => block.includes('type = "layers"'))!
+    const values = runtime.split(/\r?\n/).filter((line) => line.startsWith('layers = '))
+    expect(values).toHaveLength(1)
+    expect(JSON.parse(values[0].slice('layers = '.length))).toEqual([
+      'pure_modeling',
+      'animation | assembly | export | geometry | render',
+      'modeling',
+      'workflow',
+      'kernel',
+    ])
+    expect(runtime.match(/^exhaustive_ignores = .+$/gm)).toEqual([
+      'exhaustive_ignores = ["_migration"]',
+    ])
   })
 
   it('wires the import-linter gate into package scripts, CI, and docs', () => {

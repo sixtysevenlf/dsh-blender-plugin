@@ -20,13 +20,15 @@ partially applied settings block is worse than a rejected handshake.
 from __future__ import annotations
 
 import importlib
+import ntpath
 import os
+import posixpath
 import sys
 import threading
 
 from .. import settings_manifest
 
-CONNECTION_KEYS = ("runtime", "env", "diagnostics", "features")
+CONNECTION_KEYS = ("runtime", "env", "diagnostics", "features", "assets")
 MAIN_KEYS = ("engine", "capture")
 #: 本构建能提供的能力；``settings.features`` 里不在此集合的名字只降级。
 SUPPORTED_FEATURES = (
@@ -60,6 +62,17 @@ def _capture_facts(value):
     }
 
 
+def _validate_assets(value):
+    if not isinstance(value, dict) or set(value) != {"root"}:
+        raise SettingsApplyError("settings.assets must contain only root")
+    root = value.get("root")
+    if not isinstance(root, str) or not root or "\x00" in root:
+        raise SettingsApplyError("settings.assets.root must be a non-empty absolute path")
+    if not (ntpath.isabs(root) or posixpath.isabs(root)):
+        raise SettingsApplyError("settings.assets.root must be a non-empty absolute path")
+    return {"root": root}
+
+
 def _feature_split(value):
     requested = [str(item) for item in value or [] if str(item)]
     known = [name for name in requested if name in SUPPORTED_FEATURES]
@@ -85,6 +98,7 @@ class SettingsSession(object):
     def __init__(self):
         self.payload = None
         self.env = None
+        self.assets = None
         self.installed_root = None
         self.engine = None
         self.capture = None
@@ -125,6 +139,8 @@ class SettingsSession(object):
         error = validate_payload(payload)
         if error:
             raise SettingsApplyError(error)
+        if "assets" in payload:
+            _validate_assets(payload["assets"])
         self.payload = payload
         ack = {
             "applied": [],
@@ -154,6 +170,10 @@ class SettingsSession(object):
             if key == "env":
                 self.env = _env_facts(payload[key])
                 ack["applied"].append("env")
+                continue
+            if key == "assets":
+                self.assets = _validate_assets(payload[key])
+                ack["applied"].append("assets")
                 continue
             if key == "diagnostics":
                 self.diagnostics = _diagnostics_facts(payload[key])
@@ -192,6 +212,7 @@ class SettingsSession(object):
             return
         runtime_facts.apply_session(
             env=self.env,
+            assets=self.assets,
             engine=self.engine,
             capture=self.capture,
             diagnostics=self.diagnostics,
@@ -276,6 +297,13 @@ class SettingsSession(object):
             return True, None
         if key == "capture":
             self.capture = _capture_facts(value)
+            self._sync_facts()
+            return True, None
+        if key == "assets":
+            try:
+                self.assets = _validate_assets(value)
+            except SettingsApplyError as exc:
+                return False, str(exc)
             self._sync_facts()
             return True, None
         return False, "no main-thread consumer for %s" % key

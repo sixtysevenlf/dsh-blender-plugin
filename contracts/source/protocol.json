@@ -6,7 +6,7 @@
   ],
   "addon": {
     "protocol": 13,
-    "version": "2.1.1",
+    "version": "2.2.0",
     "kinds": [
       "user-gui",
       "virtual-gui"
@@ -15,7 +15,7 @@
     "heartbeatMs": 15000,
     "deadMs": 45000,
     "maxMessageBytes": 16777216,
-    "minimumVersion": "2.1.1"
+    "minimumVersion": "2.2.0"
   },
   "gateway": {
     "defaultPort": 29877
@@ -91,6 +91,19 @@
             "import_ms": {
               "type": "number",
               "minimum": 0
+            }
+          }
+        },
+        "assets": {
+          "type": "object",
+          "required": [
+            "root"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "root": {
+              "type": "string",
+              "minLength": 1
             }
           }
         },

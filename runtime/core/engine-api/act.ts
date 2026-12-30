@@ -12,16 +12,40 @@ function resultText(value: unknown): string {
   return ''
 }
 
+function parseActResult(raw: string) {
+  const pick = (tag: string): string | null => {
+    const ls = raw.split('\n').filter((x: string) => x.indexOf(tag + ' ') === 0)
+    return ls.length ? ls[ls.length - 1] : null
+  }
+  const errLine = pick('DSH_ACT_ERR')
+  const okLine = pick('DSH_ACT_OK')
+  let p: Record<string, unknown> | null
+  try {
+    p = JSON.parse(
+      (errLine || okLine || '').slice((errLine ? 'DSH_ACT_ERR ' : 'DSH_ACT_OK ').length).trim(),
+    ) as Record<string, unknown>
+  } catch (e) {
+    p = null
+  }
+  return { errLine, p }
+}
+
 export function createActApi(E: EngineApiDeps) {
   const { addon } = E
   return {
-    async act(code: unknown, timeoutMs = 120000, file: unknown = null, instanceId = '') {
+    async act(
+      code: unknown,
+      timeoutMs = 120000,
+      file: unknown = null,
+      instanceId = '',
+      resultMode?: 'modeling',
+    ) {
       const src = file
         ? 'K.paths.run(' + JSON.stringify(String(file)) + ')'
         : code === undefined || code === null
           ? ''
           : String(code)
-      const wrapped = E.pythonInvoker.act(src, E.bootPayload)
+      const wrapped = E.pythonInvoker.act(src, E.bootPayload, file ? undefined : resultMode)
       const t0 = Date.now()
       const res = await addon.send(
         'execute_code',
@@ -33,20 +57,7 @@ export function createActApi(E: EngineApiDeps) {
         res !== null && typeof res === 'object' ? (res as Record<string, unknown>) : null
       const raw = resultText(resRec ? resRec.result : null)
       const ms = Date.now() - t0
-      const pick = (tag: string): string | null => {
-        const ls = raw.split('\n').filter((x: string) => x.indexOf(tag + ' ') === 0)
-        return ls.length ? ls[ls.length - 1] : null
-      }
-      const errLine = pick('DSH_ACT_ERR')
-      const okLine = pick('DSH_ACT_OK')
-      let p: Record<string, unknown> | null
-      try {
-        p = JSON.parse(
-          (errLine || okLine || '').slice((errLine ? 'DSH_ACT_ERR ' : 'DSH_ACT_OK ').length).trim(),
-        ) as Record<string, unknown>
-      } catch (e) {
-        p = null
-      }
+      const { errLine, p } = parseActResult(raw)
       if (p) {
         return {
           ok: !errLine,

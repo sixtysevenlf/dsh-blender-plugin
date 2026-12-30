@@ -109,9 +109,9 @@ describe('engine surface characterization', () => {
     expect(catalog).toMatchObject({
       ok: true,
       families: expect.any(Array),
-      ops_count: 240,
+      ops_count: 246,
       provenance: expect.any(Object),
     })
-    expect(catalog.families).toHaveLength(36)
+    expect(catalog.families).toHaveLength(37)
   })
 })

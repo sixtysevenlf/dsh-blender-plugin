@@ -98,7 +98,10 @@
     "asm_help",
     "fix_interference",
     "blockout_help",
-    "blockout_selftest"
+    "blockout_selftest",
+    "asset_list",
+    "asset_get",
+    "asset_help"
   ],
   "hostLocalOps": [
     "vision_status",
@@ -207,6 +210,19 @@
     "vision_pass",
     "vision_selftest",
     "vision_help",
-    "vision_infer"
-  ]
+    "vision_infer",
+    "asset_list",
+    "asset_get",
+    "asset_help"
+  ],
+  "argSessionRules": {
+    "asset_list": {
+      "arg": "source",
+      "equals": "current_file"
+    },
+    "asset_get": {
+      "arg": "ref.source",
+      "equals": "current_file"
+    }
+  }
 }
