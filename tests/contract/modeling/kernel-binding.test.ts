@@ -490,7 +490,7 @@ describe('kernel P action SDK binding contract', () => {
         output: TOOL_OUTPUT_SCHEMAS.blender_op,
       }),
     ).toBe(snapshot)
-    expect(PLUGIN_VERSION).toBe('3.1.0-alpha.2')
+    expect(PLUGIN_VERSION).toBe('3.1.0-alpha.3')
   })
 
   it('issues only v1 frozen P evidence matching policy and filters by runtime registration facts', () => {

@@ -239,6 +239,106 @@
   - Out: 保留全部历史基准、23 件清单与原资产库检查。不得排除启动清单、通过改写旧摘要消除失败、使用动态期望值或放宽私有域仅影响注册表的约束。
   - Verify: node node_modules/vitest/vitest.mjs run tests/contract/modeling/contract-generation.test.ts tests/contract/modeling/python-boundary.test.ts 与 node scripts/gen.mjs --check 退出 0。两种空集均核对新全量摘要和旧全量摘要。只反向替换已逐字核准的 act 摘要两处，即可复原 58e9719 的启动清单。任一其他内容偏移仍失败。
 
+- [ ] 1.48 为本轮受控建模试用包同步 Alpha 3 插件版本、安装指引与发布检查
+  - Scope: package.json、package-lock.json、src/constants.ts、.github/workflows/release.yml、scripts/checks/workflow-coverage.mjs、tests/integration/js/contract/release-consistency.test.ts、tests/unit/js/contract/{addon-pack,docs-bilingual}.test.ts、tests/contract/modeling/kernel-binding.test.ts、tests/e2e/gui/test_qc_backend.py、README.md、AGENTS.md、llms.txt、CHANGELOG.md、MIGRATIONS.md、docs/zh/README.md、docs/{architecture,操作教程,配置参考,DSH-更新适配,部署SOP,给第三方的安装清单,AI-安装提示词,vision-custom-backend}.md、docs/modeling/{user-guide,tasks-guide,kernel-guide}.md
+  - Out: 只变更插件当前版本和相应说明，不更改 DSH 宿主版本和开关、新旧功能逻辑、Bridge 版本、协议、已冻结样本或历史实测，不发布到 npm、扩展商店或 GitHub Release。自动标记块仅由原有生成器更新。
+  - Verify: 先以 VERSION=3.1.0-alpha.3 执行 node scripts/checks/release-consistency.mjs，原树应因仍为 Alpha 2 失败。新版本测试先确认旧树失败再合入。同步 1.49 后，node scripts/checks/release-consistency.mjs、node scripts/gen.mjs --check、node node_modules/vitest/vitest.mjs run tests/integration/js/contract/release-consistency.test.ts tests/unit/js/contract/addon-pack.test.ts tests/unit/js/contract/docs-bilingual.test.ts tests/contract/modeling/kernel-binding.test.ts 均退出 0。插件为 3.1.0-alpha.3，扩展为 2.2.0，协议为 13。
+
+- [ ] 1.49 根据当前生成结果更新 Alpha 3 的文档和状态响应样本，验证实装包
+  - Scope: tests/fixtures/docs-generated.golden.json、tests/fixtures/route-matrix.rows.json、tests/BEHAVIOR_MATRIX.json
+  - Out: 从 renderDocs 与真实路由测试输出派生，仅刷新所需版本字段，保留既有路由、计数、反例、历史建模验收与原始审批记录。不得以改文件名替代编译。
+  - Verify: node scripts/check-behavior-matrix.mjs --release、node node_modules/vitest/vitest.mjs run tests/unit/js/contract/docs-generated.test.ts tests/integration/js/routes/success.test.ts、node scripts/gate.mjs、node scripts/check-win-helper.mjs --packed 均退出 0。离线安装并核对打包清单、运行时版本、Windows helper 版本及归档 SHA-256。
+
+- [ ] 1.50 修复 Alpha 3 路由矩阵采集依赖的旧版测试替身
+  - Scope: tests/integration/js/routes/{success,gate}.test.ts
+  - Out: 只修复状态测试的硬编码插件版本。保留实际 HTTP 请求、全部 29 条路由和五项检查，不改产品行为和历史建模证据。
+  - Verify: 将路由中返回的插件版本与运行时读取的插件版本作精确对照，先验证 Alpha 1 常量会造成失败。再从实际引擎版本来源构造替身。分别执行 node node_modules/vitest/vitest.mjs run tests/integration/js/routes/success.test.ts 和 node node_modules/vitest/vitest.mjs run tests/integration/js/routes/gate.test.ts 均退出 0，合计 145 行，状态证据为 3.1.0-alpha.3。
+
+- [ ] 1.51 在后台作业异常退出时保留真实的失败状态
+  - Scope: tests/e2e/headless-script-failure.mjs、runtime/execution/headless/**、runtime/services/jobs/executors/headless.ts、tests/unit/js/headless-*.test.ts、tests/unit/js/queued-headless-core.test.ts、tests/integration/js/modeling/headless-script-failure.test.ts
+  - Out: 不接管 GUI，不吞掉异常、超时与取消，不将普通文本中的 Traceback 一律当错，不修改渲染或通用日志系统。
+  - Verify: node node_modules/vitest/vitest.mjs run tests/unit/js/headless-job-failures.test.ts tests/unit/js/headless-stages.test.ts 退出 0。真实 Blender 运行异常脚本后 wait 与 collect 终态为失败，普通脚本和已捕获异常仍可成功。
+
+- [ ] 1.52 执行前锁定验收范围，识别事后筛选与未核准排除
+  - Scope: blender/python/dsh_blender_runtime/workflow/gate/**、tests/unit/python/test_gate*.py、tests/integration/blender/modeling/gate_scope.py
+  - Out: 不把通过的对象倒推为完整验收集，不将声明例外当审批，不丢弃原审计事实，不改资产库、原规则包和用户决定。
+  - Verify: python -m pytest -q tests/unit/python/test_gate_scope.py 与 node scripts/modeling-bpy-fixture.mjs tests/integration/blender/modeling/gate_scope.py 退出 0。覆盖 50 件筛至 40 件、缺件、作用域变更、例外、完整复查及正常全量路径。
+
+- [ ] 1.53 未连接 GUI 时提供只读的本地帮助与发现
+  - Scope: scripts/gen-offline-help.mjs、src/contracts/{offline-help,offline-help-data}.ts、src/tools/op/{execute,plan,session-read,offline-help,offline-help-data,schema}.ts、tests/unit/js/modeling/offline-help.test.ts、tests/integration/js/modeling/offline-help.test.ts
+  - Out: 不注册额外工具、op 或路由，不伪造 GUI，不放行场景读写，不改 62 项实际可见性、DNN 及资产模块。
+  - Verify: node node_modules/vitest/vitest.mjs run tests/unit/js/modeling/offline-help.test.ts 退出 0。无 GUI 仍能读可用帮助及限制。非法名称不执行，带副作用的计划不得走帮助分支。
+
+- [ ] 1.54 对照参考、重测同一机位并独立复核未参与拟合的观察
+  - Scope: blender/python/dsh_blender_runtime/render/visualreport/**、tests/unit/python/test_visualreport*.py、tests/integration/blender/modeling/visual_review.py
+  - Out: 不动 DNN，不以掩膜指标充当真人评分，不用非等比或任意变形掩盖偏差，不将同一图或训练视角当成独立复核。
+  - Verify: python -m pytest -q tests/unit/python/test_visualreport_review.py 与 node scripts/modeling-bpy-fixture.mjs tests/integration/blender/modeling/visual_review.py 退出 0。检查有界配准、局部误差、不同版本的前后复测、保留视角独立证据与无效输入降级。
+
+- [ ] 1.55 核实最终交付文件清单和校验命令的实际结果
+  - Scope: blender/python/dsh_blender_runtime/export/deliver/**、tests/unit/python/test_deliver*.py、tests/integration/blender/modeling/delivery_consistency.py
+  - Out: 不写调用方现有工程或清单，不将文件存在等同质量通过，不忽略校验失败、过期哈希和遗漏文件，不改变授权、导出格式和资产库。
+  - Verify: python -m pytest -q tests/unit/python/test_delivery_consistency.py 与 node scripts/modeling-bpy-fixture.mjs tests/integration/blender/modeling/delivery_consistency.py 退出 0。完整回执可核，文件消失、替换、越界或最终校验失败均不可干净通过。
+
+- [ ] 1.56 减少后台反复轮询和重复输出，保留完整诊断的获取入口
+  - Scope: src/tools/run/{execute,presenter,present,schema,summary}.ts、tests/unit/js/run-*.test.ts、tests/integration/js/modeling/job-feedback.test.ts
+  - Out: submit 仍立即返回，保留 wait 超时语义、现有队列和 collect，禁止靠缓存省略写入与失败，不读取用户历史。
+  - Verify: node node_modules/vitest/vitest.mjs run tests/unit/js/run-feedback.test.ts 退出 0。一个 wait 可获取足够的终态、失败及产物摘要，大日志受限且可用 collect 明确取回，未完成的作业不误称已完成。
+
+- [ ] 1.57 在独占的工厂空场景中按建模动作声明执行后台批次
+  - Scope: blender/python/dsh_blender_runtime/modeling/actions/{batch,batch_validation,batch_results,batch_io}.py、tests/unit/python/test_modeling_batch.py、tests/integration/blender/modeling/headless_batch.py
+  - Out: 不接受调用方设置身份、授权、脚本、表达式或恢复状态。只使用已声明并获准的建模分派，保持资源引用与修订校验，不触达 GUI 或原工程，不把部分写入当成功。
+  - Verify: python -m pytest -q tests/unit/python/test_modeling_batch.py 与 node scripts/modeling-bpy-fixture.mjs tests/integration/blender/modeling/headless_batch.py 退出 0。真实空场景下创建、可调效果、求值复查、固化和新文件输出均可核对，错误及越权不输出成品。
+
+- [ ] 1.58 将受控批次连接到 blender_run 正式后台队列
+  - Scope: blender/python/dsh_blender_runtime/modeling/actions/batch_entry.py、src/tools/run/{index,batch,schema,execute,presenter}.ts、src/modeling/operators/headless-batch.ts、src/tools/index.ts、src/plugin.ts、src/plugin-surfaces.ts、src/contracts/exec-context.ts、src/modeling/rollout.ts、tests/unit/js/modeling/headless-batch.test.ts、tests/integration/js/modeling/headless-batch.test.ts
+  - Out: 不增加工具、op 枚举或路由，不以用户输入决定身份或绕过开关，保留旧脚本、渲染和可见 GUI 边界，不更改已批准回放协议。
+  - Verify: node node_modules/vitest/vitest.mjs run tests/unit/js/modeling/headless-batch.test.ts 退出 0。正式归档经受控调用创建工厂场景并回读对象，验证无 GUI、禁用、无身份、未知动作、脚本注入、异常、只读回执及不覆盖源文件。
+
+- [ ] 1.59 提供 Web 与 Desktop 分端的显式试用开关与工作流诊断
+  - Scope: src/modeling/{rollout,activation}.ts、src/modeling/guidance/{native-catalog,preset,host-adapter}.ts、src/tools/session/{execute,index,presenter,schema}.ts、src/tools/index.ts、src/plugin.ts、src/plugin-surfaces.ts、src/host/context.ts、src/contracts/modeling-discovery.ts、src/tools/op/{index,execute,schema}.ts、tests/unit/js/modeling/activation.test.ts、tests/integration/js/modeling/activation.test.ts
+  - Out: 保持默认关闭，旧入口继续支持，不跳过未经验证的版本检查，不能由模型自启或以技能名称推断实际加载，状态不暴露隐私。原回放、知识及交付审批不变。
+  - Verify: node node_modules/vitest/vitest.mjs run tests/unit/js/modeling/activation.test.ts tests/integration/js/modeling/activation.test.ts 退出 0。分别对两端验证未配置、错误版本、兼容技能、用户显式启用及缺件，提供无 GUI 可读的版本、实际注册、可用数量和修复提示。
+
+- [ ] 1.60 补齐实装自检、单 Agent 复核、交付与回退说明
+  - Scope: docs/modeling/{user-guide,tasks-guide,evaluation-guide,rollout-and-rollback}.md、README.md、docs/zh/README.md、docs/操作教程.md、CHANGELOG.md、src/modeling/guidance/preset.ts、scripts/modeling-probes/alpha3-acceptance.mjs、tests/integration/js/modeling/alpha3-workflow.test.ts、docs/modeling/operator-retirement-audit.md、tests/fixtures/modeling/operator-retirement.json
+  - Out: 只由既有生成器同步审计引用，不改旧证据、知识正文批准、迁移结论与发布渠道，不联网、不操作用户日常配置或工程。
+  - Verify: node scripts/modeling-migration-audit.mjs --check、node scripts/gen.mjs --check、node scripts/check-doc-paths.mjs --enforce、node scripts/gate.mjs 退出 0。隔离实装后以公开工具进行后台建模、异常、帮助与复查，报告实测结果及未覆盖项。
+
+- [ ] 1.61 合流后清理过期预算登记、显式依赖和安装边界验证
+  - Scope: config/function-budget-allowlist.json（仅移除 buildHeadlessScript 的过期条目）、blender/python/dsh_blender_runtime/export/deliver/{verify,consistency}.py、blender/python/dsh_blender_runtime/workflow/gate/**、blender/python/dsh_blender_runtime/render/visualreport/**、blender/python/dsh_blender_runtime/modeling/actions/batch*.py、tests/integration/blender/modeling/{visual_review,gate_scope,delivery_consistency,headless_batch}.py、tests/unit/python/test_{gate_scope,visualreport_review,delivery_consistency,modeling_batch}.py、src/modeling/operators/headless-batch.ts、src/tools/run/{execute,presenter}.ts、tests/integration/js/modeling/headless-batch.test.ts、tests/e2e/headless-script-failure.mjs
+  - Out: 不增加预算白名单、静态豁免、跳过项或测试重试，不改无关日志系统与非建模能力，不改变历史证据。
+  - Verify: node scripts/check-function-budget.mjs、node scripts/check-structure.mjs、node scripts/check-python-imports.mjs、npm run check:python-static、node tests/e2e/headless-script-failure.mjs 退出 0。新提交与基线相比无新增静态豁免，改动的执行路径由安装包实测。
+
+- [ ] 1.62 同步模块版本、派生签名与离线帮助
+  - Scope: blender/python/dsh_blender_runtime/{workflow/gate,render/visualreport,export/deliver}/__init__.py、config/py-versions.json、contracts/derived/ops.json、src/contracts/offline-help-data.ts
+  - Out: 只按已有生成器更新变更模块的签名、版本和帮助，不改公开工具、算子集合、核心计数和历史样本。
+  - Verify: node scripts/gen.mjs --check、node scripts/gen-py-versions.mjs --check、node scripts/gen-offline-help.mjs --check 退出 0，列出全部变化的签名，新增选项保留原参数。
+
+- [ ] 1.63 精确核验本轮生成签名，同时保留旧 23 件对照
+  - Scope: tests/contract/modeling/contract-generation.test.ts、tests/fixtures/modeling/contract-generation.json
+  - Out: 仅增加变动签名及当前整体摘要，原 23 件完整历史摘要和原断言均保留，不忽略签名文件，不降低测试要求。
+  - Verify: node node_modules/vitest/vitest.mjs run tests/contract/modeling/contract-generation.test.ts tests/contract/modeling/python-boundary.test.ts 退出 0。只回退指定的签名变动便能重算原始完整摘要，任意其他变化仍失败。
+
+- [ ] 1.64 绑定验收、实际导出对象与最终归档清单
+  - Scope: blender/python/dsh_blender_runtime/workflow/gate/**、blender/python/dsh_blender_runtime/export/deliver/**、tests/unit/python/test_{gate_scope,delivery_consistency}.py、tests/integration/blender/modeling/{gate_scope,delivery_consistency}.py
+  - Out: 保留原位置参数。范围不一致和未执行不能用强制导出补齐。仅在公开 verify 增加尾部 required_files 参数，逐项只读核对用户明确列出的目录内文件，不运行外部命令，不改变导出格式和交付审批。
+  - Verify: python -m pytest -q tests/unit/python/test_gate_scope.py tests/unit/python/test_delivery_consistency.py 退出 0。真实 Blender 检查范围错配不写出、正确范围可复核、任意格式非空清单的内容与大小、遗漏、同尺寸替换和越界。
+
+- [ ] 1.65 复查像素重复和配准截边
+  - Scope: blender/python/dsh_blender_runtime/render/visualreport/**、tests/unit/python/test_visualreport_review.py、tests/integration/blender/modeling/visual_review.py
+  - Out: 保留原始指标、文件摘要和阈值。不允许通过平移裁掉多余前景，不将同一画面改编码后当成新证据，不改变 DNN、人工评审及历史结论。
+  - Verify: python -m pytest -q tests/unit/python/test_visualreport_review.py 和 node scripts/modeling-bpy-fixture.mjs tests/integration/blender/modeling/visual_review.py 退出 0，覆盖无损改编码和边缘前景。
+
+- [ ] 1.66 对齐配置参考、用户操作和可用能力提示
+  - Scope: docs/配置参考.md、docs/modeling/{user-guide,tasks-guide,evaluation-guide,rollout-and-rollback}.md、README.md、docs/zh/README.md、docs/操作教程.md、CHANGELOG.md、src/modeling/{activation,rollout}.ts、src/modeling/guidance/preset.ts、src/tools/run/{execute,schema}.ts、src/plugin.ts、tests/integration/js/modeling/{activation,alpha3-workflow,headless-batch}.test.ts、tests/unit/js/modeling/{activation,headless-batch}.test.ts
+  - Out: 不强启试用，不把声明目标当实测版本，不调整对端配置和旧兼容预设，不动正式知识正文、主流程审批和历史回放。
+  - Verify: node node_modules/vitest/vitest.mjs run tests/integration/js/modeling/alpha3-workflow.test.ts tests/integration/js/modeling/activation.test.ts tests/unit/js/contract/docs-bilingual.test.ts 和 node scripts/check-doc-paths.mjs --enforce 退出 0，隔离运行两端帮助和批次验收。
+
+- [ ] 1.67 保留 dev 现有诊断与 Alpha 3 后台作业的合并结果
+  - Scope: config/function-budget-allowlist.json（仅移除合并后已不超行的 buildHeadlessReceipt）、docs/modeling/operator-retirement-audit.md、tests/fixtures/modeling/operator-retirement.json
+  - Out: 仅用原生成器同步合并后的来源指纹和引用。不删除已有诊断、日志和 Bridge 更新，不改审批、迁移决定、质量标准、历史样本或测试阈值，不新增豁免。
+  - Verify: node scripts/check-function-budget.mjs、node scripts/modeling-migration-audit.mjs --check、node scripts/gen.mjs --check 和 node tests/e2e/headless-script-failure.mjs 均退出 0。确认远端 dev 与已验收的 Alpha 3 均为待推送提交的祖先。
+
 ## Workflow follow-up
 
 - 原变更 `rebuild-agent-modeling-workflow` 的 4.0、4.3 任务描述保持有效；原 4.0 此次仅由集成 owner 扩展 `scripts/gen/python-registry.mjs`、`tests/contract/modeling/contract-generation.test.ts`、`tests/fixtures/modeling/contract-generation.json`，严格验证 `contracts/source/python.json` 新的 `target.internalDomains=['modeling']`，不增加旧可寻址域，单独登记生成的 `INTERNAL_DOMAINS`，保留旧基线摘要 `06ae144` 并独立复算开发后完整空集摘要，禁止删掉任何原对照，只有此次内容影响的 Python registry 变化；原 4.3 写现有范围内的 `contracts/source/python.json`、注册表和 Python 包、测试、`pyproject.toml`，仍由集成 owner 统一生成。
