@@ -190,7 +190,8 @@ class GatewayConnection:
         if exc is not None:
             fields["errorType"] = type(exc).__name__
             fields["traceback"] = log_setup.format_traceback(exc)
-        log_setup.log_event("error", "gateway_disconnected", **fields)
+        level = "info" if str(reason) == "stopped" and exc is None else "error"
+        log_setup.log_event(level, "gateway_disconnected", **fields)
 
     def _wait_backoff(self, backoff):
         if self._reconnect_event.wait(backoff):
@@ -274,24 +275,33 @@ class GatewayConnection:
                 if self.connected:
                     self._log_disconnected("gateway_closed")
             except WebSocketError as exc:
-                if self.connected:
-                    self._log_disconnected(str(exc), exc)
-                else:
-                    self._log_connect_failed(exc, attempt)
-                print("DSH Blender Bridge: Gateway connection problem: %s" % str(exc))
+                if not self.running:
+                    break
+                if not self._reconnect_event.is_set():
+                    if self.connected:
+                        self._log_disconnected(str(exc), exc)
+                    else:
+                        self._log_connect_failed(exc, attempt)
+                    print("DSH Blender Bridge: Gateway connection problem: %s" % str(exc))
             except OSError as exc:
-                if self.connected:
-                    self._log_disconnected(str(exc), exc)
-                else:
-                    self._log_connect_failed(exc, attempt)
-                print("DSH Blender Bridge: Gateway connection failed: %s" % str(exc))
+                if not self.running:
+                    break
+                if not self._reconnect_event.is_set():
+                    if self.connected:
+                        self._log_disconnected(str(exc), exc)
+                    else:
+                        self._log_connect_failed(exc, attempt)
+                    print("DSH Blender Bridge: Gateway connection failed: %s" % str(exc))
             except Exception as exc:
-                if self.connected:
-                    self._log_disconnected(str(exc), exc)
-                else:
-                    self._log_connect_failed(exc, attempt)
-                traceback.print_exc()
-                print("DSH Blender Bridge: unexpected Gateway connection error: %s" % str(exc))
+                if not self.running:
+                    break
+                if not self._reconnect_event.is_set():
+                    if self.connected:
+                        self._log_disconnected(str(exc), exc)
+                    else:
+                        self._log_connect_failed(exc, attempt)
+                    traceback.print_exc()
+                    print("DSH Blender Bridge: unexpected Gateway connection error: %s" % str(exc))
             finally:
                 self.connected = False
                 with self._lock:

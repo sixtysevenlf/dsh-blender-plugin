@@ -502,7 +502,7 @@ export class AddonGateway {
         const logState = normalizeAddonLogState(payload, instanceId)
         if (instanceId) {
           const view = this.instances.get(instanceId)
-          if (view) view.logState = logState
+          if (view && view.connected === true && view.epoch === conn.epoch) view.logState = logState
           else if (conn.instance?.instanceId === instanceId) conn.pendingLogState = logState
         }
         if (logState.degraded) {
