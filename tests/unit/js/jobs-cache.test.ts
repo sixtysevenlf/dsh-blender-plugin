@@ -247,6 +247,19 @@ describe('render cache in the jobs queue', () => {
     expect(executor.starts).toHaveLength(startsAfterMiss + 1)
   })
 
+  it('does not answer an unusable resolution from the cache of a render without one', async () => {
+    const home = tempHome()
+    const { executor, queue } = setup(home)
+    const file = sceneFile(home)
+    const first = queue.submit(main, { ...renderParams(file), resolution: undefined })
+    executor.finish(0)
+    await queue.wait(main, first.id, 5000)
+
+    const bad = queue.submit(main, { ...renderParams(file), resolution: '256x128' })
+    expect(bad.cache?.hit).not.toBe(true)
+    expect(executor.starts).toHaveLength(2)
+  })
+
   it('copies a cache hit into the requested outdir instead of pointing at the cache', async () => {
     const home = tempHome()
     const { executor, queue } = setup(home)

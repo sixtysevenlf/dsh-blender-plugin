@@ -34,6 +34,7 @@ import { snapshotObservationContext } from '#shared/observability/context.js'
 import { isWorkerRpcError } from '../../execution/workers/api.js'
 import type { EventLogger } from '#shared/observability/types.js'
 import type { GatewayMetrics } from '../../core/observability/metrics.js'
+import { parseResolution } from './executors/args.js'
 import { planRenderCacheWithReason, RENDER_PASSES_MANIFEST_VERSION } from './cache.js'
 import type { PromoteFrame, RenderCache, RenderCacheEntry, RenderCachePlan } from './cache.js'
 
@@ -574,7 +575,9 @@ export class JobQueue {
     now: number,
     trace?: JobTrace,
   ): { hit: JobRecord | null; state: JobCacheState | null; skip: string | null } {
-    if (!this.renderCache || kind !== 'render') return { hit: null, state: null, skip: null }
+    // An unusable resolution goes to the executor to be rejected, never to a cache hit.
+    if (!this.renderCache || kind !== 'render' || parseResolution(input.resolution) === false)
+      return { hit: null, state: null, skip: null }
     const planned = planRenderCacheWithReason({ ...input })
     if (!planned.plan) return { hit: null, state: null, skip: planned.skipped }
     const cache = this.renderCache

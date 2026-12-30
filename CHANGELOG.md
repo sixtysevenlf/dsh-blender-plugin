@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- 行为修复（issue #110 评论：字符串形式的 `resolution` 被静默丢弃）：`blender_run(kind="render")` 现在把 `"[256, 256]"` 这类 JSON 字符串按数组处理（含 `passes` 路径与缓存键）；其它无法识别的值（如 `"256x256"`、非正数）在启动 Blender 前以 `invalid_params` 拒绝，不再沿用 .blend 分辨率并报 `completed`。回归：`tests/unit/js/{render-pass-executor,render-cache-key,jobs-cache}.test.ts`。
+
 - 行为修复（issue #108：Windows 上 Blender 装在非 C 盘时自动探测返回 `not-found`）：`detectBlenderExe` 的官方安装只扫 `%ProgramFiles%\Blender Foundation`，而 `%ProgramFiles%` 在装到 `D:\Program Files` 的机器上仍是 `C:\Program Files`，于是 `blender_run` 报 `blender_exe_missing`。现在 Steam 之后再扫 `%ProgramW6432%` 与 `C:`–`H:` 的 `Program Files\Blender Foundation\Blender*`（来源仍为 `auto:install`）。`%ProgramFiles%` 和 Steam 仍优先，新候选排在 `PATH` 之前。
 
 ### 3.1.0-alpha.3 · 建模工作流试用包
