@@ -9,8 +9,8 @@ from __future__ import annotations
 
 
 def failure(code: str, message: str, *, stage: str = "queue", fix: str = "",
-            retryable: bool = False) -> dict:
-    return {
+            retryable: bool = False, evidence=None) -> dict:
+    envelope = {
         "status": "error",
         "ok": False,
         "code": code,
@@ -19,3 +19,6 @@ def failure(code: str, message: str, *, stage: str = "queue", fix: str = "",
         "retryable": bool(retryable),
         "message": message,
     }
+    if evidence is not None:
+        envelope["evidence"] = evidence
+    return envelope

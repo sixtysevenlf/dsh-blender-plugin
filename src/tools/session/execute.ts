@@ -123,11 +123,18 @@ async function statusOf(binding: GatewayBinding): Promise<unknown> {
   // gatewayJson turns transport errors into a Failure body instead of throwing;
   // keep the alpha.1 gateway_unreachable code instead of backend_error.
   if (transportFailureBody(body)) return gatewayFailure(body, 'status')
-  if (body.ok === false && !body.readiness && !body.running)
+  if (body.ok === false && !body.readiness && !body.running) {
+    const candidate = String(body.code || body.error || '')
+    if (isFailureCode(candidate)) return gatewayFailure(body, 'status')
     return toolError('backend_error', {
       message: 'status 失败 · ' + text(body.error || body.raw || 'unknown'),
       next_action: '先 blender_session action=doctor 看 Gateway/addon 状态',
+      evidence: asRecord(body.evidence),
+      requestId: text(body.requestId) || undefined,
+      addonRequestId: text(body.addonRequestId) || undefined,
+      jobId: text(body.jobId) || undefined,
     })
+  }
   return { text: formatStatus(body, listed.sessions) }
 }
 

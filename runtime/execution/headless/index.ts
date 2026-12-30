@@ -51,6 +51,20 @@ function outcomeFailure(outcome: HeadlessOutcome, runId: string): AvailabilityFa
       '改用 gpu=false/可用设备后重试',
       { runId },
     )
+  if (outcome.failureClass === 'script_error')
+    return jobFailure(
+      'script_error',
+      outcome.failure.lastException ||
+        outcome.failureHint ||
+        'headless script raised an uncaught exception',
+      '查看 stderr、traceback 与失败分类；修复脚本后重试',
+      {
+        runId,
+        failureClass: outcome.failureClass,
+        exitCode: outcome.res.exitCode,
+        signal: outcome.res.signal,
+      },
+    )
   if (outcome.expectEval && !outcome.expectEval.ok)
     return jobFailure(
       'script_error',
@@ -85,6 +99,9 @@ function resultFromOutcome(outcome: HeadlessOutcome, runId: string): HeadlessJob
     artifacts: outcome.artifacts.artifacts.map((a) => a.name),
     parsed: outcome.parsed,
     ...(error ? { error } : {}),
+    stdoutCapture: outcome.stdoutCapture,
+    stderrCapture: outcome.stderrCapture,
+    logCaptureFailures: outcome.logCaptureFailures,
   }
 }
 
@@ -116,6 +133,7 @@ function completionRecord(
     resultTruncated: outcome.resultTruncated,
     pathWarnings: outcome.pathWarnings,
     shotsSummary: outcome.shotsSummary,
+    runOk: outcome.runOk,
     ledgerAppend: deps.ledgerAppend,
     jobStore: deps.jobStore,
   })
@@ -174,13 +192,20 @@ async function runQueued(
     } catch {
       /* best effort */
     }
-    const err = e as Error & { code?: string }
+    const err = e as Error & {
+      code?: string
+      stage?: string
+      fix?: string
+      evidence?: Record<string, unknown>
+    }
     const code =
       err?.code === 'invalid_params'
         ? 'invalid_params'
         : err?.code === 'blender_exe_missing'
           ? 'blender_exe_missing'
-          : 'job_execution_failed'
+          : err?.code === 'job_spawn_failed'
+            ? 'job_spawn_failed'
+            : 'job_execution_failed'
     return {
       exitCode: null,
       signal: null,
@@ -189,7 +214,8 @@ async function runQueued(
       error: jobFailure(
         code,
         err instanceof Error ? err.message : String(e),
-        '修正输入或执行环境后重试',
+        err?.fix || '修正输入或执行环境后重试',
+        err?.evidence,
       ),
     }
   }

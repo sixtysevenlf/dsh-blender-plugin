@@ -81,6 +81,9 @@ export interface HeadlessOutcome {
   stderr: string
   ms: number
   logsClosed: Promise<void>
+  stdoutCapture?: SpawnResult['stdoutCapture']
+  stderrCapture?: SpawnResult['stderrCapture']
+  logCaptureFailures?: SpawnResult['logCaptureFailures']
   parsedOut: ParsedHeadlessStdout
   parsed: unknown
   pathWarnings: unknown[]
@@ -137,22 +140,35 @@ export async function collectHeadlessOutcome(input: CollectInput): Promise<Headl
   // ---- 日志兜底：正常路径已在 push() 里边跑边写；流没建起来时这里补一次全量
   let logs = logStreams.logs
   if (!logStreams.soStream) {
-    logs = writeFallbackLogs(logDirWsl, logStreams.stamp, p.runId, stdout, stderr)
+    logs = writeFallbackLogs(
+      logDirWsl,
+      logStreams.stamp,
+      p.runId,
+      stdout,
+      stderr,
+      logStreams.failures,
+    )
   }
   runRec.logs = logs
+  const logCaptureFailures = [...(res.logCaptureFailures || []), ...(logStreams.failures || [])]
+  if (logs) runRec.logs = logs
+  runRec.logCaptureFailures = logCaptureFailures
   const failure = extractFailureContext(stderr, p.script, p.paths.WSL_TMP)
   const artifacts = collectArtifacts(p.outdirWsl, t0, opts.includeNoise)
   const gpuFailed = p.gpuManual && parsedOut.gpu && parsedOut.gpu.ok === false
   const expectEval = evaluateExpect(p.exp, stdout)
   // ---- v0.9.3：shots 行 + 取景自诊断（主体占画面 <5% → warning）
   const shotsSummary = parsedOut.shotsRes ? summarizeShots(parsedOut.shotsRes) : null
+  const failureClass = classifyFailure(res, !!gpuFailed, failure.lastException)
   const runOk =
     !res.timedOut &&
+    !res.canceled &&
+    !res.spawnErr &&
     res.exitCode === 0 &&
+    failureClass === 'finished' &&
     !gpuFailed &&
     (!expectEval || expectEval.ok) &&
     (!shotsSummary || shotsSummary.ok)
-  const failureClass = classifyFailure(res, !!gpuFailed, failure.lastException)
   const FAIL_HINT = failureHint(failureClass)
   parsed = applyShotsResult(parsed, shotsSummary)
   const outJsonInfo = writeResultJson(
@@ -171,6 +187,9 @@ export async function collectHeadlessOutcome(input: CollectInput): Promise<Headl
     stderr,
     ms,
     logsClosed,
+    stdoutCapture: res.stdoutCapture,
+    stderrCapture: res.stderrCapture,
+    logCaptureFailures,
     parsedOut,
     parsed,
     pathWarnings,
@@ -203,6 +222,7 @@ export interface RecordInput {
   resultTruncated: boolean
   pathWarnings: unknown[]
   shotsSummary: ShotsSummary | null
+  runOk?: boolean
   ledgerAppend: HeadlessDeps['ledgerAppend']
   jobStore: HeadlessDeps['jobStore']
 }
@@ -212,7 +232,16 @@ export function recordCompletedRun(input: RecordInput): void {
   const { p, runRec, res, failureClass, artifacts, logs, expectEval, parsed, parsedOut } = input
   const { outJsonInfo, resultTruncated, pathWarnings, shotsSummary, ledgerAppend } = input
   try {
-    runRec.status = res.timedOut ? 'killed' : res.exitCode === 0 ? 'done' : 'failed'
+    const ok =
+      input.runOk === undefined
+        ? res.exitCode === 0 && !res.timedOut && !res.canceled && failureClass === 'finished'
+        : input.runOk
+    runRec.status =
+      res.timedOut || res.canceled
+        ? 'killed'
+        : ok && failureClass === 'finished'
+          ? 'done'
+          : 'failed'
     runRec.failureClass = failureClass
     runRec.exitCode = res.exitCode
     runRec.signal = res.signal
@@ -319,6 +348,9 @@ export function buildRunReceipt(input: ReceiptInput): Record<string, unknown> {
     childEnvKeys: Object.keys(outcome.childEnv).filter((k) => k.indexOf('DSH_') === 0),
     res: outcome.res,
     logs: outcome.logs,
+    stdoutCapture: outcome.stdoutCapture,
+    stderrCapture: outcome.stderrCapture,
+    logCaptureFailures: outcome.logCaptureFailures,
     failure: outcome.failure,
     artifacts: outcome.artifacts,
     noiseFiltered: outcome.artifacts.noiseFiltered,

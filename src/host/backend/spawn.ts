@@ -1,30 +1,21 @@
 /** host/backend/spawn：子进程句柄与生命周期（issue #51 的 win32 三件套集中在这里）。 */
 import { spawn } from 'node:child_process'
-import type { ChildProcess } from 'node:child_process'
-import { closeSync, mkdirSync, openSync } from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
+import type { ChildProcess } from 'node:child_process'
 import { GATEWAY_PATH } from '../../constants.js'
 import { winKillPids } from '#shared/platform/win-proc.js'
 import { hostIdentity } from './host-id.js'
+import { bindChildChannel } from './delegation-channel.js'
 import { resolveSharedHome } from '../../features/dnn/home.js'
+import { gatewayBootstrapLogPath, openBootstrapCapture } from './bootstrap-capture.js'
+import type { BootstrapCapture } from './bootstrap-capture.js'
 
-function openGatewayLog(): number | null {
-  try {
-    return openSync(gatewayLogPath(), 'a')
-  } catch {
-    return null
-  }
+/** Host-owned Gateway bootstrap capture path: <profile home>/logs/bootstrap/gateway-bootstrap.log. */
+export function gatewayLogPath(env: NodeJS.ProcessEnv = process.env): string {
+  return gatewayBootstrapLogPath(env)
 }
 
-/** Host-side Gateway log; the child inherits the same file for stdout and stderr. */
-export function gatewayLogPath(): string {
-  const dir = process.env.DSH_BLENDER_WORKDIR
-    ? path.join(process.env.DSH_BLENDER_WORKDIR, 'logs')
-    : path.join(os.tmpdir(), 'dsh-blender-gateway')
-  mkdirSync(dir, { recursive: true })
-  return path.join(dir, 'gateway-host.log')
-}
+export { gatewayBootstrapLogPath }
 
 function clean(value: string | undefined): string {
   return typeof value === 'string' ? value.trim() : ''
@@ -63,20 +54,65 @@ export function spawnGatewayChild(port: number, extraEnv?: NodeJS.ProcessEnv): C
   //      不带这个变量会另起一个 GUI 实例（或直接被单实例锁吞掉），而不是 node 子进程；
   //   ② windowsHide：console-subsystem 可执行体在"宿主无控制台"时会新配一个控制台（#38/#43 同族）；
   //   ③ detached=false：Gateway 生命周期归 host/plugin；不 detach、不 unref，host 退出由插件清理。
-  const logFd = openGatewayLog()
+  let capture: BootstrapCapture | null = null
+  let captureError: unknown = null
+  try {
+    capture = openBootstrapCapture(port, process.env)
+  } catch (error) {
+    captureError = error
+    try {
+      console.error(
+        '[dsh-blender] gateway_bootstrap_log_unavailable: ' +
+          (error instanceof Error ? error.message : String(error)),
+      )
+    } catch {
+      /* visible degradation must never crash the host */
+    }
+  }
+  const env = gatewayChildEnv(process.env, port, extraEnv)
+  const stdio: Array<'ignore' | 'pipe' | 'inherit' | 'ipc'> = capture
+    ? ['ignore', 'pipe', 'pipe', 'ipc']
+    : ['ignore', 'inherit', 'inherit', 'ipc']
   const spawned = spawn(process.execPath, [GATEWAY_PATH, '--port', String(port)], {
     // DSH_HOST_ID makes the Gateway owner record agree with the caller's
     // x-dsh-host-id, so a reload is the same host and another host fails closed.
-    env: gatewayChildEnv(process.env, port, extraEnv),
-    stdio: logFd === null ? 'ignore' : ['ignore', logFd, logFd],
+    env,
+    stdio,
     detached: false,
     windowsHide: true,
   })
-  if (logFd !== null) {
+  if (capture) {
+    const activeCapture = capture
+    const append = (chunk: unknown): void => {
+      try {
+        activeCapture.append(String(chunk))
+      } catch (error) {
+        try {
+          console.error(
+            '[dsh-blender] gateway_bootstrap_capture_failed: ' +
+              (error instanceof Error ? error.message : String(error)),
+          )
+        } catch {
+          /* ignore logging failure */
+        }
+      }
+    }
+    const streams = spawned as unknown as {
+      stdout?: { on?: (event: 'data', listener: (chunk: unknown) => void) => unknown }
+      stderr?: { on?: (event: 'data', listener: (chunk: unknown) => void) => unknown }
+    }
+    streams.stdout?.on?.('data', append)
+    streams.stderr?.on?.('data', append)
+  } else if (captureError) {
+    // Keep the fallback visible even when console.error itself is wrapped.
     try {
-      closeSync(logFd)
+      process.stderr.write(
+        '[dsh-blender] gateway_bootstrap_log_unavailable: ' +
+          (captureError instanceof Error ? captureError.message : String(captureError)) +
+          '\n',
+      )
     } catch {
-      /* the child keeps its inherited handle */
+      /* stderr is best effort */
     }
   }
   // ★ 必须挂监听：spawn 的失败（EPERM / EACCES / ENOENT）是**异步 'error' 事件**。
@@ -90,6 +126,7 @@ export function spawnGatewayChild(port: number, extraEnv?: NodeJS.ProcessEnv): C
       /* 日志失败不影响主流程 */
     }
   })
+  bindChildChannel(spawned, port, String(env.DSH_HOST_ID))
   return spawned
 }
 

@@ -1,5 +1,6 @@
 import type { CallerIdentity, SessionRecord, SessionResult } from './types.js'
 import { callerKey, fail, grantView, isMain } from './types.js'
+import { canGrant } from './native-delegation.js'
 import { anyOverlap, parseScopes } from './scopes.js'
 import type { ScopeSpec } from './scopes.js'
 
@@ -39,7 +40,10 @@ export function resolveGrantContext(
       {},
     )
   }
-  if (holder.dshSessionId !== String(c.dshSessionId)) {
+  if (
+    holder.hostId !== c.hostId ||
+    (holder.dshSessionId !== String(c.dshSessionId) && !canGrant(session, c, holder))
+  ) {
     return fail(
       'scope_forbidden',
       'session',

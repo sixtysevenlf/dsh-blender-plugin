@@ -12,6 +12,12 @@ from __future__ import annotations
 
 HEADLESS_MODULES = (
     {
+        "id": "asset",
+        "path": "tests/e2e/blender/native/asset.py",
+        "preloads": (),
+        "timeout": 600,
+    },
+    {
         "id": "geo",
         "path": "tests/e2e/blender/native/geo.py",
         "preloads": ("geometry.geo",),

@@ -3,6 +3,9 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import {
+  ALLOWED_RUNTIME_DEPENDENCIES,
+  REQUIRED_DEV_DEPENDENCIES,
+  REQUIRED_RUNTIME_DEPENDENCIES,
   diagnoseTarball,
   keyringNativePackage,
   offlineDependencySpecs,
@@ -47,6 +50,7 @@ describe('install smoke tarball diagnosis fixtures', () => {
     const cases = [
       ['blender/addon/dsh_blender_bridge.zip', 'build:extension'],
       ['lib/client.js', 'npm run build'],
+      ['lib/runtime/diagnostics/cli.js', 'npm run build'],
       ['runtime/vision/assets/GPU-DIY.md', 'restore'],
     ] as const
     for (const [missing, fix] of cases) {
@@ -67,47 +71,123 @@ describe('install smoke tarball diagnosis fixtures', () => {
     }
   })
 
-  it('requires the pinned approved production runtime dependency', () => {
+  it('requires the pinned approved production runtime dependencies and dev-only pino-pretty', () => {
+    expect(ALLOWED_RUNTIME_DEPENDENCIES).toEqual([
+      '@napi-rs/keyring',
+      'pino',
+      'pino-roll',
+      'prom-client',
+    ])
+    expect(REQUIRED_RUNTIME_DEPENDENCIES).toEqual({
+      '@napi-rs/keyring': '2.1.3',
+      pino: '10.4.0',
+      'pino-roll': '4.0.0',
+      'prom-client': '15.1.3',
+    })
+    expect(REQUIRED_DEV_DEPENDENCIES).toEqual({ 'pino-pretty': '13.2.0' })
+
     const dir = tempDir()
     const complete = path.join(dir, 'deps.tgz')
     writeTarGz(complete, fixtureEntries())
 
     const missing = diagnoseTarball(complete, { ...pkg, dependencies: {} })
     expect(missing.ok).toBe(false)
-    expect(missing.errors.join('\n')).toContain(
-      'missing required runtime dependency: @napi-rs/keyring@2.1.3',
-    )
+    const missingText = missing.errors.join('\n')
+    for (const [dependency, version] of Object.entries(REQUIRED_RUNTIME_DEPENDENCIES)) {
+      expect(missingText).toContain(
+        'missing required runtime dependency: ' + dependency + '@' + version,
+      )
+    }
 
-    const wrongPin = diagnoseTarball(complete, {
-      ...pkg,
-      dependencies: { '@napi-rs/keyring': '2.1.2' },
-    })
-    expect(wrongPin.ok).toBe(false)
-    expect(wrongPin.errors.join('\n')).toContain('must be pinned to 2.1.3')
+    for (const [dependency, version] of Object.entries(REQUIRED_RUNTIME_DEPENDENCIES)) {
+      const wrongPin = diagnoseTarball(complete, {
+        ...pkg,
+        dependencies: { ...pkg.dependencies, [dependency]: '0.0.1' },
+      })
+      expect(wrongPin.ok, dependency).toBe(false)
+      expect(wrongPin.errors.join('\n'), dependency).toContain(
+        dependency + ' must be pinned to ' + version,
+      )
+    }
 
     const unapproved = diagnoseTarball(complete, {
       ...pkg,
-      dependencies: { '@napi-rs/keyring': '2.1.3', 'unapproved-runtime': '1.0.0' },
+      dependencies: { ...pkg.dependencies, 'unapproved-runtime': '1.0.0' },
     })
     expect(unapproved.ok).toBe(false)
     expect(unapproved.errors.join('\n')).toContain(
       'tarball adds runtime dependency: unapproved-runtime',
     )
+
+    const prettyRuntime = diagnoseTarball(complete, {
+      ...pkg,
+      dependencies: { ...pkg.dependencies, 'pino-pretty': '13.2.0' },
+    })
+    expect(prettyRuntime.ok).toBe(false)
+    expect(prettyRuntime.errors.join('\n')).toContain(
+      'tarball adds runtime dependency: pino-pretty',
+    )
+
+    const devDependencies = { ...pkg.devDependencies }
+    delete devDependencies['pino-pretty']
+    const missingPretty = diagnoseTarball(complete, { ...pkg, devDependencies })
+    expect(missingPretty.ok).toBe(false)
+    expect(missingPretty.errors.join('\n')).toContain('devDependencies missing pino-pretty@13.2.0')
+
+    const wrongPretty = diagnoseTarball(complete, {
+      ...pkg,
+      devDependencies: { ...pkg.devDependencies, 'pino-pretty': '13.2.1' },
+    })
+    expect(wrongPretty.ok).toBe(false)
+    expect(wrongPretty.errors.join('\n')).toContain(
+      'devDependency pino-pretty must be pinned to 13.2.0',
+    )
   })
 
-  it('selects pinned keyring and current-platform native cache specs', () => {
-    expect(offlineDependencySpecs({ platform: 'win32', arch: 'x64' })).toEqual({
-      packages: ['@napi-rs/keyring', '@napi-rs/keyring-win32-x64-msvc'],
-      specs: ['@napi-rs/keyring@2.1.3', '@napi-rs/keyring-win32-x64-msvc@2.1.3'],
-    })
-    expect(offlineDependencySpecs({ platform: 'linux', arch: 'x64', libc: 'glibc' })).toEqual({
-      packages: ['@napi-rs/keyring', '@napi-rs/keyring-linux-x64-gnu'],
-      specs: ['@napi-rs/keyring@2.1.3', '@napi-rs/keyring-linux-x64-gnu@2.1.3'],
-    })
-    expect(offlineDependencySpecs({ platform: 'linux', arch: 'x64', libc: 'musl' })).toEqual({
-      packages: ['@napi-rs/keyring', '@napi-rs/keyring-linux-x64-musl'],
-      specs: ['@napi-rs/keyring@2.1.3', '@napi-rs/keyring-linux-x64-musl@2.1.3'],
-    })
+  it('selects pinned runtime dependencies, keyring native package and transitive cache specs', () => {
+    const win = offlineDependencySpecs({ platform: 'win32', arch: 'x64' })
+    expect(win.packages.slice(0, 2)).toEqual([
+      '@napi-rs/keyring',
+      '@napi-rs/keyring-win32-x64-msvc',
+    ])
+    expect(win.specs.slice(0, 2)).toEqual([
+      '@napi-rs/keyring@2.1.3',
+      '@napi-rs/keyring-win32-x64-msvc@2.1.3',
+    ])
+    for (const spec of [
+      'pino@10.4.0',
+      'pino-roll@4.0.0',
+      'prom-client@15.1.3',
+      'thread-stream@4.2.1',
+      'date-fns@4.4.0',
+      'tdigest@0.1.3',
+    ]) {
+      expect(win.specs, spec).toContain(spec)
+    }
+    expect(win.specs).not.toContain('pino-pretty@13.2.0')
+    expect(win.packages).not.toContain('pino-pretty')
+
+    const linuxGnu = offlineDependencySpecs({ platform: 'linux', arch: 'x64', libc: 'glibc' })
+    expect(linuxGnu.packages.slice(0, 2)).toEqual([
+      '@napi-rs/keyring',
+      '@napi-rs/keyring-linux-x64-gnu',
+    ])
+    expect(linuxGnu.specs.slice(0, 2)).toEqual([
+      '@napi-rs/keyring@2.1.3',
+      '@napi-rs/keyring-linux-x64-gnu@2.1.3',
+    ])
+    expect(linuxGnu.specs).toContain('pino@10.4.0')
+
+    const linuxMusl = offlineDependencySpecs({ platform: 'linux', arch: 'x64', libc: 'musl' })
+    expect(linuxMusl.packages.slice(0, 2)).toEqual([
+      '@napi-rs/keyring',
+      '@napi-rs/keyring-linux-x64-musl',
+    ])
+    expect(linuxMusl.specs.slice(0, 2)).toEqual([
+      '@napi-rs/keyring@2.1.3',
+      '@napi-rs/keyring-linux-x64-musl@2.1.3',
+    ])
+    expect(linuxMusl.specs).toContain('prom-client@15.1.3')
     expect(keyringNativePackage({ platform: 'darwin', arch: 'arm64' })).toBe(
       '@napi-rs/keyring-darwin-arm64',
     )

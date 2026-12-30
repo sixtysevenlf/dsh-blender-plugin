@@ -8,7 +8,7 @@ import {
   planGateMode,
 } from '../../../../shared/protocol/op-policy.generated.js'
 describe('session-free plan op policy', () => {
-  it('declares exactly the 16 explicit local ops and never includes scene/write ops', () => {
+  it('declares exactly the 19 explicit local ops and never includes scene/write ops', () => {
     expect([...PLAN_SESSION_FREE_OPS].sort()).toEqual(
       [
         'catalog',
@@ -27,9 +27,24 @@ describe('session-free plan op policy', () => {
         'vision_selftest',
         'vision_help',
         'vision_infer',
+        'asset_list',
+        'asset_get',
+        'asset_help',
       ].sort(),
     )
-    expect(PLAN_SESSION_FREE_OPS).toHaveLength(16)
+    expect(PLAN_SESSION_FREE_OPS).toHaveLength(19)
+    expect(PLAN_READ_ONLY_OPS).toHaveLength(101)
+    for (const op of ['asset_list', 'asset_get', 'asset_help']) {
+      expect(isSessionFreePlanOp(op), op).toBe(true)
+    }
+    expect(isSessionFreePlanOp('asset_list', { source: 'current_file' })).toBe(false)
+    expect(isSessionFreePlanOp('asset_list', { source: 'dsh' })).toBe(true)
+    expect(isSessionFreePlanOp('asset_list', {})).toBe(true)
+    expect(isSessionFreePlanOp('asset_get', { ref: { source: 'current_file' } })).toBe(false)
+    expect(isSessionFreePlanOp('asset_get', { ref: { source: 'dsh' } })).toBe(true)
+    expect(isSessionFreePlanOp('asset_save')).toBe(false)
+    expect(isSessionFreePlanOp('asset_import')).toBe(false)
+    expect(isSessionFreePlanOp('asset_selftest')).toBe(false)
     for (const op of PLAN_SESSION_FREE_OPS)
       expect(PLAN_SESSION_READ_OPS as readonly string[]).not.toContain(op)
     expect(PLAN_SESSION_FREE_OPS as readonly string[]).toContain('ext_mesh_check')
@@ -74,6 +89,36 @@ describe('session-free plan op policy', () => {
     })
     expect(planGateMode('animation_report', true)).toMatchObject({
       sessionRead: true,
+      needsSession: true,
+    })
+  })
+  it('applies argSessionRules to asset current_file queries even on dry_run', () => {
+    expect(planGateMode('asset_list', false, { source: 'dsh' })).toEqual({
+      readOnly: true,
+      sessionRead: false,
+      needsSession: false,
+    })
+    expect(planGateMode('asset_list', true, { source: 'current_file' })).toEqual({
+      readOnly: true,
+      sessionRead: true,
+      needsSession: true,
+    })
+    expect(planGateMode('asset_list', false, { source: 'current_file' })).toMatchObject({
+      sessionRead: true,
+      needsSession: true,
+    })
+    expect(planGateMode('asset_get', true, { ref: { source: 'current_file' } })).toMatchObject({
+      sessionRead: true,
+      needsSession: true,
+    })
+    expect(planGateMode('asset_get', true, { ref: { source: 'dsh' } })).toEqual({
+      readOnly: true,
+      sessionRead: false,
+      needsSession: false,
+    })
+    expect(planGateMode('asset_save', false, {})).toEqual({
+      readOnly: false,
+      sessionRead: false,
       needsSession: true,
     })
   })

@@ -3,7 +3,8 @@ import path from 'node:path'
 import { headlessLogNames } from '#shared/platform/file-guard.js'
 import { wslToWin } from '../../config/platform.js'
 import { makeStageScanner } from '../../core/progress.js'
-import type { HeadlessRunRec, SpawnResult } from './types.js'
+import type { HeadlessRunRec, LogCaptureFailure, SpawnResult } from './types.js'
+import { appendTextCapture, captureSummary, createTextCapture } from '../capture.js'
 import { processChildShim } from '../../capabilities/process-supervisor.js'
 import type { ProcessSupervisor } from '../../capabilities/process-supervisor.js'
 
@@ -12,6 +13,21 @@ export interface HeadlessLogStreams {
   soStream: fs.WriteStream | null
   seStream: fs.WriteStream | null
   stamp: string
+  failures: LogCaptureFailure[]
+}
+
+function logFailure(
+  failures: LogCaptureFailure[],
+  stream: LogCaptureFailure['stream'],
+  error: unknown,
+): void {
+  if (failures.length >= 20) return
+  failures.push({
+    stream,
+    code: 'log_capture_failed',
+    message: String((error as { message?: unknown })?.message || error).slice(0, 500),
+    at: Date.now(),
+  })
 }
 
 /**
@@ -27,6 +43,7 @@ export function createHeadlessLogStreams(
   let logs: HeadlessRunRec['logs']
   let soStream: fs.WriteStream | null = null
   let seStream: fs.WriteStream | null = null
+  const failures: LogCaptureFailure[] = []
   try {
     fs.mkdirSync(logDirWsl, { recursive: true })
     const logNames = headlessLogNames(stamp, runId) // F-09：同毫秒两个 run 不再互写同一个 log
@@ -34,6 +51,8 @@ export function createHeadlessLogStreams(
     const sePath = path.join(logDirWsl, logNames.stderr)
     soStream = fs.createWriteStream(soPath)
     seStream = fs.createWriteStream(sePath)
+    soStream.on('error', (e) => logFailure(failures, 'stdout', e))
+    seStream.on('error', (e) => logFailure(failures, 'stderr', e))
     logs = {
       stdout: wslToWin(soPath),
       stderr: wslToWin(sePath),
@@ -42,8 +61,9 @@ export function createHeadlessLogStreams(
     }
   } catch (e) {
     logs = null
+    logFailure(failures, 'logs', e)
   }
-  return { logs, soStream, seStream, stamp }
+  return { logs, soStream, seStream, stamp, failures }
 }
 
 /**
@@ -60,29 +80,30 @@ export async function spawnHeadless(
   supervisorArg?: ProcessSupervisor,
   onHandle?: (handle: { pid: number | null; cancel: () => Promise<void> }) => void,
 ): Promise<SpawnResult> {
-  let so = '',
-    se = ''
   const CAP = 262144
+  let soCap = createTextCapture(CAP)
+  let seCap = createTextCapture(CAP)
+  const failures = streams.failures || []
   const { soStream, seStream } = streams
   // v0.9.3：stage 心跳扫描 + 增量落盘（run 运行期间 op=status.stage / 日志就有内容）
   const scanOut = makeStageScanner(runRec),
     scanErr = makeStageScanner(runRec)
   const push = (text: string, which: 'o' | 'e'): void => {
     if (which === 'o') {
-      so = (so + text).slice(-CAP)
+      soCap = appendTextCapture(soCap, text)
       scanOut(text)
       try {
         if (soStream) soStream.write(text)
       } catch (e) {
-        /* ignore */
+        logFailure(failures, 'stdout', e)
       }
     } else {
-      se = (se + text).slice(-CAP)
+      seCap = appendTextCapture(seCap, text)
       scanErr(text)
       try {
         if (seStream) seStream.write(text)
       } catch (e) {
-        /* ignore */
+        logFailure(failures, 'stderr', e)
       }
     }
   }
@@ -107,13 +128,17 @@ export async function spawnHeadless(
     const code = result.failure.evidence.code
     if (typeof code === 'string') (spawnErr as Error & { code?: string }).code = code
   }
+  runRec.logCaptureFailures = failures.slice()
   return {
-    so,
-    se,
+    so: soCap.tail,
+    se: seCap.tail,
     exitCode: result.code,
     signal: result.signal,
     spawnErr,
     timedOut: result.timedOut,
     canceled: result.canceled,
+    stdoutCapture: captureSummary(soCap),
+    stderrCapture: captureSummary(seCap),
+    logCaptureFailures: failures.slice(),
   }
 }

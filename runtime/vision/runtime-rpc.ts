@@ -37,6 +37,8 @@ import {
   type RuntimeVerifiedPointer,
 } from './runtime-state.js'
 import { readRuntimeSnapshot } from './runtime-config.js'
+import { logRpcRegistrationFailure, withRpcDiagnostics } from '#shared/observability/rpc.js'
+import type { EventLogger } from '#shared/observability/types.js'
 
 export const RUNTIME_RPC_CHANNEL = '/dsh-blender-runtime'
 export const RUNTIME_RPC_ENDPOINT = 'runtime'
@@ -69,6 +71,8 @@ export interface RuntimeRpcDeps {
   venvTimeoutMs?: number
   verifyTimeoutMs?: number
   generateInstallationId?: () => string
+  logger?: EventLogger
+  rpcNow?: () => number
 }
 
 interface RpcFailure {
@@ -639,9 +643,35 @@ export async function handleRuntimeRpc(
   return await controller.handle(payload, method as RuntimeRpcMethod)
 }
 
+function classifyRuntimeRpc(
+  _endpoint: unknown,
+  payload: unknown,
+): { endpoint: string; op: string } {
+  const method = isRecord(payload) && typeof payload.method === 'string' ? payload.method : ''
+  const op = (RUNTIME_RPC_METHODS as readonly string[]).includes(method) ? method : 'unknown'
+  return { endpoint: 'runtime', op }
+}
+
+function wrapRuntimeHandler(
+  handler: (
+    endpoint: string,
+    payload: unknown,
+    signal?: unknown,
+    peer?: unknown,
+  ) => Promise<unknown>,
+  deps?: RuntimeRpcDeps,
+) {
+  return withRpcDiagnostics(handler, {
+    channel: RUNTIME_RPC_CHANNEL,
+    logger: deps?.logger,
+    now: deps?.rpcNow,
+    classify: classifyRuntimeRpc,
+  })
+}
+
 export function createRuntimeRpcDispatcher(deps?: RuntimeRpcDeps) {
   const controller = new RuntimeRpcController(deps ?? {})
-  return async (
+  const raw = async (
     endpoint: string,
     payload: unknown,
     _signal?: unknown,
@@ -664,6 +694,8 @@ export function createRuntimeRpcDispatcher(deps?: RuntimeRpcDeps) {
     }
     return await controller.handle(payload, method as RuntimeRpcMethod)
   }
+  const wrapped = wrapRuntimeHandler(raw as never, deps) as unknown as typeof raw
+  return Object.assign(wrapped, { dispose: () => controller.dispose() })
 }
 
 interface ConnectionService {
@@ -721,7 +753,7 @@ export function registerRuntimeRpc(
     }
   }
   const controller = new RuntimeRpcController(sharedDeps)
-  const handler = async (endpoint: string, payload: unknown, _signal?: unknown, peer?: unknown) => {
+  const raw = async (endpoint: string, payload: unknown, _signal?: unknown, peer?: unknown) => {
     if (endpoint !== RUNTIME_RPC_ENDPOINT) {
       return failure('not_found', 'unknown runtime RPC endpoint: ' + endpoint)
     }
@@ -739,17 +771,35 @@ export function registerRuntimeRpc(
     }
     return await controller.handle(payload, method as RuntimeRpcMethod)
   }
+  const handler = wrapRuntimeHandler(raw as never, sharedDeps) as unknown as typeof raw
+  const fail = (stage: 'register' | 'unavailable', error?: unknown, message?: string) =>
+    logRpcRegistrationFailure({
+      logger: sharedDeps.logger,
+      channel: RUNTIME_RPC_CHANNEL,
+      stage,
+      error,
+      errorName: error instanceof Error ? error.name : undefined,
+      message,
+    })
   try {
     const candidate = ctx as { inject?: (names: string[], fn: (scope: unknown) => void) => void }
     const register = (scope: unknown): void => {
       const connection = connectionOf(scope)
-      if (!connection) return
-      connection.rpc.handle(RUNTIME_RPC_CHANNEL, handler)
+      if (!connection) {
+        fail('unavailable', undefined, 'DSH connection RPC service unavailable')
+        return
+      }
+      try {
+        connection.rpc.handle(RUNTIME_RPC_CHANNEL, handler)
+      } catch (error) {
+        fail('register', error)
+      }
     }
-    if (typeof candidate.inject === 'function') candidate.inject(['connection'], register)
+    if (typeof candidate.inject === 'function')
+      candidate.inject(['connection', 'webServer'], register)
     else register(ctx)
-  } catch {
-    /* RPC registration is best effort, like the existing permission channel */
+  } catch (error) {
+    fail('register', error)
   }
   return {
     dispose: () => controller.dispose(),

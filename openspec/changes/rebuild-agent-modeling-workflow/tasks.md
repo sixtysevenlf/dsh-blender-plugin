@@ -4,76 +4,76 @@
 
 ## 1. 基线、协议与早期真实探针（串行优先）
 
-- [ ] 1.1 建立实现基线、验证入口与双人写面约定
+- [x] 1.1 建立实现基线、验证入口与双人写面约定
   - Scope: docs/modeling/baseline.md、docs/modeling/parallel-ownership.md
   - Out: 不修改产品代码、生成物、既有 OpenSpec、依赖或测试断言；不把 Q20 临时脚本直接复制成产品模块
   - Verify: 两份文档存在且列出起点 commit、Node／Python／Blender／DSH Web 与 DSH Desktop 各自版本、npm run typecheck 与 test:contract 基线结果；ownership 表为每个拟新增目录列出唯一 owner、H／P 线、共享生成面与串行合流规则
-- [ ] 1.2 建立真实 Blender 语义夹具运行器并固化旧几何语义黄金
+- [x] 1.2 建立真实 Blender 语义夹具运行器并固化旧几何语义黄金
   - Scope: scripts/modeling-bpy-fixture.mjs、tests/integration/blender/modeling/legacy_geometry_semantics.py、tests/fixtures/modeling/legacy-geometry-golden.json
   - Out: 不建立或猜填旧 op 全量清单（独立任务 1.7）、不删改任何旧 op、不宣称 Q19 替代已通过、不改 DNN vision_* 清单
   - Verify: node scripts/modeling-bpy-fixture.mjs tests/integration/blender/modeling/legacy_geometry_semantics.py 在真实 Blender 4.2 退出 0，覆盖倒角、布尔消费 cutter、立即／live 镜像阵列、旧 join world-space、shade_auto 六组并输出稳定可重复比较的语义快照；对旧结果与独立期望逐项断言，不依赖实现临时ID
-- [ ] 1.3 双端探针：DSH Web 与 DSH Desktop 的新预设、原生 Skill 读取、只读视图与受信用户来源扩展点
+- [x] 1.3 双端探针：DSH Web 与 DSH Desktop 的新预设、原生 Skill 读取、只读视图与受信用户来源扩展点
   - Scope: docs/modeling/early-host-probes.md、scripts/modeling-probes/host-surface-probe.mjs、temp/modeling-probes/**
   - Out: 不改 DSH 安装目录或宿主内部；不把 provider 注册或静态文件存在当模型已读；不凭探针给运行时性能或 Flash 成功率背书；不改两端的交付范围；不把可选自动预载的按端降级套用到必需交付的只读视图；未完成 Desktop 视图路径的实证不宣称双端可用
   - Verify: 用当次构建的最小打包插件分别在真实 DSH Web 与真实 DSH Desktop 各自干净 profile 运行，报告按端列实际模型可见工具、Skill 目录、显式读取调用与读到入口的证据，以及可选基础预载能力、宿主可提供的真实用户决定事件来源。两端主动 Skill 读取都必须可行；可选自动预载缺失只记该端降级。只读视图必须在 DSH Web 实际打开最小只读面板并验证其插件槽与查询通道；对 DSH Desktop 必须取得三类可复核结论之一：(a) 用最小打包插件实际挂载并打开自定义只读视图，记录公开入口、查询通道、鉴权与打包要求；(b) 不支持自定义挂载但可用宿主受支持入口打开插件提供的本机受控只读页面，记录入口、URL／访问控制、投影来源与打包方式；(c) 两者都不可用，附可复核探测证据。仅 (a)／(b) 可按已证实薄适配继续 3.10 对应出口；(c) 必须在实现 Desktop 视图前停下并向用户报告，由用户在授权扩展宿主接入范围或暂时接受仅 Web 缩减交付之间明确选择，未获决定不得改宿主、不得伪报双端完成。受信人工来源若某端 API 不同同样记录确切接口、薄适配或不可用降级；具体 Desktop 视图入口不得靠假设填写。
-- [ ] 1.4 双端真实 DSH 多 Agent → 真实 Gateway → 真实 Blender 联合探针
+- [x] 1.4 双端真实 DSH 多 Agent → 真实 Gateway → 真实 Blender 联合探针
   - Scope: docs/modeling/early-host-probes.md、scripts/modeling-probes/multi-agent-probe.mjs、temp/modeling-probes/**
   - Out: 不以 fake ws addon 或仅有授权单测替代；不改产品内核、不提前承诺完整 WritePlan 已完成；探针不触碰用户未保存业务场景，只在本任务专用临时目录与新建实验场景
   - Verify: 分别在真实 DSH Web 与 DSH Desktop 会话运行，报告按端记录 main 与子 Agent 在真实会话中各自身份、授权范围、一次依赖资源合法改动使另一对象求值改变的日志与摘要，以及一次无权限或冲突被拒证据；若某端环境不可达如实记阻塞原因和复现命令，作为相应正式任务前置而不伪造通过或略过该端。
-- [ ] 1.5 冻结首批模型可见与内部契约名称、错误码及所有权
+- [x] 1.5 冻结首批模型可见与内部契约名称、错误码及所有权
   - Scope: docs/modeling/interface-freeze-v1.md、contracts/source/modeling.json、tests/fixtures/modeling/human-decision-contract.json、tests/contract/modeling/contract-freeze.test.ts
   - Out: 不在此任务实现执行逻辑或生成模型 enum；不继承实验原型 16 个 op 名／字符串回执为正式承诺；不冻结尚未测量的预算数值；不把既有生成物无漂移当新契约已验证，不改 scripts/gen*（4.0 拥有）；不实现令牌签发或验签逻辑（3.14／6.4 拥有），不引入新的密码学依赖
   - Verify: node node_modules/vitest/vitest.mjs run tests/contract/modeling/contract-freeze.test.ts 退出 0：validator 真正读取 modeling.json，核对声明 schema、唯一标识、动作／参数／错误码字段完整、文档与源一致并记录冻结版本 hash；测试拒绝缺字段、重名动作与未登记错误码。node scripts/gen.mjs --check 退出 0 仅作既有生成物回归，不作为新契约被读取的证明。文档与 JSON 列出建模预设与知识资源标识、建模 ops 命名前缀与首批参数、持久性 keep_live／bake、观察 base／evaluated、统一回执字段、失败状态、账本动作与错误码的权威来源及 owner；同时冻结可信决定的单一跨语言契约：只采用 Host 签发、Python 仅验签的 RS256 非对称签名 DecisionGrant 令牌，不再保留 Host 预验后传布尔值／上下文的替代路线；schema 版本、决定引用与 Grant 载荷字段、issuer／audience、用户／会话／任务／finding／几何指纹／规则版本／允许范围／有效期绑定、规范化 UTF-8 载荷与摘要、RSASSA-PKCS1-v1_5＋SHA-256 签名编码、alg／密钥标识、公开验证材料如何经受信通道交付及私钥只留 Host 的边界；Host 用 Node.js 内置 crypto、Python 用标准库 hashlib 与内置模幂验签，不新增运行时依赖。正反共享 fixture 只含公开验证材料、由测试专用密钥产生的签名向量和拒绝样例，绝不含真实私钥；后续实现不得私造第二名称、第二算法或第二套接受格式
 
-- [ ] 1.6 为测试入口增加受验证的 Python 单文件／子集过滤并保留其他模式拒绝规则
+- [x] 1.6 为测试入口增加受验证的 Python 单文件／子集过滤并保留其他模式拒绝规则
   - Scope: scripts/test.mjs、tests/unit/js/test-script-python-filter.test.ts、tests/unit/python/test_modeling_python_filter_smoke.py
   - Out: 不改变 npm run test:python 无过滤时运行全量 pytest 的语义、不放宽 python-contract／python-static 等非 Vitest 模式的拒绝规则、不引入 shell 拼接或任意命令注入；不改产品建模代码
   - Verify: node node_modules/vitest/vitest.mjs run tests/unit/js/test-script-python-filter.test.ts 退出 0：只接受仓库 tests/ 下存在的 .py 文件参数并传为 pytest 位置参数，拒绝选项注入／不存在路径并 exit2，原 Vitest 模式行为与 python 无参全量路径回归；npm run test:python -- tests/unit/python/test_modeling_python_filter_smoke.py 实际只运行该夹具并退出 0，后续任务的 Python 文件级 Verify 因而可执行
 
-- [ ] 1.7 完成旧建模 op 全量清单、能力分类与替代候选台账
+- [x] 1.7 完成旧建模 op 全量清单、能力分类与替代候选台账
   - Scope: docs/modeling/legacy-operator-inventory.md、tests/fixtures/modeling/legacy-operator-inventory.json、tests/unit/python/test_modeling_inventory.py
   - Out: 不修改任何旧 op 或宣称 Q19 替代已通过；不枚举未读源码的猜测行为；不改 DNN vision_* 清单；不复做 1.2 的真实语义夹具
   - Verify: npm run test:python -- tests/unit/python/test_modeling_inventory.py 退出 0：清单逐项列出当前建模 op 的发布通道、立即／live／纯计算、读写与外部消费、候选替代和证据状态，每项有唯一 id、owner 与稳定分类，未知项明示待核而非编造；与 1.2 黄金夹具引用可关联
 ## 2. Host：建模预设、知识入口与 Guidance（H 线，可与 P 线并行）
 
-- [ ] 2.0 建立 ModelingRollout 最小分片策略、开关注册契约与双端切片矩阵
+- [x] 2.0 建立 ModelingRollout 最小分片策略、开关注册契约与双端切片矩阵
   - Scope: src/modeling/rollout.ts、eslint.config.mjs、tests/unit/js/modeling/rollout.test.ts、tests/contract/modeling/rollout-contract.test.ts、docs/modeling/rollout-and-rollback.md
   - Out: 不造通用远程配置平台、不永久双轨、不改已退役旧 op 可用性、不默认提前推荐未验片；不在本任务接入尚未实现的产品切片或修改 preset.ts／plugin.ts，各切片须在自己的 Scope 内接入；不把仅 Web 的开关结果当 DSH Desktop 已验
-  - Verify: npx eslint src/modeling/rollout 退出 0；eslint.config.mjs 在本任务这一首个 Host 建模提交即登记整个 src/modeling/** 为 declared element 并明确允许到 contracts／host／tools 等架构允许的依赖边，不放宽既有规则；node node_modules/vitest/vitest.mjs run tests/unit/js/modeling/rollout.test.ts tests/contract/modeling/rollout-contract.test.ts 退出 0：版本化切片矩阵逐一预告 2.1 起各切片的 id、旧路径、新能力、适用目标版本与默认关闭状态；默认选择保持旧已发布行为且不暴露未启用能力，显式 opt-in 才走新路径，关闭立即回旧回调，删除开关状态不损坏已写入的向前兼容数据；Web 与 DSH Desktop 各自能力状态独立可查询，未知片或目标结构化拒绝。用测试探针证明注册／关闭／开启契约，本任务自身不激活产品功能；contract 测试还须证明旗标定义、默认值与分支只在 src/modeling 的 rollout 策略模块，外部入口只经稳定选择器消费而不能自行读取旗标；文档写清各纵向片在自己的 Scope 里接入矩阵并加 off/on 回归的方式与最终 9.11 清旗标条件
+  - Verify: npx eslint src/modeling/rollout.ts 退出 0；eslint.config.mjs 在本任务这一首个 Host 建模提交即登记整个 src/modeling/** 为 declared element 并明确允许到 contracts／host／tools 等架构允许的依赖边，不放宽既有规则；node node_modules/vitest/vitest.mjs run tests/unit/js/modeling/rollout.test.ts tests/contract/modeling/rollout-contract.test.ts 退出 0：版本化切片矩阵逐一预告 2.1 起各切片的 id、旧路径、新能力、适用目标版本与默认关闭状态；默认选择保持旧已发布行为且不暴露未启用能力，显式 opt-in 才走新路径，关闭立即回旧回调，删除开关状态不损坏已写入的向前兼容数据；Web 与 DSH Desktop 各自能力状态独立可查询，未知片或目标结构化拒绝。用测试探针证明注册／关闭／开启契约，本任务自身不激活产品功能；contract 测试还须证明旗标定义、默认值与分支只在 src/modeling 的 rollout 策略模块，外部入口只经稳定选择器消费而不能自行读取旗标；文档写清各纵向片在自己的 Scope 里接入矩阵并加 off/on 回归的方式与最终 9.11 清旗标条件
 
-- [ ] 2.1 声明 blender-modeling 预设并保持旧 blender-all 不回归
+- [x] 2.1 声明 blender-modeling 预设并保持旧 blender-all 不回归
   - Scope: cordis.patch.yml、package.json、eslint.config.mjs、src/modeling/guidance/preset.ts、src/plugin.ts、tests/unit/js/modeling/preset.test.ts、tests/contract/modeling/preset-compose.test.ts
   - Out: 不替换 blender-all、不向旧预设添加 tool-skill、不改通用设置或其他插件工具；不手写百科到 persona；不接真实知识目录（2.2）；2.0 已交付通用开关内核，本任务必须接入本片开关并证明 off/on，不重造第二套开关
   - Verify: npx eslint src/modeling/guidance 退出 0；延续 2.0 对 src/modeling/** 的登记，本片新增到其它元素的依赖边必须在 eslint.config.mjs 显式声明且不放宽既有规则；node node_modules/vitest/vitest.mjs run tests/unit/js/modeling/preset.test.ts tests/contract/modeling/preset-compose.test.ts 退出 0：两预设并存、DSH Web 与 DSH Desktop 目标声明都含新预设与原生 Skill 工具经 PTC 可见；按 modeling-guidance 实测口径断言 persona≤16,000 tokens、新增提示词 SHOULD≤16,000 且 MUST≤20,000 并记录数值，无长 op／节点清单；旧预设组成快照不回归；npm pack --dry-run 清单含新预设资源。真实原生目录登记与读取归 2.2；本切片接入 ModelingRollout：关闭时保持落地前的预设列表与旧 blender-all 行为，不暴露 blender-modeling；显式开启后新预设才可选择。两态断言及适用目标版本必须由测试记录。
-- [ ] 2.2 建立插件拥有的知识资源目录、结构校验器并接入 DSH Web 与 DSH Desktop 的原生 Skill 产品目录
+- [x] 2.2 建立插件拥有的知识资源目录、结构校验器并接入 DSH Web 与 DSH Desktop 的原生 Skill 产品目录
   - Scope: src/modeling/guidance/catalog.ts、src/modeling/guidance/native-catalog.ts、src/modeling/guidance/native-host-*.ts、src/host/skill.ts、src/plugin.ts、package.json、scripts/check-modeling-knowledge.mjs、tests/unit/js/modeling/guidance-catalog.test.ts、tests/integration/js/modeling/guidance-native-host.test.ts、skills/blender-modeling/**
   - Out: 不接程序自动预载（2.8）、不改指南正文质量判断、不改 DSH 宿主内部；校验器或 provider 注册不替开发者勾内容、不把静态包存在或注册成功当模型已读到；不以仅 Web 可用算双端完成
   - Verify: node node_modules/vitest/vitest.mjs run tests/unit/js/modeling/guidance-catalog.test.ts 退出 0，覆盖解析 kind、单一来源、拒绝重复 id／断链／缺类型与畸形包不崩；node scripts/check-modeling-knowledge.mjs 退出 0。实际产品接线必须是逐目标实现的两端适配：按 1.3 证实的原生 Skill 接口把插件拥有的入口与 references 注册为模型可发现目录；在 DSH Web 与 DSH Desktop 各自真实打包安装会话中，模型实际列出并显式读取 blender-modeling 入口及至少一份子文档，证据含目标版本、可见工具、目录条目、加载调用与读回内容；仅任一端或仅 fake 测试通过不得勾选；本切片接入 ModelingRollout：关闭时不向原生目录注册新的插件知识，旧 Skill 发现保持该片前行为；显式开启后才可发现新目录，分别记录 DSH Web 与 DSH Desktop 能力。
-- [ ] 2.3 将旧长篇 Skill 归档并把主入口改为短路由
+- [x] 2.3 将旧长篇 Skill 归档并把主入口改为短路由
   - Scope: skills/blender-modeling/SKILL.md、skills/blender-modeling/references/**、docs/modeling/legacy-skill-archive.md、docs/modeling/knowledge-authoring.md、tests/fixtures/modeling/knowledge-router.json
   - Out: 不继续把旧长文留在可被新预设自动加载的主入口；不删除旧经验内容，仅移入明确不自动加载的归档供编写参考；不一次写完全部百科，不把软规范做成程序门
   - Verify: node scripts/check-modeling-knowledge.mjs 退出 0；路由入口列出三类知识、何时读、首批叶子路径与输出方式且不含完整 op／节点全表，links 无断链；归档保留原经验并在新正文取代前明确 legacy 非权威；contribution 文档写明编码 Agent 可协助写、只有开发者明确告知可勾才勾，自动 lint 只报技术问题；主入口改写内容须经开发者明确验收并记录授权后才可标本任务完成；本切片接入 ModelingRollout：关闭时保留旧入口及发现行为，显式开启才换成短路由；off/on 均验证旧经验归档不丢、新路由可读。
-- [ ] 2.4 编写并验收首批硬表面与着色基础知识正文
+- [x] 2.4 编写并验收首批硬表面与着色基础知识正文
   - Scope: skills/blender-modeling/references/foundation/hard-surface-and-shading.md、skills/blender-modeling/references/foundation/README.md
   - Out: 不规定所有硬表面必须布尔或非破坏；不把未经测量的预算／阈值写成定论，不写低模禁细化；不在正文复制完整 op 清单
   - Verify: node scripts/check-modeling-knowledge.mjs 退出 0 且文档经开发者审阅后明确告知可标完成并记录授权；正文解释刚性形体、轮廓采样、平面／倒角／支撑边与着色基本现象、哪些是客观问题哪些依语境，区分正常采样不足与掩盖根因，含适用与不适用；本任务只产正文，不新增运行注册、程序预载或独立激活路径；Verify 记录所属门控切片（目录／路由），确认文件仅位于已门控资源目录的 references 下且不单独列为模型可见入口，关闭时整体目录不可发现、开启时由对应拥有者按需加载。
-- [ ] 2.5 编写并验收判断方法与常见做法正文
+- [x] 2.5 编写并验收判断方法与常见做法正文
   - Scope: skills/blender-modeling/references/methods/hard-surface-judgement.md、skills/blender-modeling/references/methods/topology-intent-and-exceptions.md
   - Out: 不把拓扑指标写成唯一审美分数或自动通过规则；不把静态软外观等同布料模拟；不跳过开发者内容验收
   - Verify: 开发者明确内容验收并记录授权、node scripts/check-modeling-knowledge.mjs 退出 0；文档用具体判断框架讲支撑边与高光、布尔后清理、细分异常根因、何时加面合法；第二篇说明不同对象与用途的拓扑目标、混合件分区、合理待确认例外的位置理由影响及改拓扑后重审，与 modeling-evaluation 契约不矛盾；本任务只产判断方法正文，不新增运行注册或独立激活；Verify 记录所属门控切片 2.2／2.3，确认文件仅存入已门控 references 目录且不单独列为模型可见 Skill，整体开关关闭时不被发现，开启时只经允许路由按需加载。
-- [ ] 2.6 编写并验收有机、软表面与程序化路线的基础／方法文档
+- [x] 2.6 编写并验收有机、软表面与程序化路线的基础／方法文档
   - Scope: skills/blender-modeling/references/foundation/organic-soft-procedural.md、skills/blender-modeling/references/methods/procedural-geometry-nodes.md
   - Out: 不声称有机只能雕刻或必须破坏性；不把 GN 写成只点模板或全节点百科；不写未在目标 Blender 验证的节点接口；不自行验收
   - Verify: 开发者明确内容验收、node scripts/check-modeling-knowledge.mjs 退出 0；正文区分有机、静态软外观、真实形变软体与常见拓扑目标；GN 方法篇说明可参数化任务、场／实例基本思维、何时 readback 与看图、realize 的代价及典型误区，具体节点名提示以运行时目录为准；本任务只产有机与 GN 方法正文，不新增运行注册或独立激活；Verify 记录所属门控切片 2.2／2.3，确认文件仅存入已门控 references 目录且不单独列为模型可见 Skill，整体开关关闭时不暴露，开启时由拥有者按需加载。
-- [ ] 2.7 编写并验收首份按任务取知识的建模 SOP 示例
+- [x] 2.7 编写并验收首份按任务取知识的建模 SOP 示例
   - Scope: skills/blender-modeling/references/recipes/hard-surface-live-iteration.md、skills/blender-modeling/references/recipes/task-init-and-review.md
   - Out: 不把 SOP 写成唯一合法路线、不强制每 op 截图、不重复长篇百科正文；不预先勾选内容
   - Verify: 开发者明确内容验收、node scripts/check-modeling-knowledge.mjs 退出 0；首份说明硬表面物体建任务树、选基体／live 修改器或 GN、看反馈、核对预算与拓扑、显式固化与交付的检查点及回退；第二份说明建模卡字段、何时重开／细分、证据与验收如何对照；软规范为自然语言非硬门；本任务只产 SOP 正文，不新增运行注册或独立激活；Verify 记录所属门控切片 2.2／2.3，确认文件仅存入已门控 references 目录且不单独列为模型可见 Skill，整体开关关闭时不暴露，开启时可由拥有者按需读到。
-- [ ] 2.8 实现 Guidance 查询与可选基础预载适配、去重、限额与降级
+- [x] 2.8 实现 Guidance 查询与可选基础预载适配、去重、限额与降级
   - Scope: src/modeling/guidance/service.ts、src/modeling/guidance/preload.ts、src/modeling/guidance/host-adapter*.ts、src/plugin.ts、cordis.patch.yml、src/host/**（仅程序预载接入与 1.3 证实的原生 hook 薄适配）、tests/unit/js/modeling/guidance-preload.test.ts、tests/integration/js/modeling/guidance-host.test.ts
   - Out: 不独立判断域标签、不强塞判断方法或 SOP、不依赖未验证宿主内部 API；不把适配库或 fake adapter 当真实接通；宿主不支持或注入失败不阻断建模、不伪报已预载；1.3 证实无公开安全预载接口的一端只交付 capability=unavailable 与降级验证，不发明注入路径
   - Verify: node node_modules/vitest/vitest.mjs run tests/unit/js/modeling/guidance-preload.test.ts tests/integration/js/modeling/guidance-host.test.ts 退出 0：只按任务节点显式 foundation 标签确定性映射、同会话去重、有数量／大小上限、不返回高级正文；适配器 capability 为假或抛错时返回 unavailable 降级且 2.2 的显式 Skill 读取路径仍可用；从真实 composition root（src/plugin.ts／cordis 与 1.3 证实的宿主 hook）注册并对具备接口的一端观察首轮真实注入／去重；无安全接口的一端实测 unavailable 且显式主动读取仍可用。真实宿主证据与 1.3 报告按 DSH Web、DSH Desktop 分别一致，一端支持自动预载不能推断另一端，不把 fake adapter 或仅直接调库当真实自动注入已验证；本切片接入 ModelingRollout：关闭时保持无程序预载的旧路径，显式开启且宿主能力可用时才启用预载与降级；off/on 两态及两端分别断言。
-- [ ] 2.9 将双端一致的建模软规范与首步写入预设／入口并补操作文档
+- [x] 2.9 将双端一致的建模软规范与首步写入预设／入口并补操作文档
   - Scope: src/modeling/guidance/preset.ts、skills/blender-modeling/SKILL.md、docs/modeling/knowledge-authoring.md、tests/unit/js/modeling/guidance-soft-norms.test.ts
   - Out: 不增加逐 op 强制截图或审批中间件、不要求用户先批准任务树；不把软规范编码成失败条件
   - Verify: node node_modules/vitest/vitest.mjs run tests/unit/js/modeling/guidance-soft-norms.test.ts 退出 0：DSH Web 与 DSH Desktop 两端最终 prompt 与同一入口都含先自建建模任务树、改后倾向同一 run_code 用 blender_see 看关键结果、按各自原生 Skill 主动读取的指引；测试确认无截图／未预载不会触发调用拒绝；文档说明知识贡献与完成勾选授权流程；入口／预设中改写后的软规范文本须由开发者明确内容验收并记录授权后，才可标本任务完成；本切片接入 ModelingRollout：关闭时保持旧 prompt／入口原内容与行为，开启才加入并生效新软规范；两态断言通过后再记录开发者内容授权。
@@ -83,15 +83,15 @@
 
 > 依赖：整组在 2.0 合入后开始（它是首个 Host src/modeling/** 提交并登记 ESLint）；3.1–3.5、3.8、3.13 仅依赖本组前项、2.0 与第 1 组；3.9 消费 3.8 的投影／读 API 与 1.3 的宿主通道结论；3.10 消费 3.9 与 1.3 的 DSH Desktop 视图挂载结论，3.11 起用真实传输验收；3.6–3.7 需要 4.0 的建模契约生成链、4.1–4.2 的统一描述／回执／Invoker 壳，4.0 由集成 owner 完成，4.1–4.2 可在 2.0 后先由 H owner 完成，勿在壳存在前手写平行实现；3.14 依赖1.5 的可信决定契约与4.1–4.2 的 Invoker 壳，待3.7完成后接入，不能早于壳自写一套。
 
-- [ ] 3.1 定义版本化账本数据模型、事件与纯状态派生
+- [x] 3.1 定义版本化账本数据模型、事件与纯状态派生
   - Scope: src/modeling/tasks/types.ts、src/modeling/tasks/schema.ts、src/modeling/tasks/reducer.ts、tests/unit/js/modeling/tasks-reducer.test.ts
   - Out: 不接数据库／HTTP／真实资源；不接受模型自报身份参数；不以当前状态覆盖历史，不把 done 存成永久布尔真相
   - Verify: node node_modules/vitest/vitest.mjs run tests/unit/js/modeling/tasks-reducer.test.ts 退出 0：从追加事件推导 task、acceptance version、assignee、progress、blocked、needs_recovery、done、stale_done 与历史；改验收生成新版本且旧证据不再新鲜；必需子卡过期阻止父完成，重开保留旧完成链
-- [ ] 3.2 实现事务持久存储、schema 迁移与异常重启恢复
+- [x] 3.2 实现事务持久存储、schema 迁移与异常重启恢复
   - Scope: src/modeling/tasks/store.ts、src/modeling/tasks/migrations.ts、tests/unit/js/modeling/tasks-store.test.ts、tests/integration/js/modeling/tasks-durability.test.ts
   - Out: 不改建模内核、不把数据写进 .blend 或临时作业表、不使用无事务平面 JSON 当权威；不承诺跨机同步
   - Verify: node node_modules/vitest/vitest.mjs run tests/unit/js/modeling/tasks-store.test.ts tests/integration/js/modeling/tasks-durability.test.ts 退出 0：在测试专用临时目录实际建库，事务提交后新连接可读、未提交回滚不留半条事件、并发操作串行无重复追加、schema 从上一版本迁入可查询且旧库备份／降级路径明确；子进程强制退出再开启不丢已提交状态
-- [ ] 3.3 实现角色与范围门：main 验收、sub 提交与拒绝审计
+- [x] 3.3 实现角色与范围门：main 验收、sub 提交与拒绝审计
   - Scope: src/modeling/tasks/service.ts、tests/unit/js/modeling/tasks-roles.test.ts
   - Out: 不信任调用者字符串身份、不用提示词代替权限判断；不把 sub 证据当自动完成；不让任何角色直接删历史。人工来源的不可伪造宿主接口与记录由 3.14 实现；本任务不伪造真实用户授权
   - Verify: node node_modules/vitest/vitest.mjs run tests/unit/js/modeling/tasks-roles.test.ts 退出 0：main 创建／分配／记录完成／接受或重开与改验收版本成功；sub 在已分配节点加进度与证据成功而自行 complete、改验收、写别节点均被拒并产生审计事件；未知／父角色不匹配被拒且无半写

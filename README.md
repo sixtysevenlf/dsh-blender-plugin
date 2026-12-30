@@ -5,13 +5,13 @@
 DSH × Blender connects DeepSeek Harness to Blender so an agent can build, inspect, validate, and export 3D scenes in a real Blender session. The normal workflow is GUI-first: start Blender, connect the addon, and let the agent look, change, and verify. When no GUI is available, background headless jobs (`blender_run(kind="headless")`) still execute scripts and return rendered frames.
 
 <!-- dsh:counts:model:start -->
-6 tools · 36 families · 240 ops
+6 tools · 37 families · 246 ops
 <!-- dsh:counts:model:end -->
 <!-- dsh:counts:addon:start -->
 25 commands · 26 wire · protocol 13
 <!-- dsh:counts:addon:end -->
 <!-- dsh:counts:version:start -->
-plugin 3.1.0-alpha.2 · addon 2.1.1
+plugin 3.1.0-alpha.3 · addon 2.2.0
 <!-- dsh:counts:version:end -->
 
 ## Contents
@@ -20,6 +20,7 @@ plugin 3.1.0-alpha.2 · addon 2.1.1
 - [Quick start](#quick-start)
 - [Tools](#tools)
 - [Agent preset (`blender-all`)](#agent-preset-blender-all)
+- [Modeling workflow (experimental, opt-in)](#modeling-workflow-experimental-opt-in)
 - [Documentation](#documentation)
 - [Troubleshooting](#troubleshooting)
 - [Development](#development)
@@ -37,6 +38,7 @@ plugin 3.1.0-alpha.2 · addon 2.1.1
 - **Visual acceptance and delivery gates.** Compare renders against references from the same camera, report defects with crops and measurements, run defect-injection evaluation, and block delivery when the gate is not pass.
 - **Automation and long jobs.** `blender_run` submits render or headless work and returns a job id immediately; parameter searches and batch validation run inside the GUI session through `blender_op`. Neither occupies the GUI for the whole run.
 - **Native selection.** Select objects or collections in Blender and send them into the current DSH draft.
+- **Asset library and Asset Browser.** Six `asset_*` ops (`asset_save` / `asset_list` / `asset_get` / `asset_import` / `asset_selftest` / `asset_help`) use a uniform `AssetRef` `{source, library, id_type, name}` over four local sources (`dsh`, `user`, `essentials`, `current_file`; 36 assetable ID types verified on Blender 4.2.23, excluding non-linkable KEY/LIBRARY/WINDOWMANAGER). Saving only creates new files atomically (never overwrites), protects the current file, sanitizes Windows filenames, treats thumbnails as best-effort and returns a `temp_cleanup_failed` warning object without failing when temp unlink fails; Essentials are local and importable while `asset_not_local` applies only at the add-on send boundary. The Asset Browser sidebar adds a read-only `DSH Assets` panel that sends 1–20 selected local assets into the current DSH draft (`selection.kind=asset`). See [docs/配置参考.md](docs/配置参考.md) §14.
 - **Works in dsh-TUI too.** In dsh-TUI, a Blender selection is attached to your next message as a context chip; the footer shows the Blender channel state (connected / AI paused / rendering / jobs); `@` mentions scene objects, materials, and collections; and `/blender status|doctor|jobs|presence` checks the channel or lists which agents observed Blender, without going through the model. Each part needs the matching dsh-TUI seam and stays off when the seam is missing.
 
 ## Quick start
@@ -53,6 +55,8 @@ plugin 3.1.0-alpha.2 · addon 2.1.1
 
 ### Option A: install from npm
 
+> **Alpha 3 test build.** For a local test, use the supplied `dsh-blender-plugin-3.1.0-alpha.3.tgz` in an isolated profile and install its matching Blender Bridge `2.2.0`. The registry commands below apply once that version is published. The new modeling workflow remains opt-in.
+
 This is the supported installation path. It does not require `git clone`, `npm ci`, or `npm run build`.
 
 1. **Install the bundled addon first.** Download `dsh_blender_bridge.zip` from the [latest GitHub Release](https://github.com/sixtysevenlf/dsh-blender-plugin/releases/latest), then in Blender open `Edit > Preferences > Extensions > Install from Disk...`, select the zip, enable **DSH Blender Bridge**, open the `N` panel in the 3D view, and click **Connect**.
@@ -61,11 +65,11 @@ This is the supported installation path. It does not require `git clone`, `npm c
 
    - **DSH Web or DSH TUI:** install into the profile you actually run:
 
-         dsh plugin --profile <profile> add dsh-blender-plugin@3.1.0-alpha.2
+         dsh plugin --profile <profile> add dsh-blender-plugin@3.1.0-alpha.3
 
      Then restart DSH in step 3.
 
-   - **DSH Desktop:** open the Plugins page and install the bundle `dsh-blender-plugin@3.1.0-alpha.2`. DSH Desktop applies the bundle from the Plugins page and does not need a DSH restart.
+   - **DSH Desktop:** open the Plugins page and install the bundle `dsh-blender-plugin@3.1.0-alpha.3`. DSH Desktop applies the bundle from the Plugins page and does not need a DSH restart.
 
 3. **Restart DSH (DSH Web and DSH TUI only).** If you installed from the DSH Desktop Plugins page, skip this step.
 
@@ -89,7 +93,7 @@ Copy this prompt into an agent that can run commands:
     ), disable it; do not uninstall the user's other addons and
     do not ask them to.
     Then install the DSH × Blender plugin from npm for my DSH profile:
-    dsh plugin --profile <profile> add dsh-blender-plugin@3.1.0-alpha.2
+    dsh plugin --profile <profile> add dsh-blender-plugin@3.1.0-alpha.3
     Read docs/AI-安装提示词.md first, follow it exactly,
     and finish with the acceptance check: doctor must return kind=ok for the
     GUI route, or a blender_run headless submit + wait must return outputs for the headless-only route.
@@ -165,15 +169,16 @@ Each DSH profile gets a private home (priority: `DSH_BLENDER_HOME` → host-inje
 - **Gateway port**: default **29877**. The DSH Web settings page (Settings → Blender, and the installed plugin row config) edits the current profile's port, confirms stopping active sessions (stopped sessions are **not** automatically restored), and hot-restarts the Gateway without reloading the plugin. Requests during a switch fail fast with `switch_in_progress` (HTTP 409); failed switches report `switch_failed` and restore the old Gateway/config where possible. The host's Gateway children exit with the host (no guard or orphan left behind).
 - **Blender add-on discovery**: the add-on reads shared endpoint records (`host-<sha256(hostId)[:16]>.json`) from `DSH_BLENDER_SHARED_HOME` (or its `shared_home` preference), lists multiple hosts in the N-panel, and stores `bound_host_id`/`bound_port` or a manual `gateway_port`. `auto_follow` defaults off: bound-host port changes ask for Confirm/Reject unless enabled; explicit env/manual ports lock the endpoint.
 - **Migration and vision**: profile mode migrates old user/shared config once into the profile home and writes `.dsh-blender-config-migration.json`; old port/listener keys are not migrated and old files are never modified. Shared vision assets live under `<shared root>/vision/` and are reused across profiles; the legacy `vision_detect`/`models.yml` path remains YOLOv5 only (`YOLOv5 only`, default `yolov5n` per profile), while general `vision_infer` supports `model.json` manifests for classification, embedding, object_detection, semantic_segmentation and face_detection with real evidence (see [docs/vision-models.md](docs/vision-models.md)). DNN has three parallel paths — default OpenCV CPU, optional managed ONNX Runtime (CPU/CUDA/DirectML, human-confirmed install only), and self-provided `vision.venv`/advanced `executionProfile` — and never downloads models or installs runtimes automatically. See [docs/配置参考.md](docs/配置参考.md) §2.2 and §6, [docs/vision-custom-backend.md](docs/vision-custom-backend.md), [docs/vision-runtimes.md](docs/vision-runtimes.md), and [MIGRATIONS.md](MIGRATIONS.md).
+- **Asset library**: the managed DSH library root is `<profile home>/assets`, derived from the current profile private home and sent to the add-on as `settings.assets.root` (headless reads `DSH_ASSET_ROOT`); there is no host `assetLibraryDir` config key. A user-selected writable external Blender library owns saves made to it, while the Python saver only writes an explicit `SaveTarget` supplied through the `register_target_provider` seam. `asset_list` / `asset_get` / `asset_help` are session-free except `current_file` arguments, which require a read-only GUI session even with `dry_run`; `asset_save` / `asset_import` / `asset_selftest` require the write gate. `asset_get` attaches at most one temporary PNG and always best-effort cleans it up; lists never return pixels. See [docs/配置参考.md](docs/配置参考.md) §14 and [docs/操作教程.md](docs/操作教程.md) §13.
 
 ## Tools
 
-The plugin exposes exactly 6 model-facing tools; all planning, audit, assembly, export, and evaluation operations live behind `blender_op` (36 families / 240 ops), so the surface stays small.
+The plugin exposes exactly 6 model-facing tools; all planning, audit, assembly, export, and evaluation operations live behind `blender_op` (37 families / 246 ops), so the surface stays small.
 
 | Tool            | What it gives you                                                                                                                                                                                                          |
 | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | blender_session | GUI session lifecycle and ownership: list/status/doctor, attach, claim/release, grant/revoke write scopes, pause state, presence, and `action=txn` snapshots/marks for rollback. Blender and the Gateway are host-managed. |
-| blender_op      | The capability catalog (`op="catalog"`, 36 families / 240 ops) and the execution surface for modeling, audit, assembly, delivery, and evaluation; also `action=loop                                                        | opt                                                                                                                       | preset`. Executing ops needs a ready GUI session. |
+| blender_op      | The capability catalog (`op="catalog"`, 37 families / 246 ops) and the execution surface for modeling, audit, assembly, delivery, and evaluation; also `action=loop                                                        | opt                                                                                                                       | preset`. Executing ops needs a ready GUI session. |
 | blender_py      | Runs Python in the attached GUI session with a persistent kernel; `see=true` returns a frame. GUI-only: there is no headless fallback.                                                                                     |
 | blender_see     | GUI capture only: `viewpoint=viewport                                                                                                                                                                                      | camera                                                                                                                    | custom`, `mode=frame                              | sequence`, fixed aspect/size tiers. Camera animation and batch renders go to `blender_run(kind="render")`. |
 | blender_run     | The only job entry point: `action=submit` with `kind=render                                                                                                                                                                | headless`returns a job id immediately;`status/wait/collect/cancel/list`manage it;`action=tune` covers render performance. |
@@ -201,10 +206,25 @@ The DSH Web client provides a Blender Presence tab in the right sidebar (also re
 
 On Windows and Linux the Gateway can launch an isolated Blender GUI for the agent. It defaults to `auto` on Windows after the V0 acceptance and is opt-in preview on Linux. Agent starts are still denied by default: the plugin config `allowVirtualGui` defaults to `false`, and a human must enable the switch in the DSH Blender Presence tab (the switch is runtime-only and resets on reload). The tab also shows how many user-started Blender windows are connected. Missing prerequisites never start silently: `blender_session start kind=virtual-gui` returns `stage=config` with the exact command, and `/blender doctor --fix` (or the add-on preferences button) installs only the same plan. One-click is limited to `xvfb` on Ubuntu 22.04/24.04 and Debian 12 through `pkexec`; VirtualGL must come from its official repository, GPU drivers are detected but never installed, and unsupported platforms get the manual command. See [configuration §5.7](docs/配置参考.md).
 
+## Modeling workflow (experimental, opt-in)
+
+The `blender-modeling` preset, native knowledge catalog, task ledger, read-only progress view, modeling kernel and evaluation workflow remain **off by default**. The 9.11 change to the recommended entry is pending. Check the DSH version separately for Web and Desktop. On `0.4.0-alpha.2`, set `modelingTrialVersion` to that exact value in the chosen profile's plugin configuration. Restart the host and create a session with the new preset. An explicit `DSH_BLENDER_MODELING_ROLLOUT` environment value takes priority, even when empty or invalid. Clear both settings to opt out. Agents cannot turn the trial on.
+
+Run `blender_session(action="help")` offline. `WORKFLOW` reports the configured target, registered skill entry, active preset when known and available actions. Confirm which skill the agent actually loaded. For a new background project, `blender_run(action="help")` lists the active `modeling_batch` subset. Use `wait` for the terminal summary and `collect` for omitted details. Check the original `scope_lock` and verify the final files before claiming completion.
+
+- **Install and start:** install as above (DSH Web: `dsh plugin --profile <profile> add dsh-blender-plugin@3.1.0-alpha.3` then restart; DSH Desktop: install the bundle from the Plugins page, no restart), reload the plugin, then create a **new** session and choose the `blender-modeling` preset (requires slice `2.1`; the knowledge catalog and short router use `2.2`/`2.3`, optional preload `2.8` may be unavailable and active reading still works, soft guidance `2.9`). Ledger actions and the read-only view are Host-local and need no Blender connection; kernel and Geometry Nodes actions need a ready GUI session with `doctor` kind `ok`.
+- **Parameter shapes and recovery:** every modeling action is a `blender_op` op with a closed top-level `modeling` object: task tree `modeling_task_*` (`modeling_task_create` takes `requirements {goal, constraints, delivery, acceptance, parameters, budgets}`), kernel `modeling_observe` / `modeling_bevel_*` / `modeling_boolean_add`, Geometry Nodes `modeling_gn_*` (shared-tree writes need explicit `shared: true`), and read-only evaluation `modeling_evaluate` whose evidence is recorded with `modeling_task_evidence` before `modeling_task_complete`. Failures return `failure {code, scene_changed, recovery}`. Stop writing on `needs_recovery` and inspect the scene. For stale evidence, reopen with `modeling_task_reopen`, re-evaluate and complete with the current `acceptance_version`. Numeric budgets are overridable `planned` values unless marked `hard`; screenshots are soft norms that neither block nor create a pass.
+- **Discover actions** with `blender_op` using `op=catalog` and `args={"family":"modeling"}`. A fully enabled installation offers 62 actions (8 H + 48 P + 6 C). These cover eight host tasks, 48 scene operations and six calculations without a Blender session. The 8.3 slice includes `modeling_box_create`. For an adjustable result use `modeling_effect_add` with `keep_live`. Baking requires `bake`. Scene actions take `session_id`. The five protected plans in 8.8 keep `args` and require an exclusive session even for previews. Use `cleanup:false` for `blockout_batch`.
+- **Current evidence and limits.** Earlier controlled Web and Desktop sessions ran 45 Geometry Nodes operations, one setup script and 19 ledger events per target without model inference. The assessment was `degraded` and delivery remained `blocked`. Visible Desktop acceptance still requires sign-in on the clean profile. The new actions remain opt-in and the legacy operators are retained. DNN work is tracked separately.
+
+See [docs/modeling/user-guide.md](docs/modeling/user-guide.md) for the full guide, [docs/modeling/tasks-guide.md](docs/modeling/tasks-guide.md) for the read-only view on both hosts, [docs/modeling/rollout-and-rollback.md](docs/modeling/rollout-and-rollback.md) for enabling and rollback, and [docs/操作教程.md](docs/操作教程.md) §1.11.
+
 ## Documentation
 
 - Surface algorithm: [skills/blender-modeling/references/曲面算法.md](skills/blender-modeling/references/曲面算法.md)
 - Step-by-step guide: [docs/操作教程.md](docs/操作教程.md)
+- Modeling workflow (experimental, opt-in): [docs/modeling/user-guide.md](docs/modeling/user-guide.md)
+- Read-only modeling task view (DSH Web / DSH Desktop): [docs/modeling/tasks-guide.md](docs/modeling/tasks-guide.md)
 - Configuration: [docs/配置参考.md](docs/配置参考.md)
 - AI install prompt: [docs/AI-安装提示词.md](docs/AI-安装提示词.md)
 - Deployment SOP: [docs/部署SOP.md](docs/部署SOP.md)

@@ -5,10 +5,13 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { CallerIdentity } from '../core/sessions/types.js'
 import type { CallerHeaderSnapshot } from './caller.js'
 import type { RouteSpec } from './routes.generated.js'
-import { json, streamJson } from './response.js'
+import type { HttpObservation } from './observation.js'
+import { json, rawResponse, streamJson } from './response.js'
 
 export interface RequestContext {
   id: number
+  requestId: string
+  observation?: HttpObservation
   caller: CallerIdentity | null
   /** Raw caller/host header values and presence (host-scoped switch gate). */
   headerSnapshot: CallerHeaderSnapshot
@@ -36,15 +39,13 @@ export function createContext(
   init: ContextInit,
 ): RequestContext {
   const origin = req.headers.origin
+  const obs = init.observation
   return {
     ...init,
     method: req.method || '',
     origin: typeof origin === 'string' ? origin : null,
-    json: (code, obj) => json(res, code, obj),
-    stream: (producer, hbMs) => streamJson(res, producer, hbMs),
-    raw: (code, headers, body) => {
-      res.writeHead(code, headers)
-      res.end(body)
-    },
+    json: (code, obj) => json(res, code, obj, obs),
+    stream: (producer, hbMs) => streamJson(res, producer, hbMs, obs),
+    raw: (code, headers, body) => rawResponse(res, code, headers, body, obs),
   }
 }

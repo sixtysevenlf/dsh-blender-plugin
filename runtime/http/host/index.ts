@@ -19,6 +19,7 @@ export interface HostRoutesDeps {
   stats: HttpStats
   sessionRegistry?: SessionRegistry
   leaseView?: () => unknown
+  events?: import('#shared/observability/types.js').EventLogger
 }
 
 export function createHostRoutes(E: HostRoutesDeps) {

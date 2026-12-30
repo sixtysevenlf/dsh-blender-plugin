@@ -12,28 +12,31 @@ const ACTIVE_DOCS = [
   'tests/e2e/gui/test_qc_backend.py',
 ]
 
-const R4_ADDON_LINES: Array<[string, number]> = [
-  ['docs/architecture.md', 435],
-  ['docs/AI-安装提示词.md', 97],
-  ['docs/操作教程.md', 79],
-  ['docs/配置参考.md', 349],
-  ['docs/给第三方的安装清单.md', 18],
-  ['docs/给第三方的安装清单.md', 53],
-  ['AGENTS.md', 66],
-  ['llms.txt', 4],
+const R4_ADDON_LINES: Array<[string, string]> = [
+  ['docs/architecture.md', 'The addon version is '],
+  ['docs/AI-安装提示词.md', '**addon 兼容性（重要）**'],
+  ['docs/操作教程.md', '**addon 迁移**'],
+  ['docs/配置参考.md', '只支持本仓 `DSH Blender Bridge`（**v'],
+  ['docs/给第三方的安装清单.md', '**Blender 侧 addon** —— 只支持本仓'],
+  ['docs/给第三方的安装清单.md', 'Blender 原生选中 → DSH**：确认 addon 是'],
+  ['AGENTS.md', '**Only the bundled addon is supported**'],
+  ['llms.txt', '本包**附带且只支持** Blender addon 包'],
 ]
 
-function changeLineVersion(inputs: ReturnType<typeof currentInputs>, file: string, lineNo: number) {
+function changeLineVersion(inputs: ReturnType<typeof currentInputs>, file: string, anchor: string) {
   const lines = String(inputs.docs[file]).split('\n')
+  const matches = lines.flatMap((line, index) => (line.includes(anchor) ? [index + 1] : []))
+  expect(matches, file + ' ' + anchor).toHaveLength(1)
+  const lineNo = matches[0]
   const original = lines[lineNo - 1]
-  expect(original, file + ':' + lineNo).toContain('2.1.1')
-  expect(original.split('2.1.1')).toHaveLength(2)
-  lines[lineNo - 1] = original.replace('2.1.1', '2.1.0')
+  expect(original, file + ':' + lineNo).toContain('2.2.0')
+  expect(original.split('2.2.0')).toHaveLength(2)
+  lines[lineNo - 1] = original.replace('2.2.0', '2.1.0')
   return { ...inputs, docs: { ...inputs.docs, [file]: lines.join('\n') } }
 }
 
 function currentInputs() {
-  return { ...readReleaseInputs(undefined), version: '3.1.0-alpha.2' }
+  return { ...readReleaseInputs(undefined), version: '3.1.0-alpha.3' }
 }
 
 describe('release version consistency', () => {
@@ -54,7 +57,7 @@ describe('release version consistency', () => {
   it('fails when the release workflow default drifts to alpha.1', () => {
     const inputs = currentInputs()
     const workflow = String(inputs.workflow).replace(
-      /default:\s*'3\.1\.0-alpha\.2'/,
+      /default:\s*'3\.1\.0-alpha\.3'/,
       "default: '3.1.0-alpha.1'",
     )
     expect(workflow).toContain("default: '3.1.0-alpha.1'")
@@ -72,7 +75,7 @@ describe('release version consistency', () => {
         'scripts/checks/workflow-coverage.mjs',
         {
           workflowCoverage: String(inputs.workflowCoverage).replace(
-            "default: '3.1.0-alpha.2'",
+            "default: '3.1.0-alpha.3'",
             "default: '3.1.0-alpha.1'",
           ),
         },
@@ -101,7 +104,7 @@ describe('release version consistency', () => {
   it('reads package-lock and every active doc/skill/GUI version source', () => {
     const inputs = currentInputs()
     expect(inputs.packageLock).toBeTypeOf('object')
-    expect(inputs.packageLock.version).toBe('3.1.0-alpha.2')
+    expect(inputs.packageLock.version).toBe('3.1.0-alpha.3')
     for (const file of ACTIVE_DOCS) expect(inputs.docs[file], file).toBeTypeOf('string')
   })
 
@@ -134,7 +137,7 @@ describe('release version consistency', () => {
         ...inputs,
         docs: {
           ...inputs.docs,
-          [file]: '插件 v3.1.0-alpha.2，Blender 侧 addon **v2.1.0** / protocol 13',
+          [file]: '插件 v3.1.0-alpha.3，Blender 侧 addon **v2.1.0** / protocol 13',
         },
       })
       expect(result.ok, file).toBe(false)
@@ -142,14 +145,25 @@ describe('release version consistency', () => {
       expect(result.errors.join('\n'), file).toContain('2.1.0')
     }
   })
+  it('continues to check the same eight addon statements when documentation moves', () => {
+    const inputs = currentInputs()
+    expect(R4_ADDON_LINES).toHaveLength(8)
+    for (const [file, anchor] of R4_ADDON_LINES) {
+      const moved = { ...inputs, docs: { ...inputs.docs, [file]: '\n\n' + inputs.docs[file] } }
+      const errors = checkRelease(changeLineVersion(moved, file, anchor)).errors.join('\n')
+      expect(errors).toContain(file)
+      expect(errors).toContain('2.1.0')
+    }
+  })
+
   it('fails when each real active-doc addon line drifts to 2.1.0', () => {
     const inputs = currentInputs()
-    for (const [file, lineNo] of R4_ADDON_LINES) {
-      const result = checkRelease(changeLineVersion(inputs, file, lineNo))
-      expect(result.ok, file + ':' + lineNo).toBe(false)
+    for (const [file, anchor] of R4_ADDON_LINES) {
+      const result = checkRelease(changeLineVersion(inputs, file, anchor))
+      expect(result.ok, file + ':' + anchor).toBe(false)
       const text = result.errors.join('\n')
-      expect(text, file + ':' + lineNo).toContain(file)
-      expect(text, file + ':' + lineNo).toContain('2.1.0')
+      expect(text, file + ':' + anchor).toContain(file)
+      expect(text, file + ':' + anchor).toContain('2.1.0')
     }
   })
 
@@ -161,9 +175,9 @@ describe('release version consistency', () => {
       'addon supports Electron 35.0.0 / protocol 13',
       'addon supports Vite 6.0.0 / protocol 13',
       'addon supports Foo 1.2.3 / protocol 13',
-      'addon supports plugin 3.1.0-alpha.2 / protocol 13',
-      'addon version is 2.1.1 and Blender 4.2.23 / protocol 13',
-      'addon is compatible with DSH 2.1.0; plugin 3.1.0-alpha.2 / protocol 13',
+      'addon supports plugin 3.1.0-alpha.3 / protocol 13',
+      'addon version is 2.2.0 and Blender 4.2.23 / protocol 13',
+      'addon is compatible with DSH 2.1.0; plugin 3.1.0-alpha.3 / protocol 13',
       'addon supports DSH 2.1.0 / protocol 13',
       'addon supports Node 24.9.0 / protocol 13',
     ]
@@ -180,12 +194,12 @@ describe('release version consistency', () => {
   it('recognizes addon versions after explicit addon anchors', () => {
     const inputs = currentInputs()
     const lines = [
-      'addon 2.1.1',
-      'addon version is 2.1.1',
-      'addon 是 **v2.1.1+**',
-      'DSH Blender Bridge **v2.1.1 / protocol 13**',
-      'dsh_blender_bridge.zip（**v2.1.1+ / protocol 13**）',
-      'Blender 扩展包，v2.1.1+ / protocol 13',
+      'addon 2.2.0',
+      'addon version is 2.2.0',
+      'addon 是 **v2.2.0+**',
+      'DSH Blender Bridge **v2.2.0 / protocol 13**',
+      'dsh_blender_bridge.zip（**v2.2.0+ / protocol 13**）',
+      'Blender 扩展包，v2.2.0+ / protocol 13',
     ]
     for (const line of lines) {
       const accepted = checkRelease({
@@ -195,7 +209,7 @@ describe('release version consistency', () => {
       expect(accepted.errors, line).toEqual([])
       expect(accepted.ok, line).toBe(true)
 
-      const driftLine = line.replace('2.1.1', '2.1.0')
+      const driftLine = line.replace('2.2.0', '2.1.0')
       const drifted = checkRelease({
         ...inputs,
         docs: { ...inputs.docs, 'docs/example.md': driftLine },
@@ -220,9 +234,9 @@ describe('release version consistency', () => {
       expect(text, line).toContain('2.1.0')
     }
     for (const line of [
-      'addon v2.1.1.',
-      'addon version is 2.1.1.',
-      'addon 2.1.1.2',
+      'addon v2.2.0.',
+      'addon version is 2.2.0.',
+      'addon 2.2.0.2',
       'addon 2.1.0.2',
     ]) {
       const result = checkRelease({
@@ -241,7 +255,7 @@ describe('release version consistency', () => {
       docs: {
         ...inputs.docs,
         'docs/example.md':
-          'Blender 4.2.23 addon is compatible with DSH 2.1.0; plugin 3.1.0-alpha.2',
+          'Blender 4.2.23 addon is compatible with DSH 2.1.0; plugin 3.1.0-alpha.3',
         'CHANGELOG.md': 'old addon v2.1.0 and plugin 3.1.0-alpha.1 (historical)',
         'MIGRATIONS.md': 'upgrade addon 2.1.1 -> 2.1.0 history; plugin 3.1.0-alpha.1',
       },

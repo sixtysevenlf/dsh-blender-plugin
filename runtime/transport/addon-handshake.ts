@@ -38,7 +38,7 @@ export type HandshakeResult =
 
 const REQUIRED = HANDSHAKE_REQUIRED_FIELDS
 const UPGRADE_FIX =
-  '升级 Blender 中的 DSH Blender Bridge 扩展到 2.1.1（protocol 13），然后重启 Blender；3.1 不支持旧 addon。'
+  '升级 Blender 中的 DSH Blender Bridge 扩展到 2.2.0（protocol 13），然后重启 Blender；3.1 不支持旧 addon。'
 
 function fail(
   code: Extract<HandshakeResult, { ok: false }>['code'],
@@ -59,7 +59,7 @@ function fail(
 function validateVersion(raw: Record<string, unknown>): HandshakeResult | null {
   // Version is a compatibility gate, not a generic required field: missing,
   // non-string, empty and blank values are all malformed versions and must name
-  // the supported addon version (2.1.1) so the user knows what to install.
+  // the supported addon version (2.2.0) so the user knows what to install.
   if (typeof raw.version !== 'string' || raw.version.trim() === '') {
     return fail(
       'unsupported_addon_version',
@@ -81,7 +81,7 @@ export function validateHandshake(value: unknown): HandshakeResult {
     return fail(
       'invalid_field',
       '握手必须是 JSON 对象。',
-      '升级 addon 到 2.1.1 后重连 Gateway。',
+      '升级 addon 到 2.2.0 后重连 Gateway。',
       true,
     )
   }
@@ -120,7 +120,7 @@ export function validateHandshake(value: unknown): HandshakeResult {
     return fail(
       'unknown_kind',
       '未知的 addon kind：' + String(raw.kind) + '（允许 ' + ADDON_KINDS.join(' / ') + '）。',
-      'Blender 侧 addon 需要升级到 2.1.1 并重新连接 Gateway。',
+      'Blender 侧 addon 需要升级到 2.2.0 并重新连接 Gateway。',
       true,
     )
   }
@@ -165,6 +165,10 @@ export interface AddonHandshakeError {
   fix: string
   upgrade_required?: boolean
   at: number
+  instanceId?: string
+  instanceIds?: string[]
+  reason?: string
+  epoch?: number
 }
 
 /** What the add-on applied from the handshake (slice 1: only `runtime` is produced). */
@@ -205,6 +209,37 @@ export interface AddonInstanceView {
   epoch: number
   /** Present once the add-on acknowledged the handshake settings. */
   settings?: AddonSettingsView | null
+  /** True while the current epoch owns a live connection. */
+  connected?: boolean
+  /** Last handshake failure for this instance (history is kept across reconnects). */
+  lastHandshakeFailure?: {
+    stage: string
+    code: string
+    message: string
+    reason?: string
+    fix?: string
+    upgrade_required?: boolean
+    at: number
+  } | null
+  /** Last disconnect observed for this instance. */
+  lastDisconnect?: {
+    code: string
+    message?: string
+    reason?: string
+    at: number
+  } | null
+  /** Canonical addon log_state reported over the existing event frame. */
+  logState?: {
+    logDir: string
+    logPath: string
+    pid: number
+    level: string
+    maxBytes: number
+    keep: number
+    degraded: boolean
+    lastError: string | null
+    instanceId: string
+  } | null
 }
 
 /** Return the instance registry when `addon` is a Gateway client (3.1), null for the legacy TCP client. */

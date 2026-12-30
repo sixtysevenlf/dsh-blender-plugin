@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "approval_date": "2026-12-28",
+  "source_type": "developer-explicit-content-acceptance",
+  "user_message_sha256": "4770548093d62b812473ae71e2ed6174f7e844d80bb4d472508ac6a926a2c330",
+  "scope": {
+    "rulepack": {
+      "id": "evaluation-rules",
+      "version": "v1",
+      "sha256": "fac34faadedf923ec3d4cba327cce904ae5ed1cda804cb6ac50a4be22471510a"
+    },
+    "high_risk": {
+      "rule_version": "high-risk-v1",
+      "content_sha256": "3c99e22f55777c8f3f2586f157f8ac9ac3f532635eeffd374cdf74caa1223cce",
+      "classification_sha256": "76790be809adbff35b438dbb488c6a0bbba1586f8c7ec0350117f18c790215d4"
+    }
+  }
+}

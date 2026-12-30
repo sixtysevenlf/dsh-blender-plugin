@@ -85,6 +85,7 @@ export default defineConfig([
     plugins: { boundaries },
     settings: {
       'boundaries/elements': [
+        { type: 'modeling', pattern: 'src/modeling' },
         { type: 'tools', pattern: 'src/tools' },
         { type: 'host', pattern: 'src/host' },
         { type: 'contracts', pattern: 'src/contracts' },
@@ -104,6 +105,11 @@ export default defineConfig([
         { pattern: 'src/plugin*.ts', category: 'plugin' },
         { pattern: 'src/supervisor.ts', category: 'supervisor' },
         { pattern: 'src/surfaces/core/**', category: 'surfaces-core' },
+        { pattern: 'src/modeling/web/view/**', category: 'modeling-web-client' },
+        {
+          pattern: 'src/modeling/web/host-read-transport-contract.ts',
+          category: 'modeling-web-client',
+        },
       ],
       'boundaries/ignore': ['lib/**'],
       'import/resolver': { typescript: { project: './tsconfig.json' } },
@@ -114,6 +120,10 @@ export default defineConfig([
         {
           default: 'disallow',
           policies: [
+            {
+              from: { element: { type: 'modeling' } },
+              allow: { to: { element: { types: ['contracts', 'host', 'tools'] } } },
+            },
             {
               from: { file: { categories: 'entry' } },
               allow: { to: { file: { categories: 'plugin' } } },
@@ -190,6 +200,7 @@ export default defineConfig([
                       'contracts',
                       'headless',
                       'host',
+                      'modeling',
                       'supervisor',
                       'tools',
                       'tui',
@@ -239,6 +250,10 @@ export default defineConfig([
             {
               from: { element: { type: 'surfaces-web' } },
               allow: { to: { file: { categories: 'surfaces-core' } } },
+            },
+            {
+              from: { element: { type: 'surfaces-web' } },
+              allow: { to: { file: { categories: 'modeling-web-client' } } },
             },
             {
               from: { element: { type: 'surfaces' } },
@@ -309,6 +324,30 @@ export default defineConfig([
     },
   },
   {
+    files: ['src/**/*.ts'],
+    ignores: ['src/modeling/rollout.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...[
+          'Identifier[name=/^DSH_BLENDER_MODELING_ROLLOUT/]',
+          'Literal[value=/^DSH_BLENDER_MODELING_ROLLOUT/]',
+          'TemplateElement[value.raw=/^DSH_BLENDER_MODELING_ROLLOUT/]',
+          ':matches(IfStatement, ConditionalExpression, WhileStatement, DoWhileStatement) > CallExpression.test[callee.property.name=/^(preset|catalog|router|preload|softNorms|operators|taskActions|taskInvocation|taskProjection|taskTransport|taskPanel|externalFence|kernelActions|graphActions|effectActions|primitiveActions|joinActions|meshActions|sculptActions|pureActions|recipeActions|evaluationEvidence|viewEvidence)$/]',
+          'CallExpression[callee.property.name=/^(preset|catalog|router|preload|softNorms|operators|taskActions|taskInvocation|taskProjection|taskTransport|taskPanel|externalFence|kernelActions|graphActions|effectActions|primitiveActions|joinActions|meshActions|sculptActions|pureActions|recipeActions|evaluationEvidence|viewEvidence)$/] > ArrowFunctionExpression > Literal[raw=/^(true|false)$/]',
+          'Identifier[name=/^(ModelingRollout|modelingMatrix)$/]',
+          'ImportDeclaration[source.value=/rollout(\\.js)?$/] ImportNamespaceSpecifier',
+          'ExportAllDeclaration[source.value=/rollout(\\.js)?$/]',
+          'ImportExpression[source.value=/rollout(\\.js)?$/]',
+        ].map((selector) => ({
+          selector,
+          message:
+            'Use modelingSelectors callbacks. Only the rollout policy owns flags and defaults.',
+        })),
+      ],
+    },
+  },
+  {
     // Runtime (backend) boundaries: directory elements plus one category for
     // the loose root modules. Every directory may import the root modules;
     // cross-directory edges are frozen to the measured matrix.
@@ -331,6 +370,7 @@ export default defineConfig([
         { type: 'runtime-services', pattern: 'runtime/services' },
         { type: 'runtime-capabilities', pattern: 'runtime/capabilities' },
         { type: 'runtime-trio', pattern: 'runtime/tripo' },
+        { type: 'runtime-diagnostics', pattern: 'runtime/diagnostics' },
       ],
       'boundaries/files': [{ pattern: 'runtime/*.ts', category: 'runtime-root' }],
       'boundaries/ignore': ['lib/**'],
@@ -583,6 +623,12 @@ export default defineConfig([
               from: { element: { type: 'runtime-trio' } },
               allow: { to: { file: { categories: 'runtime-root' } } },
             },
+            {
+              // Offline diagnostics CLI reads local files only; its sole runtime
+              // import is runtime/home.ts (plus shared redaction pure helpers).
+              from: { element: { type: 'runtime-diagnostics' } },
+              allow: { to: { file: { categories: 'runtime-root' } } },
+            },
           ],
         },
       ],
@@ -618,6 +664,111 @@ export default defineConfig([
                 '../lib/**',
               ],
               message: 'shared 只能 import node: 内置与 shared 内部模块。',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // Shared observability is the sole shared adapter allowed to load the
+    // approved logging libraries; other shared modules stay pure primitives.
+    files: ['shared/**/*.ts'],
+    ignores: ['shared/observability/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            { name: 'pino', message: 'pino 只允许在 shared/observability 适配器使用' },
+            { name: 'pino-roll', message: 'pino-roll 只允许在 shared/observability 适配器使用' },
+            {
+              name: 'prom-client',
+              message: 'prom-client 只允许在 runtime/core/observability 使用',
+            },
+          ],
+          patterns: [
+            {
+              group: [
+                'src/**',
+                'runtime/**',
+                '../src/**',
+                '../runtime/**',
+                '../../src/**',
+                '../../runtime/**',
+                'lib/**',
+                '../lib/**',
+              ],
+              message: 'shared 只能 import node: 内置与 shared 内部模块。',
+            },
+            {
+              group: ['@opentelemetry/*', '@sentry/*', 'otel-*'],
+              message: '不引入遥测 SDK，只做本地诊断。',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['shared/observability/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: [
+                'src/**',
+                'runtime/**',
+                '../src/**',
+                '../runtime/**',
+                '../../src/**',
+                '../../runtime/**',
+                'lib/**',
+                '../lib/**',
+              ],
+              message: 'shared/observability 只能 import node: 内置、shared 内部与批准的日志库。',
+            },
+            {
+              group: ['@opentelemetry/*', '@sentry/*', 'otel-*'],
+              message: '不引入遥测 SDK，只做本地诊断。',
+            },
+            { group: ['prom-client'], message: 'prom-client 属于 runtime/core/observability。' },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // Offline diagnostics CLI: local file reading only; never open network sockets
+    // or import the shared logger (which would load pino).
+    files: ['runtime/diagnostics/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: [
+                'node:http',
+                'node:https',
+                'node:http2',
+                'node:net',
+                'node:tls',
+                'node:dgram',
+                'http',
+                'https',
+                'net',
+                'tls',
+                'undici',
+                'axios',
+              ],
+              message: '诊断 CLI 只读本地文件，不发起网络请求。',
+            },
+            {
+              group: ['#shared/observability/logger.js', '../shared/observability/logger.js'],
+              message: '诊断 CLI 只使用 shared/observability 的脱敏/截断纯函数，不创建 logger。',
             },
           ],
         },
@@ -725,6 +876,67 @@ export default defineConfig([
               ],
               message:
                 'src/runtime 不得 import lib/：构建产物只能由 Node 运行时加载，源码用 #shared 或相对源码',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // Client-safe modeling view: browser-safe imports only. The global src/runtime
+    // block above bans lib/; flat config overrides the whole rule, so keep it here too.
+    files: ['src/modeling/web/view/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: [
+                'lib/**',
+                '../lib/**',
+                '../../lib/**',
+                '../../../lib/**',
+                '../../../../lib/**',
+              ],
+              message:
+                'src/runtime 不得 import lib/：构建产物只能由 Node 运行时加载，源码用 #shared 或相对源码',
+            },
+            {
+              group: [
+                'node:*',
+                'fs',
+                'fs/*',
+                'path',
+                'path/*',
+                'crypto',
+                'crypto/*',
+                'sqlite*',
+                'child_process',
+                'child_process/*',
+                'net',
+                'net/*',
+                'http',
+                'http/*',
+                'https',
+                'https/*',
+                'os',
+                'os/*',
+                'url',
+                'url/*',
+                'worker_threads',
+              ],
+              message: '建模任务视图的客户端安全模块不得引入 Node 内置模块',
+            },
+            {
+              group: [
+                '../host-read-transport.js',
+                '../host-read-transport-state.js',
+                '../../tasks/**',
+                '../../host/**',
+                '../../tools/**',
+              ],
+              message: '建模任务视图只能依赖 host-read-transport-contract.js 与浏览器安全模块',
             },
           ],
         },

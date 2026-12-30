@@ -27,7 +27,7 @@ describe('availability envelope at the Gateway edge', () => {
     const response = await backend.get('/definitely-not-a-route')
     expect(response.status).toBe(404)
     expect(response.json.ok).toBe(false)
-    expect(response.json.stage).toBe('config')
+    expect(response.json.stage).toBe('internal')
     expect(response.json.root_cause).toBe('not found')
     expect(response.json.fix).toBeTruthy()
     expect(response.json.fallback.kind).toBe('unavailable')

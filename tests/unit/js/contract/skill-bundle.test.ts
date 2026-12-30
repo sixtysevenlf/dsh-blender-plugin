@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
+import { checkKnowledge } from '../../../../scripts/check-modeling-knowledge.mjs'
 import path from 'node:path'
 import * as plugin from '../../../../src/index'
 import { pkgPath } from '../../../helpers/pkg'
@@ -11,6 +12,7 @@ import { pkgPath } from '../../../helpers/pkg'
 
 const SKILL_DIR = pkgPath('skills', 'blender-modeling')
 const SKILL_FILE = path.join(SKILL_DIR, 'SKILL.md')
+const METHOD_FILE = path.join(SKILL_DIR, 'references', 'methods', 'hard-surface-judgement.md')
 const NAME_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 const stripFrontmatter = (raw: string) => {
   const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(raw)
@@ -21,7 +23,11 @@ describe('bundled skill asset tree', () => {
   it('ships SKILL.md with a valid frontmatter', () => {
     const raw = fs.readFileSync(SKILL_FILE, 'utf8')
     expect(raw.startsWith('---\n') || raw.startsWith('---\r\n')).toBe(true)
-    expect(raw.length).toBeGreaterThan(50 * 1024)
+    expect(Buffer.byteLength(raw, 'utf8')).toBeLessThan(8 * 1024)
+    expect(raw).toContain('references/foundation/hard-surface-and-shading.md')
+    expect(raw).toContain('references/methods/hard-surface-judgement.md')
+    expect(raw).toContain('references/recipes/task-init-and-review.md')
+    expect(raw).not.toContain('## 3. 工具选择矩阵')
     const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(raw)
     expect(match).not.toBeNull()
     expect(raw).toContain('name: blender-modeling')
@@ -30,6 +36,24 @@ describe('bundled skill asset tree', () => {
 
   it('ships references, LICENSE, NOTICE and README without temp files', () => {
     for (const file of [
+      'foundation/README.md',
+      'foundation/hard-surface-and-shading.md',
+      'foundation/organic-soft-procedural.md',
+      'methods/hard-surface-judgement.md',
+      'methods/topology-intent-and-exceptions.md',
+      'methods/procedural-geometry-nodes.md',
+      'recipes/task-init-and-review.md',
+      'recipes/hard-surface-live-iteration.md',
+      'foundation/projection-and-scale.md',
+      'methods/contact-and-support.md',
+      'methods/surface-sections.md',
+      'methods/registration.md',
+      'methods/modeling-task-hygiene.md',
+      'recipes/reference-reconstruction.md',
+      'recipes/procedural-gn-iteration.md',
+      'recipes/mixed-assembly.md',
+      'recipes/independent-review.md',
+      '曲面算法.md',
       'modeling-overview.md',
       'multiview-calibration.md',
       '参考图通用还原SOP.md',
@@ -50,6 +74,37 @@ describe('bundled skill asset tree', () => {
     }
     walk(SKILL_DIR)
     expect(bad).toEqual([])
+  })
+
+  it('ships only readable knowledge in references and no experimental execution path', () => {
+    const dir = path.join(SKILL_DIR, 'references')
+    const files = fs
+      .readdirSync(dir, { recursive: true, withFileTypes: true })
+      .filter((f) => f.isFile())
+    expect(files.filter((f) => !f.name.endsWith('.md')).map((f) => f.name)).toEqual([])
+    // The public checker scans each document for historical and private dependencies.
+    const report = checkKnowledge()
+    expect(report.modules.map((item: { path: string }) => item.path)).toEqual(
+      expect.arrayContaining([
+        'references/methods/registration.md',
+        'references/recipes/mixed-assembly.md',
+      ]),
+    )
+    expect(report.contentApproval).toBe('not assessed')
+  })
+
+  it('checks the actual reading routes and rejects malformed or stale knowledge', () => {
+    const result = checkKnowledge(true)
+    const fixture = JSON.parse(
+      fs.readFileSync(pkgPath('tests', 'fixtures', 'modeling', 'knowledge-router.json'), 'utf8'),
+    )
+    expect(result.cases).toBe(fixture.cases.length)
+    expect(result.cases).toBeGreaterThanOrEqual(8)
+    expect(result.negative).toBeGreaterThanOrEqual(14)
+    expect(result.checkedPaths).toBeGreaterThanOrEqual(result.cases)
+    expect(result.modules.map((m: { id: string }) => m.id).sort()).toEqual(
+      [...new Set(fixture.cases.flatMap((c: { read: string[] }) => c.read))].sort(),
+    )
   })
 
   it('packs skills and keeps the package metadata', () => {
@@ -91,7 +146,20 @@ describe('bundled skill provider', () => {
     const def = await provider.get(candidate, {})
     expect(def.name).toBe(candidate.name)
     expect(def.content.startsWith('---\n')).toBe(false)
-    expect(def.content.length).toBeGreaterThan(50 * 1024)
+    expect(def.content).toContain('任务树')
+    expect(def.content).toContain('blender_see')
+    expect(def.content).not.toContain('## 附录 A.')
+    const leaf = path.join(
+      candidate.resourceBase.path,
+      'references',
+      'methods',
+      'hard-surface-judgement.md',
+    )
+    expect(path.resolve(leaf)).toBe(path.resolve(METHOD_FILE))
+    const method = fs.readFileSync(METHOD_FILE, 'utf8')
+    expect(method).toMatch(/^kind: method$/m)
+    expect(method).toContain('布尔')
+    expect(def.content).not.toContain(method)
     expect(def.content).toBe(stripFrontmatter(fs.readFileSync(SKILL_FILE, 'utf8')))
     const withSignalGet = provider.get(candidate, { signal: new AbortController().signal })
     expect(typeof withSignalGet.then).toBe('function')

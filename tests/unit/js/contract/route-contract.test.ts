@@ -86,14 +86,14 @@ describe('backend route contract', () => {
     }
   })
 
-  it('keeps the 42 GUI routes in the 7/11/24 distribution', async () => {
+  it('keeps the 43 GUI routes in the 7/12/24 distribution', async () => {
     const mod = await import('../../../../runtime/core/dispatcher/routes.generated.js')
     expect(mod.MAIN_ROUTES).toHaveLength(7)
-    expect(mod.MODULE_ROUTES).toHaveLength(11)
+    expect(mod.MODULE_ROUTES).toHaveLength(12)
     expect(mod.EXT_ROUTES).toHaveLength(24)
     const all = [...mod.MAIN_ROUTES, ...mod.MODULE_ROUTES, ...mod.EXT_ROUTES]
-    expect(all).toHaveLength(42)
-    expect(new Set(all.map((row: { id: string }) => row.id)).size).toBe(42)
+    expect(all).toHaveLength(43)
+    expect(new Set(all.map((row: { id: string }) => row.id)).size).toBe(43)
     for (const row of all) {
       expect(row.addr).not.toMatch(/^core\./)
       expect(row.addr).not.toMatch(/_impl$/)
@@ -105,7 +105,7 @@ describe('backend route contract', () => {
     const all = [...mod.MAIN_ROUTES, ...mod.MODULE_ROUTES, ...mod.EXT_ROUTES]
     const byId = new Map(all.map((row: { id: string }) => [row.id, row]))
     const rows = (dispatch as { routes: Array<Record<string, unknown>> }).routes
-    expect(rows).toHaveLength(42)
+    expect(rows).toHaveLength(43)
     for (const source of rows) {
       const row = byId.get(String(source.id)) as Record<string, unknown> | undefined
       expect(row, String(source.id)).toBeDefined()
@@ -133,6 +133,6 @@ describe('backend route contract', () => {
       expect(new Set(family.ops).size, family.f).toBe(family.ops.length)
     }
     expect(PLAN_CATALOG).toHaveLength(counts.families)
-    expect(PLAN_CATALOG.reduce((n: any, f: any) => n + f.ops.length, 0)).toBe(240)
+    expect(PLAN_CATALOG.reduce((n: any, f: any) => n + f.ops.length, 0)).toBe(246)
   })
 })

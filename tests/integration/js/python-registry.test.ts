@@ -30,13 +30,14 @@ const addressDoc = JSON.parse(fs.readFileSync(path.join(ROOT, ADDRESSES), 'utf8'
 
 const expectedRetired: Record<string, string> = {}
 for (const name of Object.keys(source.modules).sort()) {
-  const old = source.compat.moduleMap[name] as string
+  const old = source.compat.moduleMap[name] as string | undefined
   const target = source.modules[name].targetDomain + '.' + name
+  if (old === undefined) continue
   if (old !== target) expectedRetired[old] = target
 }
 
 describe('python registry projection', () => {
-  it('records seven target domains and the 43-module target/legacy map', () => {
+  it('records seven target domains and the 44-module target/legacy map', () => {
     expect(source.target.domains).toEqual([
       'kernel',
       'workflow',
@@ -46,16 +47,22 @@ describe('python registry projection', () => {
       'export',
       'animation',
     ])
-    expect(Object.keys(source.modules)).toHaveLength(43)
+    expect(Object.keys(source.modules)).toHaveLength(44)
     for (const [name, module] of Object.entries(source.modules) as [
       string,
       Record<string, string>,
     ][]) {
       expect(module.targetDomain, name + '.targetDomain').toBeTruthy()
-      expect(module.legacyDomain, name + '.legacyDomain').toBeTruthy()
-      expect(module.legacyModule, name + '.legacyModule').toBeTruthy()
       expect(source.target.domains).toContain(module.targetDomain)
-      expect(source.compat.domains).toContain(module.legacyDomain)
+      if (name === 'asset') {
+        expect(module, 'asset').toEqual({ targetDomain: 'workflow' })
+        expect(source.compat.moduleMap[name]).toBeUndefined()
+        expect(source.compat.packages).not.toContain(name)
+      } else {
+        expect(module.legacyDomain, name + '.legacyDomain').toBeTruthy()
+        expect(module.legacyModule, name + '.legacyModule').toBeTruthy()
+        expect(source.compat.domains).toContain(module.legacyDomain)
+      }
     }
     expect(source.modules.planner).toBeUndefined()
     expect(source.modules.plan).toEqual({
@@ -93,9 +100,9 @@ describe('python registry projection', () => {
     expect(Object.keys(source.compat.moduleMap)).toHaveLength(43)
   })
 
-  it('renders 38 addresses, each mapped to the module in its target domain', () => {
+  it('renders 39 addresses, each mapped to the module in its target domain', () => {
     const addresses = targetAddresses(source)
-    expect(Object.keys(addresses)).toHaveLength(38)
+    expect(Object.keys(addresses)).toHaveLength(39)
     const packages = new Set(source.target.packages)
     expect(addressDoc).toEqual({
       version: 1,

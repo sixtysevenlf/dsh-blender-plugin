@@ -36,6 +36,9 @@ export interface HeadlessReceiptInput {
   childEnvKeys: string[]
   res: SpawnResult
   logs: HeadlessRunRec['logs']
+  stdoutCapture?: SpawnResult['stdoutCapture']
+  stderrCapture?: SpawnResult['stderrCapture']
+  logCaptureFailures?: SpawnResult['logCaptureFailures']
   failure: FailureContext
   artifacts: ArtifactCollection
   noiseFiltered: number
@@ -47,6 +50,14 @@ export interface HeadlessReceiptInput {
   engineMode: unknown
   useUserConfig: boolean
   resultTruncated: boolean
+}
+
+function receiptReason(r: HeadlessReceiptInput): string | null {
+  if (r.res.timedOut) return 'killed after timeout ' + r.timeoutMs + 'ms'
+  if (r.res.canceled) return 'canceled'
+  if (r.status === 'gpu_required_missing') return 'gpu required but unavailable'
+  if (r.res.exitCode === 0) return null
+  return 'exit code ' + String(r.res.exitCode)
 }
 
 export function buildHeadlessReceipt(r: HeadlessReceiptInput): Record<string, unknown> {
@@ -87,6 +98,9 @@ export function buildHeadlessReceipt(r: HeadlessReceiptInput): Record<string, un
     resultParseError: r.parseError, // v0.9.3
     stdoutTail: stdoutTail,
     stderrTail: stderrTail,
+    stdoutCapture: r.stdoutCapture || null,
+    stderrCapture: r.stderrCapture || null,
+    logCaptureFailures: r.logCaptureFailures || rec.logCaptureFailures || [],
     stage: rec.stage,
     stageName: rec.stageName,
     stageAt: rec.stageAt,
@@ -115,13 +129,7 @@ export function buildHeadlessReceipt(r: HeadlessReceiptInput): Record<string, un
     traceback: r.failure.traceback,
     hint: r.failure.hint,
     noiseFiltered: r.noiseFiltered,
-    reason: r.res.timedOut
-      ? 'killed after timeout ' + r.timeoutMs + 'ms'
-      : r.status === 'gpu_required_missing'
-        ? 'gpu required but unavailable'
-        : r.res.exitCode === 0
-          ? null
-          : 'exit code ' + String(r.res.exitCode),
+    reason: receiptReason(r),
     result: r.result,
     stdout: clipMiddle(r.stdout, 4000, 4000),
     stderr: clipMiddle(r.stderr, 2000, 2000),

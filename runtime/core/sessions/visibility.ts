@@ -4,6 +4,7 @@
 import { publishPresence } from './presence-publish.js'
 import type { PresencePublisher } from './presence-publish.js'
 import type { VirtualGuiLifecycle } from './virtual-gui.js'
+import { attached } from './native-delegation.js'
 import { callerKey, ownerMatches } from './types.js'
 import type { CallerIdentity, SessionRecord, SessionResult } from './types.js'
 import { fail } from './types.js'
@@ -48,8 +49,8 @@ export function disposeInBackground(lifecycle: VirtualGuiLifecycle, session: Ses
 export function visibleCaller(session: SessionRecord, c: CallerIdentity): boolean {
   return (
     ownerMatches(session.owner, c) ||
-    session.agents.has(callerKey(c)) ||
-    session.claimants.has(callerKey(c))
+    attached(session, c) ||
+    (!session.owner && session.claimants.has(callerKey(c)))
   )
 }
 

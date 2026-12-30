@@ -6,7 +6,7 @@ const base = {
   protocol: 13,
   instanceId: 'inst-1',
   kind: 'user-gui',
-  version: '2.1.1',
+  version: '2.2.0',
   project: '',
   capabilities: [],
 }
@@ -28,13 +28,13 @@ describe('compareAddonVersion', () => {
 })
 
 describe('addon minimum version gate', () => {
-  it('rejects 2.1.0 with unsupported_addon_version and names 2.1.1', () => {
-    const result = validateHandshake({ ...base, version: '2.1.0' })
+  it('rejects 2.1.1 with unsupported_addon_version and names 2.2.0', () => {
+    const result = validateHandshake({ ...base, version: '2.1.1' })
     expect(result.ok).toBe(false)
     if (result.ok) throw new Error('expected rejection')
     expect(result.code).toBe('unsupported_addon_version')
     expect(result.upgrade_required).toBe(true)
-    expect(result.message).toContain('2.1.1')
+    expect(result.message).toContain('2.2.0')
   })
 
   it('treats missing, non-string, empty and blank versions as malformed versions', () => {
@@ -47,11 +47,11 @@ describe('addon minimum version gate', () => {
       if (result.ok) continue
       expect(result.code, String(version)).toBe('unsupported_addon_version')
       expect(result.upgrade_required, String(version)).toBe(true)
-      expect(result.message, String(version)).toContain('2.1.1')
+      expect(result.message, String(version)).toContain('2.2.0')
     }
   })
 
-  it('accepts 2.1.1 and still rejects protocol 12', () => {
+  it('accepts 2.2.0 and still rejects protocol 12', () => {
     expect(validateHandshake(base).ok).toBe(true)
     const oldProtocol = validateHandshake({ ...base, protocol: 12 })
     expect(oldProtocol.ok).toBe(false)

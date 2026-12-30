@@ -1,6 +1,6 @@
 {
-  "families_count": 36,
-  "ops_count": 240,
+  "families_count": 37,
+  "ops_count": 246,
   "tools_count": 6,
   "tools": [
     "blender_inspect",
@@ -18,6 +18,10 @@
     {
       "f": "assembly",
       "ops": 8
+    },
+    {
+      "f": "asset",
+      "ops": 6
     },
     {
       "f": "audit",

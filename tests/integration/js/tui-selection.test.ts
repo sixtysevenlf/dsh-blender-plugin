@@ -133,6 +133,22 @@ const FIXTURES: any[] = [
   },
   { selection: { kind: 'objects', count: 0, names: [] } },
   { selection: {} },
+  {
+    selection: {
+      kind: 'asset',
+      count: 2,
+      names: ['Chair', 'Smooth by Angle'],
+      assets: [
+        { source: 'dsh', library: 'D:/dsh-assets', id_type: 'OBJECT', name: 'Chair' },
+        {
+          source: 'essentials',
+          library: null,
+          id_type: 'NODETREE',
+          name: 'Smooth by Angle',
+        },
+      ],
+    },
+  },
   {},
 ]
 
@@ -204,6 +220,25 @@ describe('draft text parity between TUI host and Web bundle', () => {
     expect(selectionChipTitle({ kind: 'objects', sub: { type: 'MESH', object: 'Cube' } })).toBe(
       'Blender 子元素 · Cube',
     )
+    expect(
+      selectionChipTitle({
+        kind: 'asset',
+        count: 1,
+        names: ['Chair'],
+        assets: [{ source: 'dsh', library: 'D:/dsh-assets', id_type: 'OBJECT', name: 'Chair' }],
+      }),
+    ).toBe('Blender 资产 · Chair（dsh）')
+    expect(
+      selectionChipTitle({
+        kind: 'asset',
+        count: 2,
+        names: ['Chair', 'Lamp'],
+        assets: [
+          { source: 'dsh', library: 'D:/dsh-assets', id_type: 'OBJECT', name: 'Chair' },
+          { source: 'user', library: '/tmp/user', id_type: 'OBJECT', name: 'Lamp' },
+        ],
+      }),
+    ).toBe('Blender 资产 · 2 件')
     const long = selectionChipTitle({ kind: 'objects', count: 1, names: ['x'.repeat(80)] })
     expect(long.length).toBeLessThanOrEqual(40)
     expect(long).toContain('…')

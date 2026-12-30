@@ -43,7 +43,7 @@ export interface HandshakeHost<C extends HandshakeConnection> {
   /** The registered instance view, if the instance is ready. */
   view(instanceId: string): AddonInstanceView | null
   /** Register a ready instance and retire the connection it replaced. */
-  register(view: AddonInstanceView, superseded: C | null): void
+  register(view: AddonInstanceView, superseded: C | null, conn: C): void
   /** Record (or clear) the last rejected handshake for /doctor. */
   error(error: AddonHandshakeError | null): void
   event(event: Record<string, unknown>): void
@@ -100,9 +100,17 @@ export class AddonHandshakeHost<C extends HandshakeConnection> {
     const value = (
       msg.handshake && typeof msg.handshake === 'object' ? msg.handshake : msg
     ) as unknown
+    const candidateId =
+      value &&
+      typeof value === 'object' &&
+      !Array.isArray(value) &&
+      typeof (value as Record<string, unknown>).instanceId === 'string' &&
+      String((value as Record<string, unknown>).instanceId).trim()
+        ? String((value as Record<string, unknown>).instanceId)
+        : undefined
     const result = validateHandshake(value)
     if (!result.ok) {
-      this.rejectHandshake(conn, result)
+      this.rejectHandshake(conn, result, candidateId)
       return
     }
     const hs = result.handshake
@@ -125,7 +133,7 @@ export class AddonHandshakeHost<C extends HandshakeConnection> {
     const built = buildSettings(this.runtime)
     const check = validateSettings(built.settings)
     if (!check.ok) {
-      this.fail(conn, check.code, check.message, check.fix)
+      this.fail(conn, check.code, check.message, check.fix, hs.instanceId)
       return
     }
     conn.instance = hs
@@ -185,7 +193,7 @@ export class AddonHandshakeHost<C extends HandshakeConnection> {
         conn,
         'invalid_field',
         'settings_ack 格式错误：' + parsed.message,
-        '升级 addon 到 2.1.1 后重连。',
+        '升级 addon 到 2.2.0 后重连。',
       )
       return
     }
@@ -227,7 +235,7 @@ export class AddonHandshakeHost<C extends HandshakeConnection> {
     }
     // No second `handshake_ok`: the add-on already has the payload and starts
     // serving right after its ack. This call emits the readiness event.
-    this.host.register(view, flight.superseded)
+    this.host.register(view, flight.superseded, conn)
   }
 
   private onSettingsUpdateAck(conn: C, msg: Record<string, unknown>): void {
@@ -286,10 +294,21 @@ export class AddonHandshakeHost<C extends HandshakeConnection> {
   }
 
   // -- rejections --------------------------------------------------------
-  private rejectHandshake(conn: C, result: Extract<HandshakeResult, { ok: false }>): void {
+  private rejectHandshake(
+    conn: C,
+    result: Extract<HandshakeResult, { ok: false }>,
+    candidateId?: string,
+  ): void {
     // Keep `upgrade_required`: doctor turns it into the "upgrade the add-on"
     // branch instead of "the add-on is not running".
-    this.host.error({ ...result, at: Date.now() })
+    const ids = candidateId ? [candidateId] : []
+    this.host.error({
+      ...result,
+      at: Date.now(),
+      reason: result.message,
+      ...(candidateId ? { instanceId: candidateId, instanceIds: ids } : {}),
+      epoch: conn.epoch,
+    })
     this.host.sendFrame(conn, {
       type: 'handshake_error',
       stage: 'handshake',
@@ -298,7 +317,13 @@ export class AddonHandshakeHost<C extends HandshakeConnection> {
       fix: result.fix,
       ...(result.upgrade_required ? { upgrade_required: true } : {}),
     })
-    this.host.event({ type: 'handshake_rejected', code: result.code, epoch: conn.epoch })
+    this.host.event({
+      type: 'handshake_rejected',
+      code: result.code,
+      epoch: conn.epoch,
+      reason: result.message,
+      instanceIds: ids,
+    })
     this.laterDestroy(conn, result.message)
   }
 
@@ -307,36 +332,92 @@ export class AddonHandshakeHost<C extends HandshakeConnection> {
       '该连接已绑定实例 ' +
       String(conn.instance?.instanceId) +
       '，不能在同一连接上切换 instanceId。'
+    const fix = '为新的 instanceId 建立新的 WebSocket 连接。'
+    const ids = [conn.instance?.instanceId, hs.instanceId].filter(
+      (x): x is string => typeof x === 'string' && x.length > 0,
+    )
+    this.host.error({
+      stage: 'handshake',
+      code: 'invalid_field',
+      message,
+      fix,
+      at: Date.now(),
+      reason: message,
+      instanceId: hs.instanceId,
+      instanceIds: ids,
+      epoch: conn.epoch,
+    })
     this.host.sendFrame(conn, {
       type: 'handshake_error',
       stage: 'handshake',
       code: 'invalid_field',
       message,
-      fix: '为新的 instanceId 建立新的 WebSocket 连接。',
+      fix,
     })
-    this.host.event({ type: 'handshake_rejected', code: 'invalid_field', epoch: conn.epoch })
-    void hs
+    this.host.event({
+      type: 'handshake_rejected',
+      code: 'invalid_field',
+      epoch: conn.epoch,
+      reason: message,
+      instanceIds: ids,
+    })
   }
 
   private rejectLiveDuplicate(conn: C, hs: { instanceId: string }): void {
+    const message = '实例 ' + hs.instanceId + ' 已有活动连接；旧连接会先被心跳回收，之后才能重连。'
+    const fix = '等待旧连接断开（或心跳回收）后再重连该实例。'
+    this.host.error({
+      stage: 'handshake',
+      code: 'instance_in_use',
+      message,
+      fix,
+      at: Date.now(),
+      reason: message,
+      instanceId: hs.instanceId,
+      instanceIds: [hs.instanceId],
+      epoch: conn.epoch,
+    })
     this.host.sendFrame(conn, {
       type: 'error',
       code: 'instance_in_use',
-      message: '实例 ' + hs.instanceId + ' 已有活动连接；旧连接会先被心跳回收，之后才能重连。',
+      message,
     })
-    this.host.event({ type: 'handshake_rejected', code: 'instance_in_use', epoch: conn.epoch })
+    this.host.event({
+      type: 'handshake_rejected',
+      code: 'instance_in_use',
+      epoch: conn.epoch,
+      reason: message,
+      instanceIds: [hs.instanceId],
+    })
     conn.instance = null
     this.host.destroy(conn, 4009, 'instance in use')
   }
 
   /** Fail the in-flight exchange: remember why and drop the socket. */
-  private fail(conn: C, code: string, message: string, fix: string): void {
+  private fail(conn: C, code: string, message: string, fix: string, candidateId?: string): void {
     const flight = this.inFlight.get(conn)
     if (flight) clearTimeout(flight.timer)
     this.inFlight.delete(conn)
-    this.host.error({ stage: 'handshake', code, message, fix, at: Date.now() })
+    const instanceId = conn.instance?.instanceId ?? candidateId
+    const ids = instanceId ? [instanceId] : []
+    this.host.error({
+      stage: 'handshake',
+      code,
+      message,
+      fix,
+      at: Date.now(),
+      reason: message,
+      ...(instanceId ? { instanceId, instanceIds: ids } : {}),
+      epoch: conn.epoch,
+    })
     this.host.sendFrame(conn, { type: 'handshake_error', stage: 'handshake', code, message, fix })
-    this.host.event({ type: 'handshake_rejected', code, epoch: conn.epoch })
+    this.host.event({
+      type: 'handshake_rejected',
+      code,
+      epoch: conn.epoch,
+      reason: message,
+      instanceIds: ids,
+    })
     this.laterDestroy(conn, message)
   }
 

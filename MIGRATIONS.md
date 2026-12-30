@@ -1,8 +1,12 @@
 # MIGRATIONS —— 从旧版本迁到 v3.1
 
-> **当前版本（2026-11-08）**：插件 **v3.1.0-alpha.2** · **6 个模型工具** · plan catalog **36 family / 239 op** ·
-> addon command **25**（+ping = 26 wire）· addon **v2.1.1**（protocol **13**）· Gateway `127.0.0.1:29877` · addon 主动连接 Gateway（无入站监听）。
+> **当前版本（2026-12-29）**：插件 **v3.1.0-alpha.3** · **6 个模型工具** · plan catalog **37 family / 246 op** ·
+> addon command **25**（+ping = 26 wire）· addon **v2.2.0**（protocol **13**）· Gateway `127.0.0.1:29877` · addon 主动连接 Gateway（无入站监听）。
 > **旧 `MCP for Blender` 自 v2.3 起不再支持**；v3.0 是工程重构 + addon 安装方式 breaking，按下文 §0/§1 迁。
+
+## Alpha 3 试用包
+
+从 Alpha 2.1 试用本版本时，建议保留现有配置和工程副本，在独立配置中安装 `dsh-blender-plugin-3.1.0-alpha.3.tgz` 与随包 Bridge `2.2.0`。新会话先确认 `blender_session(action="doctor")` 返回 `kind=ok`。新版建模预设及动作按[试用指南](docs/modeling/user-guide.md)启用。依赖 R54 独立检查脚本的工程应保留原环境，本包未携带该批脚本。
 
 ## 0.0 addon 2.1.0 → 2.1.1（3.1.0-alpha.2）
 

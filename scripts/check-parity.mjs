@@ -58,9 +58,15 @@ const DECLARED_TOOL_SURFACE_3_1 = {
 // and tests/unit/js/contract/op-contract.test.ts.
 const DECLARED_CATALOG_3_1 = {
   base: { families: 34, ops: 228 },
-  current: { families: 36, ops: 240 },
-  addedFamilies: ['animation', 'vision'],
+  current: { families: 37, ops: 246 },
+  addedFamilies: ['animation', 'asset', 'vision'],
   addedOps: [
+    'asset_get',
+    'asset_help',
+    'asset_import',
+    'asset_list',
+    'asset_save',
+    'asset_selftest',
     'animation_help',
     'animation_report',
     'animation_selftest',
@@ -76,7 +82,7 @@ const DECLARED_CATALOG_3_1 = {
   ],
   // Tables whose key count changed with the declared 3.1 surface.
   tableCounts: {
-    PLAN_CATALOG: { base: 34, current: 36 },
+    PLAN_CATALOG: { base: 34, current: 37 },
   },
 }
 const DECLARED_CATALOG_REMOVALS = [
@@ -347,7 +353,7 @@ try {
   ok('declared-engine-removals', 'declared engine exports removed', DECLARED_ENGINE_REMOVALS.length)
   ok('exports-count', 'engine exports', bKeys.length)
 
-  // 2. Catalog fingerprint (36 families / 240 ops / 25 commands / 6 tool details).
+  // 2. Catalog fingerprint (37 families / 246 ops / 25 commands / 6 tool details).
   // The 3.1 tool-surface change is declared: toolDetailKeys shrinks 7 -> 6 and
   // the family metadata grows target fields, so the hash itself is not compared;
   // the structural contract counts are.
@@ -378,7 +384,7 @@ try {
         declared.current.ops +
         ')',
     )
-  ok('declared-catalog-growth-3-1', 'declared 34/228 -> 36/240 catalog growth', {
+  ok('declared-catalog-growth-3-1', 'declared 34/228 -> 37/246 catalog growth', {
     from: bFp.families + '/' + bFp.opsCount,
     to: cFp.families + '/' + cFp.opsCount,
   })

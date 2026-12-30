@@ -11,6 +11,7 @@ import {
 import type { GatewayBinding } from './host/gateway-binding.js'
 import { bindingControlFor } from './host/gateway-binding.js'
 import type { HostContext } from './host/context.js'
+import type { EventLogger } from '#shared/observability/types.js'
 
 export interface LifecycleEndpoint {
   hostId: string
@@ -24,6 +25,7 @@ export function registerLifecycle(
   autoStart: boolean,
   endpoint?: LifecycleEndpoint,
   onDispose?: () => void,
+  logger?: EventLogger,
 ): void {
   // Consumers never hold a stale supervisor: switching replaces the holder
   // target, so endpoint publishing and disposal always read the current target.
@@ -110,7 +112,22 @@ export function registerLifecycle(
       }
       disposed = true
       cleanupEndpoint()
-      return binding.supervisor.stop()
+      try {
+        logger?.info('host_stopping', { port: binding.endpoint().port })
+      } catch {
+        /* logging failure must not block disposal */
+      }
+      return (async () => {
+        try {
+          await binding.supervisor.stop()
+        } finally {
+          try {
+            await logger?.close(3000)
+          } catch {
+            /* logger shutdown is best effort */
+          }
+        }
+      })()
     },
     'dsh-blender-plugin: backend',
   )

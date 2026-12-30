@@ -5,6 +5,29 @@
  * 具体实现按层拆在 contracts/ host/ tools/ plan/ headless/ utils/ ui/。
  */
 import { PLUGIN_VERSION } from './constants.js'
+import {
+  modelingSelectors,
+  operatorSelectors,
+  workflowSelectors,
+  trialPolicy,
+} from './modeling/rollout.js'
+import { workflowDiagnostic, type Activation } from './modeling/activation.js'
+import { createBatchBinding } from './modeling/operators/headless-batch.js'
+import { createTaskInvokerBridge } from './modeling/tasks/invoker-bridge.js'
+import { createPureBinding } from './modeling/operators/pure-transport.js'
+import { createRecipeTransport } from './modeling/operators/recipe-transport.js'
+import { composeOperatorSurface } from './modeling/operators/discovery.js'
+import { createEvaluationRuntime } from './modeling/tasks/evaluation-runtime.js'
+import type { EvaluationProviderResolver } from './modeling/tasks/evaluation-provider-resolver.js'
+import {
+  createKernelTransportBinding,
+  mergeModelingOpBindings,
+} from './modeling/operators/kernel-transport.js'
+import { registerModelingReadTransport } from './modeling/web/host-read-transport.js'
+import { installNativeDelegation } from './host/native-delegation.js'
+import { registerModelingPreset } from './modeling/guidance/preset.js'
+import { registerModelingKnowledge } from './modeling/guidance/native-catalog.js'
+import { registerGuidance } from './modeling/guidance/host-adapter.js'
 import path from 'node:path'
 import { z, schemaResolve } from './contracts/tool.js'
 import { losslessSanitize } from './contracts/lossless.js'
@@ -13,14 +36,23 @@ import { resolveEffectivePort } from './host/backend/index.js'
 import { gatewayBindingFor } from './host/supervisor-wiring.js'
 import { registerSchemaDiagnostic } from './tools/schema-diagnostic.js'
 import { registerLifecycle } from './plugin-lifecycle.js'
+import { startHostObservability } from './host/observability/index.js'
 import { registerPortSwitchContext } from './host/port-switch.js'
 import { registerToolSurface, registerTuiSurface } from './plugin-surfaces.js'
+import { configureVirtualGuiPermission } from './host/virtual-gui-permission.js'
+import { wireHostRpcDiagnostics } from './host/rpc-wiring.js'
+import type { EventLogger } from '#shared/observability/types.js'
 import {
-  configureVirtualGuiPermission,
-  registerVirtualGuiPermissionRpc,
-} from './host/virtual-gui-permission.js'
-import { ensureGpuDiyAsset, ensureHostHomeLayout, resetDnnHomeCache } from './features/dnn/home.js'
-import { applyProfileEnvironment, resolveHostProfile } from './host/profile.js'
+  ensureGpuDiyAsset,
+  ensureHostHomeLayout,
+  resetDnnHomeCache,
+  type HostHomeLayoutResult,
+} from './features/dnn/home.js'
+import {
+  applyProfileEnvironment,
+  resolveHostProfile,
+  type HostProfileResolution,
+} from './host/profile.js'
 import { acquireProfileLock } from './host/profile-lock.js'
 import { migrateLegacyConfig } from './host/config-migration.js'
 import { hostIdentity } from './host/backend/host-id.js'
@@ -51,6 +83,9 @@ import {
   validatePluginSettings,
 } from './host/plugin-settings.js'
 import type { HostContext } from './host/context.js'
+import type { ModelingOpBinding } from './tools/op/index.js'
+import type { ToolSurfaceSelectors } from './tools/index.js'
+import type { GatewayBinding } from './host/gateway-binding.js'
 
 export const name = 'dsh-blender-plugin'
 export const inject = ['tools']
@@ -62,6 +97,8 @@ export interface Config {
   tui: boolean
   /** 3.1：默认是否允许 agent 启动 virtual-gui；运行时可在 DSH 设置 → Blender（或 Plugins → 已安装 → dsh-blender-plugin → 配置）或 Presence 面板开关 */
   allowVirtualGui?: boolean
+  /** Explicit trial target for this profile. Empty keeps the compatibility path. */
+  modelingTrialVersion?: string
   /** 3.2：实验性 DNN（默认关闭）；打开后 vision_detect 才可用 */
   features?: { dnn?: boolean }
   /** 3.2：render pass 缓存上限（条目数 / 字节数 / 保留天数） */
@@ -89,6 +126,12 @@ export const Config = z
       autoStart: z.boolean().default(true),
       tui: z.boolean().default(true),
       allowVirtualGui: z.boolean().default(false),
+      modelingTrialVersion: z
+        .string()
+        .default('')
+        .description(
+          '新版建模工作流试用。仅当本端 DSH 为 0.4.0-alpha.2 时填写该版本号，留空关闭。重启后新建 Blender 建模会话。',
+        ),
       features: z.object({
         dnn: dnnFeatureField(z),
       }),
@@ -162,54 +205,153 @@ function applyPluginSettings(input: unknown): void {
   warnIssues(applyPluginSettingsEnv(input, repaired.settings))
 }
 
-interface RuntimeRpcModule {
+export interface RuntimeRpcModule {
   registerRuntimeRpc: (
     ctx: unknown,
     binding: unknown,
-    deps: { sharedRoot: string; profileHome: string; env: NodeJS.ProcessEnv },
+    deps: {
+      sharedRoot: string
+      profileHome: string
+      env: NodeJS.ProcessEnv
+      logger?: EventLogger
+      rpcNow?: () => number
+    },
   ) => { dispose(): void }
 }
 
 /**
  * Host project (src) and runtime project (runtime) are separate TS build
  * graphs; load the compiled runtime RPC module from the built lib at runtime.
- * In Vitest/src runs lib/runtime is produced by ensure-build before tests.
+ * Exported so integration tests can exercise the real post-build resolution.
  */
-function registerRuntimeRpcHost(
-  ctx: HostContext,
-  binding: unknown,
-  deps: { sharedRoot: string; profileHome: string; env: NodeJS.ProcessEnv },
-): () => void {
-  let disposed = false
-  let registration: { dispose(): void } | null = null
+export async function loadRuntimeRpcModule(): Promise<RuntimeRpcModule> {
   const candidates = [
     new URL('./runtime/vision/runtime-rpc.js', import.meta.url),
     new URL('../lib/runtime/vision/runtime-rpc.js', import.meta.url),
     new URL('../runtime/vision/runtime-rpc.js', import.meta.url),
   ]
-  void (async () => {
-    for (const url of candidates) {
-      try {
-        const mod = (await import(url.href)) as RuntimeRpcModule
-        if (!mod || typeof mod.registerRuntimeRpc !== 'function') continue
-        const loaded = mod.registerRuntimeRpc(ctx, binding, deps)
-        if (disposed) loaded.dispose()
-        else registration = loaded
-        return
-      } catch {
-        /* try next resolved path */
-      }
-    }
-    ctx.logger?.warn?.('[dsh-blender] runtime RPC module unavailable in this build')
-  })()
-  return () => {
-    disposed = true
+  let lastError: unknown = null
+  for (const url of candidates) {
     try {
-      registration?.dispose()
-    } catch {
-      /* cleanup must not block shutdown */
+      const mod = (await import(url.href)) as RuntimeRpcModule
+      if (mod && typeof mod.registerRuntimeRpc === 'function') return mod
+      lastError = new TypeError('runtime RPC module missing registerRuntimeRpc: ' + url.href)
+    } catch (error) {
+      lastError = error
     }
   }
+  throw lastError instanceof Error
+    ? lastError
+    : new Error('runtime RPC module unavailable in this build')
+}
+
+function wireRpcHost(
+  ctx: HostContext,
+  binding: GatewayBinding,
+  logger: EventLogger | undefined,
+  profile: { home: string; sharedRoot: string },
+): () => void {
+  return wireHostRpcDiagnostics(ctx, binding, {
+    logger,
+    loader: loadRuntimeRpcModule,
+    runtimeDeps: { sharedRoot: profile.sharedRoot, profileHome: profile.home, env: process.env },
+  })
+}
+
+/**
+ * 1.4：仅在有效 profileMode、hostProfile.profile 与 ctx.profileContext.name 一致（web/desktop）
+ * 且 profile home 布局可用时返回受控建模接入点；不传自报 provider，开关由桥内部惰性判定。
+ */
+function resolveModelingOp(
+  ctx: HostContext,
+  binding: GatewayBinding,
+  hostProfile: HostProfileResolution,
+  homeLayout: HostHomeLayoutResult,
+  env: NodeJS.ProcessEnv,
+): { binding?: ModelingOpBinding; resolver?: EvaluationProviderResolver } | undefined {
+  const profileName = ctx.profileContext?.name
+  if (
+    !hostProfile.profileMode ||
+    !homeLayout.ok ||
+    (profileName !== 'web' && profileName !== 'desktop') ||
+    hostProfile.profile !== profileName
+  ) {
+    return undefined
+  }
+  const selectors = operatorSelectors(profileName, env)
+  const workflow = workflowSelectors(profileName, env)
+  const kernel = createKernelTransportBinding({ binding, selectors, workflow })
+  const runtime =
+    kernel &&
+    workflow.evaluationEvidence(
+      () => undefined,
+      () => createEvaluationRuntime(profileName, workflow, kernel),
+    )
+  if (runtime)
+    ctx.effect(() => () => runtime.resolver.clear(), 'dsh-blender-plugin: evaluation archive')
+  const host = createTaskInvokerBridge(ctx, hostProfile.home, selectors, runtime?.resolver)
+  const merged = composeOperatorSurface(
+    mergeModelingOpBindings(host, runtime?.kernel ?? kernel),
+    createPureBinding(workflow),
+    selectors,
+    createRecipeTransport(binding, workflow),
+  )
+  return {
+    ...(merged ? { binding: merged } : {}),
+    ...(runtime ? { resolver: runtime.resolver } : {}),
+  }
+}
+
+/**
+ * 1.11：仅在有效 profileMode、profile 一致且 home 可用时把脚本栅栏与视图证据选择器
+ * 注入六工具注册链；工具层只接收中性惰性回调，不解析开关。
+ */
+function resolveToolSelectors(
+  ctx: HostContext,
+  hostProfile: HostProfileResolution,
+  homeLayout: HostHomeLayoutResult,
+  env: NodeJS.ProcessEnv,
+): ToolSurfaceSelectors | undefined {
+  const profileName = ctx.profileContext?.name
+  if (
+    !hostProfile.profileMode ||
+    !homeLayout.ok ||
+    (profileName !== 'web' && profileName !== 'desktop') ||
+    hostProfile.profile !== profileName
+  ) {
+    return undefined
+  }
+  const workflow = workflowSelectors(profileName, env)
+  return { externalFence: workflow.externalFence, viewEvidence: workflow.viewEvidence }
+}
+
+function registerModelingToolSurface(
+  ctx: HostContext,
+  binding: GatewayBinding,
+  hostProfile: HostProfileResolution,
+  homeLayout: HostHomeLayoutResult,
+  activation: Activation,
+): void {
+  // 1.4：仅有效 profileMode、profile 一致且 home 可用时才建立受控建模接入点。
+  // 1.11：同一有效条件才向工具链注入脚本栅栏与视图证据惰性选择器。
+  const env = activation.policy.env
+  const modeling = resolveModelingOp(ctx, binding, hostProfile, homeLayout, env)
+  registerToolSurface(ctx, binding, modeling?.binding, {
+    ...resolveToolSelectors(ctx, hostProfile, homeLayout, env),
+    workflowStatus: workflowDiagnostic(ctx, activation, modeling?.binding),
+    headlessBatch: createBatchBinding(() => modeling?.binding?.kernel?.legalOps() ?? []),
+  })
+  registerModelingReadSurface(ctx, hostProfile, homeLayout, env, modeling?.resolver)
+}
+
+function registerProfileGuidance(ctx: HostContext, config: Config): Activation {
+  const profile = ctx.profileContext?.name
+  const policy = trialPolicy(profile, config?.modelingTrialVersion)
+  const modeling = modelingSelectors(profile, policy.env)
+  const knowledge = registerModelingKnowledge(ctx, modeling)
+  const preset = registerModelingPreset(ctx, modeling, workflowSelectors(profile, policy.env))
+  registerGuidance(ctx, modeling, knowledge)
+  return { policy, knowledge, preset }
 }
 
 export function apply(ctx: HostContext, config: Config): void {
@@ -240,7 +382,7 @@ export function apply(ctx: HostContext, config: Config): void {
   resetDnnHomeCache()
   // v2.2.0：随包 skill 自动注册（可选能力；失败不影响工具面）。
   // 放在 degraded 分支之前 —— 即使 schemastery 解析失败、工具降级，技能内容也仍然可用。
-  registerBundledSkill(ctx)
+  const activation = registerProfileGuidance(ctx, config)
   // 3.2：即使 schemastery 不可用也要把用户设置交给网关子进程。
   applyPluginSettings(config)
   // home 是唯一持久数据根：先在 apply() 里幂等创建。失败时带结构化
@@ -290,16 +432,11 @@ export function apply(ctx: HostContext, config: Config): void {
   // 3.7：模型目录缺失时放一份中英双语 GPU-DIY 快捷说明；已存在则绝不覆盖。
   // 失败只影响可发现性，不阻断插件激活；home 不可写时跳过写盘。
   if (homeLayout.ok) ensureGpuDiyAsset()
+  const hostObs = startHostObservability({ home: hostProfile.home, port, autoStart })
   const binding = gatewayBindingFor(port)
-  registerVirtualGuiPermissionRpc(ctx, binding)
-  const disposeRuntimeRpc = registerRuntimeRpcHost(ctx, binding, {
-    sharedRoot: hostProfile.sharedRoot,
-    profileHome: hostProfile.home,
-    env: process.env,
-  })
+  installNativeDelegation(ctx)
+  const disposeRuntimeRpc = wireRpcHost(ctx, binding, hostObs.logger, hostProfile)
 
-  // 注册顺序：TUI → 看护/后端 effects → 六个模型工具。
-  // Cordis 逆序释放 effects，先注册 TUI/生命周期、后注册工具，卸载时才会先释放工具再杀后端。
   registerTuiSurface(ctx, binding, cfgIn)
   let endpointRegistration: { hostId: string; profileLabel: string; sharedHome: string } | undefined
   try {
@@ -323,8 +460,45 @@ export function apply(ctx: HostContext, config: Config): void {
   } catch {
     /* discovery registry requires process identity; never block activation on it */
   }
-  registerLifecycle(ctx, binding, autoStart, endpointRegistration, disposeRuntimeRpc)
-  registerToolSurface(ctx, binding)
+  registerLifecycle(
+    ctx,
+    binding,
+    autoStart,
+    endpointRegistration,
+    disposeRuntimeRpc,
+    hostObs.logger,
+  )
+  // 1.4／1.11：有效 profile 与可用 home 上建立受控建模接入点并注入工具选择器。
+  registerModelingToolSurface(ctx, binding, hostProfile, homeLayout, activation)
+}
+
+function registerModelingReadSurface(
+  ctx: HostContext,
+  hostProfile: HostProfileResolution,
+  homeLayout: HostHomeLayoutResult,
+  env: NodeJS.ProcessEnv,
+  resolver?: EvaluationProviderResolver,
+): void {
+  const profileName = ctx.profileContext?.name
+  if (
+    !hostProfile.profileMode ||
+    !homeLayout.ok ||
+    (profileName !== 'web' && profileName !== 'desktop') ||
+    hostProfile.profile !== profileName
+  ) {
+    return
+  }
+  const workflow = workflowSelectors(profileName, env)
+  workflow.taskTransport(
+    () => undefined,
+    () =>
+      registerModelingReadTransport(ctx, {
+        profile: profileName,
+        home: hostProfile.home,
+        selectors: workflow,
+        ...(resolver ? { evidenceResolver: resolver } : {}),
+      }),
+  )
 }
 
 /* ────────────────────────────────────────────────────────────────────────────

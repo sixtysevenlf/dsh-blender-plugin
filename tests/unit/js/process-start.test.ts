@@ -64,15 +64,15 @@ describe('readProcessStartedAt', () => {
   it('reads macOS ps lstart and floors to whole seconds', async () => {
     const mod = await loadProcessStart()
     expect(mod).toBeTruthy()
-    const calls: Array<{ file: string; args: string[] }> = []
+    const calls: Array<{ file: string; args: string[]; timeout?: number }> = []
     const lstart = 'Wed Nov  5 10:00:00 2025'
     const adapter: Adapter = {
       platform: 'darwin',
       readFileSync: () => {
         throw new Error('unexpected read on darwin')
       },
-      execFileSync: (file, args) => {
-        calls.push({ file, args })
+      execFileSync: (file, args, options) => {
+        calls.push({ file, args, timeout: options?.timeout })
         return lstart + '\n'
       },
     }
@@ -80,25 +80,53 @@ describe('readProcessStartedAt', () => {
     expect(mod.readProcessStartedAt(123, adapter)).toBe(expected)
     expect(calls[0].file).toBe('ps')
     expect(calls[0].args).toEqual(['-p', '123', '-o', 'lstart='])
+    // POSIX ps keeps the original 5s boundary; only Windows PowerShell gets 15s.
+    expect(calls[0].timeout).toBe(5000)
+    expect(mod.readProcessStartedAt(123, { ...adapter, platform: 'freebsd' })).toBe(expected)
+    expect(calls[1].timeout).toBe(5000)
   })
 
   it('reads Windows StartTime through the process API and floors fractional seconds', async () => {
     const mod = await loadProcessStart()
     expect(mod).toBeTruthy()
-    const calls: Array<{ file: string; args: string[] }> = []
+    const calls: Array<{ file: string; args: string[]; timeout?: number }> = []
     const adapter: Adapter = {
       platform: 'win32',
       readFileSync: () => {
         throw new Error('unexpected read on win32')
       },
-      execFileSync: (file, args) => {
-        calls.push({ file, args })
+      execFileSync: (file, args, options) => {
+        calls.push({ file, args, timeout: options?.timeout })
         return '2025-11-05T10:00:00.9876543Z\n'
       },
     }
     expect(mod.readProcessStartedAt(123, adapter)).toBe(Date.UTC(2025, 10, 5, 10, 0, 0))
     expect(calls[0].args.join(' ')).toContain('123')
     expect(calls[0].args.join(' ')).toContain('Get-Process')
+    // Heavy CI parallel unit runs can make PowerShell startup slow; keep a
+    // generous timeout so process-start lookup does not flake into fail-closed.
+    expect(calls[0].timeout).toBe(15000)
+  })
+
+  it('returns null when Windows or POSIX process-start probes time out', async () => {
+    const mod = await loadProcessStart()
+    expect(mod).toBeTruthy()
+    for (const platform of ['win32', 'darwin'] as const) {
+      let observedTimeout: number | undefined
+      const timeoutError = Object.assign(new Error('spawnSync timed out'), {
+        code: 'ETIMEDOUT',
+      })
+      const adapter: Adapter = {
+        platform,
+        readFileSync: () => '',
+        execFileSync: (_file, _args, options) => {
+          observedTimeout = options?.timeout
+          throw timeoutError
+        },
+      }
+      expect(mod.readProcessStartedAt(123, adapter)).toBeNull()
+      expect(observedTimeout).toBe(platform === 'win32' ? 15000 : 5000)
+    }
   })
 
   it('fails closed (null) on invalid pid, malformed output or query failure', async () => {

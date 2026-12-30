@@ -5,7 +5,11 @@
  * Windows, Linux and macOS comparisons agree. Any query failure returns null
  * and callers must fail closed instead of guessing.
  */
-import { execFileSync as realExecFileSync } from 'node:child_process'
+import {
+  execFileSync as realExecFileSync,
+  spawn as realSpawn,
+  type ChildProcess,
+} from 'node:child_process'
 import fs from 'node:fs'
 
 export interface ProcessStartAdapter {
@@ -19,7 +23,8 @@ export interface ProcessStartAdapter {
   clockTicksPerSecond?: number
 }
 
-const EXEC_TIMEOUT_MS = 5000
+const POSIX_PS_TIMEOUT_MS = 5000
+const WINDOWS_START_TIME_TIMEOUT_MS = 15000
 
 function defaultAdapter(): ProcessStartAdapter {
   return {
@@ -74,7 +79,7 @@ function readPosixPs(pid: number, adapter: ProcessStartAdapter): number | null {
       realExecFileSync(file, args, options) as unknown as string)
   const out = exec('ps', ['-p', String(pid), '-o', 'lstart='], {
     encoding: 'utf8',
-    timeout: EXEC_TIMEOUT_MS,
+    timeout: POSIX_PS_TIMEOUT_MS,
   })
   return parseDateToSecond(String(out))
 }
@@ -90,7 +95,7 @@ function readWindows(pid: number, adapter: ProcessStartAdapter): number | null {
     " -ErrorAction Stop).StartTime.ToUniversalTime().ToString('o')"
   const out = exec('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', command], {
     encoding: 'utf8',
-    timeout: EXEC_TIMEOUT_MS,
+    timeout: WINDOWS_START_TIME_TIMEOUT_MS,
     windowsHide: true,
   })
   return parseDateToSecond(String(out))
@@ -139,4 +144,122 @@ export function selfProcessStartedAt(pid: number = process.pid): number {
     throw new Error('process_start_unavailable: cannot read start time for pid ' + String(pid))
   }
   return value
+}
+
+export type BoundedProcessCode =
+  'ok' | 'spawn_failed' | 'timeout' | 'cancelled' | 'output_limit' | 'nonzero_exit'
+
+export interface BoundedProcessOptions {
+  readonly file: string
+  readonly args: readonly string[]
+  readonly input?: string | Uint8Array
+  readonly env?: NodeJS.ProcessEnv
+  readonly timeoutMs: number
+  readonly maxStdoutBytes: number
+  readonly maxStderrBytes?: number
+  readonly signal?: AbortSignal
+}
+
+export interface BoundedProcessResult {
+  readonly ok: boolean
+  readonly code: BoundedProcessCode
+  readonly exitCode: number | null
+  readonly stdout: string
+  readonly stderr: string
+}
+
+const MAX_STDERR_BYTES = 16 * 1024
+
+function boundedResult(
+  code: BoundedProcessCode,
+  exitCode: number | null,
+  stdout: Buffer[],
+  stderr: Buffer[],
+  maxStderr: number,
+): BoundedProcessResult {
+  return {
+    ok: code === 'ok',
+    code,
+    exitCode,
+    stdout: Buffer.concat(stdout).toString('utf8'),
+    stderr: Buffer.concat(stderr).toString('utf8').slice(0, maxStderr),
+  }
+}
+
+/**
+ * Run one bounded child process without a shell. The caller supplies a fixed
+ * executable and argv; stdout/stderr, timeout and cancellation are enforced
+ * here so modeling code never spawns directly.
+ */
+export function runBoundedProcess(options: BoundedProcessOptions): Promise<BoundedProcessResult> {
+  const maxStderr = options.maxStderrBytes ?? MAX_STDERR_BYTES
+  const empty: Buffer[] = []
+  return new Promise((resolve) => {
+    if (options.signal?.aborted) {
+      resolve(boundedResult('cancelled', null, empty, empty, maxStderr))
+      return
+    }
+    let child: ChildProcess
+    try {
+      child = realSpawn(options.file, [...options.args], {
+        shell: false,
+        windowsHide: true,
+        stdio: ['pipe', 'pipe', 'pipe'],
+        env: options.env,
+      })
+    } catch {
+      resolve(boundedResult('spawn_failed', null, empty, empty, maxStderr))
+      return
+    }
+    let settled = false
+    let stdoutBytes = 0
+    let stderrBytes = 0
+    const stdout: Buffer[] = []
+    const stderr: Buffer[] = []
+    function finish(code: BoundedProcessCode, exitCode: number | null, kill = false): void {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      options.signal?.removeEventListener('abort', onAbort)
+      if (kill) {
+        try {
+          child.kill('SIGKILL')
+        } catch {
+          /* already exited */
+        }
+      }
+      resolve(boundedResult(code, exitCode, stdout, stderr, maxStderr))
+    }
+    function onAbort(): void {
+      finish('cancelled', null, true)
+    }
+    const timer = setTimeout(() => finish('timeout', null, true), options.timeoutMs)
+    options.signal?.addEventListener('abort', onAbort, { once: true })
+    child.on('error', () => finish('spawn_failed', null))
+    child.stdout?.on('data', (chunk: Buffer) => {
+      if (settled) return
+      stdoutBytes += chunk.byteLength
+      if (stdoutBytes > options.maxStdoutBytes) {
+        finish('output_limit', null, true)
+        return
+      }
+      stdout.push(chunk)
+    })
+    child.stderr?.on('data', (chunk: Buffer) => {
+      if (settled || stderrBytes >= maxStderr) return
+      const take = Math.min(chunk.byteLength, maxStderr - stderrBytes)
+      stderr.push(chunk.subarray(0, take))
+      stderrBytes += take
+    })
+    child.stdin?.on('error', () => {
+      /* EPIPE after an early exit is reported through close */
+    })
+    child.on('close', (code: number | null) => finish(code === 0 ? 'ok' : 'nonzero_exit', code))
+    try {
+      if (options.input !== undefined) child.stdin?.write(options.input)
+      child.stdin?.end()
+    } catch {
+      finish('spawn_failed', null, true)
+    }
+  })
 }

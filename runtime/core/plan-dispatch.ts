@@ -26,6 +26,8 @@ export interface PlanDispatchDeps {
    * 往返——它们是 host-local op，Blender 永远不认识。
    */
   visionOp?: (op: string, payload?: unknown) => Promise<unknown>
+  /** asset_* 的 Gateway 本地处理器（createLocalAssetOp 的绑定）；未命中返回 undefined。 */
+  assetOp?: (op: string, payload?: unknown) => Promise<unknown> | unknown
   readRenderFlag: () => {
     present: boolean
     stale: boolean
@@ -93,6 +95,7 @@ export function createPlanDispatch(E: PlanDispatchDeps) {
     planCallInner,
     readRenderFlag,
     visionOp,
+    assetOp,
   } = E
   async function perfCall(op: string, payload?: unknown): Promise<unknown> {
     const body =
@@ -134,6 +137,11 @@ export function createPlanDispatch(E: PlanDispatchDeps) {
     }
     // 声明式搜索：目标 + 参数区间 → 内环全流程（spec 由 shape_search 生成；本地编排，不占额外往返）
     if (o === 'shape_search') return await shapeSearchOp(payload)
+    // asset_*：asset_help 与文件库 list/get 在 Gateway 本地编排；未命中交回 planCallInner。
+    if (o.startsWith('asset_') && assetOp) {
+      const assetOut = await assetOp(o, payload)
+      if (assetOut !== undefined) return assetOut
+    }
     // vision_*：host-local 视觉 op（vision op 契约）——不经 addon，也不走 lease。
     if (VISION_OPS.includes(o as (typeof VISION_OPS)[number])) {
       if (!visionOp) return visionUnavailable(o)

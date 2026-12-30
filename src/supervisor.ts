@@ -15,6 +15,7 @@ import net from 'node:net'
 import { HOSTNAME, baseUrlForPort } from './constants.js'
 import { asRecord } from './contracts/dynamic.js'
 import { isPaused } from './host/backend/index.js'
+import type { EventLogger, LogFields, LogLevel } from '#shared/observability/types.js'
 import { killBackendByCmd } from './host/backend/process-scan.js'
 import {
   canRestartGateway,
@@ -34,16 +35,41 @@ export interface GatewayChild {
   once(event: 'exit' | 'error', listener: (...args: unknown[]) => void): this
 }
 
+export interface TypedHealthProbeSuccess {
+  ok: true
+  payload: HealthPayload
+  status?: number
+  contentType?: string
+  durationMs?: number
+  requestId?: string
+}
+
+export interface TypedHealthProbeFailure {
+  ok: false
+  reason: string
+  httpStatus?: number
+  contentType?: string
+  rawExcerpt?: string
+  parseError?: string
+  error?: string
+  durationMs?: number
+  requestId?: string
+}
+
+export type HealthProbeOutcome =
+  HealthPayload | TypedHealthProbeSuccess | TypedHealthProbeFailure | null
+
 export interface SupervisorDeps {
   port: number
   spawnGateway(port: number): GatewayChild
   probePort(port: number): Promise<'free' | 'listening'>
-  healthProbe(signal?: AbortSignal): Promise<HealthPayload | null>
+  healthProbe(signal?: AbortSignal): Promise<HealthProbeOutcome>
   hostId(): string
   killTree(child: GatewayChild): Promise<void>
   now(): number
   setTimeout(handler: () => void, ms: number): Timer
   clearTimeout(timer: Timer): void
+  logger?: EventLogger
 }
 
 /** Structured refusal: the port belongs to another DSH host (or an unknown service). */
@@ -54,7 +80,7 @@ export interface BackendOwnerFailure {
   root_cause: string
   fix: string
   fallback: { kind: 'unavailable'; summary: string }
-  evidence: { port: number; owner: Record<string, unknown> }
+  evidence: { port: number; owner: Record<string, unknown> } & Record<string, unknown>
 }
 
 export type SwitchPhase =
@@ -72,7 +98,18 @@ export interface SwitchInProgressFailure {
   retryable: true
 }
 
-export type GatewayEnsureFailure = BackendOwnerFailure | SwitchInProgressFailure
+export interface GatewayProbeUnavailableFailure {
+  ok: false
+  stage: 'transport'
+  code: 'gateway_unreachable'
+  root_cause: string
+  fix: string
+  fallback: { kind: 'unavailable'; summary: string }
+  evidence: Record<string, unknown>
+}
+
+export type GatewayEnsureFailure =
+  BackendOwnerFailure | SwitchInProgressFailure | GatewayProbeUnavailableFailure
 
 export type EnsureResult =
   { ok: true; adopted: boolean; failure?: null } | { ok: false; failure?: GatewayEnsureFailure }
@@ -105,10 +142,30 @@ interface SupervisorState {
   stopping: Promise<void> | null
   probeMisses: number
   lastFailure: GatewayEnsureFailure | null
+  lastProbeFailure: TypedHealthProbeFailure | null
 }
 
 function alive(child: GatewayChild | null): boolean {
   return !!child && child.exitCode === null && child.signalCode === null
+}
+
+function logLifecycle(
+  state: SupervisorState,
+  level: LogLevel,
+  event: string,
+  fields: LogFields = {},
+): void {
+  try {
+    const logger = state.deps.logger
+    if (!logger) return
+    const payload: LogFields = { port: state.deps.port, ...fields }
+    if (level === 'error') logger.error(event, payload)
+    else if (level === 'warn') logger.warn(event, payload)
+    else if (level === 'debug') logger.debug(event, payload)
+    else logger.info(event, payload)
+  } catch {
+    /* observability must never break supervisor lifecycle */
+  }
 }
 
 function gatewayInUse(
@@ -152,11 +209,106 @@ function ownershipFailure(
 }
 
 function unknownListenerFailure(state: SupervisorState): BackendOwnerFailure {
-  return gatewayInUse(
+  const probe = state.lastProbeFailure
+  const extra = probe
+    ? '（探活失败：' +
+      probeFailureLabel(probe.reason) +
+      (probe.httpStatus !== undefined ? ' HTTP ' + String(probe.httpStatus) : '') +
+      (probe.rawExcerpt ? ' raw=' + probe.rawExcerpt.slice(0, 120) : '') +
+      '）'
+    : ''
+  const out = gatewayInUse(
     state.deps.port,
     {},
-    '正在监听，但 /health 没有返回可识别的 Gateway 健康信息；本 host 不复用未知服务。',
+    '正在监听，但 /health 没有返回可识别的 Gateway 健康信息；本 host 不复用未知服务。' + extra,
   )
+  if (probe) {
+    out.evidence = {
+      ...out.evidence,
+      probe: {
+        reason: probe.reason,
+        ...(probe.httpStatus !== undefined ? { httpStatus: probe.httpStatus } : {}),
+        ...(probe.contentType !== undefined ? { contentType: probe.contentType } : {}),
+        ...(probe.rawExcerpt !== undefined ? { rawExcerpt: probe.rawExcerpt } : {}),
+        ...(probe.parseError !== undefined ? { parseError: probe.parseError } : {}),
+        ...(probe.durationMs !== undefined ? { durationMs: probe.durationMs } : {}),
+        ...(probe.requestId !== undefined ? { requestId: probe.requestId } : {}),
+      },
+    }
+  }
+  return out
+}
+
+function isTypedProbe(value: unknown): value is TypedHealthProbeSuccess | TypedHealthProbeFailure {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const obj = value as Record<string, unknown>
+  if (obj.ok === true && obj.payload && typeof obj.payload === 'object') {
+    return 'durationMs' in obj || 'requestId' in obj || 'status' in obj
+  }
+  if (obj.ok === false && typeof obj.reason === 'string') {
+    return 'durationMs' in obj || 'requestId' in obj || 'httpStatus' in obj
+  }
+  return false
+}
+
+function probeFailureLabel(reason: string): string {
+  if (reason === 'timeout') return '探活超时'
+  if (reason === 'connect') return '连接失败'
+  if (reason === 'http_status') return 'HTTP 状态异常'
+  if (reason === 'malformed') return '响应无法解析'
+  if (reason === 'unknown_occupant') return '端口被未知服务占用'
+  return '探活失败'
+}
+
+function probeLogFields(failure: TypedHealthProbeFailure): LogFields {
+  const fields: LogFields = { reason: failure.reason }
+  for (const key of [
+    'httpStatus',
+    'contentType',
+    'rawExcerpt',
+    'parseError',
+    'durationMs',
+    'requestId',
+    'error',
+  ] as const) {
+    if (failure[key] !== undefined) fields[key] = failure[key]
+  }
+  return fields
+}
+
+function probeEnsureFailure(state: SupervisorState): GatewayProbeUnavailableFailure | null {
+  const probe = state.lastProbeFailure
+  if (!probe) return null
+  const bits = [probeFailureLabel(probe.reason)]
+  if (probe.httpStatus !== undefined) bits.push('HTTP ' + String(probe.httpStatus))
+  if (probe.parseError) bits.push('parse=' + probe.parseError)
+  if (probe.error) bits.push(probe.error)
+  const raw = probe.rawExcerpt ? ' raw=' + probe.rawExcerpt.slice(0, 120) : ''
+  const evidence: Record<string, unknown> = { reason: probe.reason }
+  for (const key of [
+    'httpStatus',
+    'contentType',
+    'rawExcerpt',
+    'parseError',
+    'durationMs',
+    'requestId',
+    'error',
+  ] as const) {
+    if (probe[key] !== undefined) evidence[key] = probe[key]
+  }
+  const rootCause = 'Gateway 探活失败：' + bits.join(' · ') + raw
+  return {
+    ok: false,
+    stage: 'transport',
+    code: 'gateway_unreachable',
+    root_cause: rootCause,
+    fix: '检查 Gateway /health 是否可解析、端口是否被其他服务占用，并查看 Host/Gateway 本地日志。',
+    fallback: {
+      kind: 'unavailable',
+      summary: 'Gateway /health 探活失败；未把无法解释的结果当作健康。',
+    },
+    evidence,
+  }
 }
 
 async function safeHealth(
@@ -164,8 +316,35 @@ async function safeHealth(
   signal?: AbortSignal,
 ): Promise<HealthPayload | null> {
   try {
-    return await state.deps.healthProbe(signal)
-  } catch {
+    const raw = await state.deps.healthProbe(signal)
+    if (isTypedProbe(raw)) {
+      if (raw.ok) {
+        state.lastProbeFailure = null
+        return raw.payload
+      }
+      state.lastProbeFailure = raw
+      logLifecycle(state, 'warn', 'gateway_probe_failed', probeLogFields(raw))
+      state.lastFailure = probeEnsureFailure(state)
+      return null
+    }
+    const health = raw as HealthPayload | null
+    if (!health) {
+      state.lastProbeFailure = null
+      logLifecycle(state, 'warn', 'gateway_probe_failed', { reason: 'unhealthy' })
+      return null
+    }
+    state.lastProbeFailure = null
+    return health
+  } catch (error) {
+    state.lastProbeFailure = {
+      ok: false,
+      reason: 'connect',
+      error: error instanceof Error ? error.message : String(error),
+    }
+    logLifecycle(state, 'warn', 'gateway_probe_failed', {
+      reason: 'health_probe_error',
+      message: error instanceof Error ? error.message : String(error),
+    })
     return null
   }
 }
@@ -215,8 +394,13 @@ async function retrySpawnDuringWait(state: SupervisorState): Promise<void> {
   try {
     const spawned = state.deps.spawnGateway(state.deps.port)
     state.child = spawned
+    logLifecycle(state, 'info', 'gateway_spawn', { pid: spawned.pid ?? null })
     watchChild(state, spawned)
-  } catch {
+  } catch (error) {
+    logLifecycle(state, 'error', 'gateway_spawn', {
+      errorCode: 'spawn_failed',
+      message: error instanceof Error ? error.message : String(error),
+    })
     /* keep probing */
   }
 }
@@ -225,8 +409,23 @@ function watchChild(state: SupervisorState, target: GatewayChild): void {
   const forget = () => {
     if (state.child === target) state.child = null
   }
-  target.once('exit', forget)
-  target.once('error', forget)
+  target.once('exit', (...args: unknown[]) => {
+    forget()
+    logLifecycle(state, 'warn', 'gateway_exited', {
+      pid: target.pid ?? null,
+      code: typeof args[0] === 'number' ? args[0] : null,
+      signal: typeof args[1] === 'string' ? args[1] : null,
+      reason: 'exit',
+    })
+  })
+  target.once('error', (error: unknown) => {
+    forget()
+    logLifecycle(state, 'error', 'gateway_exited', {
+      pid: target.pid ?? null,
+      reason: 'error',
+      message: error instanceof Error ? error.message : String(error),
+    })
+  })
 }
 
 function armWatchdog(state: SupervisorState): void {
@@ -242,6 +441,7 @@ function armWatchdog(state: SupervisorState): void {
 
 async function restartOwnedGateway(state: SupervisorState): Promise<void> {
   if (state.stopped) return
+  logLifecycle(state, 'warn', 'gateway_restart', { reason: 'watchdog_unhealthy' })
   const current = state.child
   state.child = null
   if (current && alive(current)) {
@@ -302,6 +502,7 @@ async function watchdogTick(state: SupervisorState): Promise<void> {
 
 function adoptGateway(state: SupervisorState): EnsureResult {
   state.lastFailure = null
+  state.lastProbeFailure = null
   state.probeMisses = 0
   // Ordinary ensureReady calls (including tools) must not reset the restart
   // budget; only watchdog health/restart results and explicit user actions do.
@@ -345,14 +546,19 @@ async function spawnAndWait(state: SupervisorState): Promise<EnsureResult> {
   let spawned: GatewayChild
   try {
     spawned = state.deps.spawnGateway(state.deps.port)
-  } catch {
+  } catch (error) {
+    logLifecycle(state, 'error', 'gateway_spawn', {
+      errorCode: 'spawn_failed',
+      message: error instanceof Error ? error.message : String(error),
+    })
     return failEnsure(state)
   }
   state.child = spawned
+  logLifecycle(state, 'info', 'gateway_spawn', { pid: spawned.pid ?? null })
   watchChild(state, spawned)
   const health = await waitForHealth(state)
   if (state.stopped) return { ok: false }
-  if (!health) return failEnsure(state)
+  if (!health) return failEnsure(state, probeEnsureFailure(state) ?? undefined)
   const failure = ownershipFailure(state, health)
   if (failure) return failEnsure(state, failure)
   state.lastFailure = null
@@ -456,6 +662,7 @@ export function createSupervisor(deps: SupervisorDeps): HostSupervisor {
     stopping: null,
     probeMisses: 0,
     lastFailure: null,
+    lastProbeFailure: null,
   }
   // alpha.1 kept the watchdog armed even when autoStart=false; autoStart only
   // controls the initial ensureReady. Arm here so the health-maintenance loop does

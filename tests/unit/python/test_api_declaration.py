@@ -28,7 +28,7 @@ def declared_files() -> list[Path]:
 
 def test_all_declarations_use_the_factory():
     files = declared_files()
-    assert len(files) == 38, len(files)
+    assert len(files) == 39, len(files)
     for path in files:
         source = path.read_text(encoding="utf-8")
         assert "API = api({" in source, path

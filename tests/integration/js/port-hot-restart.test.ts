@@ -1159,7 +1159,7 @@ describe('host port hot restart (switch in-progress/port-switch)', () => {
       // Gateway，而不是复用切换前/已停止的按端口 supervisor 缓存。
       const switchedPid = newGateway.pid as number
       const switchedHostId = String(newGateway.hostId)
-      fake.dispose()
+      await fake.disposeAsync()
       reloaded = createFakeContext()
       plugin.apply(reloaded.ctx, { autoStart: true, tui: false } as unknown as plugin.Config)
       const reloadedHealth = await waitHealth(newPort)
@@ -1170,13 +1170,13 @@ describe('host port hot restart (switch in-progress/port-switch)', () => {
     } finally {
       if (reloaded) {
         try {
-          reloaded.dispose()
+          await reloaded.disposeAsync()
         } catch {
           /* best effort */
         }
       }
       try {
-        fake.dispose()
+        await fake.disposeAsync()
       } catch {
         /* best effort */
       }

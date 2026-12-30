@@ -10,9 +10,10 @@
 import type { ChildProcess } from 'node:child_process'
 import { createSupervisor, probePortListener } from '../supervisor.js'
 import type { GatewayChild, HostSupervisor, SupervisorDeps } from '../supervisor.js'
-import { createGatewayClient } from '../gateway-client/index.js'
+import { createGatewayClient, probeHealth } from '../gateway-client/index.js'
 import type { GatewayClient } from '../gateway-client/index.js'
 import { createGatewayBinding } from './gateway-binding.js'
+import { getActiveHostLogger } from './observability/index.js'
 import type { GatewayBinding, GatewayBindingTarget } from './gateway-binding.js'
 import { hostIdentity } from './backend/host-id.js'
 import { killGatewayTree, spawnGatewayChild } from './backend/spawn.js'
@@ -40,12 +41,16 @@ export function productionDeps(
       return spawnGatewayChild(target, extra) as unknown as GatewayChild
     },
     probePort: probePortListener,
-    healthProbe: (signal) => getClient()?.health(signal) ?? Promise.resolve(null),
+    healthProbe: (signal) => {
+      const client = getClient()
+      return client ? probeHealth(client, signal) : Promise.resolve(null)
+    },
     hostId: () => hostIdentity(),
     killTree: (target) => killGatewayTree(target as unknown as ChildProcess),
     now: () => Date.now(),
     setTimeout: (handler, ms) => setTimeout(handler, ms),
     clearTimeout: (timer) => clearTimeout(timer),
+    logger: getActiveHostLogger() ?? undefined,
   }
 }
 

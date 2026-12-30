@@ -25,6 +25,8 @@ PACKAGES = set(registry.PACKAGES)
 DOMAINS = {d: [n for n, dom in MODULES.items() if dom == d] for d in registry.DOMAINS}
 ALL_MODULES = [n for names in DOMAINS.values() for n in names]
 DOMAIN_NAMES = tuple(registry.DOMAINS)
+PUBLIC_DOMAINS = ("kernel", "workflow", "geometry", "assembly", "render", "export", "animation")
+INTERNAL_DOMAINS = ("modeling",)
 
 
 def _module_files(dom, name):
@@ -74,7 +76,15 @@ def test_package_root_holds_exactly_the_package():
 
 def test_domain_packages_and_real_files():
     assert os.path.isfile(os.path.join(PY, "__init__.py"))
-    assert sorted(d for d in os.listdir(PY) if os.path.isdir(os.path.join(PY, d)) and d != "__pycache__") == sorted(list(DOMAINS) + ["generated"])
+    assert registry.DOMAINS == list(PUBLIC_DOMAINS)
+    assert registry.INTERNAL_DOMAINS == list(INTERNAL_DOMAINS)
+    assert sorted(d for d in os.listdir(PY) if os.path.isdir(os.path.join(PY, d)) and d != "__pycache__") == sorted(
+        list(PUBLIC_DOMAINS) + ["generated"] + list(INTERNAL_DOMAINS)
+    )
+    for internal in INTERNAL_DOMAINS:
+        p = os.path.join(PY, internal, "__init__.py")
+        assert os.path.isfile(p), p
+    assert all(dom in PUBLIC_DOMAINS for dom in MODULES.values())
     for dom, names in DOMAINS.items():
         d = os.path.join(PY, dom)
         assert os.path.isdir(d), d
@@ -230,7 +240,7 @@ def test_python_import_graph_has_no_cycles_or_cross_domain_edges():
 def test_generated_registry_is_single_source():
     """generated/registry.py is the only module map; readers use it."""
     assert registry.DOMAINS == ["kernel", "workflow", "geometry", "assembly", "render", "export", "animation"]
-    assert len(MODULES) == len(set(MODULES)) == 43
+    assert len(MODULES) == len(set(MODULES)) == 44
     for name, dom in MODULES.items():
         assert dom in registry.DOMAINS, (name, dom)
         assert _module_files(dom, name)

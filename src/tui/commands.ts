@@ -1,5 +1,6 @@
 import { asArray, asRecord, text } from '../contracts/dynamic.js'
 import { NL } from './constants.js'
+import { doctorDiagnosticsLines, hostDiagnosticsLines } from './diagnostics.js'
 import { footerField } from './footer.js'
 import { uiGetJson } from './gateway.js'
 import type { Json } from './gateway.js'
@@ -118,6 +119,7 @@ export async function blenderCommand(
           : '无'),
       '作业：' + String(asRecord(st.jobs).running || 0) + ' 个在跑',
     ]
+    lines.push(...hostDiagnosticsLines(st))
     if (ch.lastError)
       lines.push('最近错误（' + ago(ch.lastErrorAgeMs) + '）：' + text(ch.lastError))
     return { kind: 'success', text: lines.join(NL) }
@@ -137,6 +139,7 @@ export async function blenderCommand(
     const lines = ['诊断：' + (text(a.kind) || (d.ok ? 'ok' : 'unknown'))]
     if (a.summary) lines.push('结论：' + text(a.summary))
     if (a.fix) lines.push('修法：' + text(a.fix))
+    lines.push(...doctorDiagnosticsLines(d))
     return { kind: d.ok ? 'success' : 'error', text: lines.join(NL) }
   }
   if (sub === 'jobs') {

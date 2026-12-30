@@ -45,6 +45,7 @@
     "PY_ADDRESSES": [
       "animation",
       "assembly",
+      "asset",
       "audit",
       "blockout",
       "calib",
@@ -94,6 +95,7 @@
     "PY_MODULE_DOMAIN": {
       "animation": "animation",
       "assembly": "assembly",
+      "asset": "workflow",
       "audit": "workflow",
       "blockout": "geometry",
       "calib": "render",
@@ -146,6 +148,7 @@
     "PY_PACKAGES": [
       "animation",
       "assembly",
+      "asset",
       "audit",
       "blockout",
       "contract",
