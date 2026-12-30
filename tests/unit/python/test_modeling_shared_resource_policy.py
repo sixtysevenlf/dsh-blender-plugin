@@ -152,6 +152,24 @@ def test_shared_graph_requires_all_users_but_instance_write_only_itself():
     assert coordination.plans_conflict(instance_plan, graph_plan) is True
 
 
+def test_shared_user_reads_and_target_kinds_are_bound_to_the_intent():
+    for verb, kind in (("mesh_data_write", "mesh"), ("material_write", "material"), ("gn_graph_write", "node_tree")):
+        target, user = ref(kind), ref()
+        plan = make_plan(
+            verb, reads=[target["id"], user["id"]], writes=[target["id"]], consumes=[], deletes=[], affected=[user["id"]],
+            scope={"kind": "resources", "resources": [target["id"], user["id"]]}, exclusive_scope=False,
+            intent=intents.build_internal_intent(verb, [target], parameters={"affected_ids": [user["id"]]}),
+        )
+        for reads in ([target["id"]], [user["id"]]):
+            invalid = {**plan, "reads": reads}
+            expect_error("invalid_params", lambda invalid=invalid: writesets.validate_write_plan(invalid))
+            assert coordination.scope_decision({"kind": "exclusive"}, invalid)["ok"] is False
+        wrong_kind = {**plan["intent"], "targets": [user]}
+        expect_error("invalid_params", lambda intent=wrong_kind: writesets.derive_write_plan(intent))
+        forged = {**plan["intent"], "unbounded": True}
+        expect_error("invalid_params", lambda intent=forged: writesets.derive_write_plan(intent))
+
+
 def test_boolean_consumption_cannot_be_wrapped_as_target_only():
     target, cutter = ref("object"), ref("object")
     keep = writesets.derive_write_plan(intents.BOOLEAN_ADD, {

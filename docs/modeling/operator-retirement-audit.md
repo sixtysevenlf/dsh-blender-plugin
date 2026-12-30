@@ -56,7 +56,7 @@
 | `src/modeling/operators/pure-transport.ts` | `ee48f8407e29303741f619b4337e8d96ab40b97ef53369c39b3d854c5cb22b95` |
 | `src/host/modeling-compute.ts` | `af87ace8b245268f733b196d44da6d6a99c74516d629ed70c951169085c0369a` |
 | `blender/python/dsh_blender_runtime/modeling/recipes/__init__.py` | `e8f78d34bf9bc3a6585e51a75129405fcc7c7d8647110475595c89ca23cad44a` |
-| `tests/integration/blender/modeling/first_party_recipes.py` | `a128121899d75db8f8d16eb67e65e75dcf3476e24a763114bf88900dc83c7627` |
+| `tests/integration/blender/modeling/first_party_recipes.py` | `fd85b0cf8dc1e86cfaeff0473101ec22902dbf866b7713069e2815803d34795c` |
 | `tests/unit/python/test_modeling_no_private_bypass.py` | `879cdf0bc94ac92f5629fa134b28012b1a0262b6e9461fa68b2fe454f57fedc3` |
 | `src/plugin.ts` | `384d6ce4e7f18a11b990f1dd801a8c3ef39cae0044dbd4a86dc7203dbf0fd5de` |
 | `src/modeling/operators/discovery.ts` | `51bf473d03ac8d6729671096596f3669967b80af31bed4758e90da5b90d8d1e8` |
@@ -64,14 +64,14 @@
 | `src/tools/op/execute.ts` | `5b125f31365ca635954418e6bc0bffdc40a66aad57342d400770cd243ebf4c4b` |
 | `runtime/core/dispatcher/modeling.ts` | `c509ac212122337ed1fcc42ff15a0782908dbcba9a667a98fc1cdafe3239e7e9` |
 | `runtime/core/dispatcher/recipe.ts` | `80776702f43c8c29922b8fe2a8733c5ae78e17c8ab6288ec277df328e7ff935b` |
-| `blender/python/dsh_blender_runtime/modeling/recipes/entry.py` | `e03788736c4a007865bbcbb3798cff8dbeaf93d3d37dd491110d28eb08f523bd` |
+| `blender/python/dsh_blender_runtime/modeling/recipes/entry.py` | `728bdab342028c4e3075ca20f381a551a863a2a41352197aa6b8594eb3ff9814` |
 | `blender/python/dsh_blender_runtime/modeling/recipes/common.py` | `c37c86db6ef7914ffdfe9ab20ee39cd15b04ce1718ceabbf5994592886402bdf` |
 | `tests/integration/js/modeling/kernel-transport.test.ts` | `0dfe6e7c2a5ddb3e03fbd79f3de030cfa69203a274c0bff670840b4f5d66171a` |
 | `tests/integration/js/modeling/recipe-transport.test.ts` | `3138624fec7b12925f05fa7a1f36267fc0aa82decb35d3a44914c23be8d6131c` |
 | `tests/integration/blender/modeling/recipe_entry.py` | `a44bab152b6ef1a25ad6137577e1b78f5c9b0b7a5b9790e33931f300f50ee4fc` |
 | `tests/contract/modeling/catalog-usability.test.ts` | `7f0abadd290a9c0a538efa2f96a64483485b83b9fb20de61054e563e689ad3e9` |
 | `tests/integration/blender/modeling/catalog_help_smoke.py` | `ef64645d7b35f6198bcd186cba62eda823435ee89d80f6fabde71c720beb024e` |
-| `tests/fixtures/modeling/operator-retirement.json#operators` | `4d5a806143c6d3abc138f8ba3127396ca038c11dffd2d5c68c03fadccdf23b4c` |
+| `tests/fixtures/modeling/operator-retirement.json#operators` | `4c185e3f3943ecfe7085db9f60c317311587f88b9a451ba01801183a6b635edc` |
 
 ## 需用户决策的具体集合（真实有替代路径但缺批准）
 

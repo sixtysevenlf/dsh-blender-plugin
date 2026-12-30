@@ -5,6 +5,9 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+from unittest.mock import Mock
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 PACKAGE_ROOT = ROOT / "blender" / "python"
@@ -186,6 +189,20 @@ def test_merge_facts_offsets_indices_and_combines_normals():
     assert with_normals["normals"] is not None
     assert len(with_normals["normals"]["vertex"]) == 16
     assert len(with_normals["normals"]["face"]) == 12
+
+
+def test_unreadable_instance_rejects_partial_geometry():
+    readable, missing = Mock(), Mock()
+    readable.to_mesh.return_value = Mock(vertices=[], edges=[], polygons=[])
+    missing.to_mesh.return_value = None
+    parts = [(readable, None), (missing, None)]
+    with pytest.raises(resources.ModelingError) as failure:
+        observe._instance_geometry_facts(parts, include_normals=False, modifiers=[])
+    assert failure.value.code == "modeling_coverage_incomplete"
+    coverage = failure.value.details["coverage"]
+    assert coverage["complete"] is False and coverage["unknown"]
+    assert coverage["instances"] == {"covered": False, "count": 2}
+    readable.to_mesh_clear.assert_called_once_with()
 
 
 def test_assemble_observation_shape_digest_and_coverage():

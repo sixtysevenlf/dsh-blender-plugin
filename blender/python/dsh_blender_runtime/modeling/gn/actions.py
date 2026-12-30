@@ -684,11 +684,16 @@ def _apply_value(op, params, scene):
         )
     before = _probe_state(op, params, scene_obj)
     try:
-        result = graph.set_instance_control(tree_ref, ob, params["identifier"], params["value"], scene=scene_obj)
+        result = edit_controls.set_control(tree_ref, ob, params["identifier"], params["value"], scene=scene_obj)
         new_modifier_ref = _require_advance(old_modifier_ref, result.get("modifier_ref"))
         receipt = revisions.commit_change(obj_ref, ["gn_input:" + params["identifier"]], scene=scene_obj)
         new_obj_ref = _require_advance(obj_ref, receipt.get("target"))
     except resources.ModelingError as error:
+        if error.code == "missing_dependency":
+            missing = resources.ModelingError("modeling_resource_missing", error.message, error.details)
+            failure = _failure_after(op, missing, params, before, scene_obj)
+            failure["gn"]["error"]["native"] = error.code
+            return failure
         return _failure_after(op, error, params, before, scene_obj)
     except Exception as error:
         return _failure_after(op, resources.ModelingError("unsupported", str(error)), params, before, scene_obj)

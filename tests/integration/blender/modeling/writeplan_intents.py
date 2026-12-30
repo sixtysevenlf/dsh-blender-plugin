@@ -216,6 +216,60 @@ def shared_graph_and_instance_plans():
     return {"graph_scope_count": len(graph_plan["scope"]["resources"]), "instance_scope": instance_plan["scope"]}
 
 
+def unbounded_collisions_require_exclusive():
+    reset()
+    scene = bpy.context.scene
+    ob = link_object("CustomInstance", cube_mesh("CustomMesh"))
+    handle = graph.create_private_graph(ob)
+    targets = [resources.current_ref(ob, "object"), handle.modifier_ref]
+    grant = {"kind": "resources", "resources": [item["id"] for item in targets]}
+    coordinator = coordination.ResourceCoordinator(authorize=lambda actor, plan: coordination.scope_decision(grant, plan))
+    actor = trusted()["caller"]
+    calls = []
+    bounded = writesets.derive_write_plan(intents.build_internal_intent("gn_instance_write", targets), scene=scene)
+    coordinator.submit(actor, bounded, lambda: calls.append("bounded"))
+    assert calls == ["bounded"] and not bounded["exclusive_scope"]
+    outcomes = {}
+    for verb in ("gn_instance_write", "global_state_write"):
+        custom = intents.build_custom_intent(verb, targets=targets, parameters={"key": "scene.selection"})
+        plan = writesets.derive_write_plan(custom, scene=scene)
+        result = coordinator.submit(actor, plan, lambda: calls.append(verb))
+        outcomes[verb] = (plan["unbounded"], plan["scope"]["kind"], bool(plan["writes"] or plan["global_writes"]))
+        if result is not None:
+            assert result["failure"] == {"code": "scope_forbidden", "scene_changed": False, "recovery": "rejected_before_write"}
+    assert calls == ["bounded"] and all(row == (True, "exclusive", False) for row in outcomes.values()), (calls, outcomes)
+    assert resources.current_ref(ob, "object") == targets[0] and resources.list_checkpoints(scene=scene) == []
+    return outcomes
+
+
+def active_is_independent_of_selection():
+    reset()
+    scene = bpy.context.scene
+    active = link_object("ActiveOnly", cube_mesh("ActiveMesh"))
+    selected = link_object("SelectedOnly", cube_mesh("SelectedMesh"))
+    unrelated = link_object("Neither", cube_mesh("OtherMesh"))
+    active_id = resources.adopt(active, "object")["id"]
+    selected_id = resources.adopt(selected, "object")["id"]
+    resources.adopt(unrelated, "object")
+    layer = bpy.context.view_layer
+    layer.objects.active = active
+    active.select_set(False)
+    selected.select_set(True)
+    layer.update()
+    assert layer.objects.active == active and not active.select_get() and selected.select_get()
+    for effect in intents.GLOBAL_STATE_EFFECTS:
+        plan = writesets.derive_write_plan(intents.build_internal_intent("global_state_write", effect=effect), scene=scene)
+        assert set(plan["reads"]) == {active_id, selected_id}, (effect, active_id, selected_id, plan["reads"])
+        assert plan["scope"] == {"kind": "exclusive"} and plan["global_writes"] == [effect]
+    selected.select_set(False)
+    layer.update()
+    plan = writesets.derive_write_plan(
+        intents.build_internal_intent("global_state_write", effect="scene.selection"), scene=scene)
+    assert plan["reads"] == [active_id]
+    assert layer.objects.active == active and not active.select_get() and not selected.select_get()
+    return {"unselected_active": True, "empty_selection": True}
+
+
 def global_state_and_custom_plans():
     reset()
     mesh = cube_mesh("GlobalMesh")
@@ -264,6 +318,8 @@ def main():
         "shared_mesh_material_plans": shared_mesh_material_plans,
         "shared_graph_and_instance_plans": shared_graph_and_instance_plans,
         "global_state_and_custom_plans": global_state_and_custom_plans,
+        "active_is_independent_of_selection": active_is_independent_of_selection,
+        "unbounded_collisions_require_exclusive": unbounded_collisions_require_exclusive,
     }
     snapshot = {}
     for case_id, run_case in cases.items():

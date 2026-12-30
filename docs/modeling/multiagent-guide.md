@@ -2,6 +2,72 @@
 
 关联[主变更任务 7.3](../../openspec/changes/rebuild-agent-modeling-workflow/tasks.md)、[早期宿主探针](early-host-probes.md)与[原生直属 Agent 联合授权实测](native-delegation.md)。验收核验器见[multi-agent-product.mjs](../../scripts/modeling-probes/multi-agent-product.mjs)，拒绝逻辑的合成回归见[real-multiagent-product.test.ts](../../tests/integration/js/modeling/real-multiagent-product.test.ts)。
 
+## 协作时先核对什么（7.8 操作补充，待开发者审阅）
+
+main 先确认当前主会话、有效的直属 sub 和同一已附着的 Blender 实例，分别记录各自的职责、可写资源、只读依赖与最后可用存盘。任务卡指派和场景写权限分别检查。准备方案可以并行，同一 Blender 的实际写入在调用边界串行提交。不要在讨论方案时长期占用写权限。
+
+下面只查状态、授权和已提交的求值结果。`SESSION` 取本次 Blender 会话 ID，`TARGET` 是当前目标的完整资源引用，含 `id`、`kind`、`revision`、`generation`。若实例或身份不符，停在对应步骤。
+
+```js
+await tools.blender_session({ action: 'status' })
+await tools.blender_session({ action: 'grants', session_id: SESSION })
+await tools.blender_op({ action: 'plan', op: 'modeling_observe', session_id: SESSION,
+  modeling: { targets: [TARGET], view: 'evaluated' } })
+```
+
+**分清场景授权和依赖范围。** 当前[受监督传输](../../src/modeling/operators/kernel-transport.ts)对 Blender 内核写动作使用 `exclusive`，只读动作不取写租约。下表说明内核如何判断作用范围。即使某项在内核中只读，也要遵守该次调用的 Gateway 授权。不要向 `modeling` 中塞入 `scope`、角色或自报授权。
+
+| 打算做什么 | 如何划定影响范围 |
+| --- | --- |
+| 查看基体或完整栈 | `base` 用于核对原始数据，`evaluated` 用于核对实际输出。只读观察不会授予写权 |
+| 给目标做可调布尔差集 | `persistence: 'keep_live'` 且 `consume_cutter: false` 时，目标和修改器被写，切割体只作求值依赖。移动切割体需要另有写权。消费还涉及删除、授权和可恢复检查点，只有目标权限时保留切割体 |
+| 修改共享网格、材质或节点树 | 先列出共享数据与所有受影响的引用者。改共享图的连线或常量会使多个对象的观察过期。只改一个对象的修改器实例输入时复测另一件应保持原值，参见[几何节点双对象试验](gn-guide.md) |
+| 改活动对象、选择或全局渲染设置 | 这些全局写入需要 `exclusive`。影响范围不明时停写，先界定副作用并协调独占。即使有独占权限，也不得扩大约定任务或删除他人的资源 |
+
+### 用切割体判断旧证据何时过期
+
+1. main 在工作副本中保留切割体，记录目标的求值边界、几何摘要和依赖修订。需要 sub 写入时，main 核对已附着的目标 Agent、其 DSH 会话和授权期限。用 `blender_session` 的 `grant` 指定 `session_id`、`target_agent_id`、`target_dsh_session_id`、`scopes` 与 `ttl_ms`。下文 7.3 的 30 秒 `exclusive` 仅对应该次测试，不能沿用历史授权。
+2. sub 只做约定改动并交还回执。7.3 中切割体 X 从 1.5 移至 0.5，修订 1 → 2。目标自身仍为修订 2，但体积从 6 变为 2，右界从 0.5 变为 −0.5。main 必须重取 `evaluated` 观察，重新核对依赖向量，不能仅凭目标修订未变沿用旧证据。
+3. main 用 `revoke`、本次 `session_id` 和 `grant_id` 撤回授权，再查 `grants`。7.3 中，未授权的移动、撤权后的移动和删除目标都返回 `scope_required`。实际协作只需核对授权和场景，不要用删除尝试探测权限。
+4. 只有约定交付需要固化时才对副本执行。7.3 中 main 固化后目标修订变为 3，修改器移除，结果摘要与固化前一致，修订向量已不含切割体。随后 main 把切割体移回 X=1.5，目标体积仍为 2。若保留 live 关系，移回后目标会重新求值，见[另一组未固化的对照](native-delegation.md)。两组证据分别解读。
+
+### 写入失败后怎么处理
+
+先保留原回执，核对业务 `ok`、`failure.code`、`failure.scene_changed`、`failure.recovery`，并记录调用前引用和已知影响范围。工具投递成功不能证明写入成功。没有可靠回执时不要重复提交可能已经生效的动作。
+
+| `failure.recovery` | 处理方式 |
+| --- | --- |
+| `rejected_before_write` | 核对 `scene_changed=false`。按拒绝原因修正参数、授权或旧引用，重新读取当前状态再决定是否发起新调用 |
+| `compensated` | 原操作仍失败。只在检查点覆盖的资源上核对身份、修订、基础网格、修改器栈和摘要已恢复，另查其他执行者的新提交仍在。只有验收条件与相关依赖也未变时，才可继续核对原证据 |
+| `needs_recovery` | 可能已修改或状态不明。立即停写相关资源及其依赖链，暂停使用旧观察和相关验收结论，保留检查点、失败记录及最近可靠存盘。若范围不明，暂停该场景的写入并协调处理 |
+
+**向用户说明具体缺口。** 例如“本次固化未通过提交校验。目标网格已有更新，无法安全覆盖，引用该网格的两个部件暂缓验收。已停止相关写入，保留了故障前的工程副本。下一步先比对新旧网格和修改器，再决定恢复哪一版。”只报告已查明的影响、确实存在的副本和已执行的保护措施。数量、版本或改动不明时直接注明未知。
+
+**恢复时先保护其他提交。** 由原任务及相应授权主体核对检查点之后的合法变更。若已有新修订、摘要不符或备份缺失，保留现状，先在隔离副本比对。只有整场回退才能修复时，先说明会丢失哪些后续工作，协调独占并取得明确决定。不要执行全场撤销来修复单个部件。
+
+[范围补偿夹具](../../tests/integration/blender/modeling/scoped_compensation.py)验证 A 恢复时保留 B 的合法提交，也验证资源已推进时拒绝盲目覆盖。[待恢复夹具](../../tests/integration/blender/modeling/failure_taint.py)验证待恢复标记可随工程保存重开，普通观察和写入可能被 `modeling_recovery_required` 拒绝。由受信恢复流程验证补偿，或核对重建后的身份代次、当前资源的独立摘要。这里描述的是内核能力，当前 [动作声明](../../contracts/source/modeling.json)没有通用的清除恢复标记动作。缺少授权恢复路径时保持阻断，交由维护者处理。
+
+**场景与任务分别复核。** 经 `modeling_task_progress` 报 `state: 'needs_recovery'` 并写明 `note`。解除此状态需要受信来源出具与本卡最近一次失败事件匹配的恢复回执。当前[正式接线](../../src/plugin.ts)使用的[评估提供方](../../src/modeling/tasks/evaluation-provider-resolver.ts)没有实现 `verifiedRecovery`。即使场景已经恢复，main 重开卡片也不能解除账本阻断。保留失败事件、工程副本和复测结果，交由维护者处理。只有在受信流程确认状态解除后，才用最新引用查完整栈、复核共享依赖和他人提交，再按[账本操作指南](tasks-guide.md)补证并逐级核对父项。重启、重开卡片、清除人工编辑提示都不能证明工程已恢复。
+
+### 常见拒绝与脚本边界
+
+- **被占用或授权过期。** `scope_conflict` 或 `py_busy` 时等当前调用结束，再核对会话、持有者与修订。出现 `scope_required` 或 `scope_forbidden` 时检查归属、附着、授权期限及撤销记录。授权失效后排队的旧调用不得重放。重新取得授权也要重读状态、重新发起操作。
+- **人工接管。** `human_paused` 时等待人类恢复。`human_modified` 时先读回并保护人的改动，仅由被阻挡的 Agent 对已核对范围执行 `mark_read`。建模动作可能把这些拒绝统一呈现为 `scope_forbidden`，结合会话状态核实，见[权限回归用例](../../tests/integration/js/modeling/session-authority-regression.test.ts)。
+- **资源不符。** `modeling_revision_conflict` 时核对同一身份的最新引用，`modeling_resource_missing` 时查是否已被消费、替换或未保存。不要拿同名对象顶替旧引用。重新评估受影响的卡片。
+- **必须用 `blender_py` 时。** 先确认现有动作缺口、独占授权与可恢复副本。脚本可能在异常前已改场景。启用的外部变更栅栏可使相关观察失效，无法自动回滚任意脚本。无论脚本如何退出，都要核对实际变化和共享依赖。参见[内核说明](kernel-guide.md)与[外部脚本夹具](../../tests/integration/blender/modeling/external_py_fence.py)。
+
+### 只复核本地 Blender 语义
+
+按[测试说明](../../tests/README.md)指定 Blender 4.2 正式版，从仓库根目录逐条运行。预期每条退出 0，并输出对应夹具名和 Blender 版本的 `PASS`。这些夹具验证串行协调、共享范围、补偿、持久恢复与脚本影响。协调测试使用可控授权替身，双端联合结论仍以原始 7.3 证据为准。
+
+```powershell
+node scripts/modeling-bpy-fixture.mjs tests/integration/blender/modeling/coordination_serialized.py
+node scripts/modeling-bpy-fixture.mjs tests/integration/blender/modeling/shared_write_adversarial.py
+node scripts/modeling-bpy-fixture.mjs tests/integration/blender/modeling/scoped_compensation.py
+node scripts/modeling-bpy-fixture.mjs tests/integration/blender/modeling/failure_taint.py
+node scripts/modeling-bpy-fixture.mjs tests/integration/blender/modeling/external_py_fence.py
+```
+
 ## 结论与适用范围
 
 2026-12-28 用同一打包插件（由源码 `c93e3ba` 打包，tarball SHA-256 `85fd3734b03d478e827ae6e25010baeb8e668cf3fc6a1acd71482a8223c629a8`，随包扩展 ZIP SHA-256 `3a617abf491b57d0bb041a1e25613964b18c86282c124fcc79ef808e2ce6611c`）分别在 **DSH Web** 与 **DSH Desktop**（均为 `0.4.0-alpha.2`）运行正式实现，两条路径均通过真实 `main/sub Agent → Gateway → 同一真实 Blender 4.2.23`：

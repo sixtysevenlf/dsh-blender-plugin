@@ -19752,6 +19752,2860 @@
     "approved": 0,
     "vision_in_operators": 0
   },
+  "runtime_observations": {
+    "version": 1,
+    "source_commit": "82c661841efa67c792d890653ed68a475ad9fb60",
+    "probes": {
+      "mesh": {
+        "engine": "Blender 4.2.23 LTS d0cbe84903e8",
+        "probe_sha256": "d2da8c18613d276912799d62319119f7e98bbf09bceae64c2044cfdc6cb58310",
+        "rows_sha256": "3f2fafac6823ede717c809103f9059ea82f1383d46ac1944041aa0f7cc1afe38"
+      },
+      "audit": {
+        "engine": "Blender 4.2.23 LTS d0cbe84903e8",
+        "probe_sha256": "132bedc0b1cf677d9fc3c0510ca10c5512ee4555479c4cfc41b98f60159dfa65",
+        "rows_sha256": "3e6479c68a1f80f855d3d982fe81ce13536e0c545839c40d35186c5e06e963b6"
+      },
+      "shape": {
+        "engine": "Blender 4.2.23 LTS d0cbe84903e8",
+        "probe_sha256": "2d641029673b2b12360d823d8d9c8d3ea56245e1fe7d006a9909cf2cda7ba5fa",
+        "rows_sha256": "6373cd5d2b40e509676b92be7bbfde67c4bff201a0317663ddb07bee18628e99"
+      },
+      "figures": {
+        "engine": "Blender 4.2.23 LTS d0cbe84903e8",
+        "probe_sha256": "2c41f7e204ce06d27bf5145d79ecc4ec4c1a6f7e2e2f5c97959649f3d7c4d74e",
+        "rows_sha256": "24b70baf2dad9a07265785cf3f59553603e573e7a87073a3d887d733ddb4f808"
+      },
+      "assembly": {
+        "engine": "Blender 4.2.23 LTS d0cbe84903e8",
+        "probe_sha256": "faa807a8724688caad7f0632998fd231a1f0445b286eaf0626091edf9b327b97",
+        "rows_sha256": "7a2fee754a6554f3d1c0b751d54c61020da7a3e8e08ca9698a15b8bac78aea57"
+      },
+      "staging": {
+        "engine": "Blender 4.2.23 LTS d0cbe84903e8",
+        "probe_sha256": "1b5497d322a17e4113b750cc5798453b131df8574c365d7765c352148d29e84f",
+        "rows_sha256": "0432704a095b08c64639a698543dd15cbd24c1ca4ce709d7f4c878c853fcf807"
+      },
+      "plans": {
+        "engine": "Blender 4.2.23 LTS d0cbe84903e8",
+        "probe_sha256": "65e54860f42965db91564cb642d2cc1d3a3edcc9bcd62f8f456376f889310920",
+        "rows_sha256": "5f8de065c028c81678828a5584deaa92fe5de9e9fa6f45ff78b8d92804788250"
+      },
+      "contract": {
+        "engine": "Blender 4.2.23 LTS d0cbe84903e8",
+        "probe_sha256": "1efbbbf0351c7554100885666f2a00d28b61c300f9b2f7ea360ebbfea093b808",
+        "rows_sha256": "19cc49addb5c29317b9f4d8e5e824fef0d3cf17bc50edc3d96aabc99557f2558"
+      },
+      "geo": {
+        "engine": "Blender 4.2.23 LTS d0cbe84903e8",
+        "probe_sha256": "6e8f4581d7b49e9776ae6cf44de8e37fb26d2b97fdfd51331108b26f96dc8fad",
+        "rows_sha256": "21f2d4589d6148ad95da4ec68f6f2a052fc933dfe3b28faeeee9339eedef7786"
+      },
+      "host": {
+        "engine": "Node v24.22.3，@deepseek-ai/dsh-tools 0.0.1-rc.1，Host 3.1.0-alpha.3，Blender 4.2.23 LTS (d0cbe84903e8) 离线后台",
+        "probe_sha256": "a03841d2e3b2c68d65fc149330bfb7c7c9dbbf82026d416601b0de71eb3d6499",
+        "rows_sha256": "7dfa668af2dfe95762809d46c5e0c0954212c864bedef4ff119901ecd3cb3a68"
+      },
+      "routes": {
+        "engine": "Node v24.22.3，@deepseek-ai/dsh-tools 0.0.1-rc.1，Host 3.1.0-alpha.3，Blender 4.2.23 LTS d0cbe84903e8 离线工厂，内存传输",
+        "probe_sha256": "8f893bb37ea704cb155da5d8783f1f6c764dd26a404f9eb4988de31b8c40692c",
+        "rows_sha256": "49116fbbfe890a3280d81e9f67c52f461c0854728b59134ccb08d7391b63ac5d"
+      },
+      "generator": {
+        "engine": "Blender 4.2.23 LTS d0cbe84903e8",
+        "probe_sha256": "bb102d31e5beb45a2e7784bf89c389ef04609216e3282560530a2f642ad810dd",
+        "rows_sha256": "d42393b509d99da6a9da893755a6509e382fad88b43d17c329d3881b49ddf8dd"
+      }
+    },
+    "entries": [
+      {
+        "id": "plan.sculpt_scan",
+        "route": "kit.api(\"geometry.sculpt\")(\"scan\", args) → blender/python/dsh_blender_runtime/geometry/sculpt.py:377",
+        "sample": "扫描边长 2 的无修改器立方体",
+        "observed": "返回 8 点、12 个三角形，建议体素尺寸 0.009283",
+        "effect": "网格、属性、修改器和选择未变",
+        "outcome": "success",
+        "limit": "",
+        "group": "mesh",
+        "target_names": [
+          "modeling_observe"
+        ],
+        "relationship": "partial_or_composed"
+      },
+      {
+        "id": "plan.sculpt_setup",
+        "route": "kit.api(\"geometry.sculpt\")(\"setup\", args) → blender/python/dsh_blender_runtime/geometry/sculpt.py:418",
+        "sample": "在立方体上设置一级多级细分",
+        "observed": "返回修改器 Multires，雕刻级别 1",
+        "effect": "保留一个多级细分修改器，基础网格未变",
+        "outcome": "success",
+        "limit": "",
+        "group": "mesh",
+        "target_names": [
+          "modeling_sculpt_remesh",
+          "modeling_sculpt_multires",
+          "modeling_effect_add"
+        ],
+        "relationship": "public_replacement_candidate"
+      },
+      {
+        "id": "plan.sculpt_apply",
+        "route": "kit.api(\"geometry.sculpt\")(\"apply\", args) → blender/python/dsh_blender_runtime/geometry/sculpt.py:484",
+        "sample": "带遮罩的立方体角点沿 X 镜像，画笔半径 0.5、强度 0.8",
+        "observed": "2 条路径命中 2 点，最大分量位移 0.05773503",
+        "effect": "仅未遮罩的镜像点移动 0.1，拓扑与遮罩未变",
+        "outcome": "success",
+        "limit": "",
+        "group": "mesh",
+        "target_names": [
+          "modeling_sculpt_displace"
+        ],
+        "relationship": "public_replacement_candidate"
+      },
+      {
+        "id": "plan.sculpt_filter",
+        "route": "kit.api(\"geometry.sculpt\")(\"filter\", args) → blender/python/dsh_blender_runtime/geometry/sculpt.py:504",
+        "sample": "后台先建立原生撤销点，再对 42 点球体做一次强度 0.5 的平滑滤镜",
+        "observed": "平滑完成，42/42 个顶点坐标改变",
+        "effect": "42 个顶点移动，当前活动对象为 Filter，选中 1 个对象，已回到对象模式",
+        "outcome": "success",
+        "limit": "仅验证预建撤销点的后台场景。m02 未预建时在原生滤镜撤销栈发生访问冲突，未验证用户图形界面",
+        "group": "mesh",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.sculpt_mask",
+        "route": "kit.api(\"geometry.sculpt\")(\"mask\", args) → blender/python/dsh_blender_runtime/geometry/sculpt.py:560",
+        "sample": "以立方体正角点为球心，遮罩半径 0.5",
+        "observed": "覆盖率 0.125，权重为 1 的顶点 1 个",
+        "effect": "新增点域浮点属性 .sculpt_mask，几何未变",
+        "outcome": "success",
+        "limit": "",
+        "group": "mesh",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.sculpt_remesh",
+        "route": "kit.api(\"geometry.sculpt\")(\"remesh\", args) → blender/python/dsh_blender_runtime/geometry/sculpt.py:642",
+        "sample": "边长 2 的立方体按 0.2 体素重构",
+        "observed": "顶点 8→728，三角形 12→1452",
+        "effect": "活动对象切至目标，基础拓扑被替换，未留修改器",
+        "outcome": "success",
+        "limit": "",
+        "group": "mesh",
+        "target_names": [
+          "modeling_sculpt_remesh"
+        ],
+        "relationship": "public_replacement_candidate"
+      },
+      {
+        "id": "plan.sculpt_selftest",
+        "route": "kit.api(\"geometry.sculpt\")(\"selftest\", args) → blender/python/dsh_blender_runtime/geometry/sculpt.py:674",
+        "sample": "无参运行临时球体自检",
+        "observed": "笔触影响 65 点，重构后 3120 点，遮罩覆盖率 0.0679",
+        "effect": "临时对象和网格均已删除，场景恢复为空",
+        "outcome": "success",
+        "limit": "",
+        "group": "mesh",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.sculpt_help",
+        "route": "kit.api(\"geometry.sculpt\")(\"help\", args) → blender/python/dsh_blender_runtime/geometry/sculpt.py:716",
+        "sample": "在空场景无参查询帮助",
+        "observed": "返回 8 项说明，滤镜注明需三维视口",
+        "effect": "对象和网格仍为空，选择与模式未变",
+        "outcome": "success",
+        "limit": "",
+        "group": "mesh",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.fix_repair",
+        "route": "kit.api(\"geometry.mesh_fix\")(\"repair\", args) → blender/python/dsh_blender_runtime/geometry/mesh_fix.py:114",
+        "sample": "立方体附加一个孤立点，仅执行删除松散元素",
+        "observed": "孤立点 1→0，真非流形边 0",
+        "effect": "基础网格删去孤立点，保留立方体的 12 条边和 6 个面",
+        "outcome": "success",
+        "limit": "",
+        "group": "mesh",
+        "target_names": [
+          "modeling_mesh_repair"
+        ],
+        "relationship": "public_replacement_candidate"
+      },
+      {
+        "id": "plan.fix_decimate",
+        "route": "kit.api(\"geometry.mesh_fix\")(\"decimate\", args) → blender/python/dsh_blender_runtime/geometry/mesh_fix.py:190",
+        "sample": "将 80 个三角形的球体折叠减至 40 个",
+        "observed": "比例 0.5，应用后 22 点、40 个三角形",
+        "effect": "活动对象切至球体，基础网格减面，修改器已应用",
+        "outcome": "success",
+        "limit": "",
+        "group": "mesh",
+        "target_names": [
+          "modeling_mesh_decimate"
+        ],
+        "relationship": "public_replacement_candidate"
+      },
+      {
+        "id": "plan.fix_selftest",
+        "route": "kit.api(\"geometry.mesh_fix\")(\"selftest\", args) → blender/python/dsh_blender_runtime/geometry/mesh_fix.py:219",
+        "sample": "无参运行共线面与孤立点自检",
+        "observed": "退化面 1→0，孤立点 1→0",
+        "effect": "临时对象和网格均已删除，场景恢复为空",
+        "outcome": "success",
+        "limit": "",
+        "group": "mesh",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.fix_help",
+        "route": "kit.api(\"geometry.mesh_fix\")(\"help\", args) → blender/python/dsh_blender_runtime/geometry/mesh_fix.py:251",
+        "sample": "在空场景无参查询帮助",
+        "observed": "返回 4 项说明，减面可指定目标三角数",
+        "effect": "对象和网格仍为空，选择与模式未变",
+        "outcome": "success",
+        "limit": "",
+        "group": "mesh",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.uv_stats",
+        "route": "kit.api(\"geometry.uv_tools\")(\"stats\", args) → blender/python/dsh_blender_runtime/geometry/uv_tools.py:193",
+        "sample": "查询智能投影后的立方体",
+        "observed": "6 面、24 个面角，越界 0，退化面 0",
+        "effect": "网格、UV 坐标和选择状态未变",
+        "outcome": "success",
+        "limit": "",
+        "group": "mesh",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.uv_smart_project",
+        "route": "kit.api(\"geometry.uv_tools\")(\"smart_project\", args) → blender/python/dsh_blender_runtime/geometry/uv_tools.py:200",
+        "sample": "无 UV 立方体按 66 度智能投影，岛间距 0.01",
+        "observed": "生成 UVMap，24 个面角，退化面 0",
+        "effect": "写入新 UV 层，几何未变，活动对象、模式与选择已恢复",
+        "outcome": "success",
+        "limit": "",
+        "group": "mesh",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.uv_unwrap",
+        "route": "kit.api(\"geometry.uv_tools\")(\"unwrap\", args) → blender/python/dsh_blender_runtime/geometry/uv_tools.py:223",
+        "sample": "对无 UV 的 2×1 四边形按角度展开",
+        "observed": "方法 ANGLE_BASED，得到 4 个面角，退化面 0",
+        "effect": "写入四个不同的 UV 坐标，原几何和对象选择未变",
+        "outcome": "success",
+        "limit": "",
+        "group": "mesh",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.uv_project",
+        "route": "kit.api(\"geometry.uv_tools\")(\"project\", args) → blender/python/dsh_blender_runtime/geometry/uv_tools.py:262",
+        "sample": "对已有 UV 的立方体做边长 2 的立方投影并缩放至边界",
+        "observed": "CUBE 投影得到 24 个面角、4 个不同坐标",
+        "effect": "原 UV 被覆盖，六面投影重叠，几何与选择未变",
+        "outcome": "success",
+        "limit": "",
+        "group": "mesh",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.uv_pack",
+        "route": "kit.api(\"geometry.uv_tools\")(\"pack\", args) → blender/python/dsh_blender_runtime/geometry/uv_tools.py:290",
+        "sample": "将缩小且重叠的立方体 UV 岛按 0.01 间距重排，关闭旋转",
+        "observed": "不同坐标 4→8，越界面角 0",
+        "effect": "原 UV 布局被覆盖，几何、选择与模式未变",
+        "outcome": "success",
+        "limit": "",
+        "group": "mesh",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.uv_selftest",
+        "route": "kit.api(\"geometry.uv_tools\")(\"selftest\", args) → blender/python/dsh_blender_runtime/geometry/uv_tools.py:321",
+        "sample": "无参运行无 UV 立方体自检",
+        "observed": "投影生成 UVMap，退化面 0，重排成功",
+        "effect": "临时对象和网格均已删除，场景恢复为空",
+        "outcome": "success",
+        "limit": "",
+        "group": "mesh",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.uv_help",
+        "route": "kit.api(\"geometry.uv_tools\")(\"help\", args) → blender/python/dsh_blender_runtime/geometry/uv_tools.py:352",
+        "sample": "在空场景无参查询帮助",
+        "observed": "返回 7 项说明，列出按角度展开方法",
+        "effect": "对象和网格仍为空，选择与模式未变",
+        "outcome": "success",
+        "limit": "",
+        "group": "mesh",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.print_walls",
+        "route": "kit.api(\"export.printcheck\")(\"walls\", args) → blender/python/dsh_blender_runtime/export/printcheck.py:113",
+        "sample": "细分平板 8×8×4 毫米，壁厚阈值 3 毫米",
+        "observed": "96 个样本，最小厚度 4.0 毫米，薄壁样本 0",
+        "effect": "网格、修改器和选择未变",
+        "outcome": "success",
+        "limit": "",
+        "group": "mesh",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.print_overhang",
+        "route": "kit.api(\"export.printcheck\")(\"overhang\", args) → blender/python/dsh_blender_runtime/export/printcheck.py:409",
+        "sample": "平板沿 Z 轴贴床，悬垂阈值 45 度，排除贴床面",
+        "observed": "贴床 64.0 平方毫米，净悬垂 0.0 平方毫米",
+        "effect": "基础几何、属性和选择未变",
+        "outcome": "success",
+        "limit": "",
+        "group": "mesh",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.print_report",
+        "route": "kit.api(\"export.printcheck\")(\"report\", args) → blender/python/dsh_blender_runtime/export/printcheck.py:443",
+        "sample": "汇总同一平板的 3 毫米壁厚和 45 度悬垂检查",
+        "observed": "两项均合格，最小厚度 4.0 毫米，净悬垂 0.0 平方毫米，警告 0 条",
+        "effect": "汇总与两次单项测量一致，几何和选择未变",
+        "outcome": "success",
+        "limit": "",
+        "group": "mesh",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.print_selftest",
+        "route": "kit.api(\"export.printcheck\")(\"selftest\", args) → blender/python/dsh_blender_runtime/export/printcheck.py:712",
+        "sample": "无参运行平底、悬臂和蘑菇帽等内置样本",
+        "observed": "失败 0 项，蘑菇帽净悬垂 40000.0024 平方毫米，触发平台回退",
+        "effect": "临时对象和网格均已删除，场景恢复为空",
+        "outcome": "success",
+        "limit": "",
+        "group": "mesh",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.print_help",
+        "route": "kit.api(\"export.printcheck\")(\"help\", args) → blender/python/dsh_blender_runtime/export/printcheck.py:746",
+        "sample": "在空场景无参查询帮助",
+        "observed": "返回 5 项说明，悬垂可排除贴床面",
+        "effect": "对象和网格仍为空，选择与模式未变",
+        "outcome": "success",
+        "limit": "",
+        "group": "mesh",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.sweep_analyze",
+        "route": "kit.api('geometry.sweep')('analyze', args)",
+        "sample": "三点直角折线沿两轴分别放大3倍和4倍，矩形宽0.2。",
+        "observed": "路径长7.0，最小弯曲半径2.5，要求半径0.1。",
+        "effect": "对象、世界矩阵及网格数据未变。",
+        "outcome": "success",
+        "limit": "",
+        "group": "audit",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.sweep_build",
+        "route": "kit.api('geometry.sweep')('build', args)",
+        "sample": "沿同一世界空间折线扫掠矩形，封端并平滑。",
+        "observed": "生成14个顶点、16个面，末端中心为(7.0, 4.0, 0.0)。",
+        "effect": "新增并链接WF36_Rail及其网格，原路径保留。",
+        "outcome": "success",
+        "limit": "",
+        "group": "audit",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.sweep_selftest",
+        "route": "kit.api('geometry.sweep')('selftest', args)",
+        "sample": "内置直管、弯头及急弯样本。",
+        "observed": "直管38个顶点、48个面，弯头半径0.743303，急弯未通过。",
+        "effect": "临时扫掠对象和网格均已清理，原有几何未变。",
+        "outcome": "success",
+        "limit": "",
+        "group": "audit",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.sweep_help",
+        "route": "kit.api('geometry.sweep')('help', args)",
+        "sample": "无参数查询扫掠帮助。",
+        "observed": "版本1，列出4项操作和3类截面示例。",
+        "effect": "对象、世界矩阵及网格数据未变。",
+        "outcome": "success",
+        "limit": "",
+        "group": "audit",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.audit_mesh",
+        "route": "kit.api('workflow.audit')('mesh', args)",
+        "sample": "同时检查平移过的闭合方块与开放四边形。",
+        "observed": "方块pass，世界横轴下界0.75；开放面有4条边界边，总判定fail。",
+        "effect": "对象、世界矩阵及网格数据未变。",
+        "outcome": "success",
+        "limit": "",
+        "group": "audit",
+        "target_names": [
+          "modeling_evaluate",
+          "modeling_observe"
+        ],
+        "relationship": "partial_or_composed"
+      },
+      {
+        "id": "plan.audit_scene",
+        "route": "kit.api('workflow.audit')('scene', args)",
+        "sample": "四个闭合方块，默认初筛取一行，再开启自交检查。",
+        "observed": "共4件、48个三角面，初筛degraded，完整检查pass。",
+        "effect": "对象、世界矩阵及网格数据未变。",
+        "outcome": "success",
+        "limit": "",
+        "group": "audit",
+        "target_names": [
+          "modeling_evaluate",
+          "modeling_observe"
+        ],
+        "relationship": "partial_or_composed"
+      },
+      {
+        "id": "plan.audit_duplicates",
+        "route": "kit.api('workflow.audit')('duplicates', args)",
+        "sample": "同名网格自动编号，三件边长为1，一件为0.5。",
+        "observed": "检出1组，4个变体、2种网格签名。",
+        "effect": "对象、世界矩阵及网格数据未变。",
+        "outcome": "success",
+        "limit": "",
+        "group": "audit",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.audit_connectivity",
+        "route": "kit.api('workflow.audit')('connectivity', args)",
+        "sample": "三个单位方块，左右间隙分别为0.2和250毫米。",
+        "observed": "3个分量，容忍2个，浮块WF36_B间隙250.0毫米。",
+        "effect": "对象、世界矩阵及网格数据未变。",
+        "outcome": "success",
+        "limit": "仅测工厂场景内对象，未加载外部文件。",
+        "group": "audit",
+        "target_names": [
+          "modeling_evaluate"
+        ],
+        "relationship": "partial_or_composed"
+      },
+      {
+        "id": "plan.audit_gate",
+        "route": "kit.api('workflow.audit')('gate', args)",
+        "sample": "分别检查单块、分离双块、限一个三角面及缩窄包络。",
+        "observed": "依次为pass、fail、degraded、fail，越界1件。",
+        "effect": "对象、世界矩阵及网格数据未变。",
+        "outcome": "success",
+        "limit": "仅测工厂场景内对象，未加载外部文件。",
+        "group": "audit",
+        "target_names": [
+          "modeling_evaluate"
+        ],
+        "relationship": "partial_or_composed"
+      },
+      {
+        "id": "plan.audit_drift",
+        "route": "kit.api('workflow.audit')('drift', args)",
+        "sample": "同形方块沿横轴平移1.25个单位，固定种子36，各采样1024点。",
+        "observed": "归一化距离0.0，同坐标系距离0.73815，中心移动1250.0毫米。",
+        "effect": "对象、世界矩阵及网格数据未变。",
+        "outcome": "success",
+        "limit": "仅测工厂场景内对象，未加载外部文件。",
+        "group": "audit",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.audit_measure",
+        "route": "kit.api('workflow.audit')('measure', args)",
+        "sample": "取两个分离的单位方块及各自最近邻。",
+        "observed": "中心距1250.0毫米，横轴间隙250.0毫米，最近邻为WF36_B。",
+        "effect": "对象、世界矩阵及网格数据未变。",
+        "outcome": "success",
+        "limit": "仅测工厂场景内对象，未加载外部文件。",
+        "group": "audit",
+        "target_names": [
+          "modeling_observe"
+        ],
+        "relationship": "partial_or_composed"
+      },
+      {
+        "id": "plan.audit_snap_floaters",
+        "route": "kit.api('workflow.audit')('snap_floaters', args)",
+        "sample": "两件微隙相邻，一件离开250毫米，先默认规划再显式执行。",
+        "observed": "默认移动0件，执行移动1件，实测横移-250.0500毫米，余隙0.0毫米。",
+        "effect": "仅WF36_B的世界矩阵改变，网格未变。",
+        "outcome": "success",
+        "limit": "",
+        "group": "audit",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.audit_overlap",
+        "route": "kit.api('workflow.audit')('overlap', args)",
+        "sample": "大小方块局部穿插，明细限一对，另用分离方块对照。",
+        "observed": "相交10对，列出1对，交盒尺寸[375.0, 500.0, 500.0]毫米，分离组0对。",
+        "effect": "对象、世界矩阵及网格数据未变。",
+        "outcome": "success",
+        "limit": "仅测工厂场景内对象，未加载外部文件。",
+        "group": "audit",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.audit_interference",
+        "route": "kit.api('workflow.audit')('interference', args)",
+        "sample": "穿插方块取8192点、三向射线、种子36，另测分离与开放面。",
+        "observed": "交积估计93139648.4375立方毫米，穿插、分离、开放面依次为supported、refuted、unresolved。",
+        "effect": "对象、世界矩阵及网格数据未变。",
+        "outcome": "success",
+        "limit": "仅测场景对象。体积为抽样估计。",
+        "group": "audit",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.audit_purge_orphans",
+        "route": "kit.api('workflow.audit')('purge_orphans', args)",
+        "sample": "保留场景在用网格，另复制一个零用户方块网格并连同自检残留清理。",
+        "observed": "共移除6个数据块，其中网格6个，剩余网格7个。",
+        "effect": "全局清理删除零用户数据，在用网格及场景对象保留。",
+        "outcome": "success",
+        "limit": "",
+        "group": "audit",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.audit_selftest",
+        "route": "kit.api('workflow.audit')('selftest', args)",
+        "sample": "内置开放网格、闭合方块和缺失对象。",
+        "observed": "检出8条边界边、20个三角面，缺失对象被拒。",
+        "effect": "临时对象和网格均已清理，原有几何未变。",
+        "outcome": "success",
+        "limit": "",
+        "group": "audit",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.audit_gate_selftest",
+        "route": "kit.api('workflow.audit')('gate_selftest', args)",
+        "sample": "内置五个方块，覆盖微隙、浮块、旋转和形变。",
+        "observed": "可见浮块2个，容忍2个，门判定fail，自检失败项0个。",
+        "effect": "临时对象已移除，遗留5个零用户网格。",
+        "outcome": "success",
+        "limit": "",
+        "group": "audit",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.audit_help",
+        "route": "kit.api('workflow.audit')('help', args)",
+        "sample": "无参数查询网格审计帮助。",
+        "observed": "版本3，列出13项操作，吸附默认仅规划。",
+        "effect": "对象、世界矩阵及网格数据未变。",
+        "outcome": "success",
+        "limit": "",
+        "group": "audit",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.pipe_run",
+        "route": "kit.api('workflow.pipeline')('run', args)",
+        "sample": "预演和执行跨步引用，再取缺失工件并切换失败策略。",
+        "observed": "预演不产工件，实跑复制出 pipeline.py。默认在第 3 步停止，关闭即停后执行末步。",
+        "effect": "保留成功与失败回执，场景未变化。",
+        "outcome": "success",
+        "limit": "仅测普通内核中的工件步骤，未覆盖受保护配方或任意写操作。",
+        "group": "plans",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.pipe_put",
+        "route": "kit.api('workflow.pipeline')('put', args)",
+        "sample": "同名 spec 先存整数，再存尺寸与新备注。",
+        "observed": "类型从 int 变为 dict，总数仍为 1。",
+        "effect": "覆盖内核中的值和备注，写入时间戳。",
+        "outcome": "success",
+        "limit": "",
+        "group": "plans",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.pipe_get",
+        "route": "kit.api('workflow.pipeline')('get', args)",
+        "sample": "读取 part.dims 的索引 1 和越界索引 9。",
+        "observed": "索引 1 返回 5，越界回执点明失败路径。",
+        "effect": "两次读取均未改动工件记录。",
+        "outcome": "success",
+        "limit": "",
+        "group": "plans",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.pipe_list",
+        "route": "kit.api('workflow.pipeline')('list')",
+        "sample": "按逆字母顺序存入两个带备注的工件后列举。",
+        "observed": "按名返回 2 项，首项为 alpha，含摘要和备注。",
+        "effect": "保留原值，列表未展开完整工件。",
+        "outcome": "success",
+        "limit": "",
+        "group": "plans",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.pipe_clear",
+        "route": "kit.api('workflow.pipeline')('clear', args)",
+        "sample": "先删 spec，再不指定名称清空。",
+        "observed": "第一次剩 1 项 alpha，第二次剩 0 项。",
+        "effect": "按名移除后再清空内核工件表。",
+        "outcome": "success",
+        "limit": "",
+        "group": "plans",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.pipe_selftest",
+        "route": "kit.api('workflow.pipeline')('selftest')",
+        "sample": "带已有工件运行流水线自检。",
+        "observed": "9 项证据均为真，含嵌套引用、间隙检查链和失败即停。",
+        "effect": "原工件与测试工件均清空，场景对象、网格和单位复原。",
+        "outcome": "success",
+        "limit": "",
+        "group": "plans",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.pipe_help",
+        "route": "kit.api('workflow.pipeline')('help')",
+        "sample": "空表查询流水线帮助。",
+        "observed": "列出 7 项操作和 4 个步骤字段，含点路径引用。",
+        "effect": "工件表保持为空。",
+        "outcome": "success",
+        "limit": "",
+        "group": "plans",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.shape_draft",
+        "route": "kit.api(\"geometry.shapegen\")(\"draft\", args)",
+        "sample": "请求家具类草稿。",
+        "observed": "返回可修订的 4 张表、3 条规则和 9 项禁用动作。",
+        "effect": "返回家具关注项，未增加几何。",
+        "outcome": "success",
+        "limit": "",
+        "group": "shape",
+        "target_names": [
+          "modeling_shape_draft"
+        ],
+        "relationship": "public_replacement_candidate"
+      },
+      {
+        "id": "plan.shape_draft_check",
+        "route": "kit.api(\"geometry.shapegen\")(\"draft_check\", args)",
+        "sample": "对比单件桌面草稿和加了 450mm 的草稿。",
+        "observed": "一件主体通过，绝对尺寸触发 1 条 R1 错误。",
+        "effect": "只校验填表内容，几何未变。",
+        "outcome": "success",
+        "limit": "",
+        "group": "shape",
+        "target_names": [
+          "modeling_shape_draft_check"
+        ],
+        "relationship": "public_replacement_candidate"
+      },
+      {
+        "id": "plan.shape_plan",
+        "route": "kit.api(\"geometry.shapegen\")(\"plan\", args)",
+        "sample": "请求旋转体类别的还原方案。",
+        "observed": "返回 9 步和 2 项验收建议，选路指向 shape_revolve。",
+        "effect": "只返回方案，未创建旋转体。",
+        "outcome": "success",
+        "limit": "",
+        "group": "shape",
+        "target_names": [
+          "modeling_shape_plan"
+        ],
+        "relationship": "public_replacement_candidate"
+      },
+      {
+        "id": "plan.shape_sections",
+        "route": "kit.api(\"geometry.shapegen\")(\"sections\", args)",
+        "sample": "两张矩形遮罩，指定长度 40 毫米和 6 站。",
+        "observed": "分派 sections 返回 ok=false，短地址 vehicle 触发 AttributeError。",
+        "effect": "对象、顶点、面及盒体修改器栈未变。",
+        "outcome": "rejected",
+        "limit": "委托在地址解析时中断，未验证目标操作的成功语义。",
+        "group": "shape",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.shape_loft",
+        "route": "kit.api(\"geometry.shapegen\")(\"loft\", args)",
+        "sample": "6 站放样，截面 8 点。",
+        "observed": "分派 loft 返回 ok=false，短地址 vehicle 触发 AttributeError。",
+        "effect": "对象、顶点、面及盒体修改器栈未变。",
+        "outcome": "rejected",
+        "limit": "委托在地址解析时中断，未验证目标操作的成功语义。",
+        "group": "shape",
+        "target_names": [
+          "modeling_loft_create"
+        ],
+        "relationship": "partial_or_composed"
+      },
+      {
+        "id": "plan.shape_fit",
+        "route": "kit.api(\"geometry.shapegen\")(\"fit\", args)",
+        "sample": "6 站拟合，4 和 6 个控制点。",
+        "observed": "分派 fit 返回 ok=false，短地址 vehicle 触发 AttributeError。",
+        "effect": "对象、顶点、面及盒体修改器栈未变。",
+        "outcome": "rejected",
+        "limit": "委托在地址解析时中断，未验证目标操作的成功语义。",
+        "group": "shape",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.shape_search",
+        "route": "registerOp → blender_op.execute(plan, shape_search) → createPlanDispatch.planCall → kernel.runner.sync",
+        "sample": "单位立方体沿 X 缩放 1、2、3，目标尺寸 2×1×1，关闭自动恢复。",
+        "observed": "同步搜索 3 次，包围盒误差依次为 1、0、1，最优 sx=2。",
+        "effect": "实测宽度从 1 到末次 3，单独回放内存导出脚本后为 2，未保存场景。",
+        "outcome": "success",
+        "limit": "使用模拟会话和内存传输，实跑后台同步内环，未测界面异步轮询或自动恢复。",
+        "group": "host",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.shape_regions",
+        "route": "kit.api(\"geometry.shapegen\")(\"regions\", args)",
+        "sample": "6 站分两个区间，各 3 站。",
+        "observed": "分派 regions 返回 ok=false，短地址 vehicle 触发 AttributeError。",
+        "effect": "对象、顶点、面及盒体修改器栈未变。",
+        "outcome": "rejected",
+        "limit": "委托在地址解析时中断，未验证目标操作的成功语义。",
+        "group": "shape",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.shape_panels",
+        "route": "kit.api(\"geometry.shapegen\")(\"panels\", args)",
+        "sample": "在自制盒体中央切 2 毫米缝。",
+        "observed": "分派 panels 返回 ok=false，短地址 vehicle 触发 AttributeError。",
+        "effect": "对象、顶点、面及盒体修改器栈未变。",
+        "outcome": "rejected",
+        "limit": "委托在地址解析时中断，未验证目标操作的成功语义。",
+        "group": "shape",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.shape_revolve",
+        "route": "kit.api(\"geometry.shapegen\")(\"revolve\", args)",
+        "sample": "指定 X 轴、8 段、两件，预置同名盒体。",
+        "observed": "每件 18 顶点、24 面，长轴均为 Z，高 30 毫米，第二件沿 X 移 0.05 场景单位。",
+        "effect": "替换同名盒体并删除独占旧网格，新增另一件。",
+        "outcome": "success",
+        "limit": "本例指定 X 轴仍绕 Z 生成。",
+        "group": "shape",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.shape_selftest",
+        "route": "kit.api(\"geometry.shapegen\")(\"selftest\", args)",
+        "sample": "先放入名为 __dsh_rv 的自制盒体，再自检。",
+        "observed": "10 类协议无缺项，旋转件高 100 毫米，草稿毫米负例被拒。",
+        "effect": "原同名盒体和独占网格均消失，自检旋转件也已清理。",
+        "outcome": "success",
+        "limit": "",
+        "group": "shape",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.shape_help",
+        "route": "kit.api(\"geometry.shapegen\")(\"help\", args)",
+        "sample": "无参查询形状说明。",
+        "observed": "版本 2，列出 11 个动作和 10 类截面路径。",
+        "effect": "对象和网格未变，列出的动作不保证可执行。",
+        "outcome": "success",
+        "limit": "",
+        "group": "shape",
+        "target_names": [
+          "modeling_shape_help"
+        ],
+        "relationship": "public_replacement_candidate"
+      },
+      {
+        "id": "plan.vehicle_spec",
+        "route": "kit.api(\"assembly.vehicle\")(\"spec\", args)",
+        "sample": "长 4400 毫米、沉降为零，另测长 3000 毫米。",
+        "observed": "车型归一为 sports，补入轴距 2600 毫米，短车长被拒绝。",
+        "effect": "对象、网格、选择和场景单位未变。",
+        "outcome": "success",
+        "limit": "",
+        "group": "figures",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.vehicle_package",
+        "route": "kit.api(\"assembly.vehicle\")(\"package\", args)",
+        "sample": "比较轮半径 340 和 150 毫米的两组规格。",
+        "observed": "基准 7 项通过，小轮有 2 项失败，含轮径车高比。",
+        "effect": "对象、网格、选择和场景单位未变。",
+        "outcome": "success",
+        "limit": "前悬 560 毫米超过所列上限 374 毫米仍通过。",
+        "group": "figures",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.vehicle_sections",
+        "route": "kit.api(\"assembly.vehicle\")(\"sections\", args)",
+        "sample": "合成矩形侧视输入，已知长 4200 毫米，取七站。",
+        "observed": "解析短地址 img 返回 AttributeError，未返回站表。",
+        "effect": "对象、网格、选择和场景单位未变。",
+        "outcome": "rejected",
+        "limit": "未到轮廓扫描，无法验证标定和站表提取。",
+        "group": "figures",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.vehicle_loft",
+        "route": "kit.api(\"assembly.vehicle\")(\"loft\", args)",
+        "sample": "七站同名放样，在 1750 毫米处加倒角并细分一级。",
+        "observed": "实际用 8 站，命中 12 条倒角边，得到 458 个顶点。",
+        "effect": "同名方块和旧网格被替换，修改器栈为空。",
+        "outcome": "success",
+        "limit": "",
+        "group": "figures",
+        "target_names": [
+          "modeling_loft_create",
+          "modeling_effect_add",
+          "modeling_bevel_add"
+        ],
+        "relationship": "partial_or_composed"
+      },
+      {
+        "id": "plan.vehicle_panels",
+        "route": "kit.api(\"assembly.vehicle\")(\"panels\", args)",
+        "sample": "带原有倒角的 300 毫米方块，沿中面切 4 毫米缝。",
+        "observed": "分离 2 件，按世界顶点量得缝宽 4.000 毫米。",
+        "effect": "原倒角与布尔均已固化，未留切具对象或网格。",
+        "outcome": "success",
+        "limit": "",
+        "group": "figures",
+        "target_names": [
+          "modeling_boolean_add",
+          "modeling_boolean_cut",
+          "modeling_hole_cut",
+          "modeling_slots_cut"
+        ],
+        "relationship": "partial_or_composed"
+      },
+      {
+        "id": "plan.vehicle_regions",
+        "route": "kit.api(\"assembly.vehicle\")(\"regions\", args)",
+        "sample": "两区各三站，另测首区含零起点及矩形侧视输入。",
+        "observed": "正常建 2 件，零起点首区报 该区间内有效站位不足 3 个（2）。",
+        "effect": "正常分区替换同名件，零起点整体失败仍留下后区网格。",
+        "outcome": "success",
+        "limit": "零站漏计，无整体回滚。侧视输入解析 img 返回 AttributeError。",
+        "group": "figures",
+        "target_names": [
+          "modeling_loft_create"
+        ],
+        "relationship": "partial_or_composed"
+      },
+      {
+        "id": "plan.vehicle_fit",
+        "route": "kit.api(\"assembly.vehicle\")(\"fit\", args)",
+        "sample": "七站折顶方块，种子 7，迭代上限 36，另给侧视矩形。",
+        "observed": "站表拟合交并比从 0.8143 到 0.8143，未达目标 0.95。",
+        "effect": "对象、网格、选择和场景单位未变。",
+        "outcome": "success",
+        "limit": "侧视输入解析 img 返回 AttributeError，只验证显式站表。",
+        "group": "figures",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.vehicle_base",
+        "route": "kit.api(\"assembly.vehicle\")(\"base\", args)",
+        "sample": "平顶方块规格，均匀十站，每截面十二点，开启轮和标记。",
+        "observed": "加密后 28 站，长 4400.0 毫米，4 轮、5 个标记。",
+        "effect": "替换同名壳、前轮和旧标记，壳体无残余修改器或切具。",
+        "outcome": "success",
+        "limit": "",
+        "group": "figures",
+        "target_names": [
+          "modeling_boolean_add",
+          "modeling_box_create",
+          "modeling_effect_add"
+        ],
+        "relationship": "partial_or_composed"
+      },
+      {
+        "id": "plan.vehicle_selftest",
+        "route": "kit.api(\"assembly.vehicle\")(\"selftest\", args)",
+        "sample": "内置比例正反例、测试壳及同前缀哨兵。",
+        "observed": "自检通过，壳长 4300.0 毫米，4 轮，小轮触发比例失败。",
+        "effect": "测试对象、标记集合和预放的同前缀哨兵均被清除。",
+        "outcome": "success",
+        "limit": "只测首轮，间隙 10.5066 毫米。",
+        "group": "figures",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.vehicle_help",
+        "route": "kit.api(\"assembly.vehicle\")(\"help\", args)",
+        "sample": "空参数查询模块说明。",
+        "observed": "共 10 个入口，列出 6 类比例范围，默认轮半径 340 毫米。",
+        "effect": "对象、网格、选择和场景单位未变。",
+        "outcome": "success",
+        "limit": "",
+        "group": "figures",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.clear_check",
+        "route": "kit.api(\"assembly.clearance\")(\"check\", args)",
+        "sample": "两对盒，间隙门槛从 5 改为 9 毫米，互插从允许改为禁止。",
+        "observed": "最小间隙 8 毫米，初测两对通过，收紧后 2 对失败。",
+        "effect": "对象、网格、选择和场景单位未变。",
+        "outcome": "success",
+        "limit": "",
+        "group": "figures",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.clear_selftest",
+        "route": "kit.api(\"assembly.clearance\")(\"selftest\", args)",
+        "sample": "运行内置四组间隙和互插规则。",
+        "observed": "自检通过，10 毫米通过，2 毫米及禁止互插失败，允许互插通过。",
+        "effect": "无测试盒或网格残留，单位恢复到每单位一千毫米。",
+        "outcome": "success",
+        "limit": "",
+        "group": "figures",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.clear_help",
+        "route": "kit.api(\"assembly.clearance\")(\"help\", args)",
+        "sample": "空参数查询模块说明。",
+        "observed": "共 3 个入口，规则含 5 个字段，区分最小间隙与允许互插。",
+        "effect": "对象、网格、选择和场景单位未变。",
+        "outcome": "success",
+        "limit": "",
+        "group": "figures",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.human_base",
+        "route": "kit.api(\"assembly.human\")(\"base\", args)",
+        "sample": "抽象假人，身高 1700 毫米、7.5 头身、一级细分。",
+        "observed": "实高 1700.00 毫米，7.548 头身，19 个关节标记。",
+        "effect": "替换同名方块及旧标记，固化蒙皮和细分，写入属性并选中新网格。",
+        "outcome": "success",
+        "limit": "",
+        "group": "figures",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.human_measure",
+        "route": "kit.api(\"assembly.human\")(\"measure\", args)",
+        "sample": "按名读取带属性和关节标记的假人。",
+        "observed": "身高 1700.0、头高 225.23、肩宽 340.02 毫米，头高取自属性，肩宽吻合两肩标记。",
+        "effect": "对象、网格、选择和场景单位未变。",
+        "outcome": "success",
+        "limit": "",
+        "group": "figures",
+        "target_names": [
+          "modeling_observe"
+        ],
+        "relationship": "partial_or_composed"
+      },
+      {
+        "id": "plan.human_spec",
+        "route": "kit.api(\"assembly.human\")(\"spec\", args)",
+        "sample": "合成矩形输入，取五个横截面。",
+        "observed": "解析短地址 img 返回 AttributeError，未返回比例。",
+        "effect": "对象、网格、选择和场景单位未变。",
+        "outcome": "rejected",
+        "limit": "未到轮廓扫描，无法验证像素比例推导。",
+        "group": "figures",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.human_head",
+        "route": "kit.api(\"assembly.human\")(\"head\", args)",
+        "sample": "九个合成点，名义高度 200 毫米，关闭细分。",
+        "observed": "抽象网格实高 212.0 毫米，宽高参数比 0.72，眼线分数 0.5。",
+        "effect": "替换同名方块和旧标记，新建 6 个空物体。",
+        "outcome": "success",
+        "limit": "名义高度与网格包围盒实高有差异。",
+        "group": "figures",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.human_selftest",
+        "route": "kit.api(\"assembly.human\")(\"selftest\", args)",
+        "sample": "内置 1750 毫米假人及同前缀哨兵。",
+        "observed": "自检通过，复测高 1750.0 毫米、7.546 头身，19 个关节标记。",
+        "effect": "测试假人、标记集合和预放的同前缀哨兵均被清除。",
+        "outcome": "success",
+        "limit": "",
+        "group": "figures",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.human_help",
+        "route": "kit.api(\"assembly.human\")(\"help\", args)",
+        "sample": "空参数查询模块说明。",
+        "observed": "共 6 个入口，默认 7.5 头身，头部条目写作 head_base。",
+        "effect": "对象、网格、选择和场景单位未变。",
+        "outcome": "success",
+        "limit": "",
+        "group": "figures",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.face_ratios",
+        "route": "kit.api(\"geometry.faceeval\")(\"ratios\", args)",
+        "sample": "九个合成点与仅保留顶、底、双眼的四点样本。",
+        "observed": "完整样本六项最大相对误差 0，四点仅算眼线比例 0.5，缺五项仍返回成功。",
+        "effect": "对象、网格、选择和场景单位未变。",
+        "outcome": "success",
+        "limit": "",
+        "group": "figures",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.face_compare",
+        "route": "kit.api(\"geometry.faceeval\")(\"compare\", args)",
+        "sample": "同组点自比，再将双眼纵坐标从 50 调到 62，容差 8%。",
+        "observed": "自比 6 项通过，移动后仅眼线比例失败，相对误差 24%。",
+        "effect": "对象、网格、选择和场景单位未变。",
+        "outcome": "success",
+        "limit": "",
+        "group": "figures",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.face_selftest",
+        "route": "kit.api(\"geometry.faceeval\")(\"selftest\", args)",
+        "sample": "运行内置合成点正反例及两组比较。",
+        "observed": "正例最大误差 0，反例和比较各失败 5、5 项，顶层仍返回失败。",
+        "effect": "对象、网格、选择和场景单位未变。",
+        "outcome": "rejected",
+        "limit": "自检条件用 or 1 替换零误差，导致正例误差检查未通过。",
+        "group": "figures",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.face_help",
+        "route": "kit.api(\"geometry.faceeval\")(\"help\", args)",
+        "sample": "空参数查询模块说明。",
+        "observed": "共 4 个入口，列出 9 个点名及 6 项比例与容差。",
+        "effect": "对象、网格、选择和场景单位未变。",
+        "outcome": "success",
+        "limit": "",
+        "group": "figures",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.asm_scan",
+        "route": "契约 asm_scan，实调 kit.api(\"assembly.assembly\")[\"dispatch\"](\"scan\", JSON)",
+        "sample": "临时读入底座和互穿 2 毫米的两件",
+        "observed": "判定 fail，1 对穿模，估计深度 2.0 毫米",
+        "effect": "临时追加并移除 3 件，网格和集合恢复，契约干涉日志增加 1 条",
+        "outcome": "success",
+        "limit": "",
+        "group": "assembly",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.asm_manifest",
+        "route": "契约 asm_manifest，实调 kit.api(\"assembly.assembly\")[\"dispatch\"](\"manifest\", JSON)",
+        "sample": "初始化清单，逆序加入两件、一个接口并封存后回读校验",
+        "observed": "版本 2，2 件 1 接口，校验错误 0 项",
+        "effect": "写回清单，零件摘要与文件一致，回读及校验未改内容",
+        "outcome": "success",
+        "limit": "",
+        "group": "assembly",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.asm_merge",
+        "route": "契约 asm_merge，实调 kit.api(\"assembly.assembly\")[\"dispatch\"](\"merge\", JSON)",
+        "sample": "先默认预演，再按封存清单实际装配",
+        "observed": "预演不写盘，执行时按清单中的第一件、第二件顺序追加，装配门通过",
+        "effect": "新增两件并加前缀，右件平移 20 毫米，重算法线，写入快照、工程副本和回执，契约干涉日志增加 1 条",
+        "outcome": "success",
+        "limit": "",
+        "group": "assembly",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.asm_repair",
+        "route": "契约 asm_repair，实调 kit.api(\"assembly.assembly\")[\"dispatch\"](\"repair\", JSON)",
+        "sample": "两件互穿 2 毫米，带底座，执行一轮安全修复",
+        "observed": "计划需 2.5 毫米，实移 2 毫米，复扫 pass，穿模从 1 对降至 0 对",
+        "effect": "写入快照，仅 A 沿横轴平移，契约干涉日志增加 2 条",
+        "outcome": "success",
+        "limit": "计划所需距离含默认 0.5 毫米间隙，执行位移未包含该间隙。",
+        "group": "assembly",
+        "target_names": [
+          "modeling_boolean_add",
+          "modeling_boolean_cut"
+        ],
+        "relationship": "partial_or_composed"
+      },
+      {
+        "id": "plan.asm_export",
+        "route": "契约 asm_export，实调 kit.api(\"assembly.assembly\")[\"dispatch\"](\"export\", JSON)",
+        "sample": "面贴两件，无清单预演后带清单非合并导出 OBJ",
+        "observed": "预演装配门降级并跳过 2 项，执行时为 pass，回读 16 个顶点且摘要相符",
+        "effect": "预演未建目录，执行写入 OBJ、清单和一条账本记录，几何未变，契约干涉日志增加 2 条",
+        "outcome": "success",
+        "limit": "",
+        "group": "assembly",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.asm_gate",
+        "route": "契约 asm_gate，实调 kit.api(\"assembly.assembly\")[\"dispatch\"](\"gate\", JSON)",
+        "sample": "对两件面贴装配按清单严格检查",
+        "observed": "执行 6 项，跳过 0 项，判定 pass，准许导出",
+        "effect": "未改变对象、变换或网格，契约干涉日志增加 1 条",
+        "outcome": "success",
+        "limit": "",
+        "group": "assembly",
+        "target_names": [
+          "modeling_evaluate"
+        ],
+        "relationship": "partial_or_composed"
+      },
+      {
+        "id": "plan.asm_selftest",
+        "route": "契约 asm_selftest，实调 kit.api(\"assembly.assembly\")[\"dispatch\"](\"selftest\", JSON)",
+        "sample": "空场景运行内置自检",
+        "observed": "9 项布尔检查全真，含穿模、清单封存和合并预演",
+        "effect": "临时对象、网格和自检目录无残留，单位恢复，契约干涉日志增加 1 条",
+        "outcome": "success",
+        "limit": "",
+        "group": "assembly",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.asm_help",
+        "route": "契约 asm_help，实调 kit.api(\"assembly.assembly\")[\"dispatch\"](\"help\", JSON)",
+        "sample": "空场景查询装配帮助",
+        "observed": "返回 8 项操作，标明干涉修复仅作规划及修复别名",
+        "effect": "场景和单位未变",
+        "outcome": "success",
+        "limit": "",
+        "group": "assembly",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.blockout_base",
+        "route": "kit.api('geometry.blockout')('base', args)",
+        "sample": "重置含两件的集合，构建镜像盒并倒角 1 毫米",
+        "observed": "底面贴地，宽 92 毫米，独立网格 2 件，基础 24 个三角面，求值 216 个",
+        "effect": "移除 BO- 前缀旧件，保留对照件，两件各留可调倒角",
+        "outcome": "success",
+        "limit": "只测离线无配方上下文的入口",
+        "group": "staging",
+        "target_names": [
+          "modeling_box_create",
+          "modeling_cylinder_create",
+          "modeling_mirror_create",
+          "modeling_bevel_add",
+          "modeling_effect_add"
+        ],
+        "relationship": "partial_or_composed"
+      },
+      {
+        "id": "plan.blockout_batch",
+        "route": "kit.api('geometry.blockout')('batch', args)",
+        "sample": "分批建默认倒角盒和零倒角圆柱",
+        "observed": "建成 2 件，盒子求值从 12 增至 108 个三角面，圆柱保持 92 个",
+        "effect": "默认逐件清理，原有对象和集合名单未变",
+        "outcome": "success",
+        "limit": "",
+        "group": "staging",
+        "target_names": [
+          "modeling_box_create",
+          "modeling_bevel_add"
+        ],
+        "relationship": "partial_or_composed"
+      },
+      {
+        "id": "plan.blockout_export",
+        "route": "kit.api('geometry.blockout')('export', args)",
+        "sample": "将两件已有镜像白模导出 GLB",
+        "observed": "回读 GLB 索引共 216 个三角面，与求值一致，文件摘要吻合",
+        "effect": "选中项由对照件改为两件白模，源网格和倒角未固化",
+        "outcome": "success",
+        "limit": "仅测 GLB",
+        "group": "staging",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.blockout_turntable",
+        "route": "kit.api('geometry.blockout')('turntable', args)",
+        "sample": "两件白模绕转 240 度，指定 PNG、每秒 12 帧",
+        "observed": "写出 4 张 64×64 图，文件摘要有 4 种",
+        "effect": "保留序列，临时相机已清除，隐藏状态、帧位和渲染设置恢复",
+        "outcome": "success",
+        "limit": "单独调用仅测 PNG 序列",
+        "group": "staging",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.blockout_refsheet",
+        "route": "kit.api('geometry.blockout')('refsheet', args)",
+        "sample": "两件白模依次取前、侧、顶和斜视图",
+        "observed": "核对 4 张 64×64 图，前三张正交、末张透视，拼图 134×134，清单摘要吻合",
+        "effect": "保留 PNG 和 JSON，临时相机已清除，原隐藏与渲染状态恢复",
+        "outcome": "success",
+        "limit": "",
+        "group": "staging",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.blockout_selftest",
+        "route": "kit.api('geometry.blockout')('selftest', {})",
+        "sample": "工厂场景调用内建白模自检，最大 128×128",
+        "observed": "生成 5 件，通过 9 项，转台为降级的 PNG 序列",
+        "effect": "自检对象已清除，GLB 和四视图清单仍可回读",
+        "outcome": "success",
+        "limit": "内建检查接受降级序列，未验证 MP4",
+        "group": "staging",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.blockout_help",
+        "route": "kit.api('geometry.blockout')('help', {})",
+        "sample": "空场景查询白模帮助",
+        "observed": "列出 7 个操作、3 类原语和 3 个模板选项",
+        "effect": "对象、相机和渲染状态未变",
+        "outcome": "success",
+        "limit": "",
+        "group": "staging",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.shapesolve_solve",
+        "route": "kit.api(\"geometry.shapesolve\")(\"solve\", args)",
+        "sample": "盒体两视图，90 轮，另测空参数和末次回放抛错。",
+        "observed": "空参数被拒，正常拟合 IoU 为 [1.0, 1.0]，调用 apply 共 99 次。",
+        "effect": "正常尺寸匹配最佳参数并写入回执。末次抛错仍报成功，Z 实测 29.530235，回执 30.080236。",
+        "outcome": "success",
+        "limit": "仅验证自制盒体及受控异常，回执不能保证最终场景已恢复到最佳参数。",
+        "group": "shape",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.shapesolve_selftest",
+        "route": "kit.api(\"geometry.shapesolve\")(\"selftest\", args)",
+        "sample": "保留 3 个可渲染网格运行自检。",
+        "observed": "6 项检查通过，两视图最低 IoU 为 1.0000，空参数和缺失 apply 被拒。",
+        "effect": "原网格、渲染可见性及单位恢复，未留下测试盒体或自检目录。",
+        "outcome": "success",
+        "limit": "",
+        "group": "shape",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.shapesolve_help",
+        "route": "kit.api(\"geometry.shapesolve\")(\"help\", args)",
+        "sample": "无参查询轮廓求解说明。",
+        "observed": "列出 3 个动作、4 种遮罩模式及 4 项限制，含预算参数。",
+        "effect": "场景网格和单位未变。",
+        "outcome": "success",
+        "limit": "",
+        "group": "shape",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.surface_loft",
+        "route": "kit.api(\"geometry.surface\")(\"loft\", args)",
+        "sample": "两圈四点截面相距 12 毫米，一次放样。",
+        "observed": "采样得到 40 顶点、32 个四边面，折合 64 个三角面，包围盒为 [4.0, 4.0, 12.0] 毫米。",
+        "effect": "新增 1 个网格和 1 个对象，链接到指定集合并写入类型及规格摘要。",
+        "outcome": "success",
+        "limit": "",
+        "group": "shape",
+        "target_names": [
+          "modeling_loft_create",
+          "modeling_surface_spec_normalize",
+          "modeling_surface_mesh_data"
+        ],
+        "relationship": "partial_or_composed"
+      },
+      {
+        "id": "plan.surface_sweep",
+        "route": "kit.api(\"geometry.surface\")(\"sweep\", args)",
+        "sample": "沿 20 毫米直轨扫掠，扭转 90 度并缩到半径一半。",
+        "observed": "采样得到 40 顶点、32 个四边面，折合 64 个三角面，包围盒为 [4.0, 4.0, 20.0] 毫米。",
+        "effect": "新增 1 个网格和 1 个对象，链接到指定集合并写入类型及规格摘要。",
+        "outcome": "success",
+        "limit": "",
+        "group": "shape",
+        "target_names": [
+          "modeling_surface_spec_normalize",
+          "modeling_surface_mesh_data"
+        ],
+        "relationship": "partial_or_composed"
+      },
+      {
+        "id": "plan.surface_patch",
+        "route": "kit.api(\"geometry.surface\")(\"patch\", args)",
+        "sample": "2×2 控制网格，抬高一角 2 毫米，按 8×5 采样。",
+        "observed": "采样得到 40 顶点、28 个四边面，折合 56 个三角面，包围盒为 [10.0, 6.0, 2.0] 毫米。",
+        "effect": "新增 1 个网格和 1 个对象，链接到指定集合并写入类型及规格摘要。",
+        "outcome": "success",
+        "limit": "",
+        "group": "shape",
+        "target_names": [
+          "modeling_surface_spec_normalize",
+          "modeling_surface_mesh_data"
+        ],
+        "relationship": "partial_or_composed"
+      },
+      {
+        "id": "plan.surface_tessellate",
+        "route": "kit.api(\"geometry.surface\")(\"tessellate\", args)",
+        "sample": "面片规格改采样为 4×4，另对带两份阵列且平移的对象烘焙。",
+        "observed": "规格分支生成 16 顶点、9 个四边面，对象分支生成 80 顶点、112 个三角面，世界 X 范围为 7 到 32。",
+        "effect": "新增两个网格对象，烘焙件无修改器，原件保留变换、阵列和 40 个顶点。",
+        "outcome": "success",
+        "limit": "",
+        "group": "shape",
+        "target_names": [
+          "modeling_surface_mesh_data"
+        ],
+        "relationship": "partial_or_composed"
+      },
+      {
+        "id": "plan.surface_validate",
+        "route": "kit.api(\"geometry.surface\")(\"validate\", args)",
+        "sample": "核验开放面片、限制自交检查为 8 面，再验 0.5 毫米薄盒。",
+        "observed": "三次均返回 ok=true。56 三角面规格通过且厚度不适用，超限为 degraded，薄盒射线厚度 0.5002 毫米低于 0.8 判 fail。",
+        "effect": "仅读取规格和求值几何，网格、对象及变换未变。",
+        "outcome": "success",
+        "limit": "",
+        "group": "shape",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.surface_export",
+        "route": "kit.api(\"geometry.surface\")(\"export\", args)",
+        "sample": "先直接传规格，再用烘焙对象覆盖输出目录内的同名测试文件。",
+        "observed": "规格被要求先离散化。实读 GLB 2.0 共 8676 字节，含 1 个网格和 112 个三角面。",
+        "effect": "文件被覆盖，活动对象恢复，选择由原来的 1 件变为 2 件，几何未变。",
+        "outcome": "success",
+        "limit": "导出对象仍被选中，原选择集未完全恢复。",
+        "group": "shape",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.surface_blend",
+        "route": "kit.api(\"geometry.surface\")(\"blend\", args)",
+        "sample": "输入已生成的放样和扫掠对象。",
+        "observed": "返回 ok=false，曲面模块明确说明尚未实现并要求 OCCT。",
+        "effect": "未生成曲面，原对象和网格未变。",
+        "outcome": "unsupported",
+        "limit": "该纯 Python 实现没有 OCCT 后端。",
+        "group": "shape",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.surface_offset",
+        "route": "kit.api(\"geometry.surface\")(\"offset\", args)",
+        "sample": "请求面片偏置 1 毫米。",
+        "observed": "返回 ok=false，曲面模块明确说明尚未实现并要求 OCCT。",
+        "effect": "未生成曲面，原对象和网格未变。",
+        "outcome": "unsupported",
+        "limit": "该纯 Python 实现没有 OCCT 后端。",
+        "group": "shape",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.surface_fit",
+        "route": "kit.api(\"geometry.surface\")(\"fit\", args)",
+        "sample": "输入四个三维点及 0.1 容差。",
+        "observed": "返回 ok=false 和 M3_NOT_IMPLEMENTED。",
+        "effect": "未生成曲面，原对象和网格未变。",
+        "outcome": "unsupported",
+        "limit": "实现要求点云或 BRep 求解器。",
+        "group": "shape",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.surface_selftest",
+        "route": "kit.api(\"geometry.surface\")(\"selftest\", args)",
+        "sample": "从场景单位比例 1 且无曲面集合开始自检。",
+        "observed": "三项基准均为 pass，检出自交、薄壁和连续性问题，9 项坏参数均被拒。",
+        "effect": "无新增对象或网格残留，留下空集合 COL_surface，单位比例从 1 变为 0.001。",
+        "outcome": "success",
+        "limit": "自检后未恢复原单位比例，未删除新建集合。",
+        "group": "shape",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.surface_help",
+        "route": "kit.api(\"geometry.surface\")(\"help\", args)",
+        "sample": "无参查询曲面说明。",
+        "observed": "版本 1 列出 11 个动作、毫米规格与 5 项限制。",
+        "effect": "对象、网格和单位未变。",
+        "outcome": "success",
+        "limit": "",
+        "group": "shape",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.gate_plan",
+        "route": "kit.api('workflow.gate')('plan', args)",
+        "sample": "对比内联规格和自制 Python 文件，文件加载时设置场景标记。",
+        "observed": "两次均列出 1 道门，读取 clean 并生成范围锁，未返回子门执行状态。",
+        "effect": "加载文件将场景属性写为 17，探针已移除该属性。",
+        "outcome": "success",
+        "limit": "Python 规格在列门时就会执行，自制样本仅写测试属性。",
+        "group": "plans",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.gate_run",
+        "route": "kit.api('workflow.gate')('run', args)",
+        "sample": "对立方体反转判据、跳过自交检查、完整检查，再用旧锁执行改过的规格。",
+        "observed": "依次得到 fail、degraded、pass，旧锁阻断执行，运行门数为 0。",
+        "effect": "三份 JSON 均与对应回执一致，场景几何未改。",
+        "outcome": "success",
+        "limit": "仅测 audit_scene，未执行修复门。",
+        "group": "plans",
+        "target_names": [
+          "modeling_evaluate"
+        ],
+        "relationship": "partial_or_composed"
+      },
+      {
+        "id": "plan.gate_preflight",
+        "route": "kit.api('workflow.gate')('preflight', args)",
+        "sample": "对单个立方体执行预检。",
+        "observed": "共 1 个对象、1 个网格。triangles 为 6，实际三角化后有 12 面。",
+        "effect": "读取单位和模块列表，场景几何不变。",
+        "outcome": "success",
+        "limit": "",
+        "group": "plans",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.gate_checkpoint",
+        "route": "kit.api('workflow.gate')('checkpoint', args)",
+        "sample": "对含单个立方体的未保存场景建立快照。",
+        "observed": "副本 via_gate.blend 可读，内含 1 个对象，事务表累计 1 条快照。",
+        "effect": "在独立输出目录写入并登记场景副本，当前文件路径仍为空。",
+        "outcome": "success",
+        "limit": "",
+        "group": "plans",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.gate_deliver",
+        "route": "kit.api('workflow.gate')('deliver', args)",
+        "sample": "单立方体导出 OBJ，对照失败、降级、验收集不符和正常放行。",
+        "observed": "前三次均阻断且无文件。放行后导出 12 个三角面，通过 34 项文件检查。",
+        "effect": "写入模型及清单等共 3 个文件，核对本次清单，场景几何不变。",
+        "outcome": "success",
+        "limit": "",
+        "group": "plans",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.gate_selftest",
+        "route": "kit.api('workflow.gate')('selftest')",
+        "sample": "指定立方体为活动对象后自检，另用同一网格对照两种边界边判据。",
+        "observed": "自检返回成功，混合门为 fail，子门状态为 pass、error。跳过与分辨率不足均降级。",
+        "effect": "临时对象和网格已清理，原活动对象未恢复，活动项为空。",
+        "outcome": "success",
+        "limit": "自检负例读取顶层 boundary_edges 触发字段错误。对照读取 totals 下的同名字段才得到判据为假。",
+        "group": "plans",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.gate_help",
+        "route": "kit.api('workflow.gate')('help')",
+        "sample": "在工厂空场景查询门包说明。",
+        "observed": "列出 4 种规格来源、3 个预设及三态和范围锁规则。",
+        "effect": "场景对象和网格保持为空。",
+        "outcome": "success",
+        "limit": "",
+        "group": "plans",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.material_scan",
+        "route": "kit.api('render.material')('scan', args)",
+        "sample": "扫描两个共用网格的对象及已烘焙材质",
+        "observed": "去重后 1 个程序化材质，2 个使用者，8 个节点，识别 1 张 32×32 贴图",
+        "effect": "节点数、连线数、活动节点及材质使用数不变",
+        "outcome": "success",
+        "limit": "",
+        "group": "staging",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.material_build",
+        "route": "kit.api('render.material')('build', args)",
+        "sample": "两块网格共用带标记节点的材质，同名重建拉丝金属",
+        "observed": "标记节点消失，节点树现有 7 个节点和 7 条连线，表面已连接",
+        "effect": "两块网格仍引用原材质，均看到新节点树",
+        "outcome": "success",
+        "limit": "",
+        "group": "staging",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.material_apply",
+        "route": "kit.api('render.material')('apply', args)",
+        "sample": "仅指定共享网格的一个对象，先默认替换再追加",
+        "observed": "槽数由 2 变为 1，追加后为 2",
+        "effect": "未指定的共享实例同步改为拉丝金属和原材质两槽",
+        "outcome": "success",
+        "limit": "",
+        "group": "staging",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.material_bake",
+        "route": "kit.api('render.material')('bake', args)",
+        "sample": "对带 UV 方块烘焙单采样 AO，预置 8×8 同名图像",
+        "observed": "换成 32×32 图像，写出 393 字节 PNG 并激活图像节点",
+        "effect": "恢复原引擎，选择改为烘焙对象，采样数和边距均留在 1",
+        "outcome": "success",
+        "limit": "只测 Cycles 的 AO 烘焙",
+        "group": "staging",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.material_selftest",
+        "route": "kit.api('render.material')('selftest', {})",
+        "sample": "预置一张同前缀对照图，再调用材质自检",
+        "observed": "建材、绑定和扫描成功，128×128 的 AO 图保留 980 字节",
+        "effect": "临时对象、材质及同前缀对照图像均被删除，异名前缀图像保留",
+        "outcome": "success",
+        "limit": "",
+        "group": "staging",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.material_help",
+        "route": "kit.api('render.material')('help', {})",
+        "sample": "查询材质操作与烘焙帮助",
+        "observed": "返回 6 个操作和 11 个预设，包含 AO 烘焙说明",
+        "effect": "材质数和对象名单不变",
+        "outcome": "success",
+        "limit": "",
+        "group": "staging",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.generator_save",
+        "route": "kit.api('geometry.generator')('save', args)",
+        "sample": "在新目录保存自编方块和边长参数，再禁止覆盖并改位置",
+        "observed": "源码与元数据均可回读，摘要 13d28d311984，禁止覆盖时拒绝变更",
+        "effect": "内核日志记录保存，拒绝后源码不变",
+        "outcome": "success",
+        "limit": "",
+        "group": "staging",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.generator_run",
+        "route": "kit.api('geometry.generator')('run', args)",
+        "sample": "同一自编方块和参数，预期从 1 件改为 2 件，对比缓存与禁用缓存",
+        "observed": "实测 1 件、12 个三角面，改预期后缓存仍为 supported，重新执行为 refuted",
+        "effect": "两次实际启动写出脚本和运行记录，命中缓存未更新元数据，主场景不变",
+        "outcome": "success",
+        "limit": "自编脚本显式引入仓库运行时，子进程额外指定离线、禁用自动执行和两线程。缓存未按新预期复核",
+        "group": "staging",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.generator_list",
+        "route": "kit.api('geometry.generator')('list', args)",
+        "sample": "默认覆盖方块位置后列举本次注册目录",
+        "observed": "列出 1 项，当前摘要与上次运行不同，标为过期，上次对象数 1",
+        "effect": "源码、元数据和内核运行记录未改动",
+        "outcome": "success",
+        "limit": "",
+        "group": "staging",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.generator_get",
+        "route": "kit.api('geometry.generator')('get', args)",
+        "sample": "按名称读取已改动的自编方块",
+        "observed": "返回改后源码及摘要 6b6ac6274dde，元数据仍含旧方块回执，过期标志为真",
+        "effect": "源码和元数据保持原样，未重新执行",
+        "outcome": "success",
+        "limit": "",
+        "group": "staging",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.generator_diff",
+        "route": "kit.api('geometry.generator')('diff', args)",
+        "sample": "对比首次运行前、运行后和改动源码后三个阶段",
+        "observed": "无基线为 unresolved，源码相同为 supported，位置改动后为 refuted",
+        "effect": "只比较摘要，不重建对象或更新运行记录",
+        "outcome": "success",
+        "limit": "源码相同仅证明未改动，上次运行的预期判定仍为 refuted",
+        "group": "staging",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.generator_selftest",
+        "route": "kit.api('geometry.generator')('selftest', {})",
+        "sample": "原装空参数自检，3 件、5 件方块及脚本语法错误对照",
+        "observed": "8 步，实际启动 5 次，顶层 ok=False，首次 refuted，缓存命中 False，语法错误为 refuted。",
+        "effect": "工厂主场景仍为空，独立目录保留 2 个自检条目。",
+        "outcome": "rejected",
+        "limit": "子进程只附加离线、禁用自动执行和两线程。4 次出现导入失败，未向子进程注入宿主路径。",
+        "group": "generator",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.generator_help",
+        "route": "kit.api('geometry.generator')('help', {})",
+        "sample": "查询生成器注册和运行约定",
+        "observed": "列出 6 项，保存接收 code，运行从 args 读取 PARAMS 并提供缓存选项",
+        "effect": "未建注册目录或场景对象",
+        "outcome": "success",
+        "limit": "",
+        "group": "staging",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.plan_load",
+        "route": "kit.api('workflow.plan')('load', args)",
+        "sample": "依次载入自制字典、JSON 字符串和文件。",
+        "observed": "首份有 4 条诊断，末份 fixture 有 2 个组件、1 条连接、3 个特征且无诊断。",
+        "effect": "替换内核计划并追加三条载入日志，场景不变。",
+        "outcome": "success",
+        "limit": "",
+        "group": "plans",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.plan_validate",
+        "route": "kit.api('workflow.plan')('validate') → dispatch → p_diag",
+        "sample": "派发校验别名，输入越界、缺依赖、成环和缺对象的计划。",
+        "observed": "与 diag 回执相同，报告 3 个错误和 1 个警告。",
+        "effect": "诊断未改动计划、构建或日志。",
+        "outcome": "success",
+        "limit": "",
+        "group": "plans",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.plan_order",
+        "route": "kit.api('workflow.plan')('order')",
+        "sample": "对比循环依赖和逆序声明的可构建特征。",
+        "observed": "坏计划阻塞 2 项，正常顺序为 base→pin→link→row→tiles→flip。",
+        "effect": "只计算顺序和阻塞项，未构建。",
+        "outcome": "success",
+        "limit": "",
+        "group": "plans",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.plan_build",
+        "route": "kit.api('workflow.plan')('build', args)",
+        "sample": "先试错计划，再预演并实建盒、柱、阵列、网格和镜像。",
+        "observed": "错计划被 PlanInvalid 阻断。默认预演 5 项，实建 9 个独立网格，镜像横轴缩放为负。",
+        "effect": "替换同名空对象，应用连接偏移，写构建状态。包络只含两个组件。",
+        "outcome": "success",
+        "limit": "普通离线内核，未进入受保护配方上下文。",
+        "group": "plans",
+        "target_names": [
+          "modeling_box_create",
+          "modeling_cylinder_create",
+          "modeling_mirror_create",
+          "modeling_array_create"
+        ],
+        "relationship": "partial_or_composed"
+      },
+      {
+        "id": "plan.plan_graph",
+        "route": "kit.api('workflow.plan')('graph', args)",
+        "sample": "分别请求默认图和 DOT 图。",
+        "observed": "mermaid 与 dot 均含 base 到 pin 的连接及 row 到 flip 的依赖。",
+        "effect": "只返回图文本，计划和场景保持原状。",
+        "outcome": "success",
+        "limit": "",
+        "group": "plans",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.plan_status",
+        "route": "kit.api('workflow.plan')('status')",
+        "sample": "对比未载入和实建后的计划概览。",
+        "observed": "从未载入变为 fixture，顺序含 6 项，上次构建计 2 个组件。",
+        "effect": "汇总时不追加日志或改动网格。",
+        "outcome": "success",
+        "limit": "",
+        "group": "plans",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.plan_diag",
+        "route": "kit.api('workflow.plan')('diag')",
+        "sample": "对同一计划补入已声明的空对象后再诊断。",
+        "observed": "缺对象警告从 1 降至 0，越界、缺依赖和成环仍在。",
+        "effect": "直接读取场景，未修改计划或对象。",
+        "outcome": "success",
+        "limit": "",
+        "group": "plans",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.plan_help",
+        "route": "kit.api('workflow.plan')('help')",
+        "sample": "未载入计划时查询帮助。",
+        "observed": "列出 6 项操作、4 种组件和 3 种特征。",
+        "effect": "没有载入计划或追加日志。",
+        "outcome": "success",
+        "limit": "",
+        "group": "plans",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.status",
+        "route": "kit.api('workflow.contract')['status']",
+        "sample": "对已支持的连接分别在移动前、右块移动 10 毫米后和重复读取时查状态。",
+        "observed": "2 个组件、1 条连接。中心移动 0.005 米，超过 0.0025 米，状态变为 unresolved。",
+        "effect": "仅首次检测漂移时降级，记录原因，追加历史和日志，重复读取无新增。",
+        "outcome": "success",
+        "limit": "",
+        "group": "contract",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.help",
+        "route": "kit.api('workflow.contract')['help']",
+        "sample": "无参数查询契约帮助。",
+        "observed": "版本 3，登记与检查、判定、配合各列 9、3、3 项，未返回 ok 字段。",
+        "effect": "契约、日志和几何均未变。",
+        "outcome": "success",
+        "limit": "",
+        "group": "contract",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.reset",
+        "route": "kit.api('workflow.contract')['reset']",
+        "sample": "对本轮工厂场景中已登记的契约执行清空。",
+        "observed": "组件、连接、包络、证据、日志从 2、1、1、1、16 条全部归零，保留 4 个场景对象。",
+        "effect": "本次内核的登记、判定、证据与日志清空，场景几何和已写报告保留。",
+        "outcome": "success",
+        "limit": "",
+        "group": "contract",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.register_component",
+        "route": "kit.api('workflow.contract')['register_component']",
+        "sample": "登记含缺项的组件 a，同名修正后再登记 b。",
+        "observed": "首次报告缺少 Absent，修正后缺项 0 个。",
+        "effect": "同名记录被替换，最终保留 2 个组件和 3 条日志，几何未变。",
+        "outcome": "success",
+        "limit": "",
+        "group": "contract",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.register_connection",
+        "route": "kit.api('workflow.contract')['register_connection']",
+        "sample": "先传未注册端点，再以 a、b 登记两个候选并禁用焊接。",
+        "observed": "拒绝缺失的 b 端，合法连接初态为 proposed，禁用 weld。",
+        "effect": "拒绝时无写入，成功时保存候选、参数、证据要求和限制，追加一条日志。",
+        "outcome": "success",
+        "limit": "",
+        "group": "contract",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.register_envelope",
+        "route": "kit.api('workflow.contract')['register_envelope']",
+        "sample": "为 Fit 前缀对象设置各轴正负 10 毫米包络。",
+        "observed": "已登记 bounds，作用域为 Fit，X 轴范围 -0.01 至 0.01 米。",
+        "effect": "保存包络上下限和作用域，追加一条日志，几何未变。",
+        "outcome": "success",
+        "limit": "",
+        "group": "contract",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.check_envelope",
+        "route": "kit.api('workflow.contract')['check_envelope']",
+        "sample": "检查范围内两个方块，排除 Cross 前缀对象。",
+        "observed": "1 件越界，FitB 在 x_max 超出 0.0052 米。",
+        "effect": "契约、日志和几何均未变。",
+        "outcome": "success",
+        "limit": "",
+        "group": "contract",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.check_interference",
+        "route": "kit.api('workflow.contract')['check_interference']",
+        "sample": "对相互穿插的两个方块分别关闭和开启 BVH。",
+        "observed": "包围盒筛出 1 对，BVH 命中 1 对，涉及 CrossA、CrossB。",
+        "effect": "契约、日志和几何均未变。",
+        "outcome": "success",
+        "limit": "",
+        "group": "contract",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.check_interface",
+        "route": "kit.api('workflow.contract')['check_interface']",
+        "sample": "用包围盒与求值网格检查两方块的 0.15 毫米间隙。",
+        "observed": "X 轴间隙 0.00015 米，网格采样 512 点，中位间隙 0.15 毫米。",
+        "effect": "契约、日志和几何均未变。",
+        "outcome": "success",
+        "limit": "",
+        "group": "contract",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.destructive_guard",
+        "route": "kit.api('workflow.contract')['destructive_guard']",
+        "sample": "在未判定连接上先询问移动许可，再询问禁止的焊接。",
+        "observed": "移动获准，焊接由 joint 拦截，返回 Unsupported Destructive Merge。",
+        "effect": "仅返回门控结果，未执行操作，契约、日志和几何未变。",
+        "outcome": "rejected",
+        "limit": "拒绝针对已禁用的焊接请求，未执行实际合并。",
+        "group": "contract",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.evidence",
+        "route": "kit.api('workflow.contract')['evidence']",
+        "sample": "后台向新路径请求侧视图，使用 render 模式。",
+        "observed": "后台捕获未完成，返回 Error: Cannot use OpenGL render in background mode (no opengl context)，登记 0 条证据。",
+        "effect": "没有生成图片或追加契约日志，临时相机已移除，渲染设置和几何未变。",
+        "outcome": "unsupported",
+        "limit": "仅核对后台捕获失败的路径，未验证图像写入、摘要登记或同名图片覆盖。",
+        "group": "contract",
+        "target_names": [
+          "modeling_task_evidence"
+        ],
+        "relationship": "partial_or_composed"
+      },
+      {
+        "id": "plan.ledger",
+        "route": "kit.api('workflow.contract')['ledger']",
+        "sample": "用自建指纹记录在原位置和右块移动 10 毫米后查账。",
+        "observed": "过期条数由 0 增至 1，标签 box-baseline，同步降级 joint。",
+        "effect": "过期标志只在回执中，连接降级写入契约，追加历史和日志，几何未变。",
+        "outcome": "success",
+        "limit": "",
+        "group": "contract",
+        "target_names": [
+          "modeling_task_read"
+        ],
+        "relationship": "partial_or_composed"
+      },
+      {
+        "id": "plan.report",
+        "route": "kit.api('workflow.contract')['report']",
+        "sample": "先不传路径，再指定本轮自建的同名占位文件。",
+        "observed": "无路径时返回 2384 字符，写盘后回执为 2702 字节，文件实占 2755 字节，含连接及降级状态。",
+        "effect": "有路径时覆盖占位文件，契约、日志和几何未变。",
+        "outcome": "success",
+        "limit": "",
+        "group": "contract",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.verify",
+        "route": "kit.api('workflow.contract')['verify']",
+        "sample": "给出参数不可辨、外部超差、探针达标三组读数，以自建指纹记录作关联输入。",
+        "observed": "依次判为 unresolved、refuted、supported，末次关联 1 条证据，快照对角线 0.0246 米。",
+        "effect": "覆盖当前判定和包围盒快照，保留三次历史并分别写日志，几何未变。",
+        "outcome": "success",
+        "limit": "",
+        "group": "contract",
+        "target_names": [
+          "modeling_task_complete"
+        ],
+        "relationship": "partial_or_composed"
+      },
+      {
+        "id": "plan.flip",
+        "route": "kit.api('workflow.contract')['flip']",
+        "sample": "先尝试不存在的候选，再切到 insert。",
+        "observed": "非法候选被拒，切到 insert 后状态为 testing，历史增至 4 条。",
+        "effect": "保留既有历史，清空当前判定，成功切换时追加一条日志。",
+        "outcome": "success",
+        "limit": "",
+        "group": "contract",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.advance",
+        "route": "kit.api('workflow.contract')['advance']",
+        "sample": "先传 unresolved，再手动回退到 proposed。",
+        "observed": "首个状态被拒，合法状态共 4 种，本次由 testing 回退到 proposed。",
+        "effect": "仅合法回退写入状态、理由、历史和日志，未生成新判定。",
+        "outcome": "success",
+        "limit": "",
+        "group": "contract",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.mate_check",
+        "route": "kit.api('workflow.contract')['mate_check']",
+        "sample": "按定位配合对 joint 两侧各采样 512 点。",
+        "observed": "接触点 182 个，中位间隙 0.15 毫米，最大穿透 0.0 毫米，判为 supported。",
+        "effect": "仅追加一条日志，连接仍为 proposed，几何未变。",
+        "outcome": "success",
+        "limit": "",
+        "group": "contract",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.fit_help",
+        "route": "kit.api('workflow.contract')['fit_help']",
+        "sample": "查定位配合、承插特征、公称直径 3 毫米的公制螺纹间隙孔和直径 8 毫米的导向倒角。",
+        "observed": "特征库含 9 项，单边间隙、孔径、倒角依次为 0.15、3.6、1.2 毫米。",
+        "effect": "契约、日志和几何均未变。",
+        "outcome": "success",
+        "limit": "",
+        "group": "contract",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "plan.interference_report",
+        "route": "kit.api('workflow.contract')['interference_report']",
+        "sample": "比较未声明的深穿插和已声明的 0.1 毫米浅接触。",
+        "observed": "报告 high 级穿透 4.0 毫米，重叠占比 40.0%，豁免 0.1 毫米接触 1 对。",
+        "effect": "回执声明只读，实测追加一条日志，连接和几何未变。",
+        "outcome": "success",
+        "limit": "",
+        "group": "contract",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "opt.analyze",
+        "route": "kit.api(\"render.perf\")[\"opt_analyze\"](**args)",
+        "sample": "同集合三件，其中一件带倒角修改器",
+        "observed": "3 件中 2 件可合为 1 组，预计剩 2 件",
+        "effect": "仅分析，未改变对象、变换、网格或修改器",
+        "outcome": "success",
+        "limit": "",
+        "group": "assembly",
+        "target_names": [
+          "modeling_join_world_space",
+          "modeling_observe"
+        ],
+        "relationship": "partial_or_composed"
+      },
+      {
+        "id": "opt.join",
+        "route": "kit.api(\"render.perf\")[\"opt_join\"](**args)",
+        "sample": "对同组两件先默认预演，再留副本执行合并",
+        "observed": "对象由 3 件减至 2 件，合并件的 16 个世界顶点坐标不变，失败组为 0",
+        "effect": "预演不变，执行保存副本，合并件改名 Pin_MERGED_nom 并单独选中激活，带修改器件保留",
+        "outcome": "success",
+        "limit": "",
+        "group": "assembly",
+        "target_names": [
+          "modeling_join_world_space"
+        ],
+        "relationship": "partial_or_composed"
+      },
+      {
+        "id": "opt.help",
+        "route": "registerOp → blender_op.execute(opt, help) → executeOp → executeOpt",
+        "sample": "分别提供空会话列表和一个模拟就绪会话。",
+        "observed": "空列表返回 session_required。就绪时返回 OPT help，列出 analyze、join、help。",
+        "effect": "两次均只查询一次会话列表，未请求 /opt 或 /perf，未启动场景进程。",
+        "outcome": "success",
+        "limit": "只验证 SDK 注册工具与 Host 处理函数，会话由内存夹具提供，未接入真实界面。",
+        "group": "host",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "route.audit_clash_all",
+        "route": "createPlanRoutes.plan(audit_clash_all) → planCall → planCallInner → dispatchViaKernelModule → K.api(\"assembly.assembly\")[\"dispatch\"](\"scan\", JSON)",
+        "sample": "底座上两立方体互穿 2 毫米，扫描摘要。",
+        "observed": "扫描成功，发现 1 对穿模，审计判定 fail，未返回明细和矩阵。",
+        "effect": "几何和变换未变，未写快照，新增 1 条干涉报告日志。",
+        "outcome": "success",
+        "limit": "旧名触发 SDK 的 ToolArgsError，单独调用 Host executeOp 返回 invalid_params，均未转发。公开对照 asm_scan 经模拟会话另达同一目标。成功仅指直调 /plan 处理函数，未测网关中间件或界面。",
+        "group": "routes",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "route.fix_clash",
+        "route": "createPlanRoutes.plan(fix_clash) → planCall → planCallInner → dispatchViaKernelModule → K.api(\"assembly.assembly\")[\"dispatch\"](\"repair\", JSON)",
+        "sample": "底座上两立方体互穿 2 毫米，使用默认修复参数。",
+        "observed": "默认只预演，返回 1 项计划，首项平移 A。",
+        "effect": "几何和变换未变，未写快照，新增 1 条干涉报告日志。",
+        "outcome": "success",
+        "limit": "旧名触发 SDK 的 ToolArgsError，单独调用 Host executeOp 返回 invalid_params，均未转发。公开对照 asm_repair 经模拟会话另达同一目标。成功仅指直调 /plan 处理函数，未测网关中间件或界面。",
+        "group": "routes",
+        "target_names": [
+          "modeling_boolean_add",
+          "modeling_boolean_cut"
+        ],
+        "relationship": "partial_or_composed"
+      },
+      {
+        "id": "route.fix_interference",
+        "route": "createPlanRoutes.plan(fix_interference) → planCall → planCallInner → dispatchViaKernelModule → K.api(\"assembly.assembly\")[\"dispatch\"](\"fix_interference\", JSON)",
+        "sample": "仅指定互穿件 A、B 规划修复。",
+        "observed": "仅规划 A、B，共 1 项，首项平移 A。",
+        "effect": "几何和变换未变，未写快照，新增 1 条干涉报告日志。",
+        "outcome": "success",
+        "limit": "旧名触发 SDK 的 ToolArgsError，单独调用 Host executeOp 返回 invalid_params，均未转发。成功仅指直调 /plan 处理函数，未测网关中间件或界面。",
+        "group": "routes",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "route.shape_solve",
+        "route": "createPlanRoutes.plan(shape_solve) → planCall → planCallInner → dispatchViaKernelModule → K.api(\"geometry.shapesolve\")[\"dispatch\"](\"solve\", JSON)",
+        "sample": "两张自制矩形遮罩，拟合单位盒体，90 轮，种子 3。",
+        "observed": "完成 90 轮，两视图平均 IoU 为 1。",
+        "effect": "调用 apply 共 99 次，盒体尺寸变为 40.222×19.865×30.080，与最佳参数一致。",
+        "outcome": "success",
+        "limit": "旧名触发 SDK 的 ToolArgsError，单独调用 Host executeOp 返回 invalid_params，均未转发。公开对照 shapesolve_solve 经模拟会话另达同一目标。成功仅指直调 /plan 处理函数，未测网关中间件或界面。",
+        "group": "routes",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "route.model_preflight",
+        "route": "createPlanRoutes.plan(model_preflight) → planCall → planCallInner → dispatchViaKernelModule → K.api(\"workflow.gate\")[\"dispatch\"](\"preflight\", JSON)",
+        "sample": "未保存的立方体和空对象各一个，执行预检。",
+        "observed": "返回 2 个对象、1 个网格，triangles 为 6，实测三角化后为 12。",
+        "effect": "读取场景，网格和变换未变。",
+        "outcome": "success",
+        "limit": "旧名触发 SDK 的 ToolArgsError，单独调用 Host executeOp 返回 invalid_params，均未转发。公开对照 gate_preflight 经模拟会话另达同一目标。成功仅指直调 /plan 处理函数，未测网关中间件或界面。",
+        "group": "routes",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "route.model_checkpoint",
+        "route": "createPlanRoutes.plan(model_checkpoint) → planCall → planCallInner → dispatchViaKernelModule → K.api(\"workflow.gate\")[\"dispatch\"](\"checkpoint\", JSON)",
+        "sample": "未保存的立方体和空对象各一个，指定快照标签。",
+        "observed": "可读快照含 2 个对象，事务表共 1 条。",
+        "effect": "写入 route_box.blend 并登记，当前文件路径仍空，场景几何未变。",
+        "outcome": "success",
+        "limit": "旧名触发 SDK 的 ToolArgsError，单独调用 Host executeOp 返回 invalid_params，均未转发。公开对照 gate_checkpoint 经模拟会话另达同一目标。成功仅指直调 /plan 处理函数，未测网关中间件或界面。",
+        "group": "routes",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "route.model_deliver",
+        "route": "createPlanRoutes.plan(model_deliver) → planCall → planCallInner → dispatchViaKernelModule → K.api(\"workflow.gate\")[\"dispatch\"](\"deliver\", JSON)",
+        "sample": "单立方体通过自交审计后导出 STL 并校验。",
+        "observed": "门判定 pass，通过 21 项文件检查，实读 STL 共 12 个三角面。",
+        "effect": "写入 684 字节 STL 和清单，场景几何未变。",
+        "outcome": "success",
+        "limit": "旧名触发 SDK 的 ToolArgsError，单独调用 Host executeOp 返回 invalid_params，均未转发。公开对照 gate_deliver 经模拟会话另达同一目标。对照回执的三个中心偏移量由负零序列化为零。成功仅指直调 /plan 处理函数，未测网关中间件或界面。",
+        "group": "routes",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "geometry.geo.mm2u",
+        "route": "kit.api(\"geometry.geo\")[\"mm2u\"]",
+        "sample": "单位比例为 0.125，输入 375 毫米。",
+        "observed": "返回 3 个场景单位。",
+        "effect": "场景比例及数据块清单不变。",
+        "outcome": "success",
+        "limit": "",
+        "group": "geo",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "geometry.geo.u2mm",
+        "route": "kit.api(\"geometry.geo\")[\"u2mm\"]",
+        "sample": "单位比例为 0.125，输入负 2.5 个场景单位。",
+        "observed": "返回 -312.5 毫米。",
+        "effect": "场景比例及数据块清单不变。",
+        "outcome": "success",
+        "limit": "",
+        "group": "geo",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "geometry.geo.principled",
+        "route": "kit.api(\"geometry.geo\")[\"principled\"]",
+        "sample": "重命名材质的原理化节点，再分别传材质和空值。",
+        "observed": "命中“改名节点”，空输入返回空值。",
+        "effect": "原节点清单不变。",
+        "outcome": "success",
+        "limit": "",
+        "group": "geo",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "geometry.geo.mix_rgb",
+        "route": "kit.api(\"geometry.geo\")[\"mix_rgb\"]",
+        "sample": "向现有材质节点树的坐标 (51,72) 插入混色节点。",
+        "observed": "返回 ShaderNodeMix、系数、两个颜色输入和 RGBA 输出。",
+        "effect": "树中新增一个节点，连线数不变。",
+        "outcome": "success",
+        "limit": "未触发旧 MixRGB 回退。",
+        "group": "geo",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "geometry.geo.apply_mods",
+        "route": "kit.api(\"geometry.geo\")[\"apply_mods\"]",
+        "sample": "为立方体依次添加双份阵列和三角化。",
+        "observed": "固化后有 16 顶点、24 个三角面。",
+        "effect": "原对象换网格，整栈清空，零用户旧网格已删。",
+        "outcome": "success",
+        "limit": "",
+        "group": "geo",
+        "target_names": [
+          "modeling_modifier_bake",
+          "modeling_effect_bake"
+        ],
+        "relationship": "public_replacement_candidate"
+      },
+      {
+        "id": "geometry.geo.bevel",
+        "route": "kit.api(\"geometry.geo\")[\"bevel\"]",
+        "sample": "双份阵列盒先用零宽，再按 40 度阈值倒角 12.5 毫米，分一段。",
+        "observed": "零宽保留阵列，正宽生成 48 个顶点，角点退让 0.1 单位。",
+        "effect": "倒角与已有阵列一并固化，旧网格已删。",
+        "outcome": "success",
+        "limit": "",
+        "group": "geo",
+        "target_names": [
+          "modeling_bevel_add",
+          "modeling_bevel_bake",
+          "modeling_effect_add"
+        ],
+        "relationship": "public_replacement_candidate"
+      },
+      {
+        "id": "geometry.geo.shade_auto",
+        "route": "kit.api(\"geometry.geo\")[\"shade_auto\"]",
+        "sample": "带阵列的平直立方体按 35 度自动平滑。",
+        "observed": "6 面平滑，标记 12 条锐边。",
+        "effect": "保留原网格、8 个顶点和阵列。",
+        "outcome": "success",
+        "limit": "本机角度标锐成功，未触发拆边回退。",
+        "group": "geo",
+        "target_names": [
+          "modeling_shade_auto"
+        ],
+        "relationship": "public_replacement_candidate"
+      },
+      {
+        "id": "geometry.geo.shade_flat",
+        "route": "kit.api(\"geometry.geo\")[\"shade_flat\"]",
+        "sample": "两对象共用六面均平滑的立方体，只对首件操作。",
+        "observed": "另一件剩余平滑面 0 个。",
+        "effect": "共用网格原地改为平直着色。",
+        "outcome": "success",
+        "limit": "",
+        "group": "geo",
+        "target_names": [
+          "modeling_shade_flat"
+        ],
+        "relationship": "public_replacement_candidate"
+      },
+      {
+        "id": "geometry.geo.recalc_normals",
+        "route": "kit.api(\"geometry.geo\")[\"recalc_normals\"]",
+        "sample": "对六面朝内的封闭立方体重算法线。",
+        "observed": "有向体积由 -8 变为 8，各面法线向外。",
+        "effect": "写回原网格并保留原对象。",
+        "outcome": "success",
+        "limit": "",
+        "group": "geo",
+        "target_names": [
+          "modeling_normals_recalc"
+        ],
+        "relationship": "public_replacement_candidate"
+      },
+      {
+        "id": "geometry.geo.mesh_stats",
+        "route": "kit.api(\"geometry.geo\")[\"mesh_stats\"]",
+        "sample": "正常三角片和共线三角片各一，附双份阵列。",
+        "observed": "基础网格 6 点 2 面，非流形边 6 条，退化面 1 个。",
+        "effect": "求值为四面，查询未固化阵列或增删数据块。",
+        "outcome": "success",
+        "limit": "",
+        "group": "geo",
+        "target_names": [
+          "modeling_observe"
+        ],
+        "relationship": "partial_or_composed"
+      },
+      {
+        "id": "geometry.geo.collection",
+        "route": "kit.api(\"geometry.geo\")[\"collection\"]",
+        "sample": "连续两次取名为 ProbeSet 的新集合。",
+        "observed": "两次返回同一集合，集合数增加 1。",
+        "effect": "新集合链接在场景根下。",
+        "outcome": "success",
+        "limit": "",
+        "group": "geo",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "geometry.geo.own",
+        "route": "kit.api(\"geometry.geo\")[\"own\"]",
+        "sample": "把同时链接根集合和辅助集合的盒归入 ProbeSet 并指定归属。",
+        "observed": "仅余 1 个集合链接，归属为 geo-probe。",
+        "effect": "解除两个旧链接，设置 dsh.owner。",
+        "outcome": "success",
+        "limit": "",
+        "group": "geo",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "geometry.geo.assign",
+        "route": "kit.api(\"geometry.geo\")[\"assign\"]",
+        "sample": "空槽盒先指定缺失材质，追加第二槽后再绑定已有材质。",
+        "observed": "占位材质红色分量 0.05，最终两槽为 Nodes 和 Keep。",
+        "effect": "先追加再仅替换首槽，零用户占位材质仍保留。",
+        "outcome": "success",
+        "limit": "",
+        "group": "geo",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "geometry.geo.assign_all",
+        "route": "kit.api(\"geometry.geo\")[\"assign_all\"]",
+        "sample": "批量指定两个盒的材质，第三件仅与首件共享网格。",
+        "observed": "返回原列表，三件首槽均为 Nodes。",
+        "effect": "替换已有槽并补空槽，共享网格的未传入对象同步改变。",
+        "outcome": "success",
+        "limit": "",
+        "group": "geo",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "geometry.geo.solid",
+        "route": "kit.api(\"geometry.geo\")[\"solid\"]",
+        "sample": "传入反向立方体 BMesh，指定集合、归属和 30 度平滑。",
+        "observed": "有向体积 8，平滑面 6 个，归入 ProbeSet。",
+        "effect": "释放输入 BMesh，新建对象并写入归属。",
+        "outcome": "success",
+        "limit": "",
+        "group": "geo",
+        "target_names": [
+          "modeling_box_create",
+          "modeling_cylinder_create",
+          "modeling_prism_create",
+          "modeling_loft_create",
+          "modeling_stack_create"
+        ],
+        "relationship": "partial_or_composed"
+      },
+      {
+        "id": "geometry.geo.box",
+        "route": "kit.api(\"geometry.geo\")[\"box\"]",
+        "sample": "按偏心的三个轴区间创建 4×3×2 盒。",
+        "observed": "顶点范围 [(-3.0, 1.0), (2.0, 5.0), (1.0, 3.0)]，有向体积 24。",
+        "effect": "默认集合新增一个独立网格对象，栈为空。",
+        "outcome": "success",
+        "limit": "",
+        "group": "geo",
+        "target_names": [
+          "modeling_box_create"
+        ],
+        "relationship": "public_replacement_candidate"
+      },
+      {
+        "id": "geometry.geo.cyl",
+        "route": "kit.api(\"geometry.geo\")[\"cyl\"]",
+        "sample": "沿偏置 X 轴从 1 到 5 创建八段圆台，端半径为 2 和 1。",
+        "observed": "两环各 8 点，实测半径 2 和 1。",
+        "effect": "轴向和位置写入顶点，新对象世界矩阵为单位阵。",
+        "outcome": "success",
+        "limit": "",
+        "group": "geo",
+        "target_names": [
+          "modeling_cylinder_create"
+        ],
+        "relationship": "public_replacement_candidate"
+      },
+      {
+        "id": "geometry.geo.tube",
+        "route": "kit.api(\"geometry.geo\")[\"tube\"]",
+        "sample": "十二段管长 2，内外半径为 1 和 2，从轴心和管壁投射线。",
+        "observed": "轴心贯通、管壁命中，闭合管壁体积 18。",
+        "effect": "仅新增管对象，内切具对象已删，其网格仍为零用户。",
+        "outcome": "success",
+        "limit": "",
+        "group": "geo",
+        "target_names": [
+          "modeling_boolean_add",
+          "modeling_boolean_cut",
+          "modeling_cylinder_create",
+          "modeling_hole_cut"
+        ],
+        "relationship": "partial_or_composed"
+      },
+      {
+        "id": "geometry.geo.prism",
+        "route": "kit.api(\"geometry.geo\")[\"prism\"]",
+        "sample": "底为直角边长 3 和 2 的三角形，沿 Y 从负 2 拉伸到 3。",
+        "observed": "两端截面位置正确，共 5 面，体积 15。",
+        "effect": "默认集合新增一个封闭棱柱，无残留修改器。",
+        "outcome": "success",
+        "limit": "",
+        "group": "geo",
+        "target_names": [
+          "modeling_prism_create"
+        ],
+        "relationship": "public_replacement_candidate"
+      },
+      {
+        "id": "geometry.geo.loft",
+        "route": "kit.api(\"geometry.geo\")[\"loft\"]",
+        "sample": "用边长 4 和 2、相距 3 的方环分别封端与敞开放样。",
+        "observed": "封端 6 面、体积 28，敞开 4 面。",
+        "effect": "两次各生一件，开关只改变端面，顶点坐标一致。",
+        "outcome": "success",
+        "limit": "",
+        "group": "geo",
+        "target_names": [
+          "modeling_loft_create"
+        ],
+        "relationship": "public_replacement_candidate"
+      },
+      {
+        "id": "geometry.geo.stack",
+        "route": "kit.api(\"geometry.geo\")[\"stack\"]",
+        "sample": "沿 X 堆叠三层三角截面，中层沿 Y 偏移一个单位。",
+        "observed": "三层坐标逐点吻合，共 9 点、8 面，体积 15。",
+        "effect": "新增一个封端网格，未留下独立截面对象。",
+        "outcome": "success",
+        "limit": "",
+        "group": "geo",
+        "target_names": [
+          "modeling_stack_create"
+        ],
+        "relationship": "public_replacement_candidate"
+      },
+      {
+        "id": "geometry.geo.boolean",
+        "route": "kit.api(\"geometry.geo\")[\"boolean\"]",
+        "sample": "双份阵列盒以跨边界盒作默认差集，仅切去第一份的一半。",
+        "observed": "剩余体积 12，第二份仍在，包围盒守卫为 pass。",
+        "effect": "返回原对象并固化整栈，删除切具对象和目标旧网格，写入守卫记录。",
+        "outcome": "success",
+        "limit": "未验证守卫失败后的状态或回滚。",
+        "group": "geo",
+        "target_names": [
+          "modeling_boolean_add",
+          "modeling_boolean_cut"
+        ],
+        "relationship": "public_replacement_candidate"
+      },
+      {
+        "id": "geometry.geo.hole_cut",
+        "route": "kit.api(\"geometry.geo\")[\"hole_cut\"]",
+        "sample": "在边长 2 的盒上用中心轴和端点两种写法开两个半径 0.25 的孔。",
+        "observed": "两孔贯通，中间仍有实体，剩余体积 7.22354。",
+        "effect": "原件换网格，两个圆柱和合并切具的对象均已删除，三个切具网格零用户。",
+        "outcome": "success",
+        "limit": "",
+        "group": "geo",
+        "target_names": [
+          "modeling_hole_cut"
+        ],
+        "relationship": "public_replacement_candidate"
+      },
+      {
+        "id": "geometry.geo.slots_cut",
+        "route": "kit.api(\"geometry.geo\")[\"slots_cut\"]",
+        "sample": "双份阵列盒的每一份各开 0.5×1 的矩形通槽。",
+        "observed": "两槽均贯通、侧壁仍在，剩余体积 14。",
+        "effect": "整栈固化，三个切具对象已删，切具网格仍为零用户。",
+        "outcome": "success",
+        "limit": "",
+        "group": "geo",
+        "target_names": [
+          "modeling_slots_cut"
+        ],
+        "relationship": "public_replacement_candidate"
+      },
+      {
+        "id": "geometry.geo.mirror",
+        "route": "kit.api(\"geometry.geo\")[\"mirror\"]",
+        "sample": "源盒局部 Y 为 2 至 4，世界 X 平移 7 且带阵列，按 Y 镜像。",
+        "observed": "副本局部 Y 为 (-4.0, -2.0)，有向体积 8，世界 X 平移为 0。",
+        "effect": "新网格保留归属，未复制世界变换或修改器，源件不变。",
+        "outcome": "success",
+        "limit": "",
+        "group": "geo",
+        "target_names": [
+          "modeling_mirror_create",
+          "modeling_effect_add"
+        ],
+        "relationship": "public_replacement_candidate"
+      },
+      {
+        "id": "geometry.geo.linear_array",
+        "route": "kit.api(\"geometry.geo\")[\"linear_array\"]",
+        "sample": "平移旋转缩放盒沿世界向量 (3,-2,1) 阵列三份。",
+        "observed": "返回含原件的列表，世界位置依次为 [(2, 3, 4), (5, 1, 5), (8, -1, 6)]。",
+        "effect": "新增两件各有独立网格，保留归属与线性变换，仅原件有修改器。",
+        "outcome": "success",
+        "limit": "",
+        "group": "geo",
+        "target_names": [
+          "modeling_array_create",
+          "modeling_effect_add"
+        ],
+        "relationship": "public_replacement_candidate"
+      },
+      {
+        "id": "geometry.geo.join",
+        "route": "kit.api(\"geometry.geo\")[\"join\"]",
+        "sample": "首盒平移，次盒平移、旋转 90 度并负缩放，两件共用部分材质。",
+        "observed": "16 点逐一吻合原世界坐标，X 范围 (-5.0, 6.0)，有向体积 24，两槽面数 [7, 5]。",
+        "effect": "世界变换写入顶点，首件归单位阵并改归属，重映射材质，删除次件及两个旧网格。",
+        "outcome": "success",
+        "limit": "",
+        "group": "geo",
+        "target_names": [
+          "modeling_join_world_space"
+        ],
+        "relationship": "public_replacement_candidate"
+      },
+      {
+        "id": "geometry.geo.clear_scene",
+        "route": "kit.api(\"geometry.geo\")[\"clear_scene\"]",
+        "sample": "工厂副本含三种默认前缀的三角片、相机和异主盒，另有普通盒。",
+        "observed": "删除 3 个对象，剩余 Visible。",
+        "effect": "按前缀删除，含相机和异主对象，网格与相机数据块仍在。",
+        "outcome": "success",
+        "limit": "",
+        "group": "geo",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "geometry.geo.tri_count",
+        "route": "kit.api(\"geometry.geo\")[\"tri_count\"]",
+        "sample": "带双份阵列的立方体旁另放一片三角面。",
+        "observed": "单件计 12，全场计 13，立方体求值后实际有 24 个三角面。",
+        "effect": "仅读基础面，阵列仍在栈中。",
+        "outcome": "success",
+        "limit": "",
+        "group": "geo",
+        "target_names": [
+          "modeling_observe"
+        ],
+        "relationship": "partial_or_composed"
+      },
+      {
+        "id": "geometry.geo.bbox_all",
+        "route": "kit.api(\"geometry.geo\")[\"bbox_all\"]",
+        "sample": "合并平移缩放盒与偏置三角片的世界边界，每单位 125 毫米。",
+        "observed": "返回边界 [[-375.0, -62.5, -93.75], [250.0, 250.0, 125.0]]，尺寸 [625.0, 312.5, 218.75] 毫米。",
+        "effect": "忽略空项，保留对象位置和数据块。",
+        "outcome": "success",
+        "limit": "",
+        "group": "geo",
+        "target_names": [
+          "modeling_observe"
+        ],
+        "relationship": "partial_or_composed"
+      },
+      {
+        "id": "geometry.geo.quick_views",
+        "route": "kit.api(\"geometry.geo\")[\"quick_views\"]",
+        "sample": "仅渲染长方体，使用离线 CPU 正交俯视和侧视，原相机已指定。",
+        "observed": "读回 2 张 96×80 PNG，不透明像素分别为 [1152, 864]。",
+        "effect": "临时相机已删，原相机对象保留但场景相机为空。引擎和宽高还原，留下末图路径、PNG 与 100% 比例。",
+        "outcome": "success",
+        "limit": "仅测工厂场景中的 Cycles 成功路径。",
+        "group": "geo",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "geometry.geo.help",
+        "route": "kit.api(\"geometry.geo\")[\"help\"]",
+        "sample": "直接调用几何模块的帮助函数并解析 JSON。",
+        "observed": "版本 1，三组共 31 个可调用名称。",
+        "effect": "未增删场景数据块或改变单位。",
+        "outcome": "success",
+        "limit": "",
+        "group": "geo",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "geometry.geo.selftest",
+        "route": "kit.api(\"geometry.geo\")[\"selftest\"]",
+        "sample": "以单位比例 0.125 和已有自制样件运行原生几何自检。",
+        "observed": "版本 1，全部 15 项为真，自交守卫探针未触发。",
+        "effect": "对象清单和单位恢复，测试空集合仍在，新增 18 个零用户网格。",
+        "outcome": "success",
+        "limit": "自交守卫探针单列，不计入自检通过数。",
+        "group": "geo",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "geometry.geo.get",
+        "route": "kit.api(\"geometry.geo\")[\"get\"]",
+        "sample": "通过额外绑定查找 box、help_text 和缺失名。",
+        "observed": "命中原函数 box，另两项返回空值。",
+        "effect": "仅查询操作表，未创建盒或改动场景。",
+        "outcome": "success",
+        "limit": "",
+        "group": "geo",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "geometry.geo.help_text",
+        "route": "kit.api(\"geometry.geo\")[\"help_text\"]",
+        "sample": "直接调用额外帮助绑定并与 help 对照。",
+        "observed": "两者是同一函数，返回的 770 个字符逐字一致。",
+        "effect": "未增删场景数据块或改变单位。",
+        "outcome": "success",
+        "limit": "",
+        "group": "geo",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "assembly.clearance.pairwise_clearance",
+        "route": "kit.api(\"assembly.clearance\")[\"pairwise_clearance\"]([a], [b], samples=128, seed=7)",
+        "sample": "边长 20 毫米的盒，阵列偏移 30 毫米，对盒中心距 58 毫米，另测交叠。",
+        "observed": "求值后间隙 0.008000 米，交叠样本有 29 对相交三角面。",
+        "effect": "原阵列保留，网格和对象位置未变。",
+        "outcome": "success",
+        "limit": "距离来自采样，单位按工厂场景每单位一米核对。",
+        "group": "figures",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "assembly.assembly.fix_interference",
+        "route": "kit.api(\"assembly.assembly\")[\"fix_interference\"](**args)",
+        "sample": "互穿 2 毫米，限移 0.1 毫米并允许布尔",
+        "observed": "只读计划从 A 减去 B",
+        "effect": "对象和切具均未改变，契约干涉日志增加 1 条",
+        "outcome": "success",
+        "limit": "",
+        "group": "assembly",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "workflow.contract.fingerprint",
+        "route": "kit.api('workflow.contract')['fingerprint']",
+        "sample": "读取两个方块的指纹，交换输入顺序后再移动右块 10 毫米。",
+        "observed": "16 个顶点，tris 为 12 个多边形，实际有 24 个三角面。换序摘要不变，移动后由 6ac10b4cf29f 变为 37e45144c634。",
+        "effect": "契约、日志和几何均未变。",
+        "outcome": "success",
+        "limit": "",
+        "group": "contract",
+        "target_names": [
+          "modeling_observe"
+        ],
+        "relationship": "partial_or_composed"
+      },
+      {
+        "id": "workflow.contract.selftest",
+        "route": "kit.api('workflow.contract')['selftest']",
+        "sample": "在工厂场景预置并登记与自检方块同名的占位对象。",
+        "observed": "自检 4 项均报通过，实际删除 __dsh_ct_cube，留下 __dsh_ct_cube.001。",
+        "effect": "清空原契约与日志。同名冲突时误删预置对象且留下自检方块，其余网格未变。",
+        "outcome": "success",
+        "limit": "",
+        "group": "contract",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "workflow.plan.selftest",
+        "route": "kit.api('workflow.plan')('selftest')",
+        "sample": "在已构建的自制计划上运行自检。",
+        "observed": "状态、诊断和图共 3 项字典类型检查通过。",
+        "effect": "场景、构建记录与日志不变。",
+        "outcome": "success",
+        "limit": "自检只确认回执类型，不检验几何正确性。",
+        "group": "plans",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "geometry.blockout._add_bevel",
+        "route": "dsh_blender_runtime.geometry.blockout.common._add_bevel",
+        "sample": "40 毫米方块依次传零、负宽和 2 毫米正宽",
+        "observed": "前两次无修改器，正宽添加 2 段倒角，求值后 56 顶点",
+        "effect": "基础网格保留 8 顶点，倒角仍可调",
+        "outcome": "success",
+        "limit": "",
+        "group": "staging",
+        "target_names": [
+          "modeling_bevel_add",
+          "modeling_effect_add"
+        ],
+        "relationship": "public_replacement_candidate"
+      },
+      {
+        "id": "geometry.blockout._mirror_object",
+        "route": "dsh_blender_runtime.geometry.blockout.common._mirror_object",
+        "sample": "镜像绕 Z 旋转且有倒角的偏心方块",
+        "observed": "中心 X 从 120 到 -120 毫米，8 个世界坐标逐点反射，6 面朝外",
+        "effect": "新增独立网格，未复制源倒角，也未添加镜像修改器",
+        "outcome": "success",
+        "limit": "",
+        "group": "staging",
+        "target_names": [
+          "modeling_mirror_create",
+          "modeling_effect_add"
+        ],
+        "relationship": "public_replacement_candidate"
+      },
+      {
+        "id": "geometry.surface.surface_spec_normalize",
+        "route": "dsh_blender_runtime.geometry.surface.surface_spec_normalize(spec)",
+        "sample": "2×2 控制网格，分别传入 MM 和 inch。",
+        "observed": "规范化为 patch 和 mm，保留 8×5 采样并返回 64 位摘要，英寸触发 BAD_UNITS。",
+        "effect": "仅返回规格和错误列表，未创建对象或网格。",
+        "outcome": "success",
+        "limit": "",
+        "group": "shape",
+        "target_names": [
+          "modeling_surface_spec_normalize"
+        ],
+        "relationship": "public_replacement_candidate"
+      },
+      {
+        "id": "geometry.surface.surface_mesh_data",
+        "route": "dsh_blender_runtime.geometry.surface.surface_mesh_data(norm)",
+        "sample": "将归一化的一次面片按 8×5 采样。",
+        "observed": "40 个有限顶点、28 个四边面，折合 56 个三角面，所有索引有效。",
+        "effect": "只返回内存中的毫米坐标和面索引，场景未增加网格。",
+        "outcome": "success",
+        "limit": "",
+        "group": "shape",
+        "target_names": [
+          "modeling_surface_mesh_data"
+        ],
+        "relationship": "public_replacement_candidate"
+      },
+      {
+        "id": "assembly.assembly.asm_export",
+        "route": "kit.api(\"assembly.assembly\")[\"asm_export\"](**args)",
+        "sample": "对含穿模的三件装配直接导出 OBJ，不合并",
+        "observed": "返回成功但装配门 fail 并警告，文件含 24 个顶点",
+        "effect": "仍写出 OBJ 和清单，保留原账本并追加一行，几何未变，契约干涉日志增加 1 条",
+        "outcome": "success",
+        "limit": "文件写出不表示通过装配门。",
+        "group": "assembly",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "assembly.assembly.audit_clash_all",
+        "route": "kit.api(\"assembly.assembly\")[\"audit_clash_all\"](**args)",
+        "sample": "边长 40 和 6 毫米的同心立方体",
+        "observed": "判定 fail，识别完全包含 1 对，穿模 0 对",
+        "effect": "对象位置和网格未变，契约干涉日志增加 1 条",
+        "outcome": "success",
+        "limit": "",
+        "group": "assembly",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "assembly.assembly.merge_gate",
+        "route": "kit.api(\"assembly.assembly\")[\"merge_gate\"](**args)",
+        "sample": "对互穿 2 毫米的三件装配执行严格检查",
+        "observed": "全对干涉项和总判定均为 fail，不准导出",
+        "effect": "未改变装配几何和变换，契约干涉日志增加 1 条",
+        "outcome": "success",
+        "limit": "",
+        "group": "assembly",
+        "target_names": [],
+        "relationship": "none"
+      },
+      {
+        "id": "assembly.assembly.fix_clash",
+        "route": "kit.api(\"assembly.assembly\")[\"fix_clash\"](**args)",
+        "sample": "互穿 2 毫米，限移 0.1 毫米，允许布尔并执行一轮",
+        "observed": "从 A 减去 B，目标宽由 20 变为 18 毫米，复扫穿模为 0",
+        "effect": "写入快照，目标修改器栈清空，原切具保留，无多余对象，契约干涉日志增加 2 条",
+        "outcome": "success",
+        "limit": "",
+        "group": "assembly",
+        "target_names": [
+          "modeling_boolean_add",
+          "modeling_boolean_cut"
+        ],
+        "relationship": "partial_or_composed"
+      }
+    ]
+  },
   "migration_audit": {
     "version": 1,
     "task": "1.33",
@@ -20045,7 +22899,7 @@
         "src/modeling/operators/pure-transport.ts": "ee48f8407e29303741f619b4337e8d96ab40b97ef53369c39b3d854c5cb22b95",
         "src/host/modeling-compute.ts": "af87ace8b245268f733b196d44da6d6a99c74516d629ed70c951169085c0369a",
         "blender/python/dsh_blender_runtime/modeling/recipes/__init__.py": "e8f78d34bf9bc3a6585e51a75129405fcc7c7d8647110475595c89ca23cad44a",
-        "tests/integration/blender/modeling/first_party_recipes.py": "a128121899d75db8f8d16eb67e65e75dcf3476e24a763114bf88900dc83c7627",
+        "tests/integration/blender/modeling/first_party_recipes.py": "fd85b0cf8dc1e86cfaeff0473101ec22902dbf866b7713069e2815803d34795c",
         "tests/unit/python/test_modeling_no_private_bypass.py": "879cdf0bc94ac92f5629fa134b28012b1a0262b6e9461fa68b2fe454f57fedc3",
         "src/plugin.ts": "384d6ce4e7f18a11b990f1dd801a8c3ef39cae0044dbd4a86dc7203dbf0fd5de",
         "src/modeling/operators/discovery.ts": "51bf473d03ac8d6729671096596f3669967b80af31bed4758e90da5b90d8d1e8",
@@ -20053,14 +22907,14 @@
         "src/tools/op/execute.ts": "5b125f31365ca635954418e6bc0bffdc40a66aad57342d400770cd243ebf4c4b",
         "runtime/core/dispatcher/modeling.ts": "c509ac212122337ed1fcc42ff15a0782908dbcba9a667a98fc1cdafe3239e7e9",
         "runtime/core/dispatcher/recipe.ts": "80776702f43c8c29922b8fe2a8733c5ae78e17c8ab6288ec277df328e7ff935b",
-        "blender/python/dsh_blender_runtime/modeling/recipes/entry.py": "e03788736c4a007865bbcbb3798cff8dbeaf93d3d37dd491110d28eb08f523bd",
+        "blender/python/dsh_blender_runtime/modeling/recipes/entry.py": "728bdab342028c4e3075ca20f381a551a863a2a41352197aa6b8594eb3ff9814",
         "blender/python/dsh_blender_runtime/modeling/recipes/common.py": "c37c86db6ef7914ffdfe9ab20ee39cd15b04ce1718ceabbf5994592886402bdf",
         "tests/integration/js/modeling/kernel-transport.test.ts": "0dfe6e7c2a5ddb3e03fbd79f3de030cfa69203a274c0bff670840b4f5d66171a",
         "tests/integration/js/modeling/recipe-transport.test.ts": "3138624fec7b12925f05fa7a1f36267fc0aa82decb35d3a44914c23be8d6131c",
         "tests/integration/blender/modeling/recipe_entry.py": "a44bab152b6ef1a25ad6137577e1b78f5c9b0b7a5b9790e33931f300f50ee4fc",
         "tests/contract/modeling/catalog-usability.test.ts": "7f0abadd290a9c0a538efa2f96a64483485b83b9fb20de61054e563e689ad3e9",
         "tests/integration/blender/modeling/catalog_help_smoke.py": "ef64645d7b35f6198bcd186cba62eda823435ee89d80f6fabde71c720beb024e",
-        "tests/fixtures/modeling/operator-retirement.json#operators": "4d5a806143c6d3abc138f8ba3127396ca038c11dffd2d5c68c03fadccdf23b4c"
+        "tests/fixtures/modeling/operator-retirement.json#operators": "4c185e3f3943ecfe7085db9f60c317311587f88b9a451ba01801183a6b635edc"
       }
     },
     "new_action_catalog": [

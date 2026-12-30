@@ -271,11 +271,17 @@ def _sync_one(scene, state, resolved):
 def sync_external_changes(*, scene=None, source="external", record_history=False, reason=None):
     """Detect direct script edits by fingerprint and advance only changed revisions."""
     scene = resources._scene(scene)
+    from . import recovery
+
     state = _fence_state(scene)
     index = resources._load_index(scene)
+    # An unverified write is not a committed external edit. Keep its old baseline.
+    pending = set(recovery.tainted_resources(scene=scene))
     changed_refs = []
     checked = 0
     for resource_id in sorted(index.live_ids()):
+        if resource_id in pending:
+            continue
         resolved = _live_ref_for_id(scene, index, resource_id)
         if resolved is None:
             continue

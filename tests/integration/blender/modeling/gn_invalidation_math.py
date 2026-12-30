@@ -326,8 +326,91 @@ def ripple_flow():
     }
 
 
+def pending_external_move(g, ob, grid, current):
+    commit = graph.revisions.commit_change
+    change = {"kind": "socket_default", "node": grid, "socket": "Vertices X", "value": 7}
+    for after_commit in (False, True):
+        old = current["observation"]
+        target = old["target"]
+        before = graph.revisions.external_fence_state()
+        ob.location.x += 2.0
+
+        def fail_socket(ref, fields, *, scene, publish=after_commit):
+            assert "socket_default" in fields and edit_nodes.resolve_node(g, grid).inputs["Vertices X"].default_value == 7
+            if publish:
+                commit(ref, fields, scene=scene)
+            raise resources.ModelingError("invalid_params", "injected socket commit failure")
+
+        graph.revisions.commit_change = fail_socket
+        try:
+            edit_controls.apply_writes(g, [change])
+        except resources.ModelingError as error:
+            assert error.code == "invalid_params" and error.details["recovery"] == "compensated", error.details
+        else:
+            raise AssertionError("expected socket commit failure")
+        finally:
+            graph.revisions.commit_change = commit
+
+        # An observation here would overwrite the fence and mask a lost external change.
+        restored = graph.revisions.external_fence_state()
+        sync = graph.revisions.sync_external_changes()
+        assert sync["changed"] == [target["id"]], (after_commit, sync)
+        assert restored == before
+        current = evaluate.evaluate(g, ob)
+        assert current["graph_revision"] == current["tree_ref"]["revision"] == before["fingerprints"][current["tree_ref"]["id"]]["revision"]
+        assert current["observation"]["target"]["revision"] == target["revision"] + 1
+        assert evaluate.is_stale(old, current["observation"])["stale"] is True
+        assert len(assert_consistent(current)) == 15
+        approx(current["observation"]["data"]["bounds"]["min"][0], old["data"]["bounds"]["min"][0] + 2.0)
+    print("GN_PENDING_MOVE detected before and after commit")
+
+
+def mixed_batch_invalidation():
+    reset()
+    ob = empty_object("BatchGrid")
+    g = graph.create_private_graph(ob)
+    grid = edit_nodes.add_node(g, "GeometryNodeMeshGrid")["handle"]
+    output = interface.expose_control(g, name="Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry")
+    mesh = socket_of(g, grid, "output", socket_id="Mesh")
+    target = socket_of(g, graph.GROUP_OUTPUT_HANDLE, "input", socket_id=output["bpy_identifier"])
+    edit_links.connect(g, mesh["handle"], target["handle"])
+    initial = evaluate.evaluate(g, ob)
+    assert len(assert_consistent(initial)) == 9
+    change = {"kind": "socket_default", "node": grid, "socket": "Vertices X", "value": 5}
+    readonly = {"kind": "node_prop", "node": grid, "prop": "dimensions", "value": 1.0}
+    try:
+        edit_controls.apply_writes(g, [change, readonly])
+    except resources.ModelingError as error:
+        assert error.code == "invalid_params" and error.details["reason"] == "invalid_node_property"
+    else:
+        raise AssertionError("read-only dimensions accepted")
+
+    # The first public observation after rejection must precede any independent depsgraph update.
+    unchanged = evaluate.evaluate(g, ob)
+    count = len(assert_consistent(unchanged))
+    assert count == 9, (count, initial["graph_revision"], unchanged["graph_revision"])
+    assert unchanged["external_change"] is None
+    assert unchanged["graph_revision"] == initial["graph_revision"]
+    assert unchanged["fingerprint"] == initial["fingerprint"]
+    assert unchanged["dependencies"] == initial["dependencies"]
+    assert unchanged["observation"]["digest"] == initial["observation"]["digest"]
+    assert evaluate.is_stale(initial["observation"], unchanged["observation"])["stale"] is False
+    assert len(independent_vertices(ob)[0]) == 9
+
+    edit_controls.apply_writes(g, [change])
+    updated = evaluate.evaluate(g, ob)
+    assert len(assert_consistent(updated)) == len(independent_vertices(ob)[0]) == 15
+    assert updated["graph_revision"] == initial["graph_revision"] + 1
+    assert updated["fingerprint"] != initial["fingerprint"]
+    assert updated["observation"]["digest"] != initial["observation"]["digest"]
+    assert evaluate.is_stale(unchanged["observation"], updated["observation"])["stale"] is True
+    pending_external_move(g, ob, grid, updated)
+    return [count, len(updated["observation"]["data"]["vertices"])]
+
+
 def main():
     summary = ripple_flow()
+    summary["mixed_batch_vertices"] = mixed_batch_invalidation()
     print("GN_INVALIDATION_MATH_SUMMARY " + json.dumps(summary, sort_keys=True))
 
 

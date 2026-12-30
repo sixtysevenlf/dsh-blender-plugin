@@ -149,6 +149,36 @@ def test_internal_intents_and_unbounded_custom_intent_mark_exclusive():
     expect_error("invalid_params", lambda: intents.build_custom_intent(""))
 
 
+def test_custom_intent_names_never_select_bounded_planners():
+    obj, modifier, tree = ref(), ref("modifier"), ref("node_tree")
+    collisions = {
+        "gn_instance_write": [obj, modifier], "global_state_write": [obj], "mesh_data_write": [ref("mesh")],
+        "material_write": [ref("material")], "gn_graph_write": [tree], "gn_create": [obj], "gn_attach": [obj, tree],
+        intents.BOOLEAN_ADD: [obj, ref()], intents.GN_ADD: [tree],
+    }
+    for verb, targets in collisions.items():
+        custom = intents.build_custom_intent(verb, targets=targets, parameters={"key": "scene.selection"})
+        plan = writesets.derive_write_plan(custom)
+        assert plan["intent"] == custom and plan["verb"] == verb
+        assert plan["unbounded"] and plan["exclusive_scope"] and plan["scope"] == {"kind": "exclusive"}, verb
+        assert plan["reads"] == sorted(item["id"] for item in targets)
+        assert not any(plan[key] for key in ("writes", "consumes", "deletes", "affected", "global_writes"))
+        assert not coordination.scope_decision({"kind": "resources", "resources": plan["reads"]}, plan)["ok"]
+        assert coordination.scope_decision({"kind": "exclusive"}, plan)["ok"]
+
+
+def test_unbounded_intent_cannot_be_validated_as_a_bounded_plan():
+    targets = [ref(), ref("modifier")]
+    bounded = intents.build_internal_intent("gn_instance_write", targets)
+    limited = writesets.derive_write_plan(bounded)
+    custom = intents.build_custom_intent("gn_instance_write", targets=targets)
+    forged = {**limited, "intent": custom}
+    expect_error("invalid_params", lambda: writesets.validate_write_plan(forged))
+    assert not coordination.scope_decision(limited["scope"], forged)["ok"]
+    expect_error("invalid_params", lambda: writesets.derive_write_plan({**custom, "unbounded": False}))
+    assert coordination.scope_decision(limited["scope"], limited)["ok"]
+
+
 def test_validate_write_plan_rejects_malformed_and_tampered_plans():
     target = ref("object")
     cutter = ref("object", 2)
@@ -196,6 +226,24 @@ def test_validate_write_plan_rejects_malformed_and_tampered_plans():
     tampered_set["affected"] = [target["id"]]
     tampered_set["scope"] = {"kind": "resources", "resources": [target["id"]]}
     expect_error("invalid_params", lambda: writesets.validate_write_plan(tampered_set))
+
+
+def test_scope_decisions_reject_unverified_or_incomplete_plans():
+    target, cutter = ref(), ref()
+    plan = writesets.derive_write_plan(intents.BOOLEAN_ADD, {
+        "target": target, "cutter": cutter, "operation": "difference", "persistence": "keep_live"})
+    for invalid in (None, {}, {**plan, "validated": False}, {**plan, "reads": [target["id"]]},
+                    {**plan, "verb": intents.BEVEL_ADD}, {**plan, "writes": [], "affected": []}):
+        for scope in ({"kind": "exclusive"}, {"kind": "resources", "resources": [target["id"]]}):
+            decision = coordination.scope_decision(scope, invalid)
+            assert decision["ok"] is False and decision["code"] == "invalid_params", (invalid, decision)
+
+
+def test_global_plan_validation_binds_implicit_reads_and_actual_effect():
+    plan = writesets.derive_write_plan(intents.build_internal_intent("global_state_write", effect="scene.selection"))
+    for tampered in ({**plan, "global_reads": ["scene.selection"]},
+                     {**plan, "global_writes": ["scene.render_settings"]}):
+        expect_error("invalid_params", lambda tampered=tampered: writesets.validate_write_plan(tampered))
 
 
 def test_scope_decision_and_plan_conflict_keys():

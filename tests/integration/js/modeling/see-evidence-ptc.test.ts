@@ -177,7 +177,7 @@ function makeSource(options: SourceOptions = {}) {
 
 interface Surface {
   home: string
-  run(name: string, args: Record<string, unknown>): Promise<Record<string, unknown>>
+  run(name: string, args: Record<string, unknown>, exec?: unknown): Promise<Record<string, unknown>>
 }
 
 function createSurface(options: {
@@ -202,12 +202,12 @@ function createSurface(options: {
   const tools = fake.tools
   return {
     home,
-    async run(name, args) {
+    async run(name, args, exec = {}) {
       const tool = tools.find((item) => item.name === name)
       if (!tool || typeof tool.execute !== 'function') throw new Error('missing ' + name)
       return (await (tool.execute as (args: unknown, exec: unknown) => Promise<unknown>)(
         args,
-        {},
+        exec,
       )) as Record<string, unknown>
     },
   }
@@ -629,6 +629,119 @@ describe('blender_see view evidence associations through real plugin.apply', () 
       target: { ...TARGET, revision: 4 },
       attachment_id: attachmentIdOf(fresh),
     })
+  })
+
+  describe.each([
+    { label: 'viewport', args: { viewpoint: 'viewport' } },
+    { label: 'camera', args: { viewpoint: 'camera', camera: 'CamA' } },
+    { label: 'full', args: { full: true } },
+    { label: 'custom', args: { viewpoint: 'custom', from: '4,-4,3', look_at: '0,0,1' } },
+  ])('$label attachment delivery', ({ label, args }) => {
+    beforeEach(() => {
+      backend.setHandler('POST /view', () => viewResponse(PNG, VIEW_META))
+      backend.setHandler('GET /frame.png', () => viewResponse(PNG, {}))
+    })
+
+    it('delivers the first identical frame to each GUI and keeps repeats local by default', async () => {
+      const sessions = readySessions([
+        { id: 'user-gui:inst-a', instanceId: 'inst-a' },
+        { id: 'user-gui:inst-b', instanceId: 'inst-b' },
+      ])
+      backend.setHandler('POST /lease', (body: Record<string, unknown>) =>
+        jsonResponse(body.action === 'list' ? { ok: true, sessions } : { ok: true }),
+      )
+      const attachments = makeAttachments()
+      const surface = createSurface({ attachments: attachments.service })
+      const mark = backend.requests.length
+      const capture = (session_id: string, force = false) =>
+        surface.run('blender_see', { ...args, session_id, ...(force ? { force } : {}) })
+      for (const session of sessions) {
+        const first = await capture(session.id)
+        acceptSee(first)
+        expect(String(first.text)).not.toContain('与上一张完全相同')
+        expectAttachmentReturned(first)
+        expect(String(first.text)).toContain('SEE ' + label)
+        expect(String(first.text)).not.toContain(VIEW_EVIDENCE_MARKER)
+        expect(JSON.stringify(first)).not.toContain(session.instanceId)
+        if (label === 'camera') expect(String(first.text)).toContain('未改 scene.camera')
+      }
+      for (const session of sessions) {
+        const repeated = await capture(session.id)
+        expect(repeated.image).toBeUndefined()
+        expect(String(repeated.text)).toContain('与上一张完全相同')
+        expect(String(repeated.text)).toContain('第 2 次')
+        expectAttachmentReturned(await capture(session.id, true))
+      }
+      expect(attachments.saved).toEqual(Array.from({ length: 4 }, () => Uint8Array.from(PNG)))
+      assertNoSceneMutation(mark)
+    })
+
+    it('retries the same frame after saveImage fails and deduplicates only after delivery', async () => {
+      const attachments = makeAttachments()
+      const save = attachments.service.saveImage
+      let attempts = 0
+      attachments.service.saveImage = async (input) => {
+        if (++attempts === 1) throw new Error('temporary storage failure')
+        return save(input)
+      }
+      const surface = createSurface({ rollout: plan('web'), attachments: attachments.service })
+      const missed = await surface.run('blender_see', args)
+      acceptSee(missed)
+      expect(missed.image).toBeUndefined()
+      expect(evidenceOf(missed)).toEqual({
+        attributed: false,
+        reason: label === 'full' ? 'unsupported_view' : 'no_attachment',
+      })
+      const retry = await surface.run('blender_see', args)
+      acceptSee(retry)
+      expect(String(retry.text)).not.toContain('与上一张完全相同')
+      expectAttachmentReturned(retry)
+      expect(evidenceOf(retry)).toEqual({
+        attributed: false,
+        reason: label === 'full' ? 'unsupported_view' : 'no_source',
+      })
+      const repeated = await surface.run('blender_see', args)
+      expect(repeated.image).toBeUndefined()
+      expect(String(repeated.text)).toContain('与上一张完全相同')
+      expect(attempts).toBe(2)
+      expect(attachments.saved).toEqual([Uint8Array.from(PNG)])
+    })
+  })
+
+  it.each([
+    { session: 'other-conversation', agent: 'main' },
+    { session: 'first-conversation', agent: 'other-agent' },
+  ])('isolates GUI attachments for host caller $session / $agent', async ({ session, agent }) => {
+    backend.setHandler('POST /view', () => viewResponse(PNG, VIEW_META))
+    const attachments = makeAttachments()
+    const surface = createSurface({
+      rollout: plan('desktop'),
+      profile: 'desktop',
+      attachments: attachments.service,
+    })
+    const capture = (id: string, agentId: string, callId: string) =>
+      surface.run('blender_see', {}, { agent: { id: agentId, session: { id } }, callId })
+    expectAttachmentReturned(await capture('first-conversation', 'main', 'call-1'))
+    const other = await capture(session, agent, 'call-2')
+    expect(String(other.text)).not.toContain('与上一张完全相同')
+    expectAttachmentReturned(other)
+    expect(JSON.stringify(other)).not.toContain(session)
+    expect(JSON.stringify(other)).not.toContain(agent)
+    expect((await capture(session, agent, 'call-3')).image).toBeUndefined()
+    expect(attachments.saved).toHaveLength(2)
+  })
+
+  it('isolates registrations when host caller IDs are absent', async () => {
+    backend.setHandler('POST /view', () => viewResponse(PNG, VIEW_META))
+    for (let i = 0; i < 2; i++) {
+      const attachments = makeAttachments()
+      const surface = createSurface({ attachments: attachments.service })
+      const first = await surface.run('blender_see', {})
+      expect(String(first.text)).not.toContain('与上一张完全相同')
+      expectAttachmentReturned(first)
+      expect((await surface.run('blender_see', {})).image).toBeUndefined()
+      expect(attachments.saved).toHaveLength(1)
+    }
   })
 
   it('preserves dedupe and force behavior with evidence only for newly attached images', async () => {

@@ -231,7 +231,7 @@ def _instance_geometry_facts(instance_parts, include_normals, modifiers):
             try:
                 instance_mesh = instance_object.to_mesh()
                 if instance_mesh is None:
-                    continue
+                    raise RuntimeError("instance mesh is unavailable")
                 parts.append(
                     _mesh_facts(instance_mesh, matrix, space="world", include_normals=include_normals)
                 )
@@ -261,28 +261,15 @@ def _evaluated_object_facts(ob, include_normals, modifiers):
     depsgraph = bpy.context.evaluated_depsgraph_get()
     ob_eval = ob.evaluated_get(depsgraph)
     single = _evaluated_single_mesh(ob_eval, ob, include_normals, modifiers)
-    if single["vertices"] or single["edges"] or single["faces"]:
-        return single, evaluated_coverage(modifiers, 0)
     instance_parts = _collect_instance_parts(depsgraph, ob, modifiers)
     if not instance_parts:
         return single, evaluated_coverage(modifiers, 0)
     parts = _instance_geometry_facts(instance_parts, include_normals, modifiers)
-    if not parts:
-        raise resources.ModelingError(
-            "modeling_coverage_incomplete",
-            "instances produced no readable geometry",
-            {
-                "coverage": incomplete_coverage(
-                    "evaluated",
-                    ["instance geometry empty"],
-                    modifiers,
-                    instances={"covered": False, "count": len(instance_parts)},
-                    modifiers_applied=True,
-                )
-            },
-        )
-    merged = geometry_stats.merge_facts(parts, objects=len(parts), instances=len(parts), space="world")
-    return merged, evaluated_coverage(modifiers, len(parts))
+    # A realized mesh and live instances can coexist in the same evaluated output.
+    if single["vertices"] or single["edges"] or single["faces"]:
+        parts.insert(0, single)
+    merged = geometry_stats.merge_facts(parts, instances=len(instance_parts))
+    return merged, evaluated_coverage(modifiers, len(instance_parts))
 
 
 def observe(ref, view="evaluated", *, scene=None, include_normals=True):

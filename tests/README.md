@@ -110,10 +110,10 @@ row owns the final verdict.
 
 See [architecture](../docs/modeling/architecture.md) for ownership and [rollout](../docs/modeling/rollout-and-rollback.md) for profile settings.
 
-- **Pure rules and contracts.** Run pytest under `tests/unit/python` and Vitest under `tests/unit/js/modeling`, `tests/contract/modeling` and `tests/integration/js/modeling`. These cover 62 actions (8 H + 48 P + 6 C), v1 receipts, delivery gates and both host adapters. Slice 8.3 includes `modeling_box_create`.
-- **Real Blender 4.2 semantics.** Set `DSH_BLENDER_EXE` or prepare `.cache/blender-4.2.23`. Run `node scripts/modeling-bpy-fixture.mjs tests/integration/blender/modeling/gn_guard.py` or another fixture in that directory. The runner requires factory startup, offline mode, isolated user directories and a completion receipt. Report missing prerequisites as unverified. Fake bpy only covers isolated logic.
+- **Pure rules and contracts.** Run `npm run test:python -- tests/unit/python/test_modeling_evaluation_rules.py` for coverage and verdict rules. Vitest suites in `tests/unit/js/modeling` and `tests/contract/modeling` check the 62 declared actions (8 H + 48 P + 6 C), v1 receipts and delivery gates. Slice 8.3 includes `modeling_box_create`.
+- **Real Blender 4.2 semantics.** Set `DSH_BLENDER_EXE` or `BLENDER_BIN`, or prepare `.cache/blender-4.2.23`. Run `node scripts/modeling-bpy-fixture.mjs tests/integration/blender/modeling/gn_guard.py` or another fixture in that directory. The runner requires factory startup, offline mode, isolated user directories and a completion receipt. Report missing prerequisites as unverified. Fake bpy only covers isolated logic.
 - **Migration.** Run `node scripts/modeling-probes/migration-roundtrip.mjs` to check 26 successful actions and 43 rejections against the compiled invoker. Run `node scripts/modeling-migration-audit.mjs --check` to compare the inventory, binding and evidence references.
-- **Host and dual-target evidence.** The `evidence-reopen-e2e`, `gn-ptc` and `vision-call-boundary` integration tests exercise local host fixtures. Keep real DSH Web/Desktop sessions separate. Formal replay and visible Desktop acceptance remain open.
+- **Host and dual-target evidence.** `tests/integration/js/modeling/activation.test.ts` checks Web and Desktop trial settings and environment precedence with local host fixtures. The same directory covers `evidence-reopen-e2e`, `gn-ptc` and `vision-call-boundary`. Keep real DSH Web/Desktop sessions separate. Formal replay and visible Desktop acceptance remain open.
 
 ## Gate rows
 

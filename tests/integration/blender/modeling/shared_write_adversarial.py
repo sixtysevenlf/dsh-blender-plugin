@@ -16,6 +16,7 @@ from dsh_blender_runtime.modeling import (  # noqa: E402
     intents,
     modifier_stack,
     observe,
+    recovery,
     resources,
     revisions,
     writesets,
@@ -265,6 +266,181 @@ def shared_graph_all_users_instance_only_self():
     return {"graph_requires_all_users": True, "instance_only_g1": True, "tampered_scope_rejected": True}
 
 
+def incomplete_user_result(intent, grant, args=None):
+    try:
+        plan = writesets.derive_write_plan(intent, args, scene=bpy.context.scene)
+    except resources.ModelingError as error:
+        assert error.code == "scope_forbidden" and error.details["reason"] == "incomplete_shared_users", error.details
+        return "refused"
+    authority = Authority()
+    authority.grant(grant)
+    coordinator = coordination.ResourceCoordinator(authorize=authority.authorize)
+    called = []
+    result = coordinator.submit(MAIN, plan, lambda: called.append(plan["verb"]))
+    if called:
+        return "allowed"
+    expect_failure(result, "scope_forbidden")
+    assert plan["exclusive_scope"] and plan["scope"] == {"kind": "exclusive"}
+    return "exclusive"
+
+
+def incomplete_data_and_graph_users():
+    reset()
+    scene = bpy.context.scene
+    a = make_cube("Managed")
+    other = link_object("Unmanaged", a["mesh"])
+    material = bpy.data.materials.new("SharedMaterial")
+    a["mesh"].materials.append(material)
+    material_ref = resources.adopt(material, "material")
+    handle = graph.create_private_graph(a["ob"])
+    tree = resources.resolve(handle.tree_ref).block
+    modifier = other.modifiers.new("UnmanagedInstance", "NODES")
+    modifier.node_group = tree
+    bpy.context.view_layer.update()
+    assert len(scene.objects) == 2 and a["mesh"].users == 2 and material.users == 1
+    assert len(graph.users_of_tree(tree, scene)) == 2
+    assert resources.NAMESPACE not in other
+    managed_id = a["obj_ref"]["id"]
+    tree_id = handle.tree_ref["id"]
+    mod_id = handle.modifier_ref["id"]
+    grant = scope_for(tree_id, managed_id, mod_id)
+    graph_args = {"target": handle.tree_ref, "node_type": "GeometryNodeMeshGrid", "shared": True}
+    tree_before = graph.tree_fingerprint(tree)
+    index_before = scene[resources.INDEX_NAMESPACE]
+    results = {}
+    for verb, target in (("mesh_data_write", a["mesh_ref"]), ("material_write", material_ref),
+                         ("gn_graph_write", handle.tree_ref)):
+        intent = intents.build_internal_intent(verb, [target], parameters={"affected_ids": [managed_id]})
+        results[verb] = incomplete_user_result(intent, scope_for(target["id"], managed_id, mod_id))
+    results["gn_action"] = incomplete_user_result(intents.GN_ADD, grant, graph_args)
+    assert resources.NAMESPACE not in other and scene[resources.INDEX_NAMESPACE] == index_before
+    instance = writesets.derive_write_plan(intents.GN_VALUE, {
+        "target": resources.current_ref(a["ob"]), "tree": handle.tree_ref, "identifier": "count", "value": 3}, scene=scene)
+    assert set(instance["scope"]["resources"]) == {managed_id, mod_id} and tree_id in instance["reads"]
+    assert coordination.scope_decision(scope_for(managed_id, mod_id), instance)["ok"] is True
+    other_ref = resources.adopt(other, "object")
+    results["unmanaged_modifier"] = incomplete_user_result(
+        intents.GN_ADD, scope_for(tree_id, managed_id, mod_id, other_ref["id"]), graph_args)
+    assert graph.tree_fingerprint(tree) == tree_before
+    assert set(results.values()) <= {"exclusive", "refused"}, results
+
+    from dsh_blender_runtime.modeling.gn import guard
+
+    trusted = context_for({"id": "session-1", "kind": "exclusive"})
+    rejected = guard.execute_write(intents.GN_ADD, graph_args, trusted, scene=scene)
+    expect_failure(rejected, "scope_forbidden")
+    assert graph.tree_fingerprint(tree) == tree_before and resources.current_ref(tree) == handle.tree_ref
+    assert resources.list_checkpoints(scene=scene) == []
+    state = recovery.list_recovery_states(scene=scene)
+    assert state["status"] == "clean" and not state["checkpoints"] and not state["tainted"]
+    mod_ref = resources.adopt_modifier(other, modifier)
+    complete = writesets.derive_write_plan(intents.GN_ADD, graph_args, scene=scene)
+    assert set(complete["affected"]) == {managed_id, mod_id, other_ref["id"], mod_ref["id"]}
+    assert complete["exclusive_scope"] is False
+    for verb, target in (("mesh_data_write", a["mesh_ref"]), ("material_write", material_ref)):
+        intent = intents.build_internal_intent(verb, [target], parameters={"affected_ids": [managed_id]})
+        plan = writesets.derive_write_plan(intent, scene=scene)
+        assert set(plan["affected"]) == {managed_id, other_ref["id"]}
+        assert set(plan["scope"]["resources"]) == {target["id"], managed_id, other_ref["id"]}
+    return results
+
+
+def material_bound_by_geometry_nodes():
+    reset()
+    scene = bpy.context.scene
+    a, b, slot_user = make_cube("GraphA"), make_cube("GraphB"), make_cube("SlotUser")
+    material = bpy.data.materials.new("GNMaterial")
+    material_ref = resources.adopt(material, "material")
+    intent = intents.build_internal_intent("material_write", [material_ref])
+    tree = bpy.data.node_groups.new("SetMaterialTree", "GeometryNodeTree")
+    tree.interface.new_socket("Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry")
+    output = tree.nodes.new("NodeGroupOutput")
+    cube = tree.nodes.new("GeometryNodeMeshCube")
+    assign = tree.nodes.new("GeometryNodeSetMaterial")
+    assign.inputs["Material"].default_value = material
+    tree.links.new(cube.outputs["Mesh"], assign.inputs["Geometry"])
+    tree.links.new(assign.outputs["Geometry"], output.inputs["Geometry"])
+    first = a["ob"].modifiers.new("First", "NODES")
+    first.node_group = tree
+    first_ref = resources.adopt_modifier(a["ob"], first)
+    assert incomplete_user_result(intent, scope_for(exclusive=True)) == "refused"
+    assert resources.NAMESPACE not in tree
+    tree_ref = resources.adopt(tree, "node_tree")
+    second = b["ob"].modifiers.new("Second", "NODES")
+    second.node_group = tree
+    assert incomplete_user_result(intent, scope_for(exclusive=True)) == "refused"
+    second_ref = resources.adopt_modifier(b["ob"], second)
+    bpy.context.view_layer.update()
+    affected = {tree_ref["id"], a["obj_ref"]["id"], b["obj_ref"]["id"], first_ref["id"], second_ref["id"]}
+    assert material.users == 1 and tree.users == 2
+    assert {ref["id"] for ref in dependencies.dependents_of(material_ref)} == affected
+    plan = writesets.derive_write_plan(intent, scene=scene)
+    required = affected | {material_ref["id"]}
+    assert plan["writes"] == [material_ref["id"]] and set(plan["affected"]) == affected
+    assert set(plan["reads"]) == required and plan["scope"] == {"kind": "resources", "resources": sorted(required)}
+    assert not plan["exclusive_scope"] and not plan["consumes"] and not plan["deletes"]
+    authority = Authority()
+    coordinator = coordination.ResourceCoordinator(authorize=authority.authorize)
+    called = []
+    for missing in required:
+        authority.grant(scope_for(*(required - {missing})))
+        expect_failure(coordinator.submit(MAIN, plan, lambda: called.append("partial")), "scope_forbidden")
+    assert not called
+    authority.grant(scope_for(*required))
+    coordinator.submit(MAIN, plan, lambda: called.append("complete"))
+    assert called == ["complete"]
+
+    slot_user["mesh"].materials.append(material)
+    tree.nodes.new("GeometryNodeSetMaterial").inputs["Material"].default_value = material
+    assert material.users == 3
+    mixed = writesets.derive_write_plan(intent, scene=scene)
+    assert set(mixed["scope"]["resources"]) == required | {slot_user["obj_ref"]["id"]}
+    extra = bpy.data.scenes.new("Outside")
+    extra.collection.objects.link(a["ob"])
+    assert incomplete_user_result(intent, scope_for(exclusive=True)) == "refused"
+    extra.collection.objects.unlink(a["ob"])
+    outside = bpy.data.objects.new("ForeignUser", cube_mesh("ForeignMesh"))
+    extra.collection.objects.link(outside)
+    outside.modifiers.new("Foreign", "NODES").node_group = tree
+    assert incomplete_user_result(intent, scope_for(exclusive=True)) == "refused"
+    outside.modifiers.clear()
+    external = bpy.data.node_groups.new("UnattachedTree", "GeometryNodeTree")
+    external.nodes.new("GeometryNodeSetMaterial").inputs["Material"].default_value = material
+    assert incomplete_user_result(intent, scope_for(exclusive=True)) == "refused"
+    assert resources.current_ref(material) == material_ref and resources.NAMESPACE not in external
+    return {"direct_users": 1, "instances": 2, "scope_count": len(required), "mixed_references": 3}
+
+
+def users_outside_direct_scene_links():
+    reset()
+    a = make_cube("Original")
+    duplicate = a["ob"].copy()
+    bpy.context.scene.collection.objects.link(duplicate)
+    assert resources.current_ref(duplicate) == a["obj_ref"]
+    grant = scope_for(a["obj_ref"]["id"], a["mesh_ref"]["id"])
+    intent = intents.build_internal_intent("mesh_data_write", [a["mesh_ref"]])
+    results = {"copied_identity": incomplete_user_result(intent, grant)}
+    bpy.context.scene.collection.objects.unlink(duplicate)
+    extra_scene = bpy.data.scenes.new("OtherScene")
+    extra_scene.collection.objects.link(duplicate)
+    results["other_scene_mesh"] = incomplete_user_result(intent, grant)
+    material = bpy.data.materials.new("OtherSceneMaterial")
+    a["mesh"].materials.append(material)
+    material_ref = resources.adopt(material, "material")
+    results["other_scene_material"] = incomplete_user_result(
+        intents.build_internal_intent("material_write", [material_ref]), scope_for(a["obj_ref"]["id"], material_ref["id"]))
+    handle = graph.create_private_graph(a["ob"])
+    tree = resources.resolve(handle.tree_ref).block
+    parent = bpy.data.node_groups.new("ParentTree", "GeometryNodeTree")
+    parent.nodes.new("GeometryNodeGroup").node_tree = tree
+    assert tree.users == 2 and len(graph.users_of_tree(tree, bpy.context.scene)) == 1
+    results["nested_graph"] = incomplete_user_result(
+        intents.build_internal_intent("gn_graph_write", [handle.tree_ref]),
+        scope_for(handle.tree_ref["id"], a["obj_ref"]["id"], handle.modifier_ref["id"]))
+    assert set(results.values()) <= {"exclusive", "refused"}, results
+    return results
+
+
 def global_active_selection_exclusive_and_implicit_reads():
     reset()
     a = make_cube("GlobalA")
@@ -357,6 +533,9 @@ def main():
         "shared_graph_all_users_instance_only_self": shared_graph_all_users_instance_only_self,
         "global_active_selection_exclusive_and_implicit_reads": global_active_selection_exclusive_and_implicit_reads,
         "read_dependency_allowed_write_denied": read_dependency_allowed_write_denied,
+        "users_outside_direct_scene_links": users_outside_direct_scene_links,
+        "incomplete_data_and_graph_users": incomplete_data_and_graph_users,
+        "material_bound_by_geometry_nodes": material_bound_by_geometry_nodes,
     }
     snapshot = {}
     for case_id, run_case in cases.items():

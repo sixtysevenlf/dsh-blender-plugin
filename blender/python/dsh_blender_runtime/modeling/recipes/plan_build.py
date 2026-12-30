@@ -10,6 +10,7 @@ remain unsupported here and keep their legacy path with recorded evidence.
 from .. import resources
 from ..immediate import common as immediate_common
 from . import common
+from .replacement import ReplacementBatch
 
 OP = "modeling_recipe_plan_build"
 _SUPPORTED_KINDS = ("box", "cylinder")
@@ -91,6 +92,14 @@ def validate_args(args):
         connections = list(raw_connections)
     else:
         raise resources.ModelingError("invalid_params", "plan.connections must be an object or list")
+    for connection in connections:
+        if not isinstance(connection, dict) or not connection.get("offset"):
+            continue
+        offset = connection["offset"]
+        if not isinstance(offset, dict):
+            raise resources.ModelingError("invalid_params", "connection offset must be an object")
+        if offset.get("translate"):
+            common.vec3(offset["translate"], "connection.offset.translate")
     return {
         "components": components,
         "features": features,
@@ -136,31 +145,15 @@ def _cylinder_mesh(radius, depth, name):
     return mesh
 
 
-def _remove_existing(scene, component_ids):
-    bpy = immediate_common.bpy_module()
-    removed = []
-    for cid in component_ids:
+def _existing(spec):
+    if not spec["replace"]:
+        return
+    objects = immediate_common.bpy_module().data.objects
+    for component in spec["components"]:
         for suffix in [""] + ["_%d" % index for index in range(1, 33)]:
-            ob = bpy.data.objects.get("PLAN_%s%s" % (cid, suffix))
-            if ob is None:
-                continue
-            name = str(ob.name)
-            data = ob.data if ob.type == "MESH" else None
-            try:
-                ref = resources.current_ref(ob, "object", scene=scene)
-            except resources.ModelingError:
-                ref = None
-            if ref is not None:
-                resources.delete(ref, scene=scene)
-            else:
-                bpy.data.objects.remove(ob, do_unlink=True)
-            removed.append(name)
-            if data is not None and data.users == 0:
-                try:
-                    bpy.data.meshes.remove(data, do_unlink=True)
-                except Exception:
-                    pass
-    return removed
+            ob = objects.get("PLAN_%s%s" % (component["id"], suffix))
+            if ob is not None:
+                yield ob
 
 
 def _hidden(component, connections):
@@ -255,10 +248,9 @@ def _create_feature(scene, feature, source, batch):
 
 
 def _create_features(scene, spec, batch, component_objects):
-    bpy = immediate_common.bpy_module()
     made = []
     for feature in spec["features"]:
-        source = component_objects.get(feature["src"]) or bpy.data.objects.get(feature["src"])
+        source = component_objects.get(feature["src"]) or batch.lookup(feature["src"])
         if source is None:
             continue
         made.extend(_create_feature(scene, feature, source, batch))
@@ -269,35 +261,19 @@ def build(args, context, scene=None):
     op = OP
     try:
         spec = validate_args(args)
-    except resources.ModelingError as error:
-        return common.failure(op, error.code, detail=error.message)
-    try:
         normalized = common.normalize_context(context)
+        scene_obj = common.require_scene(scene)
+        batch = ReplacementBatch(scene_obj, normalized, _existing(spec))
     except resources.ModelingError as error:
         return common.failure(op, error.code, detail=error.message)
-    scene_obj = common.require_scene(scene)
-    removed = _remove_existing(scene_obj, [c["id"] for c in spec["components"]]) if spec["replace"] else []
-    batch = immediate_common.CreationBatch(scene_obj)
     try:
         components = _create_components(scene_obj, spec, batch)
         component_objects = {item["component"]: item["object"] for item in components}
         feature_items = _create_features(scene_obj, spec, batch, component_objects)
+        affected = [item["ref"] for item in components] + [item["object_ref"] for item in feature_items]
+        observations, artifacts = batch.finish(affected)
     except Exception as error:
-        restored = batch.rollback()
-        code = error.code if isinstance(error, resources.ModelingError) else "unsupported"
-        return common.failure(op, code, detail=str(error), scene_changed=False if restored else "unknown",
-                              recovery="compensated" if restored else "needs_recovery")
-    observations = []
-    artifacts = []
-    affected = [item["ref"] for item in components] + [item["object_ref"] for item in feature_items]
-    try:
-        for ref in affected:
-            observation, artifact = common.observe_ref(ref, scene_obj)
-            observations.append(observation)
-            artifacts.append(artifact)
-    except Exception as error:
-        return common.failure(op, "modeling_recovery_required", detail=str(error),
-                              scene_changed="unknown", recovery="needs_recovery")
+        return batch.failure(op, error)
     names = [item["name"] for item in components]
     all_names = names + [item["name"] for item in feature_items]
     domain = {
@@ -307,12 +283,13 @@ def build(args, context, scene=None):
         "all_objects": all_names,
         "components": [{"component": item["component"], "name": item["name"], "ref": dict(item["ref"])}
                        for item in components],
-        "removed": removed,
+        "removed": list(batch.originals),
         "envelope_check": None,
         "note": "编译产物名字前缀 PLAN_；连接偏移已应用；特征已展开",
     }
     return common.success(
         op,
+        targets=batch.targets,
         affected=affected,
         observations=observations,
         artifacts=artifacts,

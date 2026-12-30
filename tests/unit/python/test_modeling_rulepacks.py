@@ -269,6 +269,51 @@ def test_calibration_slot_integrity_rejects_invented_values_and_bad_references()
         rp.parse_rulepack(bad_unknown, repo_root=ROOT)
 
 
+@pytest.mark.parametrize(
+    ("index", "field", "wrong"),
+    [
+        (0, "unit", "duration-ms"),
+        (1, "unit", "length-mm"),
+        (2, "unit", "memory-mb"),
+        (3, "unit", "count"),
+        (4, "unit", "memory-mb"),
+        (0, "metric", "instance-count"),
+        (1, "purpose_profile", "static-render"),
+    ],
+)
+def test_v1_slot_cannot_rebind_an_existing_key_to_a_different_quantity(index, field, wrong):
+    data = raw_fixture()
+    data["calibration_slots"][index][field] = wrong
+    with pytest.raises(ev.EvaluationValidationError) as error:
+        rp.parse_rulepack(data, repo_root=ROOT)
+    assert error.value.code == "invalid-value"
+    assert error.value.path == f"rulepack.calibration_slots[{index}].{field}"
+
+
+def test_registered_unit_must_keep_its_dimension():
+    data = raw_fixture()
+    data["units"][0]["dimension"] = "memory"
+    with pytest.raises(ev.EvaluationValidationError) as error:
+        rp.parse_rulepack(data, repo_root=ROOT)
+    assert error.value.path == "rulepack.units[0].dimension"
+
+
+def test_count_slot_refuses_fractional_calibration_without_clamping_duration_measurements():
+    data = raw_fixture()
+    slot = data["calibration_slots"][0]
+    slot.update(status="calibrated", value=1.5, missing_reason=None, evidence_ref="test:count")
+    with pytest.raises(ev.EvaluationValidationError) as error:
+        rp.parse_rulepack(data, repo_root=ROOT)
+    assert error.value.path == "rulepack.calibration_slots[0].value"
+    slot["value"] = 0
+    duration = data["calibration_slots"][2]
+    duration.update(status="calibrated", value=1.5, missing_reason=None, evidence_ref="test:time")
+    pack = rp.parse_rulepack(data, repo_root=ROOT)
+    assert pack.resolve_calibration(slot["id"]).value == 0
+    assert pack.resolve_calibration(duration["id"]).value == 1.5
+    assert pack.resolve_calibration("future.metric").value is None
+
+
 def test_rulepack_version_digest_participates_in_verdict():
     pack = rp.load_rulepack(RULEPACK_FIXTURE)
     observation = make_observation()

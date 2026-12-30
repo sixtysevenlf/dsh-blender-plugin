@@ -1,16 +1,74 @@
 # 算子迁移记录
 
-本文件记录[重建 Agent 建模工作流](../../openspec/changes/rebuild-agent-modeling-workflow/tasks.md)各迁移波的消费侧边界、替代关系与回归证据。不同纵向片只追加自己负责的条目；当前记录 9.8 对 DNN 稳定调用面的消费侧适配与跨 change 合流回归，不代替 6.x 的旧建模算子迁移清单，也不把 `vision_*` 纳入 Q19 退役规则。
-
-关联：[旧建模算子迁移与退役台账](operator-retirement-ledger.md) 记录 8.1 版本化旧算子分类、证据与批准状态；[高风险缺陷分类策略](high-risk-policy.md) 记录 `high-risk-v1` 的分类原则与开发者批准边界。本页 9.8 仅记录 DNN 稳定调用面的消费侧适配，不改变上述台账的未验状态或高风险策略的批准范围。
+本页汇总[重建 Agent 建模工作流](../../openspec/changes/rebuild-agent-modeling-workflow/tasks.md)的首方配方、能力发现、退役候选、世界坐标合并修正和 DNN 消费边界。按[职责约定](parallel-ownership.md)，宿主与 Python 侧分别提供调用和运行证据，集成负责人复核共享契约与文档。`vision_*` 由 DNN change 维护，始终排除在建模退役集合外。[高风险缺陷策略](high-risk-policy.md)的批准范围独立于本页。
 
 ## 8.8 首方配方和 8.9 能力发现
 
-`blender_op` 注册时根据宿主配置和安装内容组合 8 个任务动作、48 个场景动作和 6 个纯计算动作。运行中可通过 `op=catalog, args={family:'modeling'}` 查当前有效交集。指定 `args.op` 可查单个动作的完整参数、角色、错误和持久化选项。
+`blender_op` 注册时按宿主开关及安装内容组合最多 8 个任务动作、48 个场景动作和 6 个纯计算动作。用 `action=help` 或 `op=catalog` 配合 `args={family:'modeling'}` 查询当前可用项。加上 `args.op` 可查特定动作的参数、角色、错误和持久化选项。未启用或未知的动作不会列出。
 
-启用 8.8 后，五个原计划名 `blockout_base`、`blockout_batch`、`shape_revolve`、`plan_build`、`pipe_run` 由插件注册入口保留并转至受监督的 `/act`。同一进程中撤销开关或缺少实现时拒绝执行。配方的输入格式、预览限制和开关依赖见[用户指南](user-guide.md)。其余车辆、装配等调用方需分别核对，不能据此认定所有旧调用都已替换。
+[受保护配方](user-guide.md)沿用五个原计划名和 `args`，独立于上述 62 个 `modeling_*` 动作。启用 8.8 及前置分片后，调用须显式提供 `session_id` 并通过身份、会话和独占授权检查。宿主经受监督的 `/act` 连接[固定 Python 入口](../../blender/python/dsh_blender_runtime/modeling/recipes/entry.py#L523) `execute`。启动时未启用 8.8 仍用原计划。已绑定后撤销开关或缺少实现时拒绝执行，写入结果不明时按 `needs_recovery` 处理。
 
-生产装配和撤销见 `tests/integration/js/modeling/kernel-transport.test.ts`，独占授权和断连见 `tests/integration/js/modeling/recipe-transport.test.ts`，Blender 真实 API 结果见 `tests/integration/blender/modeling/recipe_entry.py`。签署退役、解除兼容或批准延期均需另行记录。
+| 原计划名 | 固定模块和 API 键 | 隔离场景实测与边界 |
+| --- | --- | --- |
+| `blockout_base` | `geometry.blockout.base` | 三个对象的基础拓扑、求值计数、位置和边界与对照组一致，正宽度倒角保留 live Bevel |
+| `blockout_batch` | `geometry.blockout.batch` | 必须显式传 `cleanup:false`。省略、传 `true` 或字符串会在写入前拒绝 |
+| `shape_revolve` | `geometry.shapegen.revolve` | 48 段旋转体的基础拓扑、求值顶点和面数、尺寸与边界对齐。重名拒绝并保留原对象 |
+| `plan_build` | `workflow.plan.build` | 支持预览。盒体、圆柱和阵列样本对齐，球体计划在受保护路径返回 `unsupported` 且场景为空，旧路径可创建球体 |
+| `pipe_run` | `workflow.pipeline.run` | 可预览和运行允许的只读步骤。真实执行时拒绝任意模块转发和旧几何自动固化 |
+
+[宿主装配](../../tests/integration/js/modeling/kernel-transport.test.ts)和[配方传输](../../tests/integration/js/modeling/recipe-transport.test.ts)共 31 项测试通过，使用真实注册和 Gateway、模拟 Blender 引擎。[配方对照](../../tests/integration/blender/modeling/first_party_recipes.py)和[入口回执](../../tests/integration/blender/modeling/recipe_entry.py)另在 Blender 4.2.23 工厂进程实跑。两层证据分开记录，车辆、装配等其它调用者仍需逐个核对。
+
+8.9 的[目录契约](../../tests/contract/modeling/catalog-usability.test.ts)核对可见性、参数和错误。[帮助冒烟](../../tests/integration/blender/modeling/catalog_help_smoke.py)在同版本工厂进程从 6 面盒体开始，添加和调整倒角后为 54 个求值面，再加 Solidify 后为 108 面。只固化倒角后仍为 108 个求值面，栈中保留 Solidify。身份、范围、参数、过期修订、栈顺序和未知动作六种拒绝均未改变场景。示例实跑未覆盖 Web 和 Desktop 的完整真实会话，技能正文仍须开发者另行确认。
+
+## 8.11 待用户裁决的 22 项候选
+
+[生成审计](operator-retirement-audit.md)逐项核对 218 条历史记录在目录、API、路由或源码中的存在性。29 项公开候选中有 7 项互补，其余 22 项列在下表。35 项部分覆盖或组合中另有 3 项互补，其余 32 项尚缺独立替代。154 项无直接对应。**当前退役、批准、延期、第一波及获准继续运行的已替代旧名例外均为 0。** 这不表示 218 条都已通过迁移验收。
+
+下表按[台账实测](operator-retirement-ledger.md)列出需要决定的兼容范围和具体待验差异，全表保持 `pending_user`。`plan.` 后是计划名，`geometry.` 开头的是 Python 记录，不能把模块函数直接当作计划名调用。实现归属沿用台账 `owner`，没有指派审批人或延期负责人。
+
+| 旧项 | 候选动作 | 待裁决的兼容范围与验收缺口 |
+| --- | --- | --- |
+| `plan.sculpt_apply` | `modeling_sculpt_displace` | 单笔样本一致。镜像笔触、遮罩、多目标处理和失败后的部分位移是否都要保留，需分别对照 |
+| `plan.sculpt_remesh` | `modeling_sculpt_remesh` | 自动体素样本中仅旧路径激活目标。需决定是否保留活动对象变化，并核验其它重构模式和属性损失 |
+| `plan.fix_repair` | `modeling_mesh_repair` | 单个开放壳样本对齐。旧接口返回逐对象结果，需确定批量部分失败、未改善写入与新检查点恢复的对应方式 |
+| `plan.fix_decimate` | `modeling_mesh_decimate` | 比例减面均得到 80 个三角面，仅旧路径激活目标。待确认活动对象约定、目标面数模式与应用失败的判据 |
+| `plan.shape_draft` | `modeling_shape_draft` | 草稿业务字段相符。需核对旧阶段提示和示例调用是否迁到新动作、未知类别警告怎样消费 |
+| `plan.shape_draft_check` | `modeling_shape_draft_check` | 违规样本的错误、警告、统计一致。需核对依赖旧 JSON 错误字段的调用方怎样读取 `invalid_params` 回执 |
+| `plan.shape_plan` | `modeling_shape_plan` | 六类计划样本对齐。需核对计划内嵌步骤和宿主方法提示中的旧名，明确未覆盖类别的验证范围 |
+| `plan.shape_help` | `modeling_shape_help` | 旧帮助列出的 11 个名称仍是返回内容。需决定哪些示例随调用者切换，哪些继续指向仍有效的旧能力 |
+| `geometry.geo.apply_mods` | `modeling_modifier_bake`、`modeling_effect_bake` | 两个候选都只固化指定项。需决定整栈固化和零用户旧网格清理是否继续作为独立能力，不能按相同求值面数判等价 |
+| `geometry.geo.shade_auto` | `modeling_shade_auto` | 常规 35° 结果对齐。旧设锐边失败会加 `EDGE_SPLIT` 并固化整栈，需明确是否允许这种拓扑变化 |
+| `geometry.geo.shade_flat` | `modeling_shade_flat` | 旧调用可同时改变两个共享对象，新动作拒绝且两者不变。需决定共享数据写入是否必须先拆分 |
+| `geometry.geo.recalc_normals` | `modeling_normals_recalc` | 反向闭合立方体结果对齐。需核对开放壳、非流形输入及调用者持有的旧网格引用 |
+| `geometry.geo.box` | `modeling_box_create` | 三轴区间改成毫米尺寸和中心。需确定哪些调用依赖同一步完成集合归属、倒角或平滑 |
+| `geometry.geo.cyl` | `modeling_cylinder_create` | 圆台顶点一致但旧默认有 18 个平滑面、32 条锐边，新均为 0。需决定默认着色及零轴长错误的兼容方式 |
+| `geometry.geo.prism` | `modeling_prism_create` | 仅对齐 Z 轴正向挤出。需核对其它轴、反向区间及旧调用附带的倒角和平滑 |
+| `geometry.geo.loft` | `modeling_loft_create` | 已比三层封端方环。待核对不封端、截面点数不等和退化面处理，尤其是旧 `stack` 的转调 |
+| `geometry.geo.stack` | `modeling_stack_create` | X 轴双截面一致。需核对旧元组到 `sections_mm` 的换算、其它轴及截面顺序 |
+| `geometry.geo.hole_cut` | `modeling_hole_cut` | 单个轴向孔样本一致。需确定任意端点斜孔、批量切具合并与失败清理的支持范围 |
+| `geometry.geo.slots_cut` | `modeling_slots_cut` | 单槽样本一致。需对照多槽、带栈目标、切具删除和失败恢复 |
+| `geometry.geo.join` | `modeling_join_world_space` | 当前旧名已修正世界坐标。需核对显式消费、共享网格拒绝、旧参数与调用者引用失效，详见下文 8.4 |
+| `geometry.surface.surface_spec_normalize` | `modeling_surface_spec_normalize` | 三类规格与哈希对齐。需确定旧 `(norm, errors)` 的消费者怎样处理统一回执，并保留内部计算依赖 |
+| `geometry.surface.surface_mesh_data` | `modeling_surface_mesh_data` | 顶点和面索引对齐。需核对内存数组转 JSON 列表、计算预算拒绝及曲面对象构建与验证的内部依赖 |
+
+以上 22 项中，形状和曲面共 6 个纯计算动作仍由旧模块提供算法。迁移公开调用时须查清这些内部依赖。即使静态清单没有命中 `shade_flat`、`recalc_normals` 或 `slots_cut` 的调用者，也仍要核查动态调用和外部脚本。每项均需补齐语义、结果、错误、副作用、输出结构和调用者迁移证据，经过用户明确批准与双人复核后再由集成负责人切换并验证旧名拒绝且场景不变。
+
+如决定继续核验或保留独立用途，请按完整旧项记录适用范围和理由。若已满足替代条件却需延期，须另记用户原话及可追溯来源、具体旧名和受影响调用范围、期限、负责人、作者及不同的复核人。延期只适用于获准范围，不能兼作退役批准。当前无此记录。
+
+### 10 项互补保留
+
+| 旧项 | 保留用途和输出差异 |
+| --- | --- |
+| `plan.sculpt_setup` | 多模式配置还涉及动态拓扑和全局对称。单独重构、保留多级修改器或添加细分效果的写入范围不同 |
+| `plan.blockout_base` | 配方生成一组对象，含独立镜像和可调倒角。单个基体或效果动作只返回对应步骤的资源 |
+| `opt.analyze` | 只读分组分析返回优化候选，不消费来源对象 |
+| `opt.join` | 按组处理，可预览、另存并逐组报告失败。世界坐标合并要求显式指定并消费目标 |
+| `geometry.geo.bevel` | 旧立即倒角会固化已有栈。live 倒角保留可调修改器，独立立即倒角也不等同于整栈固化 |
+| `geometry.geo.boolean` | 旧路径默认删除切具并固化。现场对照的受保护立即切割保留切具，live 布尔保留依赖 |
+| `geometry.geo.mirror` | 旧函数复制基础网格，输出独立镜像对象。live Mirror 在原对象栈中求值 |
+| `geometry.geo.linear_array` | 独立对象列表含原件。live Array 在单一对象上求值，独立新动作另列新建副本引用 |
+| `geometry.blockout._add_bevel` | 旧白模内部助手只在正宽度时加 live 修改器，公开动作另返回资源引用和回执 |
+| `geometry.blockout._mirror_object` | 旧白模助手固定局部 X 反射并处理世界变换，独立镜像和 live 效果各有自己的目标范围 |
 
 ## 9.8 DNN 稳定调用面的消费侧适配
 
@@ -48,7 +106,7 @@
 
 ## 8.4 world-space join：坐标语义行为修正与显式 breaking 迁移
 
-本条目对应[任务 8.4](../../openspec/changes/rebuild-agent-modeling-workflow/tasks.md)，记录正式 `modeling_join_world_space` 受保护入口、旧 `geo.join` 修正、真实 Blender 4.2 回归与迁移说明。契约声明、生成物、Host 描述与中央分派接线由集成 owner 负责；本提交提供可被中央分派调用的 `protected_join.execute(op, value, trusted, *, scene=None)`。旧 [1.2 黄金语义夹具](../../tests/integration/blender/modeling/legacy_geometry_semantics.py) 仍保留原黄金文件 `tests/fixtures/modeling/legacy-geometry-golden.json` 的 `legacy_join_discards_world_transform` 历史缺陷记录，不改写 1.2 历史证据。
+本条目记录[任务 8.4](../../openspec/changes/rebuild-agent-modeling-workflow/tasks.md) 的 `modeling_join_world_space`、旧 `geo.join` 坐标修正与调用者迁移。集成负责人已将正式动作接到中央分派，见[公开路径工厂回归](../../tests/integration/blender/modeling/retired_names_runtime.py#L238)。[旧语义夹具](../../tests/integration/blender/modeling/legacy_geometry_semantics.py)保留[历史黄金记录](../../tests/fixtures/modeling/legacy-geometry-golden.json)的 `legacy_join_discards_world_transform`，单独验证当前修正结果。
 
 ### 行为修正（breaking）
 
@@ -74,8 +132,8 @@
 
 ### 接线边界
 
-- 协议与生成物：`contracts/source/modeling.json`、`contracts/source/**`、`contracts/derived/**`、`shared/protocol/**`、`runtime/catalog/data.generated.ts`、`runtime/core/dispatcher/routes.generated.ts`、`blender/python/dsh_blender_runtime/generated/registry.py` 与 Host 描述由集成 owner 按 4.0 生成器流程接线；本次不改契约、生成器、TS、OpenSpec 或计数锁。
-- 未退役任何旧名：8.10 的旧建模名退役、迁移台账勾选、算子目录／帮助／计数更新均未执行；8.3 的其它立即几何搬移未混入本提交。
+- 集成负责人维护源契约、生成协议、目录、路由和注册表。公开路径已经接通，可见性仍受运行时开关和就绪条件限制。
+- 坐标修正已生效，`geometry.geo.join` 仍有调用入口。8.10 尚无获准切换的旧名，8.11 仍需核对调用者和批准范围。
 
 ### 回归证据
 

@@ -3,12 +3,14 @@
  *
  * 只碰 /view 与 /frame.png，不执行脚本、不改场景；去重键交给 frame-cache。
  */
+import { createHash, randomUUID } from 'node:crypto'
 import { BACKEND_HINT } from '../../constants.js'
+import { execCaller } from '../../contracts/exec-context.js'
 import { asRecord, text } from '../../contracts/dynamic.js'
 import type { HostContext } from '../../host/context.js'
-import { fetchFrame, fetchView } from '../../gateway-client/frame.js'
-import { dedupeNote, frameDedupe } from '../../utils/frame-cache.js'
-import { toAttachment, type AttachmentRef } from '../../utils/image.js'
+import { fetchFrame, fetchView, type FrameResult } from '../../gateway-client/frame.js'
+import { dedupeNote, FRAME_CACHE, frameDedupe } from '../../utils/frame-cache.js'
+import { toAttachment } from '../../utils/image.js'
 import { toolError } from '../errors.js'
 import { publishNotice, publishView } from '../shared/session.js'
 import { vec3 } from './pose.js'
@@ -66,13 +68,62 @@ export function poseFromMeta(
   }
 }
 
-async function attach(
+// 不同宿主上下文独立回传附件。只保留弱引用，去重记录仍受原缓存的 32 项上限约束。
+const hostScopes = new WeakMap<HostContext, string>()
+const pendingSaves = new WeakMap<object, Promise<unknown>>()
+
+function frameKey(
   ctx: HostContext,
-  png: Uint8Array,
-  name: string,
-): Promise<{ ref: AttachmentRef } | null> {
-  const img = await toAttachment(ctx, png, name)
-  return img.ref ? { ref: img.ref } : null
+  channel: string,
+  sessionId: string | undefined,
+  instanceId: string,
+) {
+  let scope = hostScopes.get(ctx)
+  if (!scope) {
+    scope = randomUUID()
+    hostScopes.set(ctx, scope)
+  }
+  const caller = execCaller()
+  const parts = [
+    scope,
+    caller?.hostId,
+    caller?.dshSessionId,
+    caller?.agentId,
+    sessionId,
+    instanceId,
+    channel,
+  ]
+  return 'see:' + createHash('sha256').update(JSON.stringify(parts)).digest('hex')
+}
+
+async function attachFrame(
+  ctx: HostContext,
+  frame: FrameResult,
+  plan: FramePlan,
+  channel: string,
+  sessionId: string | undefined,
+  instanceId: string,
+) {
+  const key = frameKey(ctx, channel, sessionId, instanceId)
+  // frameDedupe 先占位。同图并发请求等保存完成后再决定，失败后可直接重试。
+  while (!plan.force) {
+    const previous = FRAME_CACHE.get(key)
+    const pending = previous && previous.hash === frame.hash && pendingSaves.get(previous)
+    if (!pending) break
+    await pending
+  }
+  const dedupe = frameDedupe(key, frame.hash, plan.force)
+  if (dedupe.dup) return { dedupe, attachment: null }
+  const entry = FRAME_CACHE.get(key)
+  const label = plan.full ? 'full' : plan.viewpoint
+  const save = toAttachment(ctx, frame.png, 'see-' + label + '-' + String(Date.now()) + '.png')
+  if (entry) pendingSaves.set(entry, save)
+  const { ref } = await save
+  if (entry) pendingSaves.delete(entry)
+  const attachment = typeof ref?.attachmentId === 'string' && ref.attachmentId.trim() ? ref : null
+  // 并发 force 或画面变化可能已替换记录，不能误删后来交付的帧。
+  if (!attachment && FRAME_CACHE.get(key) === entry) FRAME_CACHE.delete(key)
+  return { dedupe, attachment }
 }
 
 async function appendEvidence(
@@ -129,19 +180,12 @@ export async function captureCamera(
   const mt = asRecord(fv.meta)
   const width = Number(mt.width) || 0
   const height = Number(mt.height) || 0
-  const dedupe = frameDedupe('see:camera', fv.hash, plan.force)
+  const { dedupe, attachment } = await attachFrame(ctx, fv, plan, 'camera', sessionId, instanceId)
   const dims = { width, height }
   let t = formatViewText('camera', dims, fv as unknown as ViewLike, {})
   if (dedupe.dup) t += dedupeNote(dedupe.repeats)
   const out: Record<string, unknown> = { text: appendCaptureWarning(t, mt.warning) }
-  let attachment: AttachmentRef | null = null
-  if (!dedupe.dup) {
-    const img = await attach(ctx, fv.png, 'see-camera-' + String(Date.now()) + '.png')
-    if (img) {
-      out.image = img.ref
-      attachment = img.ref
-    }
-  }
+  if (attachment) out.image = attachment
   if (sessionId)
     await publishView(
       binding,
@@ -186,7 +230,8 @@ export async function captureFull(
     })
   }
   const [width, height] = pngSize(fr.png)
-  const dedupe = frameDedupe('see:full:' + String(area ?? 'window'), fr.hash, plan.force)
+  const channel = 'full:' + String(area ?? 'window')
+  const { dedupe, attachment } = await attachFrame(ctx, fr, plan, channel, sessionId, instanceId)
   let t =
     'SEE full · ' +
     String(width) +
@@ -204,14 +249,7 @@ export async function captureFull(
     '要可信画面请用 viewpoint=custom 或 camera。'
   if (dedupe.dup) t += dedupeNote(dedupe.repeats)
   const out: Record<string, unknown> = { text: t }
-  let attachment: AttachmentRef | null = null
-  if (!dedupe.dup) {
-    const img = await attach(ctx, fr.png, 'see-full-' + String(Date.now()) + '.png')
-    if (img) {
-      out.image = img.ref
-      attachment = img.ref
-    }
-  }
+  if (attachment) out.image = attachment
   if (sessionId) await publishNotice(binding, sessionId, 'SEE full · 整窗口截图，未记录观察位姿')
   await appendEvidence(out, evidence, {
     viewpoint: 'viewport',
@@ -284,28 +322,17 @@ export async function captureView(
     width: DEFAULT_WIDTH,
     height: DEFAULT_HEIGHT,
   }
-  const key =
+  const channel =
     plan.viewpoint === 'custom'
-      ? 'see:custom:' + JSON.stringify(spec)
-      : 'see:current:' + String(dims.width) + 'x' + String(dims.height)
-  const dedupe = frameDedupe(key, fv.hash, plan.force)
+      ? 'custom:' + JSON.stringify(spec)
+      : 'current:' + String(dims.width) + 'x' + String(dims.height)
+  const { dedupe, attachment } = await attachFrame(ctx, fv, plan, channel, sessionId, instanceId)
   const mt = asRecord(fv.meta)
   let t = formatViewText(plan.viewpoint, dims, fv as unknown as ViewLike, spec)
   if (dedupe.dup) t += dedupeNote(dedupe.repeats)
   t = appendCaptureWarning(t, mt.warning)
   const out: Record<string, unknown> = { text: t }
-  let attachment: AttachmentRef | null = null
-  if (!dedupe.dup) {
-    const img = await attach(
-      ctx,
-      fv.png,
-      'see-' + plan.viewpoint + '-' + String(Date.now()) + '.png',
-    )
-    if (img) {
-      out.image = img.ref
-      attachment = img.ref
-    }
-  }
+  if (attachment) out.image = attachment
   if (sessionId) await publishPlanView(binding, sessionId, plan, mt)
   await appendEvidence(out, evidence, {
     viewpoint: plan.viewpoint,

@@ -453,6 +453,81 @@ def instances_evaluated():
     return {"instances": truth["instances"], "counts": evaluated["data"]["counts"]}
 
 
+def mixed_instances_evaluated(use_base=False):
+    reset()
+    mesh = bpy.data.meshes.new("MixedBase")
+    if use_base:
+        mesh.from_pydata(CUBE_VERTS[:4], [], [(0, 1, 2, 3)])
+        mesh.update()
+    ob = link_object("Mixed", mesh)
+    ob.location = (10, -3, 2)
+    ob.scale = (2, 1, 3)
+    tree = bpy.data.node_groups.new("MixedTree", "GeometryNodeTree")
+    tree.interface.new_socket("Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry")
+    node, link = tree.nodes.new, tree.links.new
+    output = node("NodeGroupOutput").inputs["Geometry"]
+    if use_base:
+        tree.interface.new_socket("Geometry", in_out="INPUT", socket_type="NodeSocketGeometry")
+        source = node("NodeGroupInput").outputs["Geometry"]
+    else:
+        source = node("GeometryNodeMeshCube").outputs["Mesh"]
+    line = node("GeometryNodeMeshLine")
+    line.inputs["Count"].default_value = 2
+    line.inputs["Start Location"].default_value = (2, 0, 0)
+    line.inputs["Offset"].default_value = (2, 0, 0)
+    points = node("GeometryNodeInstanceOnPoints")
+    link(line.outputs["Mesh"], points.inputs["Points"])
+    link(source, points.inputs["Instance"])
+    join = node("GeometryNodeJoinGeometry")
+    link(source, join.inputs["Geometry"])
+    link(points.outputs["Instances"], join.inputs["Geometry"])
+    link(join.outputs["Geometry"], output)
+    modifier = ob.modifiers.new("Mixed", "NODES")
+    modifier.node_group = tree
+    other = ob.copy()
+    other.location.x = 100
+    bpy.context.scene.collection.objects.link(other)
+    resources.adopt(mesh, "mesh")
+    obj_ref = resources.adopt(ob, "object")
+    tree_ref = resources.adopt(tree, "node_tree")
+    resources.adopt_modifier(ob, modifier)
+    obj_ref = revisions.commit_change(obj_ref, ["modifiers"])["target"]
+
+    base = observe.observe(obj_ref, "base")
+    assert base["data"]["counts"]["triangles"] == (2 if use_base else 0)
+    primary, live = blender_mesh_truth(ob), instances_truth(ob)
+    assert live["instances"] == 2
+    expected = {key: value + live["counts"][key] for key, value in primary["counts"].items()}
+    expected.update(objects=3, instances=2, loose_edges=0)
+    assert expected["triangles"] == (6 if use_base else 36)
+    assert expected["boundary_edges"] == (12 if use_base else 0)
+    mixed = observe.observe(obj_ref, "evaluated")
+    data, coverage = mixed["data"], mixed["coverage"]
+    assert data["counts"] == expected, (data["counts"], expected, coverage)
+    assert data["space"] == "world" and not data["empty"]
+    assert coverage["complete"] and coverage["modifiers_applied"] and not coverage["unknown"]
+    assert coverage["instances"] == {"covered": True, "count": 2}
+    assert mixed["revisions"][tree_ref["id"]]["revision"] == tree_ref["revision"]
+    assert len(data["normals"]["vertex"]) == expected["vertices"]
+    assert len(data["normals"]["face"]) == len(data["material_indices"]) == expected["faces"]
+    assert observe.observe(obj_ref, "evaluated", include_normals=False)["digest"] == mixed["digest"]
+
+    # Realize the same output in Blender as an independent world-space reference.
+    realize = node("GeometryNodeRealizeInstances")
+    link(join.outputs["Geometry"], realize.inputs["Geometry"])
+    link(realize.outputs["Geometry"], output)
+    revisions.commit_change(tree_ref, ["links"])
+    truth = blender_mesh_truth(ob)
+    assert instances_truth(ob)["instances"] == 0
+    assert_matches_truth(mixed, truth)
+    realized = observe.observe(obj_ref, "evaluated")
+    assert_matches_truth(realized, truth)
+    assert realized["data"]["counts"] == dict(expected, objects=1, instances=0)
+    assert realized["coverage"]["complete"] and realized["coverage"]["instances"] == {"covered": True, "count": 0}
+    assert sorted(data["vertices"]) == sorted(realized["data"]["vertices"])
+    return {"mixed": data["counts"], "bounds": data["bounds"], "realized": realized["data"]["counts"]}
+
+
 def coverage_unknown():
     reset()
     material = bpy.data.materials.new("NoGeometryMaterial")
@@ -491,6 +566,8 @@ def main():
         "digest_sensitivity": digest_sensitivity,
         "stale_ref_and_revision": stale_ref_and_revision,
         "instances_evaluated": instances_evaluated,
+        "mixed_generated": mixed_instances_evaluated,
+        "mixed_base": lambda: mixed_instances_evaluated(use_base=True),
         "coverage_unknown": coverage_unknown,
     }
     snapshot = {}

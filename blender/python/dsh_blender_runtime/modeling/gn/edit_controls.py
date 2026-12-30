@@ -10,19 +10,20 @@ module load.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any, Mapping, Sequence
 
-from .. import resources
+from .. import checkpoint, recovery, resources, revisions
 from . import edit_nodes, graph
 from .model import INPUT
 from .validation import (
     FieldSpec,
     ValidationError,
+    _range_domain,
     constraint_for_prop,
     constraint_for_socket,
     merge_specs,
     spec_for_socket_type,
-    validate_scalar,
     validate_value,
 )
 
@@ -82,17 +83,64 @@ def _find_instance(tree, ob, scene) -> dict:
     return user
 
 
+def _control_value(tree, entry, base, value):
+    """Resolve the current destinations, including renamed or multiply linked controls."""
+    name = entry["name"]
+    item = graph._find_bpy_interface_item(tree, entry["bpy_id"])
+    if item is None or item.in_out != "INPUT" or item.socket_type != entry["socket_type"]:
+        raise _missing_dependency(
+            "control input is unavailable", dependency="interface_input", input_name=name,
+            expected=entry["socket_type"], identifier=entry["key"],
+        )
+    integer_destination = False
+    for link in tree.links:
+        if link.from_node.bl_idname != "NodeGroupInput" or link.from_socket.identifier != entry["bpy_id"]:
+            continue
+        sock = link.to_socket
+        rule = constraint_for_socket(link.to_node.bl_idname, sock.name, sock.identifier)
+        if rule is None:
+            continue
+        if rule.kind == "int" and base.kind == "float":
+            integer_destination = True
+            rule = replace(rule, kind="float")
+        if rule.kind == base.kind:
+            base = _merge_checked(base, rule, name)
+    normalized = validate_value(name, value, base)
+    if integer_destination and not normalized.is_integer():
+        raise ValidationError(
+            "invalid_type", name, f"{name} must be an integer for the connected input",
+            value=value, expected="integer", domain=_range_domain(base),
+        )
+    return normalized
+
+
+def _writable_rna(target, prop, name, reason):
+    field = target.bl_rna.properties.get(prop)
+    if field is None or field.is_readonly or target.is_property_readonly(prop):
+        raise graph._fail(
+            "invalid_params", f"{name} is not writable", input=name, reason=reason,
+            expected="writable RNA property", prop=prop,
+        )
+    return field
+
+
+def _rna_range(spec, field):
+    if spec.kind in ("int", "float"):
+        return merge_specs(spec, FieldSpec(spec.kind, minimum=field.hard_min, maximum=field.hard_max))
+    return spec
+
+
 def _plan_control(graph_or_tree, write: Mapping[str, Any], scene) -> dict:
-    tree, tree_ref, scene = graph.resolve_graph(graph_or_tree, scene=scene)
+    tree, _, scene = graph.resolve_graph(graph_or_tree, scene=scene)
     ob = write.get("object")
     if ob is None:
         raise _missing_dependency("object is required", dependency="object", input_name="object", expected="bpy object")
     identifier = write.get("identifier")
     reg = graph.read_registry(tree)
     entry = graph._require_interface_entry(reg, identifier)
-    _find_instance(tree, ob, scene)
+    user = _find_instance(tree, ob, scene)
     base = spec_for_socket_type(entry["socket_type"], minimum=entry.get("min"), maximum=entry.get("max"))
-    if base is None:
+    if base is None or entry["in_out"] != "INPUT":
         raise graph._fail(
             "invalid_params",
             f"socket type {entry['socket_type']} does not accept a control value",
@@ -100,13 +148,23 @@ def _plan_control(graph_or_tree, write: Mapping[str, Any], scene) -> dict:
             input=entry["name"],
             identifier=entry["key"],
         )
+    if user["modifier_ref"] is None or entry["bpy_id"] not in user["modifier"] or identifier not in user["controls"]:
+        raise _missing_dependency(
+            "instance control is unavailable", dependency="modifier_input",
+            input_name=entry["name"], expected="seeded instance control",
+        )
+    recovery.assert_resource_writable(user["modifier_ref"], scene=scene)
     extra = write.get("spec")
     if extra is not None:
         if not isinstance(extra, FieldSpec):
             raise graph._fail("invalid_params", "spec must be a FieldSpec", reason="invalid_spec", input="spec")
         base = _merge_checked(base, extra, entry["name"])
-    normalized = validate_value(entry["name"], write.get("value"), base)
-    return {"kind": "control", "object": ob, "identifier": identifier, "value": normalized, "tree_ref": tree_ref}
+    normalized = _control_value(tree, entry, base, write.get("value"))
+    return {
+        "kind": "control", "object": ob, "identifier": identifier, "value": normalized,
+        "input": entry["name"], "ref": user["modifier_ref"], "bpy_id": entry["bpy_id"],
+        "previous": graph._jsonable(user["modifier"][entry["bpy_id"]]), "owner_value": user["controls"][identifier],
+    }
 
 
 def _plan_socket_default(graph_or_tree, write: Mapping[str, Any], scene) -> dict:
@@ -130,6 +188,8 @@ def _plan_socket_default(graph_or_tree, write: Mapping[str, Any], scene) -> dict
     base = edit_nodes.spec_for_kind(kind)
     if base is None:
         raise graph._fail("invalid_params", f"socket kind {kind!r} does not accept a literal default", reason="invalid_socket_type", input=error_name)
+    field = _writable_rna(sock, "default_value", error_name, "default_not_writable")
+    base = _rna_range(base, field)
     business = constraint_for_socket(node.bl_idname, sock.name, sock.identifier)
     if business is not None:
         base = _merge_checked(base, business, error_name)
@@ -139,7 +199,12 @@ def _plan_socket_default(graph_or_tree, write: Mapping[str, Any], scene) -> dict
             raise graph._fail("invalid_params", "spec must be a FieldSpec", reason="invalid_spec", input="spec")
         base = _merge_checked(base, extra, error_name)
     normalized = validate_value(error_name, write.get("value"), base)
-    return {"kind": "socket_default", "node": handle, "direction": direction, "socket": sock.identifier, "value": normalized, "kind_value": kind, "tree_ref": tree_ref}
+    recovery.assert_resource_writable(tree_ref, scene=scene)
+    return {
+        "kind": "socket_default", "node": handle, "direction": direction, "socket": sock.identifier,
+        "value": normalized, "kind_value": kind, "ref": tree_ref, "input": error_name,
+        "previous": graph._socket_default(sock),
+    }
 
 
 def _plan_node_prop(graph_or_tree, write: Mapping[str, Any], scene) -> dict:
@@ -150,19 +215,27 @@ def _plan_node_prop(graph_or_tree, write: Mapping[str, Any], scene) -> dict:
         raise graph._fail("invalid_params", "prop must be a non-empty string", reason="invalid_prop", input="prop")
     node = graph._find_node(tree, handle)
     spec = edit_nodes._rna_prop_spec(node, prop)
+    field = _writable_rna(node, prop, prop, "invalid_node_property")
+    if spec is None or getattr(field, "is_array", False) or getattr(field, "is_enum_flag", False):
+        raise graph._fail(
+            "invalid_params", f"{prop} is not a scalar node property", input=prop,
+            reason="invalid_node_property", expected="writable scalar RNA property",
+        )
+    spec = _rna_range(spec, field)
     business = constraint_for_prop(node.bl_idname, prop)
     if business is not None:
-        spec = business if spec is None else _merge_checked(spec, business, prop)
+        spec = _merge_checked(spec, business, prop)
     extra = write.get("spec")
     if extra is not None:
         if not isinstance(extra, FieldSpec):
             raise graph._fail("invalid_params", "spec must be a FieldSpec", reason="invalid_spec", input="spec")
-        spec = extra if spec is None else _merge_checked(spec, extra, prop)
-    try:
-        normalized = _validate_prop(prop, write.get("value"), spec) if spec is not None else validate_scalar(prop, write.get("value"))
-    except ValidationError:
-        raise
-    return {"kind": "node_prop", "node": handle, "prop": prop, "value": normalized, "tree_ref": tree_ref}
+        spec = _merge_checked(spec, extra, prop)
+    normalized = _validate_prop(prop, write.get("value"), spec)
+    recovery.assert_resource_writable(tree_ref, scene=scene)
+    return {
+        "kind": "node_prop", "node": handle, "prop": prop, "value": normalized, "ref": tree_ref,
+        "input": prop, "previous": getattr(node, prop),
+    }
 
 
 def set_control(graph_or_tree, ob, identifier, value, *, spec=None, scene=None, scope=None) -> dict:
@@ -236,6 +309,138 @@ def set_node_prop(graph_or_tree, handle, prop, value, *, spec=None, scene=None, 
     }
 
 
+def _restore_value(tree, plan, resolved):
+    """Undo only this batch's literal values, preserving node and modifier identities."""
+    previous = plan["previous"]
+    if plan["kind"] == "control":
+        modifier, ob = resolved.block, resolved.owner
+        key, identifier = plan["bpy_id"], plan["identifier"]
+        uid = str(modifier.persistent_uid)
+        if graph._jsonable(modifier[key]) != previous:
+            modifier[key] = previous
+        if graph.read_owner_controls(ob)[uid][identifier] != plan["owner_value"]:
+            graph._set_owner_control(ob, uid, identifier, plan["owner_value"])
+        if graph._jsonable(modifier[key]) != previous or graph.read_owner_controls(ob)[uid][identifier] != plan["owner_value"]:
+            raise ValueError("instance control restoration mismatch")
+        graph._tag_instance(ob, tree)
+        return
+    node = graph._find_node(tree, plan["node"])
+    if plan["kind"] == "socket_default":
+        target, field = graph._find_socket(node, INPUT, plan["socket"]), "default_value"
+    else:
+        target, field = node, plan["prop"]
+    if graph._jsonable(getattr(target, field)) != previous:
+        setattr(target, field, previous)
+    if graph._jsonable(getattr(target, field)) != previous:
+        raise ValueError("node value restoration mismatch")
+
+
+def _batch_baselines(scene, refs):
+    """Mirror the revision writer's affected set without sampling uncommitted live edits."""
+    fingerprints = revisions._fence_state(scene)["fingerprints"]
+    return {
+        uid: {
+            key: dict(fingerprints[key]) if key in fingerprints else None
+            for key in revisions._affected_ids(scene, [ref])
+        }
+        for uid, ref in refs.items()
+    }
+
+
+def _rollback_batch(tree, attempted, results, fingerprint, stored, baselines, scene):
+    # Under Blender's single writer the failing setter can have published at most
+    # one revision. Never rewind a different generation or an intervening commit.
+    original = {plan["ref"]["id"]: plan["ref"] for plan in attempted}
+    expected = dict(original)
+    for result in results:
+        target = result["receipt"]["target"]
+        expected[target["id"]] = target
+    current = {}
+    for uid, ref in expected.items():
+        live = resources.resolve(ref, scene=scene, check_revision=False)
+        if live.ref != ref and not (
+            uid == attempted[-1]["ref"]["id"] and live.ref["revision"] == ref["revision"] + 1
+        ):
+            raise ValueError("batch target revision changed")
+        current[uid] = live
+    for plan in reversed(attempted):
+        _restore_value(tree, plan, current[plan["ref"]["id"]])
+    if graph.tree_fingerprint(tree) != fingerprint:
+        raise ValueError("graph restoration mismatch")
+    if any(ref["kind"] == "node_tree" for ref in original.values()):
+        registry = graph.read_registry(tree)
+        registry["fingerprint"] = stored
+        graph.write_registry(tree, registry)
+        for user in graph.users_of_tree(tree, scene):
+            graph._tag_instance(user["object"], tree)
+    for uid, ref in original.items():
+        if current[uid].ref != ref:
+            revisions._update_revision(current[uid], ref["revision"])
+    for ref in original.values():
+        resources.resolve(ref, scene=scene, check_revision=True)
+    # A fresh observation here would absorb unrelated edits pending external sync.
+    fingerprints = revisions._fence_state(scene)["fingerprints"]
+    for uid in original:
+        for key, previous in baselines[uid].items():
+            if previous is None:
+                fingerprints.pop(key, None)
+            else:
+                fingerprints[key] = previous
+
+
+def _quarantine_batch(scene, attempted, scope, details):
+    refs = {plan["ref"]["id"]: plan["ref"] for plan in attempted}
+    if scope is None:
+        # A direct kernel batch has no caller task. Attribute its incident to this
+        # module and only the attempted targets, never a synthetic user or grant.
+        scope = checkpoint.RecoveryScope(__name__, resources.new_resource_id(), tuple(refs))
+    result = recovery.mark_resource_needs_recovery(
+        scope, list(refs.values()), scene=scene, reason="GN batch restoration could not be verified",
+        details={"input": details["input"], "write_index": details["write_index"]},
+    )
+    details.update(resources=result["resources"], affected=result["affected"])
+
+
+def _execute_batch(graph_or_tree, plans, scene, scope):
+    if not plans:
+        return {"applied": 0, "results": []}
+    tree, _, scene = graph.resolve_graph(graph_or_tree, scene=scene)
+    fingerprint = graph.tree_fingerprint(tree)
+    stored = graph.read_registry(tree).get("fingerprint")
+    refs = {plan["ref"]["id"]: plan["ref"] for plan in plans}
+    recovery_scope = None
+    if scope not in (None, "shared", "exclusive"):
+        recovery_scope = checkpoint.require_scope(scope, list(refs.values()))
+    baselines = _batch_baselines(scene, refs)
+    results = []
+    for index, plan in enumerate(plans):
+        try:
+            if plan["kind"] == "control":
+                result = set_control(tree, plan["object"], plan["identifier"], plan["value"], scene=scene, scope=scope)
+            elif plan["kind"] == "socket_default":
+                result = set_socket_default(tree, plan["node"], plan["direction"], plan["socket"], plan["value"], scene=scene, scope=scope)
+            else:
+                result = set_node_prop(tree, plan["node"], plan["prop"], plan["value"], scene=scene, scope=scope)
+        except Exception as error:
+            details = dict(error.details) if isinstance(error, resources.ModelingError) else {}
+            details.update(input=f"writes[{index}].{plan['input']}", write_index=index)
+            attempted = plans[:index + 1]
+            try:
+                _rollback_batch(tree, attempted, results, fingerprint, stored, baselines, scene)
+            except Exception as restore_error:
+                details.update(recovery="needs_recovery", scene_changed=True)
+                _quarantine_batch(scene, attempted, recovery_scope, details)
+                raise resources.ModelingError(
+                    "modeling_recovery_required", "GN batch restoration could not be verified", details,
+                ) from restore_error
+            details.update(recovery="compensated", scene_changed=False)
+            if isinstance(error, resources.ModelingError):
+                raise resources.ModelingError(error.code, error.message, details) from None
+            raise graph._fail("invalid_params", "GN write failed", **details) from error
+        results.append(result)
+    return {"applied": len(results), "results": results}
+
+
 def apply_writes(graph_or_tree, writes, *, scene=None, scope=None) -> dict:
     """Validate every write before any bpy mutation, then apply all or nothing."""
     if isinstance(writes, (str, bytes, Mapping)) or not isinstance(writes, Sequence):
@@ -262,19 +467,14 @@ def apply_writes(graph_or_tree, writes, *, scene=None, scope=None) -> dict:
                     domain=list(PLAN_KINDS),
                 )
         except ValidationError as err:
-            raise graph.validation_error(err.with_prefix(f"writes[{index}].")) from None
+            error = graph.validation_error(err.with_prefix(f"writes[{index}]."))
+            error.details["write_index"] = index
+            raise error from None
         except resources.ModelingError as err:
             details = dict(err.details)
-            if isinstance(details.get("input"), str):
-                details["input"] = f"writes[{index}].{details['input']}"
+            fallback = "socket" if details.get("reason") == "unknown_socket" else "node"
+            field = details.get("input") or details.get("prop") or details.get("identifier") or fallback
+            details["input"] = f"writes[{index}].{field}"
             details["write_index"] = index
             raise resources.ModelingError(err.code, err.message, details) from None
-    results = []
-    for plan in plans:
-        if plan["kind"] == "control":
-            results.append(set_control(graph_or_tree, plan["object"], plan["identifier"], plan["value"], scene=scene, scope=scope))
-        elif plan["kind"] == "socket_default":
-            results.append(set_socket_default(graph_or_tree, plan["node"], plan["direction"], plan["socket"], plan["value"], scene=scene, scope=scope))
-        else:
-            results.append(set_node_prop(graph_or_tree, plan["node"], plan["prop"], plan["value"], scene=scene, scope=scope))
-    return {"applied": len(results), "results": results}
+    return _execute_batch(graph_or_tree, plans, scene, scope)

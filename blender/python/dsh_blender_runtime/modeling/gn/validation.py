@@ -209,9 +209,7 @@ def constraint_for_socket(node_type: str, socket_name: str, socket_id: str = "")
     table = _SOCKET_CONSTRAINTS.get(node_type)
     if not table:
         return None
-    if socket_name in table:
-        return table[socket_name]
-    return table.get(socket_id)
+    return table.get(socket_id, table.get(socket_name))
 
 
 def constraint_for_prop(node_type: str, prop: str) -> FieldSpec | None:
