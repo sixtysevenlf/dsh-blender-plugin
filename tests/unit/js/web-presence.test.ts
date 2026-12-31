@@ -104,6 +104,7 @@ describe('presence selectors', () => {
             id: 's1',
             kind: 'virtual-gui',
             instanceId: 'inst',
+            targetId: 'target-01',
             agents: [
               {
                 id: 'a1',
@@ -126,6 +127,7 @@ describe('presence selectors', () => {
     expect(rows[0]).toMatchObject({
       sessionId: 's1',
       isVirtualGui: true,
+      targetId: 'target-01',
       displayName: 'Agent',
       viewpoint: 'front',
       observation: 'current',

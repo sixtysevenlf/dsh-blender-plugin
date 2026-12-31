@@ -200,7 +200,7 @@ class SettingsSession(object):
         )
 
     def _install_runtime(self, runtime):
-        root = runtime["root"]
+        root = (os.environ.get("DSHBB_RUNTIME_ROOT") or "").strip() or runtime["root"]
         local_manifest, versions, manifest_ms = settings_manifest.build_manifest(root)
         import_ms = self._install_root(root)
         mismatch = settings_manifest.manifest_mismatch(runtime.get("manifest"), local_manifest)

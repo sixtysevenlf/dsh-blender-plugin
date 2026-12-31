@@ -4,7 +4,7 @@
 import { publishPresence } from './presence-publish.js'
 import type { PresencePublisher } from './presence-publish.js'
 import type { VirtualGuiLifecycle } from './virtual-gui.js'
-import { callerKey, ownerMatches } from './types.js'
+import { callerKey, holdsGrant, ownerMatches } from './types.js'
 import type { CallerIdentity, SessionRecord, SessionResult } from './types.js'
 import { fail } from './types.js'
 
@@ -49,7 +49,8 @@ export function visibleCaller(session: SessionRecord, c: CallerIdentity): boolea
   return (
     ownerMatches(session.owner, c) ||
     session.agents.has(callerKey(c)) ||
-    session.claimants.has(callerKey(c))
+    session.claimants.has(callerKey(c)) ||
+    holdsGrant(session, c)
   )
 }
 
@@ -84,11 +85,19 @@ export function handleInstanceGone(
   lifecycle: VirtualGuiLifecycle,
   instanceId: string,
 ): void {
-  const session = sessions.get('virtual-gui:' + String(instanceId))
-  if (!session) return
-  session.status = 'stopped'
-  sessions.delete(session.id)
-  disposeInBackground(lifecycle, session)
+  const virtual = sessions.get('virtual-gui:' + String(instanceId))
+  if (virtual) {
+    virtual.status = 'stopped'
+    sessions.delete(virtual.id)
+    disposeInBackground(lifecycle, virtual)
+  }
+  // A disconnected user-gui instance releases its claim immediately: a stopped
+  // pod must not leave a stale "starting" record or block a fresh attach.
+  const user = sessions.get('user-gui:' + String(instanceId))
+  if (user) {
+    user.status = 'stopped'
+    sessions.delete(user.id)
+  }
 }
 
 /** Drop the session's presence rows before forgetting it. */

@@ -56,6 +56,18 @@ def _session_kind():
     return kind if kind in ("user-gui", "virtual-gui") else "user-gui"
 
 
+def _target_id():
+    """Orchestrator-supplied identity for correlating one desktop target."""
+    value = (os.getenv("DSHBB_TARGET_ID") or "").strip()
+    if not value or len(value) > 128:
+        return ""
+    if not value[0].isalnum():
+        return ""
+    if not all(character.isalnum() or character in "._:-" for character in value):
+        return ""
+    return value
+
+
 class DSHBlenderBridgeServer:
     """Assembly object: build the parts, wire them, register the main-thread timer."""
 
@@ -68,9 +80,20 @@ class DSHBlenderBridgeServer:
         self._pending_port_change = None
         self._reconnect_status = ""
         self.preferences_snapshot = config_module.preference_snapshot()
-        self.gateway_host = gateway_host or get_gateway_host()
+        remote = None
+        if not gateway_port and not gateway_host:
+            remote = config_module.remote_gateway_endpoint()
+        self.gateway_host = gateway_host or (remote.host if remote else get_gateway_host())
+        self.gateway_path = remote.path if remote else ADDON_WS_PATH
+        self.gateway_scheme = remote.scheme if remote else "ws"
+        self.gateway_cafile = config_module.get_gateway_cafile() if remote else ""
+        self.gateway_certfile, self.gateway_keyfile = (
+            config_module.get_gateway_client_identity() if remote else ("", "")
+        )
         if gateway_port:
             self.gateway_port = int(gateway_port)
+        elif remote is not None:
+            self.gateway_port = remote.port
         else:
             self.gateway_port = config_module.get_gateway_endpoint(
                 preferences=self.preferences_snapshot).port
@@ -90,6 +113,7 @@ class DSHBlenderBridgeServer:
             port=self.gateway_port,
             instance_id=_INSTANCE_ID,
             session_kind=_session_kind(),
+            target_id=_target_id(),
             version=ADDON_VERSION_TEXT,
             protocol=ADDON_PROTOCOL_VERSION,
             capabilities=COMMAND_NAMES,
@@ -98,7 +122,12 @@ class DSHBlenderBridgeServer:
             on_connected=self._on_connected,
             on_handshake_error=self._on_handshake_error,
             project_getter=lambda: self._project,
-            path=ADDON_WS_PATH,
+            path=self.gateway_path,
+            scheme=self.gateway_scheme,
+            cafile=self.gateway_cafile,
+            certfile=self.gateway_certfile,
+            keyfile=self.gateway_keyfile,
+            remote=remote is not None,
             preferences=self.preferences_snapshot,
             on_port_change=self._on_port_change,
         )
@@ -145,12 +174,42 @@ class DSHBlenderBridgeServer:
             self.connection.update_preferences(snapshot)
         return snapshot
 
+    def _apply_gateway_resolution(self, remote, endpoint):
+        """Apply one resolved endpoint to the connection (main thread only)."""
+        if remote is not None:
+            self.gateway_host = remote.host
+            self.gateway_port = int(remote.port)
+            self.gateway_path = remote.path
+            self.gateway_scheme = remote.scheme
+            self.gateway_cafile = config_module.get_gateway_cafile()
+            self.gateway_certfile, self.gateway_keyfile = config_module.get_gateway_client_identity()
+        else:
+            self.gateway_host = self._configured_gateway_host or get_gateway_host()
+            self.gateway_port = int(self._configured_gateway_port or endpoint.port)
+            self.gateway_path = ADDON_WS_PATH
+            self.gateway_scheme = "ws"
+            self.gateway_cafile = ""
+            self.gateway_certfile = ""
+            self.gateway_keyfile = ""
+        self.connection.host = self.gateway_host
+        self.connection.port = self.gateway_port
+        self.connection.path = self.gateway_path
+        self.connection.scheme = self.gateway_scheme
+        self.connection.cafile = self.gateway_cafile
+        self.connection.certfile = self.gateway_certfile
+        self.connection.keyfile = self.gateway_keyfile
+        self.connection.remote = remote is not None
+
     def process_endpoint_events(self, context=None):
         """Main-thread reconnect processing: auto-follow or surface a prompt."""
         preferences = config_module.get_dshbb_addon_preferences(context)
         snapshot = config_module.preference_snapshot(preferences)
         self.preferences_snapshot = snapshot
         self.connection.update_preferences(snapshot)
+        if self.connection.remote:
+            with self._pref_lock:
+                self._pending_port_change = None
+            return None
         with self._pref_lock:
             pending = dict(self._pending_port_change) if self._pending_port_change else None
         if pending is None:
@@ -251,10 +310,8 @@ class DSHBlenderBridgeServer:
             with self._pref_lock:
                 self._pending_port_change = None
             if not self._configured_gateway_port:
-                self.gateway_host = get_gateway_host()
-                self.gateway_port = endpoint.port
-                self.connection.host = self.gateway_host
-                self.connection.port = self.gateway_port
+                remote = config_module.remote_gateway_endpoint()
+                self._apply_gateway_resolution(remote, endpoint)
             if self.running:
                 self.connection.reconnect(self.gateway_port)
         return endpoint
@@ -300,11 +357,10 @@ class DSHBlenderBridgeServer:
 
         if not self._configured_gateway_port:
             self.refresh_preferences_snapshot()
-            self.gateway_host = self._configured_gateway_host or get_gateway_host()
-            self.gateway_port = config_module.get_gateway_endpoint(
-                preferences=self.preferences_snapshot).port
-            self.connection.host = self.gateway_host
-            self.connection.port = self.gateway_port
+            remote = config_module.remote_gateway_endpoint()
+            endpoint = config_module.get_gateway_endpoint(
+                preferences=self.preferences_snapshot)
+            self._apply_gateway_resolution(remote, endpoint)
         self.running = True
         self.connection.handshake_error = ""
         self._project = self._current_project()

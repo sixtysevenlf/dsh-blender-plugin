@@ -50,6 +50,10 @@ describe('3.1 six-tool surface', () => {
     expect(tools.map((t) => t.name).sort()).toEqual(SIX)
   })
 
+  it('provides the optional remote-session provider service', () => {
+    expect(fake.provided.get('blenderRemoteSessions')).toBeDefined()
+  })
+
   it('does not expose any legacy or internal concept as a tool', () => {
     const names = new Set(tools.map((t) => t.name))
     for (const name of OLD) expect(names.has(name), name).toBe(false)

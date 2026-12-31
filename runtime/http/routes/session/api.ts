@@ -60,7 +60,11 @@ async function runSessionAction(
   const sessionId = payload.sessionId === undefined ? undefined : String(payload.sessionId)
   switch (action) {
     case 'list':
-      return { ok: true, sessions: registry.listFor(caller) }
+      return {
+        ok: true,
+        sessions: registry.listFor(caller),
+        instances: registry.listConnectedInstances(),
+      }
     case 'attach':
     case 'claim':
       return registry.attach(caller, {

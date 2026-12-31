@@ -79,6 +79,7 @@ export function hostStateView(E: HostRoutesDeps): Record<string, unknown> {
         id: row.id,
         kind: row.kind,
         instanceId: row.instanceId,
+        ...(row.targetId === undefined ? {} : { targetId: row.targetId }),
         status: row.status,
         lastActivityAt: row.lastActivityAt,
         notice: row.notice || null,

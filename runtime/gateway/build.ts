@@ -128,6 +128,8 @@ export function buildGatewayApp(opts: BuildGatewayOptions): App {
         kind: x.kind,
         ready: x.ready,
         project: x.project,
+        ...(x.targetId === undefined ? {} : { targetId: x.targetId }),
+        ...(x.access === undefined ? {} : { access: x.access }),
       })),
     {
       config: runtime.config,

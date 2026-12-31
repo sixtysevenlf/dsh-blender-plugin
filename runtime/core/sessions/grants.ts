@@ -40,13 +40,17 @@ export function resolveGrantContext(
     )
   }
   if (holder.dshSessionId !== String(c.dshSessionId)) {
-    return fail(
-      'scope_forbidden',
-      'session',
-      'a grant cannot cross DSH sessions',
-      'grant only to agents in this DSH session',
-      {},
-    )
+    // Cross-session grants are explicit: the owner must name the target host,
+    // DSH session and agent. They stay bounded by TTL and revocable.
+    if (!target || !String(target.hostId || '') || !String(target.dshSessionId || '') || !String(target.agentId || '')) {
+      return fail(
+        'invalid_params',
+        'session',
+        'a cross-session grant requires explicit targetHostId, targetDshSessionId and targetAgentId',
+        'pass target_host_id, target_dsh_session_id and target_agent_id',
+        {},
+      )
+    }
   }
   const conflict = grantConflict(session, holder, parsed)
   if (conflict) return conflict

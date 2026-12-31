@@ -136,6 +136,24 @@ def test_imported_package_must_live_under_the_declared_root(tmp_path):
             sys.modules["dsh_blender_runtime"] = saved
 
 
+def test_runtime_root_env_uses_the_packaged_tree(tmp_path, monkeypatch):
+    declared = _make_package(tmp_path / "declared")
+    packaged = _make_package(tmp_path / "packaged")
+    monkeypatch.setenv("DSHBB_RUNTIME_ROOT", str(packaged))
+    session = settings_apply.SettingsSession()
+    with _CleanSysModules():
+        ack, pending = session.apply_payload(_payload(declared))
+        imported = sys.modules["dsh_blender_runtime"]
+        assert os.path.normcase(os.path.abspath(imported.__file__)).startswith(
+            os.path.normcase(str(packaged)) + os.sep
+        )
+    assert ack["applied"] == ["runtime"]
+    assert ack["failed"] == []
+    assert ack["runtime"]["root"] == str(packaged)
+    assert ack["runtime"]["manifest_mismatch"] == []
+    assert pending == {}
+
+
 def test_form_of_classifies_path_families():
     assert settings_manifest.form_of("C:\\x") == "drive"
     assert settings_manifest.form_of("C:/x") == "drive"

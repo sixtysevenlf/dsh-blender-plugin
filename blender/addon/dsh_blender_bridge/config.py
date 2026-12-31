@@ -9,6 +9,7 @@ from .compat import ADDON_MODULE
 from .gateway_schema import ADDON_WS_PATH, GATEWAY_DEFAULT_PORT
 from .connection.reconnect import (
     AddonPreferencesSnapshot,
+    GatewayEndpoint,
     list_registered_hosts as _list_registered_hosts_pure,
     plan_auto_follow,
     plan_follow_decision,
@@ -17,6 +18,13 @@ from .connection.reconnect import (
     plan_shared_home,
     resolve_gateway_endpoint as _resolve_gateway_endpoint_pure,
     resolve_shared_home as _resolve_shared_home_pure,
+)
+from .connection.remote import (
+    GATEWAY_CA_ENV,
+    GATEWAY_CERT_ENV,
+    GATEWAY_KEY_ENV,
+    GATEWAY_URL_ENV,
+    parse_remote_gateway_url,
 )
 
 # 兼容回退（旧环境变量名）：先读新名，取不到再读改名前的旧名。
@@ -118,28 +126,68 @@ GATEWAY_HOST = "127.0.0.1"
 GATEWAY_PATH = ADDON_WS_PATH
 
 
+def remote_gateway_endpoint(env=None):
+    """Return the explicit remote Gateway endpoint, if configured.
+
+    In a container/orchestrated deployment the add-on cannot discover a local
+    endpoint file. ``DSHBB_GATEWAY_URL`` supplies the complete WebSocket URL
+    and takes precedence over local port/binding preferences.
+    """
+    env = os.environ if env is None else env
+    raw = (env.get(GATEWAY_URL_ENV) or "").strip()
+    if not raw:
+        return None
+    return parse_remote_gateway_url(raw, default_path=GATEWAY_PATH)
+
+
+def get_gateway_cafile(env=None):
+    """Optional CA bundle for a wss:// Gateway endpoint."""
+    env = os.environ if env is None else env
+    return str(env.get(GATEWAY_CA_ENV) or "").strip()
+
+
+def get_gateway_client_identity(env=None):
+    """Optional client certificate/key pair for mutual TLS."""
+    env = os.environ if env is None else env
+    certfile = str(env.get(GATEWAY_CERT_ENV) or "").strip()
+    keyfile = str(env.get(GATEWAY_KEY_ENV) or "").strip()
+    if bool(certfile) != bool(keyfile):
+        raise ValueError("DSHBB_GATEWAY_CERT and DSHBB_GATEWAY_KEY must be set together")
+    return certfile, keyfile
+
+
 def get_gateway_host():
-    """Gateway host is fixed to loopback; the Gateway is always local."""
-    return GATEWAY_HOST
+    """Gateway host, or the remote endpoint host when one is configured."""
+    remote = remote_gateway_endpoint()
+    return remote.host if remote is not None else GATEWAY_HOST
 
 
 def get_gateway_port(preferences=None, context=None, env=None):
     """Resolve the Gateway port using the addon discovery single resolution table.
 
-    env DSHBB_GATEWAY_PORT -> manual gateway_port (>0) -> bound host port ->
-    generated default. Manual/env sources are locked against auto-follow.
+    DSHBB_GATEWAY_URL -> env DSHBB_GATEWAY_PORT -> manual gateway_port (>0) ->
+    bound host port -> generated default. Explicit sources are locked.
     """
+    remote = remote_gateway_endpoint(env)
+    if remote is not None:
+        return remote.port
     return get_gateway_endpoint(preferences, context=context, env=env).port
 
 
-def gateway_url(port=None):
+def gateway_url(port=None, env=None):
     """WebSocket URL the add-on dials (for logs and the N-panel)."""
-    return "ws://%s:%d%s" % (GATEWAY_HOST, int(port or get_gateway_port()), GATEWAY_PATH)
+    remote = remote_gateway_endpoint(env)
+    if remote is not None:
+        return remote.websocket_url
+    return "ws://%s:%d%s" % (GATEWAY_HOST, int(port or get_gateway_port(env=env)), GATEWAY_PATH)
 
 
-def gateway_http_url(port=None):
-    """HTTP base URL for host HTTP endpoints; shares the Gateway port resolver."""
-    return "http://%s:%d" % (GATEWAY_HOST, int(port or get_gateway_port()))
+def gateway_http_url(port=None, env=None):
+    """HTTP base URL for host HTTP endpoints; shares the Gateway resolver."""
+    remote = remote_gateway_endpoint(env)
+    if remote is not None:
+        return remote.http_base_url
+    return "http://%s:%d" % (GATEWAY_HOST, int(port or get_gateway_port(env=env)))
 
 
 # ------------------------------------------------- addon discovery preferences / discovery
@@ -189,6 +237,9 @@ def apply_preference_update(preferences, snapshot):
 
 
 def get_gateway_endpoint(preferences=None, context=None, env=None):
+    remote = remote_gateway_endpoint(env)
+    if remote is not None:
+        return GatewayEndpoint(port=remote.port, source="remote", locked=True)
     snapshot = preference_snapshot(preferences, context=context)
     return _resolve_gateway_endpoint_pure(
         snapshot, env=os.environ if env is None else env, default_port=GATEWAY_DEFAULT_PORT)

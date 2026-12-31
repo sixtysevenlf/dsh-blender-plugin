@@ -52,7 +52,7 @@ export const TOOL_DETAIL: Record<string, string> = {
     LF +
     '' +
     LF +
-    'code 或 file 二选一；固定 exclusive（不能申请更窄 scope）；没有会话直接拒绝，不会启动 headless。' +
+    'code 或 file 二选一；固定 exclusive（不能申请更窄 scope）；没有可用会话时先请求已注册的远程会话提供方；不会转 headless。' +
     LF +
     '脚本可以重跑；超过 ~1s 的重活改用 blender_run(kind=headless)。占用中返回 py_busy；' +
     LF +

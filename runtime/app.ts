@@ -260,6 +260,7 @@ export function createApp(deps: CreateAppDeps): App {
           kind: x.kind,
           ready: x.ready,
           project: x.project,
+          ...(x.targetId === undefined ? {} : { targetId: x.targetId }),
         })),
       { config: runtimeEnv.config },
     )

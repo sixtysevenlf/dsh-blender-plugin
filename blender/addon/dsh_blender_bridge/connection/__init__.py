@@ -17,6 +17,7 @@ import base64
 import hashlib
 import os
 import socket
+import ssl
 import struct
 import threading
 from typing import NamedTuple
@@ -157,11 +158,21 @@ class WebSocketClient:
     """Blocking WebSocket client used by the single Gateway connection thread."""
 
     def __init__(self, host: str, port: int, path: str = DEFAULT_WS_PATH,
-                 max_message_size: int = MAX_MESSAGE_SIZE):
+                 max_message_size: int = MAX_MESSAGE_SIZE,
+                 scheme: str = "ws", cafile: str = "",
+                 certfile: str = "", keyfile: str = ""):
         self.host = host
         self.port = int(port)
         self.path = path or DEFAULT_WS_PATH
         self.max_message_size = int(max_message_size)
+        self.scheme = "wss" if scheme == "wss" else "ws"
+        self.cafile = str(cafile or "")
+        self.certfile = str(certfile or "")
+        self.keyfile = str(keyfile or "")
+        if bool(self.certfile) != bool(self.keyfile):
+            raise ValueError("client certificate and key must be set together")
+        if (self.certfile or self.keyfile) and self.scheme != "wss":
+            raise ValueError("client certificate authentication requires wss://")
         self._sock = None
         self._buffer = b""
         self._send_lock = threading.Lock()
@@ -178,6 +189,15 @@ class WebSocketClient:
         sock = socket.create_connection((self.host, self.port), timeout=timeout)
         try:
             sock.settimeout(timeout)
+            if self.scheme == "wss":
+                context = (
+                    ssl.create_default_context(cafile=self.cafile)
+                    if self.cafile
+                    else ssl.create_default_context()
+                )
+                if self.certfile:
+                    context.load_cert_chain(self.certfile, self.keyfile)
+                sock = context.wrap_socket(sock, server_hostname=self.host)
             key = base64.b64encode(os.urandom(16)).decode("ascii")
             request = (
                 "GET %s HTTP/1.1\r\n"

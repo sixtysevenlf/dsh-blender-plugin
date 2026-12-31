@@ -18,6 +18,7 @@ export const NOTICE_TTL_MS = 15_000
 
 export type SessionKind = 'user-gui' | 'virtual-gui'
 export type SessionStatus = 'starting' | 'ready' | 'stopping' | 'stopped' | 'failed'
+export type AgentAccess = 'control' | 'observe-only'
 
 export interface CallerIdentity {
   hostId: string
@@ -36,6 +37,9 @@ export interface InstanceRef {
   kind?: string
   ready: boolean
   project?: string
+  targetId?: string
+  /** Agent control policy advertised by the orchestrator; defaults to control. */
+  access?: AgentAccess
 }
 
 export interface ViewPose {
@@ -96,6 +100,8 @@ export interface GrantRecord {
   createdAt: number
   heartbeatAt: number
   expiresAt: number
+  /** True when the owner granted this scope holder in another DSH session. */
+  crossSession?: boolean
 }
 
 export interface Owner {
@@ -110,6 +116,8 @@ export interface SessionRecord {
   id: string
   kind: SessionKind
   instanceId: string | null
+  /** Desktop target this GUI instance belongs to, when the orchestrator supplies one. */
+  targetId?: string
   status: SessionStatus
   owner: Owner | null
   agents: Map<string, AgentPresence>
@@ -217,14 +225,27 @@ export function grantView(g: GrantRecord): Record<string, unknown> {
     createdAt: g.createdAt,
     expiresAt: g.expiresAt,
     expiresInMs: Math.max(0, g.expiresAt - Date.now()),
+    ...(g.crossSession ? { crossSession: true } : {}),
   }
 }
 
-export function sessionView(s: SessionRecord): Record<string, unknown> {
+export function holdsGrant(session: SessionRecord, c: CallerIdentity): boolean {
+  for (const g of session.grants.values()) {
+    if (callerKey(g.holder) === callerKey(c)) return true
+  }
+  return false
+}
+
+export function sessionView(
+  s: SessionRecord,
+  access?: AgentAccess,
+): Record<string, unknown> {
   return {
     id: s.id,
     kind: s.kind,
     instanceId: s.instanceId,
+    ...(s.targetId === undefined ? {} : { targetId: s.targetId }),
+    ...(access === undefined ? {} : { agentAccess: access }),
     status: s.status,
     owner: s.owner
       ? {

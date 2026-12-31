@@ -21,6 +21,7 @@ import {
 } from './host/virtual-gui-permission.js'
 import { ensureGpuDiyAsset, ensureHostHomeLayout, resetDnnHomeCache } from './features/dnn/home.js'
 import { applyProfileEnvironment, resolveHostProfile } from './host/profile.js'
+import { registerRemoteSessionService } from './host/remote-sessions.js'
 import { acquireProfileLock } from './host/profile-lock.js'
 import { migrateLegacyConfig } from './host/config-migration.js'
 import { hostIdentity } from './host/backend/host-id.js'
@@ -237,6 +238,9 @@ export function apply(ctx: HostContext, config: Config): void {
   if (homeLayout.ok) ensureGpuDiyAsset()
   const binding = gatewayBindingFor(port)
   registerVirtualGuiPermissionRpc(ctx, binding)
+
+  // Optional lifecycle seam for out-of-process Blender sessions (for example K8s).
+  registerRemoteSessionService(ctx)
 
   // 注册顺序：TUI → 看护/后端 effects → 六个模型工具。
   // Cordis 逆序释放 effects，先注册 TUI/生命周期、后注册工具，卸载时才会先释放工具再杀后端。

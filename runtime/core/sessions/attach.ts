@@ -77,6 +77,7 @@ export function createSession(instance: InstanceRef, c: CallerIdentity): Session
     id: 'user-gui:' + instance.instanceId,
     kind: 'user-gui',
     instanceId: instance.instanceId,
+    ...(instance.targetId === undefined ? {} : { targetId: instance.targetId }),
     status: 'ready',
     owner: ownerOf(c),
     agents: new Map(),

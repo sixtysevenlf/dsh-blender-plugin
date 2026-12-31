@@ -127,6 +127,15 @@ class DSHBB_PT_Panel(bpy.types.Panel):
             box.label(text=str(server.reconnect_status)[:120], icon="INFO")
         if preferences is None:
             return
+        try:
+            remote = config_module.remote_gateway_endpoint()
+        except ValueError as exc:
+            box.label(text=str(exc)[:120], icon="ERROR")
+            return
+        if remote is not None:
+            box.label(text="Remote Gateway: " + remote.websocket_url[:96], icon="URL")
+            box.label(text="Local host discovery and port preferences are inactive")
+            return
         endpoint = config_module.get_gateway_endpoint(preferences, context=context)
         box.label(
             text="Resolved: %s : %d (%s%s)" % (

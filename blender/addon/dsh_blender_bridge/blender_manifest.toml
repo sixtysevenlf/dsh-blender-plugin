@@ -11,5 +11,5 @@ blender_version_min = "4.2.0"
 license = ["SPDX:GPL-3.0-or-later"]
 
 [permissions]
-network = "Connect to the local DSH Gateway over loopback"
+network = "Connect to the configured local or remote DSH Gateway"
 files = "Read local asset paths and write render outputs"

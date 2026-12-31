@@ -19,7 +19,7 @@
 | 显示名（Blender 插件列表里） | **DSH Blender Bridge** |
 | 版本 / 协议 | extension **v2.1.1 / protocol 13**；extension manifest v2.1.1 |
 | 标识前缀 | `dshbb_`（注册类 `bpy.types.dshbb_server`、5 个集成开关 `dshbb_use_*`） |
-| TCP 端口 | Gateway `127.0.0.1:29877`；addon 主动连接，不监听入站端口 |
+| TCP 端口 | 默认 Gateway `127.0.0.1:29877`；addon 主动连接，不监听入站端口。`DSHBB_GATEWAY_URL` 可指定显式的本机或远程端点 |
 | 命令面 | 25 条（18 条常驻 + 7 条集成门控；其中 21 条只读、4 条内部传输；命令名、参数与返回结构向后不兼容，见 MIGRATIONS） |
 
 ## 来源与许可（GPL-3.0-or-later，上游 MIT）
@@ -77,6 +77,8 @@ N 面板的对象 / 成员列表默认折叠，展开后带滚动条且高度可
 ## Gateway 端点、host 绑定与重连
 
 Gateway 默认端口为 **29877**。add-on 偏好包含 `gateway_port`（0 = 未设置，非 0 = 手工端口）、`bound_host_id` / `bound_port`、`auto_follow`（默认关闭）与可选 `shared_home`。解析优先级为 `DSHBB_GATEWAY_PORT`（锁定）→ 手工 `gateway_port` > 0（锁定）→ `bound_host_id`/`bound_port` → 默认 29877。选择发现的 host 会清空手工端口；设置手工端口会清空绑定；旧的非零手工端口仍按手工端口处理。
+
+容器/编排部署可设置 `DSHBB_GATEWAY_URL` 为完整的 `ws://` 或 `wss://` 地址（路径以 `/addon` 结尾，可使用反向代理前缀），它会跳过本地发现与端口偏好。`DSHBB_GATEWAY_CA` 为 `wss://` 指定可选 CA，服务器证书始终校验。`DSHBB_GATEWAY_CERT` 与 `DSHBB_GATEWAY_KEY` 可选提供客户端证书/私钥，供 TLS 终结点做 mTLS。`DSHBB_RUNTIME_ROOT` 指定镜像内 `dsh_blender_runtime` 包根，避免依赖 DSH 宿主路径。`DSHBB_TARGET_ID` 可指定外部桌面/会话标识；握手会以 `targetId` 上报，DSH 据此把 Blender 会话与桌面会话对应起来。宿主 Gateway 仍默认只监听 loopback；需通过 Service Mesh 或带认证的反向代理暴露，并限制可达范围。传输层由 TLS 验证服务器、也可用 mTLS 验证 addon；部署方必须终结并强制这条 TLS 路径。该模式没有独立的 addon bearer token，且 Blender 远程桥不依赖任何特定远程桌面传输。
 
 add-on 从 `<shared root>/runtime/host-<sha256(hostId)[:16]>.json` 只读发现活跃 host（共享 root 来自 `DSH_BLENDER_SHARED_HOME`，否则 `$DSH_HOME/dsh-blender`，否则 `~/.dsh/dsh-blender`；环境变量优先于 `shared_home` 偏好）。记录校验 schema、回环地址、端口、大小与 TTL；N 面板列出多个 host 并提供 Bind。绑定 host 的端口变化时，面板提供 Confirm/Reject；开启 `auto_follow` 时自动跟随。显式 env/手工端口锁定不提示，未绑定 host 也不提示。偏好只在 Blender 主线程写入为不可变快照，连接线程只读快照并通过回调上报变化。发现/重连不改变 add-on 协议与命令面（仍为 25 条注册命令 / protocol 13）。
 

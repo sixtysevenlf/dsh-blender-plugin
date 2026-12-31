@@ -60,6 +60,7 @@ export function presenceRowsFromState(body: unknown): PresenceRow[] {
         sessionKind: text(session.kind),
         isVirtualGui: text(session.kind) === 'virtual-gui',
         instanceId: text(session.instanceId),
+        ...(text(session.targetId) ? { targetId: text(session.targetId) } : {}),
         shortId: text(agent.shortId),
         id: text(agent.id),
         displayName: text(agent.displayName) || 'agent',
@@ -311,7 +312,9 @@ function AgentRows(props: { rows: PresenceRow[] }) {
           React.createElement(
             'div',
             null,
-            row.sessionKind + (row.instanceId ? ' · ' + row.instanceId.slice(0, 8) : ''),
+            row.sessionKind +
+              (row.instanceId ? ' · ' + row.instanceId.slice(0, 8) : '') +
+              (row.targetId ? ' · target=' + row.targetId : ''),
           ),
         ),
       ),
