@@ -50,7 +50,7 @@ function parseExplicitPluginPort(value: unknown): number | null {
 
 function readFilePort(file: string, readFile: (file: string) => string): number | null {
   try {
-    const parsed = asRecord(JSON.parse(readFile(file)))
+    const parsed = asRecord(JSON.parse(readFile(file).replace(/^\uFEFF/, '')))
     if (Object.prototype.hasOwnProperty.call(parsed, 'gatewayPort')) {
       return parsePortValue(parsed.gatewayPort)
     }
