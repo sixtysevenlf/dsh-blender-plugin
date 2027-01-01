@@ -353,7 +353,7 @@ function readObjectFile(file: string):
     } {
   if (!fs.existsSync(file)) return { ok: true, value: null }
   try {
-    const parsed = JSON.parse(fs.readFileSync(file, 'utf8'))
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''))
     if (!isRecord(parsed)) return { ok: false, error: '不是 JSON 对象' }
     return { ok: true, value: parsed }
   } catch (error) {

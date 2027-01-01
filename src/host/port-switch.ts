@@ -265,7 +265,7 @@ function switchInProgressBody(
 export function buildUpdatedProfileConfig(existing: Buffer | null, port: number): Buffer {
   let object: JsonRecord = {}
   if (existing && existing.length > 0) {
-    const text = existing.toString('utf8')
+    const text = existing.toString('utf8').replace(/^\uFEFF/, '')
     if (text.trim()) {
       let parsed: unknown
       try {

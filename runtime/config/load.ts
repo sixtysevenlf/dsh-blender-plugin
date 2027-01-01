@@ -42,12 +42,28 @@ export interface FileConfig {
   [key: string]: unknown
 }
 
-function readJson(readFile: (p: string) => string, p: string): unknown {
+/** A missing file is a normal absent layer; a file that exists but cannot be used gets a warning. */
+function readJson(
+  readFile: (p: string) => string,
+  p: string,
+  warnings?: ConfigWarning[],
+): Record<string, unknown> | null {
+  let text: string
   try {
-    return JSON.parse(readFile(p))
+    text = readFile(p)
   } catch {
     return null
   }
+  try {
+    const parsed: unknown = JSON.parse(text.replace(/^\uFEFF/, ''))
+    if (isRecord(parsed)) return parsed
+    warnings?.push('配置文件不是 JSON 对象，已忽略这一层：' + p)
+  } catch (error) {
+    warnings?.push(
+      '配置文件不是合法 JSON，已忽略这一层：' + p + '：' + errorMessage(error).slice(0, 160),
+    )
+  }
+  return null
 }
 
 export function configLayerFiles(options: {
@@ -96,11 +112,12 @@ function readLayer(
   readFile: (p: string) => string,
   id: string,
   file: string | null,
+  warnings?: ConfigWarning[],
 ): ConfigLayer | null {
   if (!file) return null
   const resolved = path.resolve(file)
-  const cfg = readJson(readFile, resolved)
-  if (!isRecord(cfg)) return null
+  const cfg = readJson(readFile, resolved, warnings)
+  if (!cfg) return null
   return { id, path: resolved, label: id + ':' + resolved, cfg }
 }
 
@@ -125,7 +142,7 @@ export function loadConfigLayers(options: {
     const resolved = path.resolve(file)
     if (seen.has(resolved)) continue
     seen.add(resolved)
-    const layer = readLayer(options.readFile, id, resolved)
+    const layer = readLayer(options.readFile, id, resolved, options.warnings)
     if (layer) layers.push(layer)
   }
   const plugin = pluginSettingsFromEnv(options.env.DSH_BLENDER_PLUGIN_CONFIG)
