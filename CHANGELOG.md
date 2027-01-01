@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- 修复（Windows 自动探测）：`detectBlenderExe()` 的官方安装扫描此前只看 `%ProgramFiles%`，Blender 装在 D 盘等非 C 盘时返回 `not-found`；现在按 `%ProgramFiles%` → `%ProgramFiles(x86)%`/`%ProgramW6432%`（设置了才试）→ `{C,D,E,F,G,H}:\Program Files` 的顺序扫描 `Blender Foundation\Blender*\blender.exe`（来源仍记 `auto:install`）。回归：`tests/unit/js/blender-detect.test.ts`（#108）。
+
 - 新功能（插件图标）：新增方形透明底 `icon.svg`，并在 `package.json` 的 `icon` 与 `files` 中声明，DSH 插件管理器的已安装列表不再显示默认拼图占位图。回归：`package-contract`（打包清单包含 `icon.svg`，且 SVG 尺寸不超过 256 KiB、viewBox 为方形）。
 
 - 工程（Node 版本范围对齐上游 DSH）：`package.json` 的 `engines.node` 从 `>=24.9.0` 改为 `^24.22.3 || >=26.13.1`，与 `deepseek-ai/deepseek-harness` master（0.3.0-rc.4）一致；`scripts/setup-dev.mjs` 按同一范围校验，README、CONTRIBUTING、AGENTS 与操作教程同步更新，CI 继续使用 Node 24。回归：`tests/unit/js/scripts/setup-dev-node-range.test.ts`。

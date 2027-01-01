@@ -59,7 +59,7 @@ const STEAM_REL_DIRS: string[][] = [
   ['Steam'],
   ['SteamLibrary'],
 ]
-const STEAM_ENV_KEYS = ['ProgramFiles', 'ProgramFiles(x86)', 'ProgramW6432']
+const PROGRAM_FILES_ENV_KEYS = ['ProgramFiles', 'ProgramFiles(x86)', 'ProgramW6432']
 // 注册表里 Steam 客户端自己记录的安装目录（HKCU\Software\Valve\Steam\SteamPath）——
 // Steam 装在 G:/H: 或非默认目录时，只有它能把 vdf 链起来（32 位安装再看 WOW6432Node）。
 const STEAM_REG_KEYS = ['HKCU\\Software\\Valve\\Steam', 'HKLM\\SOFTWARE\\WOW6432Node\\Valve\\Steam']
@@ -188,7 +188,7 @@ function steamRoots(d: BlenderDetectDeps): string[] {
   const all: string[] = []
   const regRoot = steamPathFromRegistry(d)
   if (regRoot) pushUnique(all, regRoot)
-  for (const key of STEAM_ENV_KEYS) {
+  for (const key of PROGRAM_FILES_ENV_KEYS) {
     const base = readString(d.env[key])
     if (base) pushUnique(all, path.join(base, 'Steam'))
   }
@@ -201,20 +201,38 @@ function steamRoots(d: BlenderDetectDeps): string[] {
 }
 
 /**
+ * 官方安装的扫描根：%ProgramFiles% 优先（保持 C 盘行为不变），再补
+ * %ProgramFiles(x86)% / %ProgramW6432% 与 {C,D,E,F,G,H}:\Program Files。
+ */
+function officialRoots(d: BlenderDetectDeps): string[] {
+  const all: string[] = []
+  pushUnique(all, readString(d.env.ProgramFiles) || 'C:\\Program Files')
+  for (const key of PROGRAM_FILES_ENV_KEYS) {
+    const base = readString(d.env[key])
+    if (base) pushUnique(all, base)
+  }
+  for (const drive of DRIVE_LETTERS) {
+    pushUnique(all, path.join(drive + ':' + path.sep, 'Program Files'))
+  }
+  return all
+}
+
+/**
  * Windows 候选：官方安装器（版本化目录）优先，然后每个 Steam 根 / 库。
  * 路径用 path.join（Windows 上就是 path.win32.join），盘符根显式带分隔符，
  * 避免 path.win32.join('C:', …) 变成驱动器相对路径。
  */
 function winCandidates(d: BlenderDetectDeps): Candidate[] {
   const out: Candidate[] = []
-  const pf = readString(d.env.ProgramFiles) || 'C:\\Program Files'
-  const foundation = path.join(pf, 'Blender Foundation')
-  for (const dir of d.listDir(foundation)) {
-    if (/^Blender/i.test(dir)) {
-      out.push({ exe: path.join(foundation, dir, 'blender.exe'), from: 'auto:install' })
+  for (const root of officialRoots(d)) {
+    const foundation = path.join(root, 'Blender Foundation')
+    for (const dir of d.listDir(foundation)) {
+      if (/^Blender/i.test(dir)) {
+        out.push({ exe: path.join(foundation, dir, 'blender.exe'), from: 'auto:install' })
+      }
     }
+    out.push({ exe: path.join(foundation, 'Blender', 'blender.exe'), from: 'auto:install' })
   }
-  out.push({ exe: path.join(foundation, 'Blender', 'blender.exe'), from: 'auto:install' })
   for (const root of steamRoots(d)) {
     for (const lib of steamLibraries(d, root)) {
       out.push({

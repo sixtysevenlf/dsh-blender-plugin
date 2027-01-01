@@ -215,6 +215,84 @@ describe('detectBlenderExe · official install (Windows regression)', () => {
     expect(got.from).toBe('auto:install')
     expect(norm(got.exe)).toBe(norm(exe))
   })
+
+  it('finds an official install on a non-C drive when ProgramFiles has none', () => {
+    const home = tmpHome('official-d-drive')
+    const pf = path.join(home, 'Program Files')
+    const pfFoundation = path.join(pf, 'Blender Foundation')
+    const dFoundation = path.join('D:' + path.sep, 'Program Files', 'Blender Foundation')
+    const exe = path.join(dFoundation, 'Blender 4.2', 'blender.exe')
+
+    const got = detectBlenderExe({
+      env: { ProgramFiles: pf },
+      isWin: true,
+      isMac: false,
+      fileCfg: {},
+      exists: (p: string) => norm(p) === norm(exe),
+      listDir: (p: string) => {
+        if (norm(p) === norm(pfFoundation)) return []
+        if (norm(p) === norm(dFoundation)) return ['Blender 4.2']
+        return []
+      },
+      exec: () => {
+        throw new Error('where.exe: blender not in PATH')
+      },
+    })
+
+    expect(got.from).toBe('auto:install')
+    expect(norm(got.exe)).toBe(norm(exe))
+  })
+
+  it('keeps the explicit ProgramFiles root ahead of other drives', () => {
+    const home = tmpHome('official-precedence')
+    const pf = path.join(home, 'Program Files')
+    const pfFoundation = path.join(pf, 'Blender Foundation')
+    const exe = writeFile(path.join(pfFoundation, 'Blender 5.2', 'blender.exe'), '')
+    const dFoundation = path.join('D:' + path.sep, 'Program Files', 'Blender Foundation')
+    const dExe = path.join(dFoundation, 'Blender 5.2', 'blender.exe')
+
+    const got = detectBlenderExe({
+      env: { ProgramFiles: pf },
+      isWin: true,
+      isMac: false,
+      fileCfg: {},
+      exists: (p: string) => norm(p) === norm(exe) || norm(p) === norm(dExe),
+      listDir: (p: string) => {
+        if (norm(p) === norm(pfFoundation)) return ['Blender 5.2']
+        if (norm(p) === norm(dFoundation)) return ['Blender 5.2']
+        return []
+      },
+      exec: () => {
+        throw new Error('where.exe: blender not in PATH')
+      },
+    })
+
+    expect(got.from).toBe('auto:install')
+    expect(norm(got.exe)).toBe(norm(exe))
+  })
+
+  it('honours ProgramW6432 as an official install root', () => {
+    const home = tmpHome('official-w6432')
+    const pf = path.join(home, 'Program Files')
+    const w6432 = path.join(home, 'Program Files 6432')
+    const foundation = path.join(w6432, 'Blender Foundation')
+    const exe = path.join(foundation, 'Blender 4.2', 'blender.exe')
+
+    const got = detectBlenderExe({
+      env: { ProgramFiles: pf, ProgramW6432: w6432 },
+      isWin: true,
+      isMac: false,
+      fileCfg: {},
+      exists: (p: string) => norm(p) === norm(exe),
+      listDir: (p: string) => (norm(p) === norm(foundation) ? ['Blender 4.2'] : []),
+      exec: () => {
+        throw new Error('where.exe: blender not in PATH')
+      },
+    })
+
+    expect(got.from).toBe('auto:install')
+    expect(norm(got.exe)).toBe(norm(exe))
+  })
 })
 
 describe('detectBlenderExe · macOS / Linux (injected probes)', () => {
