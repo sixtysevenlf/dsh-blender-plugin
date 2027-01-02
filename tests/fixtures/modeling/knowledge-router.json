@@ -106,6 +106,20 @@
         "procedural-gn-iteration"
       ],
       "review": "给出一个合法边界和越界反例，确认换数量不会突破硬约束。"
+    },
+    {
+      "task": "同一件道具要在两类设备展示，如何采样和区分硬上限与试验目标",
+      "route": "怎样校准建模预算并记录不确定性",
+      "via": "references/foundation/README.md",
+      "read": ["budget-calibration"],
+      "review": "先按用途和设备分组，保留缺失读数，不能把单机耗时当成通用阈值。"
+    },
+    {
+      "task": "两人共享的切割体在另一件固化后移动，怎样判断哪份证据需要重测",
+      "route": "判断可调依赖的影响与恢复范围",
+      "via": "references/foundation/README.md",
+      "read": ["live-dependencies-and-recovery"],
+      "review": "核查共享依赖、授权与最近可靠存盘，失效或待恢复的证据不能继续用于完成。"
     }
   ]
 }

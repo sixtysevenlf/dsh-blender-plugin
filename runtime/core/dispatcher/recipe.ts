@@ -1,7 +1,7 @@
 /**
  * 1.35 closed recipe envelope for the existing authenticated /act write route.
  *
- * The five locked legacy public plan names are forwarded only as a separate
+ * Locked legacy names and generator adapters are forwarded only as a separate
  * closed modeling object {version, recipe, input}; this module owns validation
  * and the fixed Python instruction. It never assembles caller-supplied trust.
  */
@@ -16,7 +16,22 @@ export const LOCKED_RECIPES = [
   'plan_build',
   'pipe_run',
 ] as const
-export type LockedRecipe = (typeof LOCKED_RECIPES)[number]
+const protectedRecipes = [
+  ...LOCKED_RECIPES,
+  'surface_loft',
+  'vehicle_base',
+  'vehicle_loft',
+  'vehicle_panels',
+  'vehicle_regions',
+  'shape_loft',
+  'shape_panels',
+  'shape_regions',
+  'human_base',
+  'human_head',
+  'asm_repair',
+  'fix_clash',
+] as const
+export type LockedRecipe = (typeof protectedRecipes)[number]
 
 const MODELING_KEYS = ['version', 'recipe', 'input'] as const
 const ACT_KEYS = ['modeling', 'sessionId', 'instanceId', 'py', 'write_scope'] as const
@@ -59,7 +74,7 @@ function validIdentifier(value: unknown): value is string {
 }
 
 export function isLockedRecipe(value: unknown): value is LockedRecipe {
-  return typeof value === 'string' && (LOCKED_RECIPES as readonly string[]).includes(value)
+  return typeof value === 'string' && (protectedRecipes as readonly string[]).includes(value)
 }
 
 export function hasRecipeField(payload: Record<string, unknown>): boolean {

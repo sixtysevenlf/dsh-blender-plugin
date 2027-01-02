@@ -81,9 +81,78 @@ function branchDescription(ops: readonly string[]): string {
   return ops.map((op) => op + '：' + (DESCRIPTORS.get(op)?.summary ?? '')).join('；')
 }
 
-function modelingBranches(ops: readonly string[]): ValueSchemaSpec[] {
+export interface ModelingInputEncoding {
+  readonly op: string
+  readonly field: string
+  readonly alternative?: 'number' | 'string'
+  readonly note: string
+}
+
+// Apply external encodings only after partitioning overlapping key sets. The canonical
+// descriptor and runtime policy still apply to the decoded arguments for the selected op.
+function wireSchema(schema: RawSchema, formats: readonly ModelingInputEncoding[]): RawSchema {
+  if (!formats.length || !isRecord(schema.properties)) return schema
+  const props = { ...schema.properties }
+  for (const { op, field, alternative, note } of formats) {
+    const declared = SCHEMAS[op]?.properties
+    if (!isRecord(declared) || !Object.hasOwn(props, field)) continue
+    if (!Object.keys(props).every((name) => Object.hasOwn(declared, name))) continue
+    const canonical = props[field]
+    if (!isRecord(canonical)) continue
+    const description = [canonical.description, op + '：' + note].filter(Boolean).join(' ')
+    props[field] = alternative
+      ? { oneOf: [canonical, { type: alternative }], description }
+      : { ...canonical, description }
+  }
+  return { ...schema, properties: props }
+}
+
+export interface ObjectBatchFormat {
+  readonly ops: readonly string[]
+  readonly limit: number
+}
+
+// Replace only the required single target in the generated input. Other properties, required
+// fields and closed-object checks are identical to the selected single-item operation.
+function batchBranches(ops: readonly string[], batch?: ObjectBatchFormat): ValueSchemaSpec[] {
+  if (!batch) return []
+  const branches: ValueSchemaSpec[] = []
+  for (const op of ops) {
+    const schema = SCHEMAS[op]
+    if (
+      !batch.ops.includes(op) ||
+      DESCRIPTORS.get(op)?.owner !== 'P' ||
+      !isRecord(schema?.properties)
+    )
+      continue
+    const { target, ...rest } = schema.properties
+    if (!isRecord(target) || !Array.isArray(schema.required) || !schema.required.includes('target'))
+      continue
+    const group = {
+      ...schema,
+      properties: { ...rest, targets: { type: 'array', items: target } },
+      required: schema.required.map((key) => (key === 'target' ? 'targets' : key)),
+      description:
+        op +
+        ' 批量模式，显式传 session_id，按输入顺序处理 1 至 ' +
+        batch.limit +
+        ' 个不同对象，查看 batch.items。',
+    }
+    branches.push(convertObjectSchema(group))
+  }
+  return branches
+}
+
+function modelingBranches(
+  ops: readonly string[],
+  encodings: readonly ModelingInputEncoding[],
+): ValueSchemaSpec[] {
+  const formats = encodings.filter((e) => ops.includes(e.op) && isPureComputeReadOp(e.op))
   return branchGroups(ops, SCHEMAS, ACTION_ORDER).map((group) => {
-    const converted = convertObjectSchema(group.schema) as unknown as Record<string, unknown>
+    const converted = convertObjectSchema(wireSchema(group.schema, formats)) as unknown as Record<
+      string,
+      unknown
+    >
     return {
       ...converted,
       description: branchDescription(group.ops),
@@ -242,6 +311,8 @@ export interface KernelRuntimeFacts {
   registered(op: string): KernelRuntimeRegistration | undefined
 }
 export interface KernelModelingSurface {
+  readonly inputEncodings?: readonly ModelingInputEncoding[]
+  readonly objectBatch?: ObjectBatchFormat
   legalOps(): string[]
   parameters(hostOps?: readonly string[]): ParameterSchemaSpec
   outputSchema(hostOps?: readonly string[]): ValueSchemaSpec
@@ -399,6 +470,8 @@ export function createKernelModelingSurface(
 function controlledParameters(
   hostOps: readonly string[],
   kernelOps: readonly string[],
+  encodings: readonly ModelingInputEncoding[] = [],
+  batch?: ObjectBatchFormat,
 ): ParameterSchemaSpec {
   const base = clone(TOOL_PARAM_SCHEMAS.blender_op) as Record<string, unknown>
   const currentOp = isRecord(base.op) ? base.op : {}
@@ -409,7 +482,7 @@ function controlledParameters(
   const merged = [...oldEnum]
   for (const op of ordered) if (!merged.includes(op)) merged.push(op)
   base.op = { ...currentOp, enum: merged }
-  const branches = modelingBranches(ordered)
+  const branches = [...modelingBranches(ordered, encodings), ...batchBranches(ordered, batch)]
   if (branches.length === 1) base.modeling = branches[0]
   else if (branches.length > 1)
     base.modeling = { description: MODELING_DESCRIPTION, oneOf: branches }
@@ -431,7 +504,12 @@ export function buildKernelModelingOpParameters(
   hostOps: readonly string[],
   kernel: KernelModelingSurface,
 ): ParameterSchemaSpec {
-  return controlledParameters(legalModelingOps(hostOps), kernel.legalOps())
+  return controlledParameters(
+    legalModelingOps(hostOps),
+    kernel.legalOps(),
+    kernel.inputEncodings,
+    kernel.objectBatch,
+  )
 }
 export function buildKernelModelingOpOutputSchema(
   hostOps: readonly string[],

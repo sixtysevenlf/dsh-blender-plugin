@@ -211,6 +211,46 @@ function recipeModelingRequest(
   }
 }
 
+function validEvaluationContext(value: unknown): boolean {
+  if (
+    !isRecord(value) ||
+    !exactKeys(value, ['target', 'user_id', 'attempts']) ||
+    (value.target !== 'web' && value.target !== 'desktop') ||
+    !Array.isArray(value.attempts)
+  )
+    return false
+  if (!value.attempts.length) return value.user_id === null
+  return (
+    validIdentifier(value.user_id) &&
+    value.attempts.every((row) => {
+      if (
+        !isRecord(row) ||
+        !exactKeys(row, ['request', 'reference', 'sidecar']) ||
+        !isRecord(row.request) ||
+        !isRecord(row.reference) ||
+        !isRecord(row.sidecar)
+      )
+        return false
+      const sidecar = row.sidecar
+      if (
+        !exactKeys(sidecar, [
+          'version',
+          'grant',
+          'public_keys',
+          'decision_id',
+          'request_sha256',
+          'kid',
+        ]) ||
+        !isRecord(sidecar.public_keys)
+      )
+        return false
+      return Object.values(sidecar.public_keys).every(
+        (key) => isRecord(key) && exactKeys(key, ['kty', 'n', 'e']),
+      )
+    })
+  )
+}
+
 /** Validate the closed read (/plan) or write (/act) modeling envelope. */
 export function validateModelingRequest(
   payload: Record<string, unknown>,
@@ -218,8 +258,16 @@ export function validateModelingRequest(
 ): ModelingValidation {
   const recipe = recipeModelingRequest(payload, route)
   if (recipe) return recipe
-  const keys = route === 'plan' ? READ_KEYS : WRITE_KEYS
-  if (!exactKeys(payload, keys)) {
+  const hasDecision = OWN.call(payload, 'decision_context')
+  const keys =
+    route === 'plan' ? (hasDecision ? [...READ_KEYS, 'decision_context'] : READ_KEYS) : WRITE_KEYS
+  if (
+    !exactKeys(payload, keys) ||
+    (hasDecision &&
+      (!isRecord(payload.modeling) ||
+        payload.modeling.op !== 'modeling_evaluate' ||
+        !validEvaluationContext(payload.decision_context)))
+  ) {
     return {
       ok: false,
       code: 'invalid_params',
@@ -288,9 +336,18 @@ export function validateModelingRequest(
 export function modelingInstruction(
   request: ModelingRequest,
   context: ModelingBoundContext,
+  evaluation?: unknown,
 ): string {
   const bound = normalizeBoundContext(context)
   if (!bound) throw new Error('modeling instruction requires a verified bound context')
+  if (
+    evaluation !== undefined &&
+    (request.op !== 'modeling_evaluate' ||
+      bound.caller.role !== 'main' ||
+      bound.scope ||
+      !validEvaluationContext(evaluation))
+  )
+    throw new Error('invalid protected evaluation context')
   if (request.recipe === true) {
     if (!isLockedRecipe(request.op) || !bound.scope) {
       throw new Error('recipe instruction requires a locked recipe and exclusive write scope')
@@ -316,7 +373,11 @@ export function modelingInstruction(
     'from dsh_blender_runtime.modeling.actions import dispatch as _dsh_modeling_dispatch',
     '_dsh_modeling_payload = _dsh_modeling_json.loads(' + literal + ')',
     '_dsh_modeling_context = _dsh_modeling_json.loads(' + contextLiteral + ')',
-    'with _dsh_modeling_dispatch.bound_call(_dsh_modeling_context):',
+    evaluation === undefined
+      ? 'with _dsh_modeling_dispatch.bound_call(_dsh_modeling_context):'
+      : 'with _dsh_modeling_dispatch.bound_call(_dsh_modeling_context, evaluation=_dsh_modeling_json.loads(' +
+        JSON.stringify(JSON.stringify(evaluation)) +
+        ')):',
     '    _dsh_modeling_result = _dsh_modeling_dispatch.execute(_dsh_modeling_payload["op"], _dsh_modeling_payload["input"])',
     'print("MODELING_RESULT " + _dsh_modeling_json.dumps({"op": _dsh_modeling_payload["op"], "result": _dsh_modeling_result}, ensure_ascii=False))',
   ].join('\n')

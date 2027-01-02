@@ -1,18 +1,25 @@
 /**
  * Safe GN receipt projection: only whitelisted handles and catalog facts from a
- * successful GN domain reach the rendered receipt. Paths, secrets, control
+ * successful GN domain or verified rejection reach the rendered receipt. Paths, secrets, control
  * characters and malformed values are dropped instead of being echoed.
  */
+import { projectGraphRejection } from './graph-rejection.js'
+
 const GN_OP_PREFIX = 'modeling_gn_'
 const MAX_TEXT = 200
 const MAX_ITEMS = 32
+// Same per-instance bound as gn/action_inputs.py. Follow next_inspect for further pages.
+const MAX_CONTROLS = 24
+const CONTROL_ID =
+  /^(?:Socket_(?:0|[1-9]\d*)(?:#[1-9]\d*)?|[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/
+const INTERFACE_SOCKET = /^(?:group_input:output|group_output:input):Socket_(?:0|[1-9]\d*)$/
 const GN_HANDLE_KEYS = new Set(
   (
     'handle handles node node_id node_handle nodes socket socket_id socket_handle sockets ' +
     'inputs outputs interface links link from to id identifier name label type kind direction ' +
     'socket_type index enabled multi_input linked shared tree tree_ref tree_id tree_name ' +
-    'object_id modifier_ref target revision generation users controls value default min max ' +
-    'props properties state bpy_identifier in_out minimum maximum default_value property choice'
+    'object_id modifier_ref target revision generation users controls value default min max binding_changed ' +
+    'props properties state bpy_identifier in_out minimum maximum default_value property property_from choice'
   ).split(' '),
 )
 const GN_CATALOG_BOOLEAN_KEYS = [
@@ -81,8 +88,85 @@ function safeGnCount(value: unknown): number | null {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null
 }
 
+function isInterfaceCursor(value: string): boolean {
+  if (!safeGnString(value)) return false
+  const [handle, owner, ...extra] = value.split('@')
+  if (!INTERFACE_SOCKET.test(handle) || extra.length) return false
+  if (owner === undefined) return true
+  const [id, revision, generation, ...tail] = owner.split(':')
+  return (
+    tail.length === 0 &&
+    handle.startsWith('group_input:output:') &&
+    CONTROL_ID.test(id) &&
+    !id.startsWith('Socket_') &&
+    /^[1-9]\d*$/.test(revision) &&
+    Number.isSafeInteger(Number(revision)) &&
+    /^(0|[1-9]\d*)$/.test(generation) &&
+    Number.isSafeInteger(Number(generation))
+  )
+}
+
+function projectControls(value: unknown): Record<string, number> | null {
+  if (!isPlainRecord(value)) return null
+  const out: Record<string, number> = {}
+  let count = 0
+  for (const id of Object.keys(value)) {
+    if (count >= MAX_CONTROLS) break
+    if (safeGnString(id) === null || !CONTROL_ID.test(id)) continue
+    const v = value[id]
+    if (typeof v !== 'number' || !Number.isFinite(v) || Math.abs(v) > Number.MAX_SAFE_INTEGER)
+      continue
+    out[id] = v
+    count += 1
+  }
+  return out
+}
+
+function projectCounts(value: unknown, keys: string[]): Record<string, number> | null {
+  if (!isPlainRecord(value)) return null
+  const out: Record<string, number> = {}
+  for (const key of keys) {
+    const n = safeGnCount(value[key])
+    if (n !== null) out[key] = n
+  }
+  return Object.keys(out).length ? out : null
+}
+
+function projectSample(value: unknown): Record<string, unknown> | null {
+  if (!isPlainRecord(value) || value.view !== 'evaluated') return null
+  const out: Record<string, unknown> = { view: value.view }
+  if (typeof value.digest === 'string' && /^[0-9a-f]{64}$/.test(value.digest))
+    out.digest = value.digest
+  if (
+    value.coverage === 'complete' ||
+    value.coverage === 'partial' ||
+    value.coverage === 'unavailable'
+  ) {
+    out.coverage = value.coverage
+  }
+  const controls = projectControls(value.controls)
+  if (controls) out.controls = controls
+  const report = value.report
+  if (isPlainRecord(report)) {
+    const totals = projectCounts(report.totals, [
+      'realized_vertices',
+      'realized_faces',
+      'instance_count',
+      'instance_vertices',
+    ])
+    const counts = isPlainRecord(report.realized)
+      ? projectCounts(report.realized.counts, ['vertices', 'edges', 'faces', 'triangles'])
+      : null
+    if (counts || totals) {
+      out.report = { ...(counts ? { realized: { counts } } : {}), ...(totals ? { totals } : {}) }
+    }
+  }
+  return out
+}
+
 function projectGnHandleValue(value: unknown, depth: number, top: boolean): unknown {
   if (typeof value === 'string') {
+    if (CONTROL_ID.test(value)) return safeGnString(value)
     if (/^[A-Za-z0-9_.-]+:(?:input|output):[A-Za-z0-9_. -]+$/.test(value)) {
       return safeGnString(value)
     }
@@ -108,7 +192,9 @@ function projectGnHandleValue(value: unknown, depth: number, top: boolean): unkn
     if (count >= 32) break
     if (!safeGnToken(key)) continue
     if (!top && !GN_HANDLE_KEYS.has(key)) continue
-    const projected = projectGnHandleValue(raw, depth + 1, false)
+    if (key === 'binding_changed' && typeof raw !== 'boolean') continue
+    const projected =
+      key === 'controls' ? projectControls(raw) : projectGnHandleValue(raw, depth + 1, false)
     if (projected === null || projected === undefined) continue
     out[key] = projected
     count += 1
@@ -173,14 +259,7 @@ function projectGnCatalog(value: unknown, depth = 0): Record<string, unknown> | 
   return Object.keys(out).length > 0 ? out : null
 }
 
-export function projectGnData(value: unknown): Record<string, unknown> | null {
-  if (!isPlainRecord(value) || value.ok !== true) return null
-  const op = value.op
-  if (typeof op !== 'string' || !op.startsWith(GN_OP_PREFIX)) return null
-  const domain = isPlainRecord(value.domain) ? value.domain : null
-  if (!domain) return null
-  const source = isPlainRecord(domain.gn) ? domain.gn : domain
-  const out: Record<string, unknown> = {}
+function projectHandles(source: Record<string, unknown>): unknown {
   let handles = Object.hasOwn(source, 'handles')
     ? projectGnHandleValue(source.handles, 0, true)
     : null
@@ -197,6 +276,9 @@ export function projectGnData(value: unknown): Record<string, unknown> | null {
       'sockets',
       'links',
       'interface',
+      'interfaces',
+      'property',
+      'choice',
       'tree',
       'tree_ref',
       'tree_id',
@@ -207,12 +289,55 @@ export function projectGnData(value: unknown): Record<string, unknown> | null {
       'state',
     ]) {
       if (!Object.hasOwn(source, key)) continue
-      const projected = projectGnHandleValue(source[key], 1, false)
+      const projected =
+        key === 'controls'
+          ? projectControls(source[key])
+          : projectGnHandleValue(source[key], 1, false)
       if (projected !== null) fallback[key] = projected
     }
     if (Object.keys(fallback).length > 0) handles = fallback
   }
+  return handles
+}
+
+export function projectGnData(value: unknown): Record<string, unknown> | null {
+  if (!isPlainRecord(value)) return null
+  if (value.ok !== true) return projectGraphRejection(value)
+  const op = value.op
+  if (typeof op !== 'string' || !op.startsWith(GN_OP_PREFIX)) return null
+  const domain = isPlainRecord(value.domain) ? value.domain : null
+  if (!domain) return null
+  const source = isPlainRecord(domain.gn) ? domain.gn : domain
+  const out: Record<string, unknown> = {}
+  const handles = projectHandles(source)
   if (handles !== null) out.handles = handles
+  const next = source.next_inspect
+  if (
+    isPlainRecord(next) &&
+    next.op === 'modeling_gn_inspect' &&
+    typeof next.node === 'string' &&
+    isInterfaceCursor(next.node)
+  ) {
+    out.next_inspect = { op: next.op, node: next.node }
+  }
+  if (op === 'modeling_gn_sample') {
+    const sample = projectSample(source.sample)
+    if (sample) out.sample = sample
+  }
+  const edits = source.edits
+  if (
+    isPlainRecord(edits) &&
+    edits.op === 'modeling_gn_property' &&
+    Array.isArray(edits.properties)
+  ) {
+    const properties = projectGnHandleValue(edits.properties, 1, false)
+    out.edits = {
+      op: edits.op,
+      ...(edits.inspect === 'modeling_gn_inspect' ? { inspect: edits.inspect } : {}),
+      properties: properties ?? [],
+      ...(typeof edits.truncated === 'boolean' ? { truncated: edits.truncated } : {}),
+    }
+  }
   if (isPlainRecord(source.search)) {
     const search = projectGnCatalog(source.search)
     if (search) out.search = search

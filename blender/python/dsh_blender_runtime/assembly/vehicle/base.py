@@ -4,6 +4,9 @@
 from . import common as _common_mod
 globals().update({_k: _v for _k, _v in vars(_common_mod).items() if not _k.startswith('__')})
 
+from dsh_blender_runtime.modeling.recipes import generator_selftest as _selftest, generators as _generators
+
+
 def _vb_prepare(spec, name, kw, wheels):
     """spec 解析 + 清同名旧对象；返回 (sp, nm, L)。"""
     if isinstance(spec, dict) and spec:
@@ -12,6 +15,8 @@ def _vb_prepare(spec, name, kw, wheels):
     sp["_profile"] = _profile_points(sp)
     L = sp["length_mm"] / 1000.0
     nm = str(name or "VehicleShell")
+    if _generators.current() is not None:
+        return sp, nm, L
     for nmx in [nm] + ([nm + "_wheel_%s" % s for s in ("fl", "fr", "rl", "rr")] if wheels else []):
         o = bpy.data.objects.get(nmx)
         if o is not None:
@@ -43,7 +48,6 @@ def _vb_stations(sp, stations, L):
 
 def _vb_shell(sp, xs, nm, section_pts):
     """逐站超椭圆截面 → 桥接成壳（首尾封口 + 重算法线）；返回 ob。"""
-    me = bpy.data.meshes.new(nm)
     bm = bmesh.new()
     rings = []
     for x in xs:
@@ -62,9 +66,12 @@ def _vb_shell(sp, xs, nm, section_pts):
         except Exception:
             pass
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new(nm)
     bm.to_mesh(me)
     bm.free()
-    ob = bpy.data.objects.new(nm, me)
+    if _generators.current() is not None:
+        return _generators.current().create(nm, me)
+    ob = _selftest.new_object(nm, me)
     bpy.context.scene.collection.objects.link(ob)
     return ob
 
@@ -82,6 +89,7 @@ def _vb_arch_cut(ob, sp, nm):
     fx_b = sp["front_axle_from_front_mm"] / 1000.0
     rx_b = fx_b + sp["wheelbase_mm"] / 1000.0
     wc_z_b = r_b * (1.0 - sink_b)
+    batch = _generators.current()
     cutters = []
     for ax_b in (fx_b, rx_b):
         for sy_b in (1.0, -1.0):
@@ -92,19 +100,31 @@ def _vb_arch_cut(ob, sp, nm):
                                   matrix=__import__("mathutils").Matrix.Rotation(math.radians(90), 4, "X"))
             cbm.to_mesh(cme)
             cbm.free()
-            cob = bpy.data.objects.new(nm + "_cut", cme)
+            if batch is not None:
+                cutter = batch.create(".dsh-" + _generators.resources.new_resource_id(), cme)
+                cutter.location = (ax_b, sy_b * sp["track_mm"] / 2000.0, wc_z_b)
+                bpy.context.view_layer.update()
+                batch.action(ob, "modeling_boolean_cut", cutter=batch.items[cutter]["object_ref"],
+                             operation="difference", solver="exact")
+                batch.retire_trial(cutter)
+                continue
+            cob = _selftest.new_object(nm + "_cut", cme)
             cob.location = (ax_b, sy_b * sp["track_mm"] / 1000.0 / 2.0, wc_z_b)
             bpy.context.scene.collection.objects.link(cob)
             cutters.append(cob)
+    if batch is not None:
+        return
+    owned = []
     for cob in cutters:
         md = ob.modifiers.new("arch_cut", "BOOLEAN")
+        owned.append(md)
         md.operation = "DIFFERENCE"
         md.object = cob
     for o in bpy.context.selected_objects:
         o.select_set(False)
     ob.select_set(True)
     bpy.context.view_layer.objects.active = ob
-    for md in list(ob.modifiers):
+    for md in owned:
         try:
             bpy.ops.object.modifier_apply(modifier=md.name)
         except Exception:
@@ -128,9 +148,12 @@ def _vb_make_wheel(nm, sid, axle, x, sy, r, ww, zc, sp, mmu):
                           matrix=__import__("mathutils").Matrix.Rotation(math.radians(90), 4, "X"))
     wbm.to_mesh(wme)
     wbm.free()
-    wob = bpy.data.objects.new(nm + "_wheel_" + sid, wme)
+    batch = _generators.current()
+    name = nm + "_wheel_" + sid
+    wob = batch.create(name, wme) if batch else _selftest.new_object(name, wme)
     wob.location = (x, sy * sp["track_mm"] / 1000.0 / 2.0, zc)
-    bpy.context.scene.collection.objects.link(wob)
+    if batch is None:
+        bpy.context.scene.collection.objects.link(wob)
     return wob.name, {"side": sid, "axle": axle, "x_mm": round(x * mmu, 1),
                       "z_mm": round(zc * mmu, 1), "r_mm": round(r * mmu, 1)}
 
@@ -158,24 +181,14 @@ def _vb_wheels(sp, nm, mmu):
 
 def _vb_markers(sp, nm, L):
     """轴/地面/头尾空物体标记；返回 mk 列表。"""
-    coll = bpy.data.collections.get(nm + "_marks")
-    if coll is None:
-        coll = bpy.data.collections.new(nm + "_marks")
-        bpy.context.scene.collection.children.link(coll)
-    for o in list(coll.objects):
-        bpy.data.objects.remove(o, do_unlink=True)
+    coll = _generators.marker_collection(nm + "_marks")
     fx = sp["front_axle_from_front_mm"] / 1000.0
     rx = fx + sp["wheelbase_mm"] / 1000.0
     mk = []
     for an, co in (("front_axle", (fx, 0.0, 0.0)), ("rear_axle", (rx, 0.0, 0.0)),
                    ("ground_front", (fx, 0.0, 0.0)), ("nose", (0.0, 0.0, 0.5 * sp["height_mm"] / 1000.0)),
                    ("tail", (L, 0.0, 0.5 * sp["height_mm"] / 1000.0))):
-        e = bpy.data.objects.new(nm + "_M_" + an, None)
-        e.empty_display_type = "PLAIN_AXES"
-        e.empty_display_size = 0.1
-        e.location = co
-        coll.objects.link(e)
-        mk.append(e.name)
+        mk.append(_generators.add_marker(coll, nm + "_M_" + an, co, 0.1))
     try:
         bpy.context.view_layer.update()
     except Exception:
@@ -197,6 +210,7 @@ def _vb_payload(ob, sp, nm, xs, stations, section_pts, wheel_info, made, mk, mmu
                        "外壳侧轮廓由剖面参数决定 ⇒ 与参考图的差就是剖面参数的差，可逐项改"})
 
 
+@_generators.generator("vehicle_base")
 def vehicle_base(spec=None, name="VehicleShell", stations=28, section_pts=16, wheels=True, markers=True, **kw):
     """放样车壳：纵向剖面 → 逐站超椭圆截面 → 桥接成壳（含解析轮眉）+ 四个轮 + 标记。"""
     try:

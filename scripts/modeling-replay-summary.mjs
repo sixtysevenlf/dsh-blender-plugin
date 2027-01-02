@@ -16,7 +16,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-export const SCRIPT_VERSION = '1.0.0'
+export const SCRIPT_VERSION = '1.0.1'
 export const ENDS = ['dsh-web', 'dsh-desktop']
 export const CATEGORIES = ['hard_surface', 'soft_or_mixed', 'procedural']
 const VERDICTS = ['pass', 'fail', 'insufficient_evidence']
@@ -356,7 +356,56 @@ export function validateDecisionGate(gate, options = {}) {
 
 /* ------------------------------------------------------ task set */
 
-function validateEnvironmentContract(contract) {
+const ORIGINAL_SET_HASH = 'eee1cf7288bac38091f5785c72e0321d484b0b77bb2f211273ae5343934a31e7'
+const MINIMAX_SET_HASH = '59d314c907285a30f48401f553237faf944f44304e1176a4e0c00c1f5f17f20e'
+const MINIMAX_MODEL = 'minimax/DeepSeek-Flash'
+const MINIMAX_APPROVAL = 'ask_89798b9a11c3fdeb8bf47842'
+
+/** Derive the two-arm registration before the first formal run. The source stays immutable. */
+export function miniMaxReplayTaskSet(frozenV101) {
+  if (taskSetContentHash(frozenV101) !== ORIGINAL_SET_HASH) {
+    fail('TASK_SET_BINDING_MISMATCH', 'expected the approved 1.0.1 source')
+  }
+  const plan = clone(frozenV101)
+  plan.version = '1.0.2'
+  Object.assign(plan.execution_authorization, {
+    provider_change_at: '2026-12-30T14:57:52.391Z',
+    provider_approval_ref: MINIMAX_APPROVAL,
+    previous_task_set_sha256: ORIGINAL_SET_HASH,
+  })
+  plan.authorization.scope =
+    '仅向 MiniMax DeepSeek-Flash 提供六项脱敏文字及必要运行反馈。仅用已有额度，不得新增收费。原始对话、场景、照片和第三方贴图不得外发。'
+  plan.environment_contract.model = MINIMAX_MODEL
+  plan.environment_contract.provider_policy = {
+    routes: [MINIMAX_MODEL],
+    approval_ref: MINIMAX_APPROVAL,
+    fallback: 'none',
+  }
+  if (taskSetContentHash(plan) !== MINIMAX_SET_HASH) {
+    fail('TASK_SET_BINDING_MISMATCH', 'registration differs from the approved MiniMax plan')
+  }
+  return plan
+}
+
+function verifyMiniMaxRegistration(taskSet, gate) {
+  const env = taskSet.environment_contract
+  const current =
+    taskSet.version === '1.0.2' ||
+    env?.model === MINIMAX_MODEL ||
+    env?.provider_policy?.approval_ref === MINIMAX_APPROVAL ||
+    taskSet.execution_authorization?.provider_approval_ref === MINIMAX_APPROVAL
+  if (!current) return false
+  if (
+    taskSetContentHash(taskSet) !== MINIMAX_SET_HASH ||
+    taskSet.gate_content_sha256 !== gateContentHash(gate)
+  ) {
+    fail('TASK_SET_BINDING_MISMATCH', 'MiniMax registration or decision gate drifted')
+  }
+  validateDecisionGate(gate)
+  return true
+}
+
+function validateEnvironmentContract(contract, miniMax) {
   if (
     !isObject(contract) ||
     !isNonEmptyString(contract.blender_version) ||
@@ -373,7 +422,8 @@ function validateEnvironmentContract(contract) {
   ) {
     fail('ENVIRONMENT_CONTRACT_INVALID', 'task set environment_contract is incomplete')
   }
-  if (Object.hasOwn(contract, 'provider_policy')) {
+  // The exact, hash-bound 1.0.2 plan has one route. Keep historical two-route reports readable.
+  if (!miniMax && Object.hasOwn(contract, 'provider_policy')) {
     const policy = contract.provider_policy
     const routes = ['fireworks-nexus/deepseek-v4p1-flash-1214-ultrafast', 'qoder/dfmodel']
     if (
@@ -678,7 +728,8 @@ export function validateTaskSet(taskSet, gate) {
   ) {
     fail('TASK_SET_ARM_MISMATCH', 'task set arm definitions must match the gate definitions')
   }
-  validateEnvironmentContract(taskSet.environment_contract)
+  const miniMax = verifyMiniMaxRegistration(taskSet, gate)
+  validateEnvironmentContract(taskSet.environment_contract, miniMax)
   const seen = new Set()
   for (const task of taskSet.tasks) {
     validateTaskDefinition(task, taskSet.synthetic)

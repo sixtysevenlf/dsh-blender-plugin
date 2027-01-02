@@ -582,6 +582,18 @@ describe('GN SDK schema and exact post-validation', () => {
       expect(handlers[op], op).toHaveBeenCalledTimes(1)
     }
 
+    const op = 'modeling_gn_property'
+    for (const selection of [
+      { node: 'n1', property: 'node_state', choice: 'REMOVED' },
+      { node: 'n1', property: 'n1:input:Vertices X', choice: 'DISCONNECTED' },
+    ]) {
+      const modeling = { target: TREE, shared: true, ...selection }
+      const input = { op, modeling, session_id: 'sess-1' }
+      expect(violations(tool.parameters, input)).toEqual([])
+      expect(asRecord(await tool.execute(input, {})).ok).toBe(true)
+      expect(handlers[op].mock.calls.at(-1)?.[0]).toEqual(modeling)
+    }
+
     for (const [op, sample] of [
       ['modeling_gn_inspect', { target: TREE, node: 'n1', name: 'X' }],
       ['modeling_gn_create', { target: TREE, node: 'n1', name: 'X' }],
@@ -631,6 +643,192 @@ describe('GN SDK schema and exact post-validation', () => {
       expect(adapter?.kernel?.legalOps()).toEqual(ALL_OPS)
       expect(adapter?.ops).not.toContain(CREATION_OP)
       expect(JSON.stringify(adapter?.kernel?.parameters())).not.toContain(CREATION_OP)
+    }
+  })
+})
+
+describe('guarded GN input rejections', () => {
+  const op = 'modeling_gn_value'
+  const modeling = { target: TARGET, tree: TREE, identifier: 'Socket_9', value: -1 }
+  const modifier = { ...TARGET, kind: 'modifier', id: 'abcdabcd-1234-4abc-9abc-abcdabcdabcd' }
+  const error = {
+    code: 'out_of_range',
+    input: 'Columns',
+    identifier: modeling.identifier,
+    value: -1,
+    domain: { minimum: 1, maximum: 16 },
+  }
+  const failure = { code: error.code, recovery: 'rejected_before_write', scene_changed: false }
+  const observation = {
+    target: TARGET,
+    view: 'evaluated',
+    coverage: 'complete',
+    digest: 'd'.repeat(64),
+    data: {},
+    revisions: { [TARGET.id]: 3, [TREE.id]: 2, [modifier.id]: 3 },
+  }
+  const artifact = { id: 'obs-' + TARGET.id, kind: 'observation', reference: observation.digest }
+  const rejection = {
+    op,
+    targets: [TARGET, TREE],
+    modifier,
+    observations: [observation],
+    artifacts: [artifact],
+  }
+  const domain = {
+    ok: false,
+    committed: false,
+    complete: false,
+    persistence: null,
+    targets: [],
+    affected: [],
+    observations: [],
+    artifacts: [],
+    failure,
+    gn: { error, rejection },
+  }
+  const input = { op, modeling, session_id: 'sess-1' }
+  it('renders only request-bound current evidence and a correction while preserving failure', async () => {
+    const { adapter, handlers } = buildAdapter(envFor('web', FULL_ENABLE))
+    handlers[op].mockResolvedValueOnce({ ...domain, detail: SECRET, private_blob: RAW_PATH })
+    const kernel = adapter!.kernel!
+    const tool = defineTestTool(kernel.parameters(), kernel.outputSchema(), (args, exec) =>
+      adapter!.invoke(args as JsonRecord, exec),
+    )
+    const receipt = asRecord(await tool.execute(input, {}))
+    expect(receipt).toMatchObject({
+      ok: false,
+      failure,
+      targets: rejection.targets,
+      affected: [],
+      observations: [observation],
+      artifacts: [artifact],
+      summary: { ok: false, targets: 2, affected: 0, observations: 1, artifacts: 1, failure },
+      domain: { committed: false, gn: { error } },
+    })
+    expect(violations(tool.output.schema, receipt)).toEqual([])
+    const blocks = adapter!.render(receipt) as Array<{ text: string }>
+    const text = asRecord(JSON.parse(blocks[0].text))
+    expect(text.gn).toEqual({ error })
+    expect(text.summary).toEqual(receipt.summary)
+    expect(text.targets).toEqual(receipt.targets)
+    expect(text.artifacts).toEqual([artifact])
+    expect(JSON.stringify([text, receipt])).not.toContain(SECRET)
+    expect(JSON.stringify([text, receipt])).not.toContain('car.blend')
+  })
+  it('retains linked defaults and unsafe reconnection constraints only on the requested sockets', async () => {
+    const { adapter, handlers } = buildAdapter(envFor('web', FULL_ENABLE))
+    const handle = 'n1:input:Vertices X'
+    const source = 'group_input:output:Socket_9'
+    for (const [name, selection, hint] of [
+      [
+        'modeling_gn_default',
+        { node: 'n1', socket: 'Vertices X', value: 4 },
+        {
+          code: 'input_is_linked',
+          input: 'Vertices X',
+          handle,
+          expected: 'unlinked_input',
+          value: 4,
+        },
+      ],
+      [
+        'modeling_gn_connect',
+        { source, destination: handle },
+        {
+          code: 'invalid_params',
+          input: 'Columns',
+          handle,
+          source,
+          value: -1,
+          domain: { minimum: 1 },
+        },
+      ],
+    ] as const) {
+      const result = {
+        ...domain,
+        failure: { ...failure, code: hint.code },
+        gn: { error: hint, rejection: { ...rejection, op: name, targets: [TREE] } },
+      }
+      handlers[name].mockResolvedValueOnce(result)
+      const request = { ...input, op: name, modeling: { target: TREE, shared: true, ...selection } }
+      const receipt = asRecord(await adapter!.invoke(request, {}))
+      expect(receipt).toMatchObject({
+        ok: false,
+        targets: [TREE],
+        affected: [],
+        observations: [observation],
+      })
+      const blocks = adapter!.render(receipt) as Array<{ text: string }>
+      expect(asRecord(JSON.parse(blocks[0].text)).gn).toEqual({ error: hint })
+      handlers[name].mockResolvedValueOnce(result)
+      const change =
+        name === 'modeling_gn_default' ? { socket: 'Size X' } : { destination: 'n1:input:Size X' }
+      const wrong = asRecord(
+        await adapter!.invoke({ ...request, modeling: { ...request.modeling, ...change } }, {}),
+      )
+      expect(wrong).toMatchObject({
+        ok: false,
+        targets: [],
+        observations: [],
+        artifacts: [],
+        domain: null,
+      })
+    }
+  })
+  it('withholds caller-injected, incomplete, stale, cross-owner or unsafe evidence', async () => {
+    const { adapter, handlers } = buildAdapter(envFor('web', FULL_ENABLE))
+    const rejected = await adapter!.invoke({ ...input, modeling: { ...modeling, rejection } }, {})
+    expect(asRecord(rejected).ok).toBe(false)
+    expect(handlers[op]).not.toHaveBeenCalled()
+    handlers[op].mockResolvedValueOnce(domain)
+    const mismatch = await adapter!.invoke({ ...input, session_id: 'different-session' }, {})
+    expect(mismatch).toMatchObject({
+      ok: false,
+      targets: [],
+      observations: [],
+      artifacts: [],
+      domain: null,
+    })
+    for (const patch of [
+      { committed: true },
+      { complete: true },
+      { affected: [TARGET] },
+      { compensation: {} },
+      { failure: { ...failure, code: 'scope_forbidden' } },
+      { failure: { ...failure, recovery: 'compensated' } },
+      { failure: { ...failure, scene_changed: 'unknown' } },
+      { gn: { rejection, error: { ...error, input: RAW_PATH } } },
+      { gn: { rejection, error: { ...error, value: -3 } } },
+      { gn: { rejection, error: { ...error, identifier: 'Socket_2' } } },
+      { gn: { rejection, error: { ...error, domain: { minimum: -4 } } } },
+      ...[
+        { op: 'modeling_gn_default' },
+        { targets: [TARGET] },
+        { artifacts: [] },
+        { targets: [TARGET, { ...TREE, generation: 4 }] },
+        { modifier: { ...modifier, revision: 2 } },
+        { artifacts: [{ ...artifact, reference: 'c'.repeat(64) }] },
+        ...[
+          { coverage: 'partial' },
+          { view: 'base' },
+          { revisions: { [TARGET.id]: 3 } },
+          { revisions: { ...observation.revisions, [TREE.id]: 1 } },
+          { target: { ...TARGET, generation: 2 } },
+        ].map((change) => ({ observations: [{ ...observation, ...change }] })),
+      ].map((change) => ({ gn: { error, rejection: { ...rejection, ...change } } })),
+    ]) {
+      handlers[op].mockResolvedValueOnce({ ...domain, ...patch })
+      const receipt = asRecord(await adapter!.invoke(input, {}))
+      expect(receipt, JSON.stringify(patch)).toMatchObject({
+        ok: false,
+        targets: [],
+        affected: [],
+        observations: [],
+        artifacts: [],
+      })
+      expect(JSON.stringify(receipt)).not.toContain(TREE.id)
+      expect(JSON.stringify(adapter!.render(receipt))).not.toContain('Columns')
     }
   })
 })
@@ -804,6 +1002,109 @@ describe('GN safe receipt rendering', () => {
     expect(hits[0]?.id).toBe('GeometryNodeMeshGrid')
     expect(hits[0]?.description).toBe('A grid')
     expect(hits[1]?.description).toBeUndefined()
+  })
+
+  it('retains the exact owner-qualified continuation only for valid resource stamps', () => {
+    const { adapter } = buildAdapter(envFor('web', FULL_ENABLE))
+    const node = `group_input:output:Socket_9@${ID1}:${TARGET.revision}:${TARGET.generation}`
+    function rendered(selector: string) {
+      const next_inspect = { op: 'modeling_gn_inspect', node: selector }
+      const blocks = adapter!.render(gnReceipt({ gn: { tree: TREE, next_inspect } })) as Array<{
+        text: string
+      }>
+      return asRecord(asRecord(JSON.parse(blocks[0].text)).gn).next_inspect
+    }
+    expect(rendered(node)).toEqual({ op: 'modeling_gn_inspect', node })
+    for (const invalid of [node + ':1', node + RAW_PATH, node.replace(ID1, 'owner'), node + '@']) {
+      expect(rendered(invalid)).toBeUndefined()
+    }
+  })
+
+  it('renders bounded instance controls, binding cursors and evaluated samples with closed keys', () => {
+    const { adapter } = buildAdapter(envFor('web', FULL_ENABLE))
+    function render(op: string, gn: JsonRecord) {
+      const blocks = adapter!.render(gnReceipt({ ok: true, gn }, op)) as Array<{ text?: string }>
+      return asRecord(asRecord(JSON.parse(blocks[0]?.text ?? '{}')).gn)
+    }
+    const binding = 'ae1cb551-13ef-4d37-9643-fb86c3562187'
+    const users = [4, 5, 6].map((n) => ({ controls: { [binding]: n } }))
+    const next_inspect = { op: 'modeling_gn_inspect', node: 'group_input:output:Socket_9' }
+    const interfaces = [{ identifier: binding, bpy_identifier: 'Socket_9', binding_changed: true }]
+    const inspected = render('modeling_gn_inspect', { users, interfaces, next_inspect })
+    expect(inspected.handles).toEqual({ users, interfaces })
+    expect(inspected.next_inspect).toEqual(next_inspect)
+    const controls = { [binding]: 4, Socket_1: 2.5, 'Socket_3#1': -2 }
+    const unsafe = {
+      private_key: 1,
+      constructor: 2,
+      [RAW_PATH]: 3,
+      Socket_4: SECRET,
+      Socket_5: Number.NaN,
+      Socket_6: Number.POSITIVE_INFINITY,
+      Socket_7: false,
+      Socket_8: { name: 'leak' },
+      'Socket_9#x': 42,
+      'Socket_10\n': 1,
+      'ae1cb551-13ef-1d37-9643-fb86c3562187': 7,
+    }
+    const report = { realized: { counts: { vertices: 12 } }, totals: { instance_count: 0 } }
+    const sample = {
+      view: 'evaluated',
+      coverage: 'complete',
+      digest: 'e'.repeat(64),
+      controls,
+      report,
+    }
+    const projected = render('modeling_gn_sample', {
+      tree: TREE,
+      next_inspect: { ...next_inspect, path: RAW_PATH },
+      sample: {
+        ...sample,
+        controls: { ...controls, ...unsafe },
+        report: { ...report, private_blob: SECRET },
+        path: RAW_PATH,
+      },
+    })
+    expect(projected.sample).toEqual(sample)
+    expect(projected.next_inspect).toEqual(next_inspect)
+    const huge = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`Socket_${i}`, i]))
+    const bounded = render('modeling_gn_sample', { sample: { ...sample, controls: huge } })
+    expect(Object.keys(asRecord(asRecord(bounded.sample).controls))).toHaveLength(24)
+    const user = render('modeling_gn_inspect', {
+      users: [{ controls: { ...controls, ...unsafe } }],
+    })
+    expect(asRecord(user.handles).users).toEqual([{ controls }])
+  })
+
+  it('renders graph state choices and current interface identifiers without private data', () => {
+    const { adapter } = buildAdapter(envFor('web', FULL_ENABLE))
+    const properties = [
+      { node: 'n1', property: 'node_state', choice: 'REMOVED' },
+      { node: 'n1', property: 'n1:input:Vertices X', choice: 'DISCONNECTED' },
+    ]
+    const gn = {
+      edits: { op: 'modeling_gn_property', properties, private_blob: RAW_PATH },
+      interfaces: [{ identifier: 'control-id', bpy_identifier: 'Socket_1', private_blob: SECRET }],
+    }
+    const blocks = adapter!.render(gnReceipt({ ok: true, gn }, 'modeling_gn_inspect')) as Array<{
+      text?: string
+    }>
+    const projected = asRecord(asRecord(JSON.parse(blocks[0]?.text ?? '{}')).gn)
+    expect(projected.edits).toEqual({ op: 'modeling_gn_property', properties })
+    const edits = {
+      op: 'modeling_gn_property',
+      inspect: 'modeling_gn_inspect',
+      properties: [{ property_from: 'inputs.handle', choice: 'DISCONNECTED' }],
+    }
+    const catalog = adapter!.render(
+      gnReceipt({ ok: true, gn: { edits } }, 'modeling_gn_catalog'),
+    ) as Array<{
+      text?: string
+    }>
+    expect(asRecord(asRecord(JSON.parse(catalog[0]?.text ?? '{}')).gn).edits).toEqual(edits)
+    expect(asRecord(projected.handles).interfaces).toEqual([
+      { identifier: 'control-id', bpy_identifier: 'Socket_1' },
+    ])
   })
 
   it('accepts safe direct domain handles/catalog and leaves non-GN receipts unchanged', () => {

@@ -4,6 +4,7 @@
  * read 每次重新派生；提交/受理/重开在事务内快照、校验并写入。
  */
 import { randomUUID } from 'node:crypto'
+export { syncKernelRecovery } from './recovery-provider.js'
 import { validateEvidenceSubmission } from './freshness.js'
 import { recordHostDecisionReference } from './human-decisions.js'
 import { deriveLedger } from './reducer.js'
@@ -499,8 +500,10 @@ function reportNeedsRecovery(
   const { events, ledger } = prepare(store, caller, input)
   const task = requireTask(ledger, input.taskId)
   requireScope(store, events, task, caller, 'reportNeedsRecovery')
+  const base = envelope(events, caller)
   store.append({
-    ...envelope(events, caller),
+    ...base,
+    id: 'manual.' + base.id,
     type: 'task/needs-recovery',
     taskId: task.id,
     reason: input.reason,

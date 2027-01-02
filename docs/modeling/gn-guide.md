@@ -1,6 +1,6 @@
 # 几何节点的增量编辑与重开验证
 
-> 5.11 操作稿，待开发者审阅。先用小网格核实动作与权限，再用两项黄金任务检查结构改动、参数改动和存盘后的可编辑性。其他组合可按[几何节点方法](../../skills/blender-modeling/references/methods/procedural-geometry-nodes.md)和[试验配方](../../skills/blender-modeling/references/recipes/procedural-gn-iteration.md)选择。
+> 5.11 操作指南。先用小网格核实动作与权限，再用两项黄金任务检查结构改动、参数改动和存盘后的可编辑性。其他组合可按[几何节点方法](../../skills/blender-modeling/references/methods/procedural-geometry-nodes.md)和[试验配方](../../skills/blender-modeling/references/recipes/procedural-gn-iteration.md)选择。
 
 ## 在已授权的会话中查动作
 
@@ -32,7 +32,7 @@ await tools.blender_op({ action: 'plan', op: 'modeling_gn_catalog', session_id: 
 | 显式共享 | `modeling_gn_attach` | `{target: B, tree: T}`。仅在允许共享时执行。更新 B，改用 B 采样，初值也应为 4 列 |
 | 逐件改值 | `modeling_gn_value` | 先发 `{target: A, tree: T, identifier: C, value: 6}`，分别采样 A、B，应为 18 和 12 顶点。再发 `{target: B, tree: T, identifier: C, value: 2}`，分别复测应为 18 和 6 顶点 |
 
-读 `domain.gn.sample.controls` 和 `domain.gn.sample.report`。连线用 `bpy_identifier` 匹配端口，逐件改值传持久的 `identifier`，两者在重建接口后可能不同。对比 `observations` 中的求值计数、边界、覆盖、修订及摘要。A 调参后 B 的摘要应保持，反向也一样。若要改变所有引用者，先用 `modeling_gn_inspect` 的 `{target: T}` 查用户和截断标志。确认作用范围及授权后，才对共享树编辑显式传 `shared: true`。例如 `modeling_gn_default` 的 `{target: T, node: G, socket: 'Vertices Y', value: 2, shared: true}` 会把两件改为 2 行，此时 A、B 应分别为 12 和 4 顶点。`shared` 不能代替授权。
+读 `domain.gn.sample.controls` 和 `domain.gn.sample.report`。连线用 `bpy_identifier` 匹配端口，逐件改值传当前 `identifier`。改线或删节点后重新读取受影响控制的标识。对比 `observations` 中的求值计数、边界、覆盖、修订及摘要。A 调参后 B 的摘要应保持，反向也一样。若要改变所有引用者，先用 `modeling_gn_inspect` 的 `{target: T}` 查用户和截断标志。确认作用范围及授权后，才对共享树编辑显式传 `shared: true`。例如 `modeling_gn_default` 的 `{target: T, node: G, socket: 'Vertices Y', value: 2, shared: true}` 会把两件改为 2 行，此时 A、B 应分别为 12 和 4 顶点。`shared` 不能代替授权。
 
 遇到 `input_is_linked` 时沿连接查上游。列数已连接，改实例值要用控制标识 C。把列数设为 0 应得到 `out_of_range`。`modeling_revision_conflict` 需要重新取得当前引用，核对别人已做的修改。共享写被 `scope_forbidden` 拒绝时先停写。检查 `failure.scene_changed` 与 `failure.recovery`。上述写前拒绝的回执中，`targets`、`observations` 和 `artifacts` 可能为空。只在仍有读取权限时用有效引用重新采样，和上次合法结果核对。遇到 `needs_recovery` 时按[协作恢复指南](multiagent-guide.md)隔离影响范围。
 
@@ -47,7 +47,9 @@ node scripts/modeling-bpy-fixture.mjs tests/integration/blender/modeling/gn_gold
 
 [运行器](../../scripts/modeling-bpy-fixture.mjs)使用独立目录、后台工厂启动、离线模式并禁用自动执行。它核对 Blender 进程及完成回执，结束后清理临时工程。第一条检查上面的动作层语义，第二条运行[黄金任务](../../tests/integration/blender/modeling/gn_golden_tasks.py)。两条均应退出 0，分别打印 `PASS gn_actions.py` 和 `PASS gn_golden_tasks.py`。缺少真实 Blender 时记未验证。
 
-**注意接口层次。** 黄金任务通过 Python 增量接口从只有组输入、组输出且无线的私有图起步。当前 `blender_op` 的 GN 声明只提供建立连接的 `modeling_gn_connect`，已占用的输入会被拒绝。下列断线重接由黄金夹具执行，不能在工具面假设存在同名断线动作。命令验证同一后台进程的存盘、重开及再次编辑，不证明跨进程重启、真实双端 PTC 或独立模型成功率。
+**注意接口层次。** 黄金任务通过 Python 增量接口从只有组输入、组输出且无线的私有图起步。这两条命令验证同一后台进程的存盘、重开及再次编辑。跨进程重启、真实双端 PTC 和独立模型成功率需要各自的实测记录。
+
+**在工具中改线和移除节点。** 先查 `modeling_gn_catalog` 的 `domain.gn.edits`，再用 `modeling_gn_inspect` 检查实际节点。只选用当前返回的 `edits.properties` 条目，连同最新的 `target` 交给 `modeling_gn_property`。断线时 `property` 是该节点的完整输入句柄，`choice` 为 `DISCONNECTED`。仅允许断开唯一的入线。重接用 `modeling_gn_connect`。要删除普通节点及其连线，使用 `property: 'node_state'` 和 `choice: 'REMOVED'`。组输入和组输出受保护。共享写仍需相应授权和 `shared: true`。每次结构改动后重新读取 `interfaces`、当前控制标识及各对象的求值结果。旧标识被拒绝时，先查清接口绑定再改值。
 
 ### 点阵实例
 

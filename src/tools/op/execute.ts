@@ -5,9 +5,8 @@
  * Gateway 只读路径，不需要会话，也不会启动 Blender。session-read op 必须
  * 解析会话（dry-run 也一样），但不需要写授权。
  */
-import type { ParameterSchemaSpec, ValueSchemaSpec } from '@deepseek-ai/dsh-tools'
 import { asRecord, isRecord, text } from '../../contracts/dynamic.js'
-import { legalModelingOps } from '../../contracts/modeling-op.js'
+import { legalModelingOps, type KernelModelingSurface } from '../../contracts/modeling-op.js'
 import { modelingDirectory, modelingHelp } from '../../contracts/modeling-discovery.js'
 import type { HostContext } from '../../host/context.js'
 import { ensureGateway } from '../shared/gateway.js'
@@ -74,7 +73,7 @@ const PROTECTED_MODEL_FIELDS = new Set(
     'decision decision_id request_sha256 public_key publicKey public_keys publicKeys ' +
     'verification_key verificationKey verification_keys verificationKeys alg kid typ iss aud ' +
     'sidecar decision_sidecar decisionSidecar trusted_context trustedContext user_accepted ' +
-    'userAccepted'
+    'userAccepted decision_context decisionContext trustedDecision evaluation_context'
   ).split(' '),
 )
 
@@ -134,12 +133,8 @@ async function gate(
   }
 }
 
-/** 1.4：受控 P 内核动作的轻量 SDK 接口；生产注册在 1.8 接入，当前不暴露。 */
-export interface KernelModelingBinding {
-  legalOps(): string[]
-  parameters(hostOps?: readonly string[]): ParameterSchemaSpec
-  outputSchema(hostOps?: readonly string[]): ValueSchemaSpec
-}
+/** The tool sees only the registered kernel surface, including any mounted input codecs. */
+export type KernelModelingBinding = KernelModelingSurface
 
 /** Controlled transport for locked first-party plans on the supervised write route. */
 export interface RecipeModelingBinding {
@@ -185,7 +180,7 @@ async function routeModelingOp(
     rawOp !== '' &&
     dispatch.legal.includes(rawOp) &&
     !legalModelingOps(dispatch.modeling.ops).includes(rawOp)
-  const record = kernelOp ? raw : stripModelTrustFields(raw)
+  const record = kernelOp && rawOp !== 'modeling_evaluate' ? raw : stripModelTrustFields(raw)
   const op = typeof record.op === 'string' ? record.op : ''
   if (op && dispatch.legal.includes(op)) {
     return { handled: true, value: await dispatch.modeling.invoke(record, dispatch.exec) }
@@ -216,6 +211,35 @@ function modelingCatalog(args: Record<string, unknown>, dispatch: ModelingDispat
   }
   const names = activeNames(dispatch)
   const result = modelingDirectory(names, typeof query.op === 'string' ? query.op : undefined)
+  const batch = dispatch.modeling.kernel?.objectBatch
+  if (
+    batch &&
+    typeof query.op === 'string' &&
+    result.actions.length === 1 &&
+    batch.ops.includes(query.op)
+  ) {
+    return {
+      text: JSON.stringify({
+        ...result,
+        object_batch: {
+          field: 'targets',
+          replaces: 'target',
+          min: 1,
+          max: batch.limit,
+          requires_session_id: true,
+          distinct: true,
+          order: 'input',
+          results: 'domain.batch.items',
+          note: '单件传 target，批量传 targets。成功项保留，遇到写入状态不明或授权失效时停止。',
+        },
+      }),
+    }
+  }
+  const encodings = dispatch.modeling.kernel?.inputEncodings
+  if (encodings && typeof query.op === 'string' && result.actions.length === 1) {
+    const accepted = encodings.filter((e) => e.op === result.actions[0].op)
+    if (accepted.length) return { text: JSON.stringify({ ...result, input_encodings: accepted }) }
+  }
   return { text: JSON.stringify(result) }
 }
 
@@ -264,6 +288,7 @@ async function executePlanAction(
   op: string,
   payload: Record<string, unknown>,
   offlineHelp: { text: string } | null,
+  modeling?: ModelingDispatch,
 ): Promise<unknown> {
   if (argsLooksInvalid(args.args)) return invalidPlanArgsFailure(op)
   const mode = opGateMode(op, dryRun(args.args), payload)
@@ -272,7 +297,7 @@ async function executePlanAction(
     if (offlineHelp && isNoReadySessionFailure(routed.failure)) return offlineHelp
     return routed.failure
   }
-  return executePlan(ctx, binding, args, routed)
+  return executePlan(ctx, binding, args, routed, modeling ? () => activeNames(modeling) : undefined)
 }
 
 async function executeSubAction(
@@ -360,6 +385,7 @@ export async function executeOp(
     const unavailable = await ensureGateway(binding, 'gateway_unreachable')
     if (unavailable) return unavailable
   }
-  if (action === 'plan') return executePlanAction(ctx, binding, args, planOp, payload, offlineHelp)
+  if (action === 'plan')
+    return executePlanAction(ctx, binding, args, planOp, payload, offlineHelp, modeling)
   return executeSubAction(action, binding, args)
 }

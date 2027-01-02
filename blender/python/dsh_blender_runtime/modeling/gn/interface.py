@@ -9,6 +9,7 @@ the pure validation rules. Importing this module does not import bpy.
 
 from __future__ import annotations
 
+from .. import resources
 from . import graph
 
 SUPPORTED_CONTROL_TYPES = (
@@ -33,6 +34,32 @@ TYPE_NAMES = {
     "NodeSocketImage": "IMAGE",
     "NodeSocketTexture": "TEXTURE",
 }
+
+
+def resolve_binding(tree, identifier):
+    """Resolve one current public identifier without accepting a replaced storage key."""
+    reg = graph.read_registry(tree)
+    matches = [entry for key, entry in reg["interfaces"].items() if entry.get("binding", key) == identifier]
+    if len(matches) != 1:
+        graph._require_interface_entry(reg, identifier)
+        raise graph._fail("modeling_resource_missing", "control binding is missing or stale",
+                          reason="stale_identifier", identifier=identifier)
+    return matches[0]
+
+
+def advance_bindings(reg, detached, connected):
+    # First attachment keeps the exposed identifier. A lost or reconnected destination
+    # invalidates the binding, while the modifier's own value and socket ID stay intact.
+    changes = []
+    for key, entry in reg["interfaces"].items():
+        bpy_id = entry["bpy_id"]
+        if bpy_id in detached or (bpy_id in connected and "binding" in entry):
+            entry["binding"] = resources.new_resource_id()
+            changes.append(key)
+    if changes:
+        reg["binding_changes"] = changes
+    else:
+        reg.pop("binding_changes", None)
 
 
 def control_type_name(socket_type: str) -> str:

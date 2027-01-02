@@ -1,9 +1,10 @@
 import { checkTaskCompletion, deriveFreshLedger, type RevisionProvider } from './freshness.js'
-import { deriveLedger } from './reducer.js'
+import { deriveLedger, recoveryHistory } from './reducer.js'
 import type {
   DerivedLedger,
   DerivedTask,
   EvidenceIssue,
+  PendingRecovery,
   RecoveryReceipt,
   TaskEvent,
 } from './types.js'
@@ -26,21 +27,23 @@ export interface RecoveryProof extends RecoveryReceipt {
 }
 
 export interface RecoveryProvider extends RevisionProvider {
+  pendingRecoveries?(): PendingRecovery[]
   verifiedRecovery?(taskId: string, failureEventId: string): RecoveryProof | undefined
+}
+
+// Only the supervised kernel adapter can associate historical per-target rows with one incident.
+const kernelOrigins = new WeakMap<object, string>()
+export function kernelRecoveryProof(proof: RecoveryProof): RecoveryProof {
+  const { taskId, failureEventId, receiptId, incidentId } = proof
+  const match = Object.freeze({ taskId, failureEventId, receiptId })
+  if (incidentId) kernelOrigins.set(match, incidentId)
+  return match
 }
 
 const OPAQUE_ID = /^[A-Za-z0-9._:-]+$/
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function latestFailureEventId(task: DerivedTask): string | null {
-  for (let index = task.history.length - 1; index >= 0; index -= 1) {
-    const event = task.history[index]
-    if (event.type === 'task/needs-recovery') return event.id
-  }
-  return null
 }
 
 /** 仅当任务当前待恢复且提供者给出严格匹配的独立回执时返回可写入的 RecoveryReceipt。 */
@@ -51,18 +54,35 @@ export function resolveRecoveryReceipt(
   if (!provider || !task.needsRecovery) return undefined
   const verify = provider.verifiedRecovery
   if (typeof verify !== 'function') return undefined
-  const failureEventId = latestFailureEventId(task)
-  if (failureEventId === null) return undefined
-  let proof: unknown
+  const { required, used } = recoveryHistory(task.history)
+  const failureEventId = required.at(-1)
+  if (!failureEventId) return undefined
+  const prior: RecoveryReceipt[] = []
+  const claims = new Map<string, string>()
+  let receipt: RecoveryReceipt | undefined
   try {
-    proof = verify.call(provider, task.id, failureEventId)
+    for (const id of required) {
+      const proof: unknown = verify.call(provider, task.id, id)
+      if (!isRecord(proof) || proof.taskId !== task.id || proof.failureEventId !== id)
+        return undefined
+      const receiptId = proof.receiptId
+      if (typeof receiptId !== 'string' || !OPAQUE_ID.test(receiptId) || used.has(receiptId))
+        return undefined
+      const incident = kernelOrigins.get(proof) ?? id
+      if (claims.has(receiptId) && claims.get(receiptId) !== incident) return undefined
+      claims.set(receiptId, incident)
+      const match = {
+        failureEventId: id,
+        receiptId,
+        ...(incident !== id ? { incidentId: incident } : {}),
+      }
+      if (id === failureEventId) receipt = match
+      else prior.push(match)
+    }
   } catch {
     return undefined
   }
-  if (!isRecord(proof)) return undefined
-  if (proof.taskId !== task.id || proof.failureEventId !== failureEventId) return undefined
-  if (typeof proof.receiptId !== 'string' || !OPAQUE_ID.test(proof.receiptId)) return undefined
-  return { failureEventId, receiptId: proof.receiptId }
+  return receipt && prior.length ? { ...receipt, prior } : receipt
 }
 
 /** read 与 recordCompletion 共用的派生：有 provider 走受信新鲜度，无 provider 仅保留无资源旧回放。 */

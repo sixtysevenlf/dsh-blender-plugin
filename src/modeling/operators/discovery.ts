@@ -21,6 +21,8 @@ export function composeOperatorSurface(
   const scene = base?.kernel
   const compute = pure?.kernel
   const surface: KernelModelingSurface = {
+    ...(compute?.inputEncodings ? { inputEncodings: compute.inputEncodings } : {}),
+    ...(scene?.objectBatch ? { objectBatch: scene.objectBatch } : {}),
     legalOps: () => [...new Set([...(scene?.legalOps() ?? []), ...(compute?.legalOps() ?? [])])],
     parameters: (host = []) => buildKernelModelingOpParameters(host, surface),
     outputSchema: (host = []) => buildKernelModelingOpOutputSchema(host, surface),

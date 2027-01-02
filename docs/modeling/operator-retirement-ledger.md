@@ -207,8 +207,8 @@
 
 ## 8.11 本次核对与剩余工作
 
-- [静态审计](operator-retirement-audit.md)核对了五个首方计划名从注册到 Python 上下文的八段接线。[生产入口](../../blender/python/dsh_blender_runtime/modeling/recipes/entry.py#L538) 在 `bound_recipe_call` 内调用固定 API。启用并绑定后撤销开关或缺件会拒绝执行。启动时未启用 8.8 的原计划路径仍保留。五个入口的运行结果和限制见[算子迁移记录](operator-migration.md)。车辆和装配调用尚不能据此视为迁完。
-- 8.9 的[目录契约](../../tests/contract/modeling/catalog-usability.test.ts)及[真实 Blender 帮助冒烟](../../tests/integration/blender/modeling/catalog_help_smoke.py)均已实跑。公开动作仍取决于开关、实现就绪和授权。工厂示例没有覆盖双端真实宿主下的全部动作，知识正文另需开发者明确验收。
+- [静态审计](operator-retirement-audit.md)核对从注册、回执校验到 Python 上下文的九段接线。它覆盖原五个计划、十一个新增的公开计划和后端转接名 `fix_clash`，共 17 个名称，对应 18 条历史记录。[生产入口](../../blender/python/dsh_blender_runtime/modeling/recipes/entry.py#L592) 在 `bound_recipe_call` 内调用固定 API。已绑定后撤销开关或缺件会拒绝执行。启动时未启用 8.8 的原路径仍保留。实测边界见[算子迁移记录](operator-migration.md)。
+- 8.9 的[目录契约](../../tests/contract/modeling/catalog-usability.test.ts)及[真实 Blender 帮助冒烟](../../tests/integration/blender/modeling/catalog_help_smoke.py)均已实跑。公开动作仍取决于开关、实现就绪和授权。工厂示例没有覆盖双端真实宿主下的全部动作。开发者已在 `ask_9f5cd778a29732797f845f94` 认可阅读地图和新增两条分册链接。
 - `migration_audit` 记录的是自动复算结果。它不执行 Blender，`runtime_executed` 等执行标记只说明生成脚本自身的范围。本页另记人工抽取的样本、差异和引用复核。原 194 条静态、18 条复验和 6 条黄金记录的证据等级不变。
 - 22 项候选均缺整套验收和调用者迁移签认。另有 32 项非互补记录只覆盖部分步骤，154 项没有直接候选，不能当作已迁移。历史 20 项未命中引用，外部脚本及动态调用仍须核查。10 项互补记录继续按各自用途保留。
 - 当前没有已认定替代后获准继续运行的旧名例外。今后若申请延期，须单独记录用户原话及来源、所涉完整旧项与调用范围、期限、负责人和双人复核。空集合只说明未记录例外，不能据此关闭 8.10 或 8.11。

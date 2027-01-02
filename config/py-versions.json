@@ -6,8 +6,8 @@
       "sha256": "7b64fa49ff9c55cd96798c0381dc256cfe7d32886ee39486ab0209d35f8006df"
     },
     "assembly": {
-      "version": "3.0.5",
-      "sha256": "5c7c1e9ac11cc7a1c57757436cb485fc60b6860e9cf04c080787f05273519bd7"
+      "version": "3.0.7",
+      "sha256": "2b838d1cd55f5a86fbb5d3f5eb76ea4c1bbf85f697060d72fb806e47b6dfabf7"
     },
     "asset": {
       "version": "0.1.28",
@@ -58,12 +58,12 @@
       "sha256": "3bdfc228686a20b7f4e69b0a4405c0a089bd3d881ac232cbffb4ee655c560322"
     },
     "geo": {
-      "version": "2.2.3",
-      "sha256": "ee9ac8f3d69cff114c39ebf3cf86a3c43f111c70435dcd8eddfac93ff8b5e705"
+      "version": "2.2.4",
+      "sha256": "1db632cc4733d652ab61dbb6ae954cc4d673d9a46cc4e460a061ed7e6113963e"
     },
     "human": {
-      "version": "2.0.1",
-      "sha256": "d4dd9e180de8ce31c52b6791eca01ffee369b594dcffead7e7d9a15e18cc28f1"
+      "version": "2.0.3",
+      "sha256": "12a92719db085f2bb9af056841d4a54f89a5b033a92e8249de2b1d82b5bbb84d"
     },
     "imgtools": {
       "version": "3.0.3",
@@ -138,8 +138,8 @@
       "sha256": "82cf18d51ff9605a424b08d80edd6f8e784a743b42ea861a83cbf45bf90e4dd9"
     },
     "shapegen": {
-      "version": "2.0.2",
-      "sha256": "04e5915a2172d40a3056ac41af8bdaee659a2849e57db0120294beba9b22510f"
+      "version": "2.0.4",
+      "sha256": "4270bfa86a4ca93e73de634dbaf2c13f803bd9d7477ff513236a3f25f66466d1"
     },
     "shapesolve": {
       "version": "2.2.5",
@@ -162,12 +162,12 @@
       "sha256": "42b788ddf96bad5e165a589e606ca968a7f4f8166ad42afa4cb9e914631498b4"
     },
     "vehicle": {
-      "version": "3.0.1",
-      "sha256": "b6a10b19684def3f675822b23f1841e04e00d34b0ee1e6260cb72afc754e8987"
+      "version": "3.0.3",
+      "sha256": "d52f430e77187a5091539dd9d339e8aaf18280ec322c7edb213ca60039e56980"
     },
     "view": {
-      "version": "2.2.4",
-      "sha256": "4c90eb8788e36dd236f16be176e18d9d731a1590d45f5406e885d888c1300cf5"
+      "version": "2.2.6",
+      "sha256": "d73e56f206802cc5ee742945e6d222d42ac9ea25de017799159709d2382d9a45"
     },
     "visualreport": {
       "version": "3.0.6",

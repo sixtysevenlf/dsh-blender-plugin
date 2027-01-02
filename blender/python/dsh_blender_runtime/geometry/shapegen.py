@@ -21,7 +21,7 @@ ops：
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.0.2"
+__version__ = "2.0.4"
 
 import json
 
@@ -168,7 +168,7 @@ def shape_sections(**kw):
 
 def shape_loft(**kw):
     """通用放样：站表 → 壳（截面轮廓 + 特征线 + 圆角 + 轮眉外扩）。委托 vehicle_loft。"""
-    api = _api("vehicle")
+    api = _api("assembly.vehicle")
     if api is None:
         return _dump({"ok": False, "error": "需要 vehicle 模块"})
     out = api("loft", kw)
@@ -189,7 +189,7 @@ def shape_fit(**kw):
 
 def shape_regions(**kw):
     """通用多体量：按区间分块，每块一个独立体量。委托 vehicle_regions。"""
-    api = _api("vehicle")
+    api = _api("assembly.vehicle")
     if api is None:
         return _dump({"ok": False, "error": "需要 vehicle 模块"})
     out = api("regions", kw)
@@ -199,7 +199,7 @@ def shape_regions(**kw):
 
 def shape_panels(**kw):
     """通用分件：在给定位置减薄板 ⇒ 真实缝，可选分离成多件。委托 vehicle_panels。"""
-    api = _api("vehicle")
+    api = _api("assembly.vehicle")
     if api is None:
         return _dump({"ok": False, "error": "需要 vehicle 模块"})
     out = api("panels", kw)
@@ -208,12 +208,8 @@ def shape_panels(**kw):
 
 
 def _shape_revolve_recipe(profile, name, axis, segments, angle_deg, parts):
-    try:
-        from dsh_blender_runtime.modeling import recipes as _recipes
-        _ctx = _recipes.active_context()
-    except Exception:
-        _recipes = None
-        _ctx = None
+    from dsh_blender_runtime.modeling import recipes as _recipes
+    _ctx = _recipes.active_context()
     if _ctx is None:
         return None
     _result = _recipes.dispatch(_recipes.OP_REVOLVE, {
@@ -298,7 +294,8 @@ def shape_revolve(profile=None, name="Revolved", axis="Z", segments=48, angle_de
         me = bpy.data.meshes.new(nm)
         bm.to_mesh(me)
         bm.free()
-        ob = bpy.data.objects.new(nm, me)
+        from dsh_blender_runtime.modeling.recipes.generator_selftest import new_object
+        ob = new_object(nm, me)
         bpy.context.scene.collection.objects.link(ob)
         d = [round(float(x) * 1000.0, 1) for x in ob.dimensions]
         return _dump({"ok": True, "object": ob.name, "segments": n, "profile_pts": len(pts),
@@ -594,7 +591,12 @@ def shape_draft_check(record=None):
 
 def shape_selftest():
     """自检：协议齐全（每类都有视图/比例/算子/验收/坑）+ 三条通路（量具/放样/旋转体）可用。"""
-    import bpy
+    from dsh_blender_runtime.modeling.recipes.generator_selftest import scratch
+    with scratch() as name:
+        return _shape_checks(name)
+
+
+def _shape_checks(name):
     ev = {}
     try:
         missing = []
@@ -609,7 +611,7 @@ def shape_selftest():
         ev["missing_fields"] = missing
         p = json.loads(shape_plan("generic"))
         ev["plan_generic"] = {"ok": p.get("ok"), "steps": len(p.get("steps") or [])}
-        rv = json.loads(shape_revolve(profile=[[0, 0], [30, 0], [30, 60], [20, 90], [0, 100]], name="__dsh_rv"))
+        rv = json.loads(shape_revolve(profile=[[0, 0], [30, 0], [30, 60], [20, 90], [0, 100]], name=name))
         ev["revolve"] = {k: rv.get(k) for k in ("ok", "size_mm", "vertices", "error")}
         # S0 草稿契约：模板要齐（四张表 + 规则 + 禁止项），且 check 必须"合法过 / 写 mm 被拒"
         dr = json.loads(shape_draft("furniture"))
@@ -632,16 +634,6 @@ def shape_selftest():
         return _dump({"ok": bool(ok), "evidence": ev})
     except Exception as e:
         return _dump({"ok": False, "evidence": ev, "error": "%s: %s" % (type(e).__name__, str(e)[:220])})
-    finally:
-        o = bpy.data.objects.get("__dsh_rv")
-        if o is not None:
-            me = o.data
-            bpy.data.objects.remove(o, do_unlink=True)
-            if me is not None and me.users == 0:
-                try:
-                    bpy.data.meshes.remove(me, do_unlink=True)
-                except Exception:
-                    pass
 
 
 def shape_help():

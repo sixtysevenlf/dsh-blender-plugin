@@ -505,11 +505,10 @@ def _gn_graph_action_plan(op, params, scene):
                     "users": [user.get("object_name") for user in users],
                 },
             )
-    intent = intents.build_internal_intent(
-        "gn_graph_write",
-        [tree_ref],
-        parameters={"operation": op, "shared": shared, "affected_ids": []},
-    )
+    parameters = {"operation": op, "shared": shared, "affected_ids": []}
+    if op == intents.GN_PROPERTY:
+        parameters.update({key: params[key] for key in ("node", "property", "choice")})
+    intent = intents.build_internal_intent("gn_graph_write", [tree_ref], parameters=parameters)
     return _shared_plan(_validate_intent_shape(intent), scene)
 
 

@@ -83,8 +83,8 @@ def _find_instance(tree, ob, scene) -> dict:
     return user
 
 
-def _control_value(tree, entry, base, value):
-    """Resolve the current destinations, including renamed or multiply linked controls."""
+def _control_constraints(tree, entry, base, pending=None):
+    """Use the same constraints for value edits and proposed graph connections."""
     name = entry["name"]
     item = graph._find_bpy_interface_item(tree, entry["bpy_id"])
     if item is None or item.in_out != "INPUT" or item.socket_type != entry["socket_type"]:
@@ -92,19 +92,34 @@ def _control_value(tree, entry, base, value):
             "control input is unavailable", dependency="interface_input", input_name=name,
             expected=entry["socket_type"], identifier=entry["key"],
         )
+    destinations = [
+        (link.to_node, link.to_socket) for link in tree.links
+        if link.from_node.bl_idname == "NodeGroupInput" and link.from_socket.identifier == entry["bpy_id"]
+    ]
+    if pending is not None:
+        destinations.append(pending)
     integer_destination = False
-    for link in tree.links:
-        if link.from_node.bl_idname != "NodeGroupInput" or link.from_socket.identifier != entry["bpy_id"]:
-            continue
-        sock = link.to_socket
-        rule = constraint_for_socket(link.to_node.bl_idname, sock.name, sock.identifier)
+    for node, sock in destinations:
+        rule = constraint_for_socket(node.bl_idname, sock.name, sock.identifier)
+        target = graph.socket_value_spec(sock)
+        if target is not None and target.kind in ("int", "float"):
+            field = sock.bl_rna.properties.get("default_value")
+            if field is not None:
+                target = _rna_range(target, field)
+            rule = _merge_checked(target, rule, name) if rule is not None else target
         if rule is None:
             continue
         if rule.kind == "int" and base.kind == "float":
             integer_destination = True
             rule = replace(rule, kind="float")
+        elif rule.kind == "float" and base.kind == "int":
+            rule = replace(rule, kind="int")
         if rule.kind == base.kind:
             base = _merge_checked(base, rule, name)
+    return base, integer_destination
+
+
+def _control_value(name, value, base, integer_destination):
     normalized = validate_value(name, value, base)
     if integer_destination and not normalized.is_integer():
         raise ValidationError(
@@ -112,6 +127,36 @@ def _control_value(tree, entry, base, value):
             value=value, expected="integer", domain=_range_domain(base),
         )
     return normalized
+
+
+def validate_control_link(tree, bpy_id, node, sock, scene):
+    """Reject an unsafe input before creating its link, including on future instances."""
+    entries = [item for item in graph.read_registry(tree)["interfaces"].values()
+               if item["in_out"] == "INPUT" and item["bpy_id"] == bpy_id]
+    if len(entries) != 1:
+        raise graph._fail("invalid_params", "missing or ambiguous group input", identifier=bpy_id)
+    entry = entries[0]
+    base = spec_for_socket_type(entry["socket_type"], minimum=entry.get("min"), maximum=entry.get("max"))
+    if base is None:
+        return
+    name = entry["name"]
+    rules = _control_constraints(tree, entry, base, (node, sock))
+    owner_id = None
+    try:
+        _control_value(name, entry["default"], *rules)
+        default = graph._find_bpy_interface_item(tree, bpy_id).default_value
+        _control_value(name, graph._jsonable(default), *rules)
+        for user in graph.users_of_tree(tree, scene):
+            if bpy_id not in user["modifier"] or entry["key"] not in user["controls"]:
+                raise graph._fail("modeling_resource_missing", "unseeded group input", identifier=bpy_id)
+            owner_id = user["object_id"]
+            _control_value(name, graph._jsonable(user["modifier"][bpy_id]), *rules)
+            _control_value(name, user["controls"][entry["key"]], *rules)
+    except ValidationError as error:
+        failure = graph.validation_error(error)
+        if owner_id:
+            failure.details["object_id"] = owner_id
+        raise failure from None
 
 
 def _writable_rna(target, prop, name, reason):
@@ -159,7 +204,7 @@ def _plan_control(graph_or_tree, write: Mapping[str, Any], scene) -> dict:
         if not isinstance(extra, FieldSpec):
             raise graph._fail("invalid_params", "spec must be a FieldSpec", reason="invalid_spec", input="spec")
         base = _merge_checked(base, extra, entry["name"])
-    normalized = _control_value(tree, entry, base, write.get("value"))
+    normalized = _control_value(entry["name"], write.get("value"), *_control_constraints(tree, entry, base))
     return {
         "kind": "control", "object": ob, "identifier": identifier, "value": normalized,
         "input": entry["name"], "ref": user["modifier_ref"], "bpy_id": entry["bpy_id"],

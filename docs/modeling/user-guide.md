@@ -9,7 +9,7 @@
 - **默认关、分 profile、精确版本。** 策略矩阵（[rollout.ts](../../src/modeling/rollout.ts)）中所有切片 `defaultEnabled:false`；`web` 与 `desktop` 各自判定，另一端的计划不会生效；`version` 必须精确为 `0.4.0-alpha.2`，写成 `0.4.0-alpha.1`、`0.4.0-alpha.3`、非法 JSON、未知切片或把一端计划写给另一端都会失败关闭并回到旧路径。模型和任务只读页均不能自行启用。
 - **双端成功凭据（受控联测，无模型推理）。** 同一打包插件在 DSH Web 与 DSH Desktop `0.4.0-alpha.2` 上的真实会话中，两端各完成 **45 次**几何节点 `blender_op` 动作与 **1 次**初始化 `blender_py`（只做基体登记）；评估与任务联测各产生 **19 条**账本事件。Desktop 侧为不可见窗口（`visibleWindow=false`）与隔离凭据下运行。
 - **质量裁定不等于通过。** 上述评估证据的质量裁定为 `degraded`、交付门为 `blocked`；它只证明评估与任务联测链路可走通，**不代表** `pass`、`released` 或成片交付。
-- **界面实际验收仍待办。** 当前可见的 Desktop 干净 profile 启动后停在欢迎／登录页（需本人登录），因此**没有记录**正式的双端可见界面通过，包括右侧栏“建模任务”视图的完整双端真机验收；受控联测与离线夹具都不能替代它。
+- **两端可见的只读面板已实测。** DSH Web 与 Desktop 分别核对父子任务、在线进度、断连快照和重连后的最新进度。每端共 13 次 `blender_op` 账本动作和 4 次界面观察。只读面板与下方场景示例分别核验。真实几何过期与重开仍需在同一可见会话继续核对。
 - **8.2–8.7 已接线，默认关闭。** 可调效果（8.2 `modeling_effect_*`）、立即几何（8.3，含 `modeling_box_create` 等原语与 `modeling_bevel_bake`、切割、着色、法线、独立镜像／阵列）、world-space join（8.4）、网格修复／减面（8.5）、雕刻／重拓扑（8.6）与纯计算曲面／形状（8.7）均已在声明与内核中接线，只有对应分片开启且实现就绪时才会出现在目录与帮助中。公开帮助示例与失败边界已由真实 Blender 4.2.23 后台夹具 `catalog_help_smoke.py` 验证；**没有**在双端 PTC 真机链上逐项实测，不写成双端全路径已通过。
 - **DNN 不在本范围。** 视觉通用模型（DNN）由各自 change 负责，本文不把实验原型命令写成用户路径。
 
@@ -75,6 +75,8 @@ $env:DSH_BLENDER_MODELING_ROLLOUT = '{"web":{"version":"0.4.0-alpha.2","enable":
 
 - **DSH Web：** `dsh plugin --profile <profile> add dsh-blender-plugin@3.1.0-alpha.3`，装完重启 DSH。若同一会话还要做 Blender 场景动作，另装随包 addon 并 Connect（[操作教程](../操作教程.md) §1.1）。
 - **DSH Desktop：** 在 Plugins 页面安装 bundle `dsh-blender-plugin@3.1.0-alpha.3`，不需要重启 DSH；要跑 Blender 场景动作同样先装随包 addon。
+
+Web 首次打开本机地址时，由本人使用该次启动的官方入口连接对应 Host。不要把完整连接地址发到聊天或写进日志。Desktop 欢迎页可以选择“添加 API Key”再选“稍后配置”，直接进入工作区。使用本地模型提供方时可以不登录 DeepSeek 账号。实际推理还需要所选提供方可用的模型和额度。
 
 启用 `2.1` 并重新加载插件（Desktop 重启应用、Web 刷新页面）后，**新建会话**的预设列表会出现 `blender-modeling`（显示名“Blender 建模”，order 50）；已有会话保持原预设，不会强行换装。账本动作与只读视图是 Host-local，不要求 Blender 连接；内核、效果、立即几何与 GN 动作需要 `doctor` 为 `ok` 的 ready GUI 会话（Blender `4.2.23`），纯计算（8.7）不需要会话。
 
@@ -235,9 +237,17 @@ if (before.observations[0].data.counts.vertices !== 12 || after.observations[0].
 - **共享节点树写入必须显式 `shared: true`：** 默认每对象私有树；对多个对象共用的树做结构写时省略 `shared` 会被拒 `scope_forbidden`（`rejected_before_write`）；加 `shared: true` 才放行。不同对象各自的实例控制值用 `modeling_gn_value` 单独设置，互不影响。
 - **常见拒绝（不产生半写）：** `input_is_linked`（给已连线输入端口设默认值）、`out_of_range`（超出暴露控制声明的范围）、`modeling_revision_conflict`（用了旧修订，详情给 `expected_revision`／`current_revision`）、`modeling_resource_missing`（引用已删除或已被消费）、`scope_forbidden`／`scope_conflict`（写范围或共享范围不满足）、`modeling_invalid_order`（非栈首固化或非空栈直接 bake add）、`modeling_recovery_required`（状态不明，停止后续写入）。失败统一带 `failure:{code, scene_changed, recovery}`；`scene_changed` 为 `false`／`true`／`"unknown"`，`recovery` 为 `rejected_before_write`／`compensated`／`needs_recovery`。
 
+改线前查 `modeling_gn_inspect` 返回的 `domain.gn.edits`。`modeling_gn_property` 能按当前输入句柄断开唯一入线，或移除普通节点。改线后重新取得控制标识并逐件复测，详见[几何节点操作指南](gn-guide.md)。
+
 ### 受保护的第一方配方
 
-启用 8.8 后，`blockout_base`、`blockout_batch`、`shape_revolve`、`plan_build`、`pipe_run` 仍用原有计划名和 `args`。这五个名称独立于 62 个 `modeling_*` 动作。每次调用都要明确提供 `session_id`，由宿主核验调用者、会话和独占写授权。已绑定的配方如遇运行时缺件或开关撤销，会明确拒绝，不会改走旧计划写入。启动时从未启用该分片的用户继续使用原有计划。
+启用 8.8 后，`blockout_base`、`blockout_batch`、`shape_revolve`、`plan_build`、`pipe_run` 仍用原有计划名和 `args`。另有 11 个公开计划走同一条受保护路径。它们都独立于 62 个 `modeling_*` 动作。每次调用都要明确提供 `session_id`，由宿主核验调用者、会话和独占写授权。已绑定的配方如遇运行时缺件或开关撤销，会明确拒绝，不会改走旧计划写入。启动时从未启用该分片的用户继续使用原有计划。
+
+| 操作 | 计划名 | 检查重点 |
+| --- | --- | --- |
+| 车身与形状 | `vehicle_base`、`vehicle_loft`、`vehicle_panels`、`vehicle_regions`、`shape_loft`、`shape_panels`、`shape_regions` | 切缝针对基础网格。保留原有可调修改器，检查输出与所用输入的身份、修订和求值几何 |
+| 人体与曲面 | `human_base`、`human_head`、`surface_loft` | 人体基础模型的身高校正会固化 Skin。放样生成新网格，后续能否调节取决于实际保留的修改器 |
+| 装配 | `asm_repair` | 先预览拟修改的目标。平移或布尔操作完成后复核目标、切割体和无关对象，再决定是否接受结果 |
 
 ```js
 // 在已加载计划的会话中预览，核对回执中的 committed 为 false。
@@ -246,7 +256,7 @@ const preview = await tools.blender_op({
 })
 ```
 
-只有 `plan_build` 和 `pipe_run` 支持 `dry_run:true`。受保护的 `pipe_run` 只允许明确列入清单的查询步骤，不能转发任意模块或自动固化几何。受保护的 `blockout_batch` 必须显式传入 `cleanup:false`，确保回执引用的对象保留在场景中。省略该字段或传入 `true` 会在创建第一个对象之前被拒绝。出现 `needs_recovery` 时先停写，核对现场和资源修订后再操作。
+这 16 个计划中，`plan_build`、`pipe_run` 和 `asm_repair` 支持 `dry_run:true`。受保护的 `pipe_run` 只允许明确列入清单的查询步骤，不能转发任意模块或自动固化几何。受保护的 `blockout_batch` 必须显式传入 `cleanup:false`，确保回执引用的对象保留在场景中。省略该字段或传入 `true` 会在创建第一个对象之前被拒绝。出现 `needs_recovery` 时先停写，核对现场和资源修订后再操作。
 
 ## 6. 评估证据、任务联测与恢复
 
@@ -278,7 +288,7 @@ console.log({
 
 ## 7. 只读进度视图
 
-右侧栏“建模任务”标签只读显示当前会话的建模任务树、目标／验收、状态、证据归属、过期与重开；页面没有按钮、输入框或完成／重开／改验收入口，写入只来自 `blender_op` 账本动作。它需要该端累计启用 `4.1`、`4.2`、`3.6`、`3.7`、`3.8`、`3.9`、`3.10` 且版本精确 `0.4.0-alpha.2`。双端打开、断开显示“暂不可用／最后成功”、恢复后重新授权并重投影、逐端留证步骤见[只读视图指南](tasks-guide.md)；**正式双端可见界面验收仍待按该指南完成并登记**。
+右侧栏“建模任务”标签只读显示当前会话的建模任务树、目标／验收、状态、证据归属、过期与重开；页面没有按钮、输入框或完成／重开／改验收入口，写入只来自 `blender_op` 账本动作。它需要该端累计启用 `4.1`、`4.2`、`3.6`、`3.7`、`3.8`、`3.9`、`3.10` 且版本精确 `0.4.0-alpha.2`。双端打开、断开显示“暂不可用／最后成功”、恢复后重新授权并重投影、逐端留证步骤见[只读视图指南](tasks-guide.md)。在两个已实测的客户端中，断连时会保留最后成功的备注，并把交付结论标为“上次记录”。确认重连后，查看“只读 · 实时”与更新后的备注。不要为刷新面板重复提交已成功的写入。
 
 ## 8. 作用域、权限与安全
 
@@ -308,5 +318,5 @@ console.log({
 - 8.2–8.7 未在双端 PTC 真机链上逐项实测：当前证据为真实 Blender 4.2 后台夹具 `catalog_help_smoke.py` 与各域夹具；不要写成双端全路径已通过。
 - 旧建模算子尚未获准退役。218 条旧记录已完成[逐项建账](operator-retirement-ledger.md)，其中 22 项仍待迁移裁决。旧名与新的效果、立即几何入口保持可用。
 - 本轮同包的宿主安装、原生知识读取、回退对照和仍缺的正式证据见[验收记录](refactor-acceptance-report.md)。两端退出试用后仍能选择 `blender-all`。
-- 正式双端可见界面验收（含只读视图、可见 Desktop 登录后流程）尚无通过记录。
+- 两端同一可见会话中真实 Blender 资源变更、证据过期、重开补证和未保存资源丢失的逐步对照仍待完成。
 - DNN 泛用模型由各自 change 负责，不在本指南范围。

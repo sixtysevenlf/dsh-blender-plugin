@@ -124,11 +124,23 @@ class forbidden_legacy_helpers:
 
     def __init__(self):
         self.saved = []
+        self.applied = []
 
     def __enter__(self):
         def boom(*_args, **_kwargs):
             raise AssertionError("legacy helper must not be called on the new recipe path")
 
+        op_type = type(bpy.ops.object.modifier_apply)
+        invoke = op_type.__call__
+
+        def trace(op, *args, **kwargs):
+            if op.idname_py() == "object.modifier_apply":
+                self.applied.append(kwargs)
+                raise AssertionError("protected recipe attempted modifier_apply")
+            return invoke(op, *args, **kwargs)
+
+        self.saved.append((op_type, "__call__", invoke))
+        op_type.__call__ = trace
         for owner, name in (
             (blockout_common, "_add_bevel"),
             (blockout_common, "_mirror_object"),
@@ -141,6 +153,7 @@ class forbidden_legacy_helpers:
     def __exit__(self, *_exc):
         for owner, name, original in reversed(self.saved):
             setattr(owner, name, original)
+        assert not self.applied, self.applied
         return False
 
 
@@ -702,6 +715,234 @@ def test_pipeline_blocks_legacy_geo_auto_apply_helper_in_recipe_scope():
     assert pipeline.legacy_geo_step_blocked("geometry.geo", "bevel") is True
 
 
+def _panel_target(live=True):
+    bpy.ops.mesh.primitive_cube_add(size=2)
+    ob = bpy.context.object
+    ob.name = "Body"
+    ob["asset_tag"] = "body-v1"
+    resources.adopt(ob.data, "mesh")
+    ref = resources.adopt(ob, "object")
+    if live:
+        mod = ob.modifiers.new("LeaveLive", "BEVEL")
+        mod.width, mod.segments = 0.015, 3
+        resources.adopt_modifier(ob, mod)
+    return ob, ref
+
+
+def test_panel_cut_preserves_live_identity_and_split_geometry():
+    from dsh_blender_runtime.assembly.vehicle.panels import vehicle_panels
+
+    for separate in (False, True):
+        args = {"object_name": "Body", "cuts_mm": [-350, 250], "gap_mm": 10, "separate": separate}
+        reset()
+        _panel_target(False)
+        control = json.loads(vehicle_panels(**args))
+        assert control["ok"] and control["part_count"] == (3 if separate else 1), control
+        expected = sorted(base_topology(bpy.data.objects[name]) for name in control["parts"])
+        reset()
+        ob, ref = _panel_target()
+        originals = _originals({"affected": [ref]})
+        live = originals[-1][0]
+        pointer = ob.modifiers[0].as_pointer()
+        with recipes.bound_recipe_call(ctx()), forbidden_legacy_helpers(), \
+                patch.object(recipes.common, "execute_action", wraps=recipes.common.execute_action) as calls:
+            result = json.loads(vehicle_panels(**args))
+        assert [mod.name for mod in ob.modifiers] == ["LeaveLive"], result
+        assert resources.resolve(live).block.as_pointer() == pointer
+        assert ob.modifiers[0].segments == 3 and r6(ob.modifiers[0].width) == 0.015
+        assert ob["asset_tag"] == "body-v1"
+        expect_unified_success(result, "vehicle_panels", "bake")
+        assert any(call.args[0] == "modeling_slots_cut" and call.args[1]["persistence"] == "bake"
+                   for call in calls.call_args_list), calls.call_args_list
+        first = result["affected"][0]
+        assert first["id"] == ref["id"] and first["revision"] > ref["revision"]
+        assert resources.resolve(first).block == ob and ref in result["targets"]
+        _expect_deleted([originals[1]])
+        parts = [resources.resolve(item).block for item in result["affected"]]
+        assert sorted(base_topology(part) for part in parts) == expected
+        assert sorted(part.name for part in parts) == scene_objects() == sorted(result["domain"]["parts"])
+        assert len(bpy.data.meshes) == len(parts)
+        assert len({resources.current_ref(part.data, "mesh")["id"] for part in parts}) == len(parts)
+        assert len({resources.current_ref(part.modifiers[0], "modifier", owner=part)["id"]
+                    for part in parts}) == len(parts)
+        xs = sorted({r6(v.co.x) for part in parts for v in part.data.vertices})
+        assert_close(xs, [-1, -0.355, -0.345, 0.245, 0.255, 1], "panel boundaries")
+
+
+def test_panel_compensation_and_incompatible_assets():
+    from dsh_blender_runtime.assembly.vehicle.panels import vehicle_panels
+
+    reset()
+    ob, ref = _panel_target()
+    originals = _originals({"affected": [ref]})
+    before = _recipe_state()
+    args = {"object_name": "Body", "cuts_mm": [0], "separate": True}
+    with recipes.bound_recipe_call(ctx()):
+        with patch.object(recipes.common, "observe_ref", side_effect=RuntimeError("post-cut observation")):
+            failed = json.loads(vehicle_panels(**args))
+        _expect_rollback(failed, before, originals)
+        ob.shape_key_add(name="Basis")
+        before = _recipe_state()
+        with patch.object(recipes.common, "execute_action", side_effect=AssertionError("must not write")) as run:
+            rejected = json.loads(vehicle_panels(**args))
+        expect_failure(rejected, "unsupported")
+        assert not run.called and _recipe_state() == before and ob.data.shape_keys is not None
+
+
+STATIONS = [{"x_mm": x, "z_bottom_mm": 80, "z_top_mm": 850, "half_w_mm": 560}
+            for x in (100, 400, 700, 1000, 1300, 1600)]
+
+
+def test_panel_action_failure_and_unmanaged_compensation():
+    from dsh_blender_runtime.assembly.vehicle.panels import vehicle_panels
+
+    reset()
+    bpy.ops.mesh.primitive_cube_add(size=1)
+    ob = bpy.context.object
+    ob.modifiers.new("LeaveLive", "BEVEL")
+    before = _recipe_state()
+    with recipes.bound_recipe_call(ctx()):
+        refused = recipes.common.failure("modeling_slots_cut", "scope_conflict", detail="kernel refused edit")
+        with patch.object(recipes.common, "execute_action", return_value=refused):
+            result = json.loads(vehicle_panels(object_name=ob.name, cuts_mm=[0]))
+        _expect_rollback(result, before, [])
+        assert result["failure"]["code"] == "scope_conflict"
+        with patch.object(recipes.common, "observe_ref", side_effect=RuntimeError("unmanaged target")):
+            result = json.loads(vehicle_panels(object_name=ob.name, cuts_mm=[0]))
+        _expect_rollback(result, before, [])
+        assert resources.NAMESPACE not in ob and resources.NAMESPACE not in ob.data
+        success = json.loads(vehicle_panels(object_name=ob.name, cuts_mm=[0], separate=False))
+        expect_unified_success(success, "vehicle_panels", "bake")
+        assert len(ob.data.polygons) > 6 and ob.modifiers[0].name == "LeaveLive"
+
+
+def _skin_source_geometry(mesh):
+    skin = mesh.skin_vertices[0].data
+    return (
+        tuple(tuple(v.co) for v in mesh.vertices),
+        tuple((tuple(s.radius), s.use_root, s.use_loose) for s in skin),
+        sorted(tuple(sorted(e.vertices)) for e in mesh.edges),
+        sorted(tuple(p.vertices) for p in mesh.polygons),
+    )
+
+
+def _ordered_human_base(**args):
+    """Give the two real generators identical Skin input without changing the production mesh builder."""
+    import bmesh
+    from dsh_blender_runtime.assembly import human
+
+    build = human._body_source_mesh
+
+    def ordered_mesh(*positional, **kwargs):
+        mesh = build(*positional, **kwargs)
+        before = _skin_source_geometry(mesh)
+        # The native UV sphere emits edges in varying order. Skin follows that order at
+        # the head's branch vertices. Reversing only edge order changed 55961 corners to 55967.
+        bm = bmesh.new()
+        try:
+            bm.from_mesh(mesh)
+            bm.verts.index_update()
+            for items in (bm.edges, bm.faces):
+                ordered = sorted(items, key=lambda elem: tuple(sorted(v.index for v in elem.verts)))
+                rank = {elem: index for index, elem in enumerate(ordered)}
+                items.sort(key=rank.__getitem__)
+                items.index_update()
+            bm.to_mesh(mesh)
+        finally:
+            bm.free()
+        for edge in mesh.edges:
+            a, b = edge.vertices
+            if a > b:
+                edge.vertices = (b, a)
+        mesh.update()
+        assert _skin_source_geometry(mesh) == before
+        assert [tuple(edge.vertices) for edge in mesh.edges] == before[2]
+        return mesh
+
+    with patch.object(human, "_body_source_mesh", ordered_mesh):
+        return human.human_base(**args)
+
+
+def _human_geometry(ob):
+    """Capture the actual baked indices, coordinates and all joint transforms before scene reset."""
+    from array import array
+
+    def column(items, field, width, kind="i"):
+        values = array(kind, [0]) * (len(items) * width)
+        items.foreach_get(field, values)
+        return values
+
+    def transform(obj):
+        return tuple(tuple(row) for row in obj.matrix_world)
+
+    mesh = ob.data
+    joints = {obj.name: transform(obj) for obj in bpy.context.scene.objects if obj.type == "EMPTY"}
+    assert len(joints) == 19
+    return {
+        "world": transform(ob),
+        "vertices": column(mesh.vertices, "co", 3, "f"),
+        "edges": column(mesh.edges, "vertices", 2),
+        "face_sizes": column(mesh.polygons, "loop_total", 1),
+        "face_vertices": column(mesh.loops, "vertex_index", 1),
+        "joints": joints,
+    }
+
+
+def test_protected_generators_against_geometry_controls():
+    from dsh_blender_runtime.assembly import human, vehicle
+
+    for op, fn, args, live in (
+        ("vehicle_base", vehicle.vehicle_base, {"stations": 16, "section_pts": 12}, False),
+        ("vehicle_loft", vehicle.vehicle_loft, {"stations": STATIONS, "subsurf": 1}, True),
+        ("vehicle_loft", vehicle.vehicle_loft, {"stations": STATIONS, "subsurf": 0,
+                                              "crease_lines": [{"x_mm": 700, "radius_mm": 7}]}, True),
+        ("human_base", _ordered_human_base, {"height_mm": 1750}, False),
+        ("human_head", human.head_base, {"subsurf": 1}, True),
+    ):
+        reset()
+        control = json.loads(fn(**args))
+        assert control["ok"], control
+        expected = evaluated_counts(bpy.data.objects[control["object"]])
+        if op == "human_base":
+            expected_human = _human_geometry(bpy.data.objects[control["object"]])
+        expected_names = scene_objects()
+        reset()
+        with recipes.bound_recipe_call(ctx()), forbidden_legacy_helpers(), \
+                patch.object(recipes.common, "execute_action", wraps=recipes.common.execute_action) as calls:
+            result = json.loads(fn(**args))
+        expect_unified_success(result, op, "keep_live" if live else "bake")
+        assert scene_objects() == expected_names and result["domain"]["object"] == control["object"]
+        ob = bpy.data.objects[control["object"]]
+        assert bool(ob.modifiers) is live and ob == resources.resolve(result["affected"][0]).block
+        for obj in bpy.context.scene.objects:
+            assert resources.resolve(resources.current_ref(obj, "object")).block == obj
+            if obj.type == "MESH":
+                assert resources.resolve(resources.current_ref(obj.data, "mesh")).block == obj.data
+        for mod in ob.modifiers:
+            assert resources.resolve(resources.current_ref(mod, "modifier", owner=ob)).block == mod
+        actual = evaluated_counts(ob)
+        assert_close(actual["bounds"], expected["bounds"], op + " bounds", 0.0001)
+        if op == "human_base":
+            # At level one, each Skin face corner creates one quad (two triangles).
+            assert actual["triangles"] == expected["triangles"] == 2 * 55961, (actual, expected)
+            measured = _human_geometry(ob)
+            for field, reference in expected_human.items():
+                assert measured[field] == reference, (op, field)
+            for counts in (actual, expected):
+                assert counts["vertices"] - counts["polygons"] == 2230
+                assert counts["triangles"] == 2 * counts["polygons"]
+            for key in ("height_mm", "heads_measured", "head_mm", "shoulder_w_mm", "marker_count"):
+                assert result["domain"][key] == control[key], (key, result["domain"][key], control[key])
+        else:
+            assert actual["triangles"] == expected["triangles"], (op, actual, expected)
+        if args.get("subsurf") != 0:
+            assert calls.called, op
+        before = _recipe_state()
+        with recipes.bound_recipe_call(ctx()), patch.object(recipes.common, "observe_ref", side_effect=RuntimeError("late")):
+            failed = json.loads(fn(**dict(args, name="Scratch")))
+        _expect_rollback(failed, before, _originals(result))
+
+
 def check_existing_production_entries():
     RUNTIME = Path(__file__).resolve().parents[4] / "blender" / "python" / "dsh_blender_runtime"
     blockout = (RUNTIME / "geometry" / "blockout" / "ops.py").read_text(encoding="utf-8")
@@ -736,4 +977,8 @@ if __name__ == "__main__":
     test_detached_collection_is_unlinked_before_rollback_verification()
     test_reset_rejects_cross_collection_removal_before_writing()
     test_retire_rechecks_collection_links_after_each_delete()
+    test_panel_cut_preserves_live_identity_and_split_geometry()
+    test_panel_compensation_and_incompatible_assets()
+    test_protected_generators_against_geometry_controls()
+    test_panel_action_failure_and_unmanaged_compensation()
     print("PASS first_party_recipes")

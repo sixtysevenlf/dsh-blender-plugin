@@ -3,8 +3,14 @@
  * receipt envelope plus bounded, path/secret-free payload values from the
  * adapter domain. Malformed or oversized values are dropped, never echoed.
  */
+import { shapeGuidance } from '../../contracts/shape-guidance.js'
+
 const MAX_TEXT = 512
 const MAX_ITEMS = 8192
+// Match pure_modeling.py for validated geometry only. Other arrays keep MAX_ITEMS.
+const SURFACE_OP = 'modeling_surface_mesh_data'
+const MAX_MESH_VERTS = 32768
+const MAX_MESH_TRIS = 65536
 const MAX_KEYS = 64
 const MAX_DEPTH = 8
 const SAFE_KEY = /^[A-Za-z_][A-Za-z0-9_.-]{0,63}$/
@@ -139,15 +145,77 @@ function projectArtifacts(value: unknown): unknown[] {
   return out
 }
 
-function projectPayload(domain: Record<string, unknown> | null): {
+// Vertex order and face indices form one value. Dropping even one coordinate or
+// slicing either array independently would invalidate the resulting mesh.
+function projectMesh(domain: Record<string, unknown>) {
+  const { verts, tris, verts_mm: points, faces } = domain
+  if (
+    !Array.isArray(points) ||
+    points.length !== verts ||
+    verts < 3 ||
+    verts > MAX_MESH_VERTS ||
+    !Array.isArray(faces) ||
+    !faces.length ||
+    typeof tris !== 'number' ||
+    !Number.isSafeInteger(tris) ||
+    faces.length > tris ||
+    tris > MAX_MESH_TRIS
+  )
+    return null
+
+  const vertices: number[][] = []
+  for (const point of points) {
+    if (!Array.isArray(point) || point.length !== 3) return null
+    const [x, y, z] = point
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return null
+    vertices.push([x, y, z])
+  }
+
+  const polygons: number[][] = []
+  let triangles = 0
+  for (const face of faces) {
+    if (!Array.isArray(face) || face.length < 3 || face.length > MAX_ITEMS) return null
+    triangles += face.length - 2
+    if (triangles > tris) return null
+    const indices: number[] = []
+    for (const index of face) {
+      if (!Number.isSafeInteger(index) || index < 0 || index >= verts) return null
+      indices.push(index)
+    }
+    if (new Set(indices).size !== indices.length) return null
+    polygons.push(indices)
+  }
+  return triangles === tris ? { verts_mm: vertices, faces: polygons } : null
+}
+
+function projectPayload(receipt: Record<string, unknown>): {
   payload: Record<string, unknown>
   truncated: boolean
 } {
   const payload: Record<string, unknown> = {}
   let truncated = false
-  if (!domain) return { payload, truncated }
+  const domain = receipt.domain
+  if (!isPlainRecord(domain)) return { payload, truncated }
+  const accepted =
+    receipt.version === 1 &&
+    receipt.ok === true &&
+    receipt.op === domain.op &&
+    domain.ok === true &&
+    domain.complete === true &&
+    domain.failure == null &&
+    receipt.failure == null
+  if (accepted && receipt.op === 'modeling_shape_help' && projectCount(domain.version) > 0) {
+    payload.version = domain.version
+  }
+  const surface = receipt.op === SURFACE_OP || domain.op === SURFACE_OP
+  if (surface && (receipt.ok === true || 'verts_mm' in domain || 'faces' in domain)) {
+    const mesh = accepted && !domain.truncated ? projectMesh(domain) : null
+    if (mesh) Object.assign(payload, mesh)
+    else truncated = true
+  }
   for (const [key, raw] of Object.entries(domain)) {
     if (ENVELOPE_KEYS.has(key)) continue
+    if (surface && (key === 'verts_mm' || key === 'faces')) continue
     if (!safeKey(key)) {
       truncated = true
       continue
@@ -191,7 +259,7 @@ export function projectPureReceipt(value: unknown): Record<string, unknown> {
       pure: null,
     }
   }
-  const { payload, truncated } = projectPayload(isPlainRecord(value.domain) ? value.domain : null)
+  const { payload, truncated } = projectPayload(value)
   if (truncated) payload.truncated = true
   return {
     version: value.version === 1 ? 1 : null,
@@ -209,6 +277,10 @@ export function projectPureReceipt(value: unknown): Record<string, unknown> {
   }
 }
 
-export function renderPureReceipt(value: unknown): unknown {
-  return [{ type: 'text', text: JSON.stringify(projectPureReceipt(value)) }]
+export function renderPureReceipt(value: unknown, active: readonly string[] = []): unknown {
+  const projected = projectPureReceipt(value)
+  if (projected.ok && active.includes(String(projected.op))) {
+    projected.pure = shapeGuidance(projected.op, projected.pure, active)
+  }
+  return [{ type: 'text', text: JSON.stringify(projected) }]
 }

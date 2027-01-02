@@ -272,6 +272,18 @@ def _evaluated_object_facts(ob, include_normals, modifiers):
     return merged, evaluated_coverage(modifiers, len(instance_parts))
 
 
+def _bind_recovery(observation, scene):
+    # A verified repair can leave both the mesh digest and the revision unchanged.
+    from . import recovery
+
+    resolved = recovery.evaluation_recovery(
+        observation["target"], scene=scene, revisions=observation["revisions"]
+    )["resolved"]
+    if resolved:
+        observation["data"]["recovery_receipt"] = resolved[-1]["receipt_id"]
+    return observation
+
+
 def observe(ref, view="evaluated", *, scene=None, include_normals=True):
     """Observe base or fully evaluated geometry facts for a live resource reference."""
     if view not in VIEWS:
@@ -301,7 +313,7 @@ def observe(ref, view="evaluated", *, scene=None, include_normals=True):
             resolved.ref, view, revisions, facts, coverage, include_normals=include_normals
         )
         revisions_module.remember_observation_baselines(resolved.ref, scene=scene)
-        return observation
+        return _bind_recovery(observation, scene)
     ob = resolved.block
     _bpy().context.view_layer.update()
     data = getattr(ob, "data", None)
@@ -329,7 +341,7 @@ def observe(ref, view="evaluated", *, scene=None, include_normals=True):
         resolved.ref, view, revisions, facts, coverage, include_normals=include_normals
     )
     revisions_module.remember_observation_baselines(resolved.ref, scene=scene)
-    return observation
+    return _bind_recovery(observation, scene)
 
 
 def _observation_request(observation):
@@ -382,6 +394,10 @@ def revalidate_observation(observation, *, scene=None):
         fresh = observe(resolved.ref, view, scene=scene)
     except resources.ModelingError as error:
         return _revalidate_failure("observation-unavailable", error.code, fence)
+    data = observation.get("data")
+    previous_receipt = data.get("recovery_receipt") if isinstance(data, dict) else None
+    if previous_receipt != fresh["data"].get("recovery_receipt"):
+        return _revalidate_failure("recovery-changed", None, fence)
     if fresh["digest"] != digest:
         return _revalidate_failure("digest-mismatch", None, fence)
     return {

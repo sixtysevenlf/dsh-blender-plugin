@@ -420,6 +420,7 @@ function inspectExtendedTypes(types: Row) {
       falloff: 'brush_falloff',
       symmetry: 'stroke_symmetry',
       invert: 'bool',
+      direction: 'point_data',
     },
     required: ['points', 'radius'],
   })
@@ -1779,6 +1780,8 @@ describe('modeling v1 declaration freeze', () => {
     )
     mutate((x) => (x.types.effect_options = { $fields: {}, required: [] }), 'record empty fields')
     mutate((x) => (x.types.sculpt_stroke.required = ['points', 'owner']), 'sculpt required')
+    mutate((x) => delete x.types.sculpt_stroke.$fields.direction, 'missing direction vector')
+    mutate((x) => (x.types.sculpt_stroke.$fields.direction = 'pair_data'), 'wrong direction size')
     mutate((x) => (x.types.formula_input = 'open object'), 'bounded literal drift')
     mutate((x) => (x.types.point_data = 'bounded data object'), 'second bounded object')
     mutate((x) => (x.types.shape_draft = 'bounded data object'), 'bounded outside formula_input')

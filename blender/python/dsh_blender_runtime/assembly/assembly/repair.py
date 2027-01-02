@@ -6,6 +6,9 @@ globals().update({_k: _v for _k, _v in vars(_common_mod).items() if not _k.start
 from .manifest import _load_manifest, _manifest_validate
 from .scan import _pair_key, asm_scan
 from .gate import _trim
+from .repair_plan import _plan_repair_hints, _repair_touched
+from .repair_clearance import check_cut_contacts
+from dsh_blender_runtime.modeling.recipes import repair as _recipe_repair
 
 _REPAIR_METHODS = ("translate", "snap", "subtract")
 _REPAIR_HONEST_LIMITS = [
@@ -101,24 +104,6 @@ def _repair_brief_out(brief):
             "floating_unresolved": [{"reason": u.get("reason"), "why": str(u.get("why") or "")[:200]}
                                     for u in (b.get("floating_unresolved") or [])[:10] if isinstance(u, dict)],
             "verdict_line": b.get("verdict_line"), "error": b.get("error")}
-
-
-def _repair_touched(rec):
-    """一个 plan/blocked 记录牵涉到的对象名集合。"""
-    out = set()
-    if not isinstance(rec, dict):
-        return out
-    pr = rec.get("pair")
-    if isinstance(pr, (list, tuple)):
-        out.update(str(x) for x in pr if x is not None)
-    elif pr:
-        out.add(str(pr))
-    for k in ("target", "cutter", "object"):
-        if rec.get(k):
-            out.add(str(rec[k]))
-    for o in rec.get("objects") or []:
-        out.add(str(o))
-    return out
 
 
 def _dedupe_blocked(items):
@@ -479,6 +464,10 @@ def _apply_repair_action(act, objs, allow_boolean):
             ob = objs.get(n) or bpy.data.objects.get(n)
             if ob is None:
                 return {"ok": False, "method": method, "error": "对象不存在: %s" % n, "action": act}
+            if _recipe_repair.current() is not None:
+                _recipe_repair.current().move(ob, vec)
+                moved.append(n)
+                continue
             try:
                 ob.matrix_world.translation = ob.matrix_world.translation + vec
             except Exception as e:
@@ -492,6 +481,8 @@ def _apply_repair_action(act, objs, allow_boolean):
         if not allow_boolean:
             return {"ok": False, "method": "subtract", "pair": act.get("pair"),
                     "error": "allow_boolean=false，拒绝布尔（拓扑改动需显式允许）"}
+        if _recipe_repair.current() is not None:
+            return _recipe_repair.current().subtract(act, objs)
         geo = _api("geo")
         bfn = None
         try:
@@ -792,6 +783,8 @@ def _repair_exec_loop(scan, plan, objs, names, m, spec, rounds_cap, bool_exec,
             break
         rounds = rnd
         n_ok = 0
+        if _recipe_repair.current() is not None:
+            _recipe_repair.current().prepare(acts, objs)
         for act in acts:
             rec = _apply_repair_action(act, objs, bool_exec)
             rec["round"] = rnd
@@ -821,6 +814,8 @@ def _repair_exec_loop(scan, plan, objs, names, m, spec, rounds_cap, bool_exec,
         cur_plan, more_blocked = _repair_plan_all(rescan, names, md, mmu, mv, cm, bool(allow_boolean),
                                                  pol, pol_explicit)
         exec_blocked.extend(more_blocked)
+    if _recipe_repair.current() is not None:
+        check_cut_contacts(cur_scan, objs, applied, mmu)
     return cur_scan, applied, exec_blocked, rounds, md_errors
 
 
@@ -864,6 +859,7 @@ def _repair_final_payload(ctx, params, plan, applied, blocked, cur_scan, rounds,
             "honest_limits": list(_REPAIR_HONEST_LIMITS), "md_errors": md_errors}
 
 
+@_recipe_repair.protected
 def asm_repair(manifest=None, scope=None, objects=None, spec=None, dry_run=True,
                max_move_mm=50.0, allow_boolean=False, snapshot=True,
                max_rounds=3, clearance_mm=0.5, policy=None):
@@ -924,32 +920,6 @@ def asm_repair(manifest=None, scope=None, objects=None, spec=None, dry_run=True,
         mmu, cfg["mv"], cfg["cm"], allow_boolean, cfg["pol"], cfg["pol_explicit"], blocked, md_errors)
     return _dump(_receipt(_repair_final_payload(ctx, params, plan, applied, blocked, cur_scan, rounds,
                                              snap, counts_line, md_errors), t0))
-
-
-def _plan_repair_hints(plan):
-    """dry_run 回执附带的下一步（弱模型照着调即可）。"""
-    hints = []
-    for a in plan or []:
-        if not isinstance(a, dict):
-            continue
-        m = a.get("method")
-        if m == "subtract":
-            hints.append({"op": "fix_clash",
-                          "args": {"a": (a.get("pair") or [None, None])[0],
-                                   "b": (a.get("pair") or [None, None])[1],
-                                   "allow_boolean": True, "policy": "aggressive", "dry_run": False},
-                          "why": a.get("why")})
-        elif m == "translate":
-            hints.append({"op": "fix_clash",
-                          "args": {"a": (a.get("pair") or [None, None])[0],
-                                   "b": (a.get("pair") or [None, None])[1],
-                                   "policy": "safe", "dry_run": False},
-                          "why": a.get("why")})
-        elif m == "snap":
-            hints.append({"op": "fix_clash",
-                          "args": {"objects": a.get("objects"), "policy": "safe", "dry_run": False},
-                          "why": a.get("why")})
-    return hints[:10]
 
 
 def fix_interference(a=None, b=None, plan_only=True, manifest=None, scope=None, objects=None,

@@ -133,6 +133,8 @@ _COUNT_KEYS = (
 _UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 _CURRENT = contextvars.ContextVar("dsh_modeling_bound_call", default=None)
+# Blender serializes modeling calls. Only the immediately following bound read may consume this.
+_REPAIR_READBACK = {}
 
 
 def _load_declared_actions():
@@ -183,8 +185,9 @@ def _snapshot(value, depth=0):
 class _BoundCall:
     """One-shot context manager that binds trusted facts for exactly one call."""
 
-    def __init__(self, context):
+    def __init__(self, context, evaluation):
         self._source = context
+        self.evaluation = _snapshot(evaluation)
         self._context = None
         self._entered = False
         self._active = False
@@ -207,15 +210,16 @@ class _BoundCall:
             _CURRENT.reset(self._token)
             self._token = None
         self._context = None
+        self.evaluation = None
         return False
 
     def binding_context(self):
         return self._context if self._active else None
 
 
-def bound_call(context):
-    """Bind trusted caller/session/scope facts for the enclosed execute call."""
-    return _BoundCall(context)
+def bound_call(context, *, evaluation=None):
+    """The supervised Gateway supplies evaluation separately from caller facts and tool input."""
+    return _BoundCall(context, evaluation)
 
 
 def _json_safe(value, depth=0):
@@ -582,18 +586,34 @@ def _execute_graph(op, value, trusted, effect):
         })
 
 
-def _execute_evaluation(op, value):
+def _execute_evaluation(op, value, trusted, evaluation):
     if set(value) != {"target", "task_id", "acceptance_version"}:
         return _failure_result(op, "invalid_params")
     try:
-        from ..evaluation import action
-        result = action.execute_read(value)
+        from ..evaluation import action, decision_context
+        bound = None
+        if evaluation is not None:
+            bound = decision_context.bind_evaluation(evaluation, trusted["caller"]["id"], value)
+        result = action.execute_read(value, evaluation_context=bound)
         if not isinstance(result, dict) or not isinstance(result.get("ok"), bool):
             return _failure_result(op, "unsupported")
+        from .. import recovery
+        state = None
+        if result.get("targets") == [value["target"]]:
+            revisions = result["observations"][0]["revisions"] if result["ok"] else None
+            state = recovery.evaluation_recovery(value["target"], revisions=revisions)
+            state["session_id"] = trusted["session"]["id"]
+            if state["pending"]:
+                failed = _failure_result(op, "modeling_recovery_required", targets=result["targets"])
+                failed["failure"]["recovery"] = "needs_recovery"
+                failed["recovery_state"] = state
+                return failed
         if not result["ok"]:
             failure = result.get("failure")
             return _failure_result(op, failure.get("code") if isinstance(failure, dict) else "unsupported")
         out = dict(result)
+        if state and state["resolved"]:
+            out["recovery_state"] = state
         out["observations"] = [_normalize_operator_observation(item) for item in result["observations"]]
         # These two signed-by-content payloads must survive transport byte-for-byte.
         # Keep ordinary diagnostic truncation everywhere else.
@@ -697,8 +717,38 @@ def _execute_migrated(op, value, trusted, effect):
         })
 
 
+def _execute_repair(op, value, trusted):
+    from ..adapters import mesh_fix
+
+    with mesh_fix.capture_repair_checkpoint() as capture:
+        result = _execute_migrated(op, value, trusted, "write")
+    if capture and result.get("failure") == {"code": "unsupported", "scene_changed": False, "recovery": "compensated"}:
+        before = capture["before"]
+        result["compensation"] = {
+            "checkpoint_id": capture["id"], "identity": before["target"]["id"], "digest": before["digest"],
+        }
+        _REPAIR_READBACK.update(caller=trusted["caller"], session=trusted["session"], capture=capture)
+    return result
+
+
+def _observe_after_repair(op, value, trusted, pending):
+    result = _execute_observe(op, value)
+    if pending.get("caller") == trusted["caller"] and pending.get("session") == trusted["session"]:
+        from ..adapters import mesh_fix
+
+        try:
+            proof = mesh_fix.repair_checkpoint_readback(pending["capture"], result)
+        except Exception:
+            proof = None
+        if proof is not None:
+            result["repair_checkpoint"] = proof
+    return _json_safe(result)
+
+
 def execute(op, value):
     """Execute one generated P modeling action under the active bound call."""
+    pending = _REPAIR_READBACK.copy()
+    _REPAIR_READBACK.clear()
     binding = _CURRENT.get()
     if binding is None or not binding._active:
         return _failure_result(
@@ -718,10 +768,14 @@ def execute(op, value):
     trusted, error_code, error_detail = _validate_context(binding.binding_context(), declared)
     if error_code is not None:
         return _failure_result(op, error_code, detail=error_detail)
+    if binding.evaluation is not None and (op != "modeling_evaluate" or trusted["caller"]["role"] != "main"):
+        return _failure_result(op, "scope_forbidden")
     if op == "modeling_observe":
-        return _json_safe(_execute_observe(op, value))
+        return _observe_after_repair(op, value, trusted, pending)
+    if op == "modeling_mesh_repair":
+        return _execute_repair(op, value, trusted)
     if op == "modeling_evaluate":
-        return _execute_evaluation(op, value)
+        return _execute_evaluation(op, value, trusted, binding.evaluation)
     if op.startswith("modeling_gn_"):
         return _execute_graph(op, value, trusted, declared["effect"])
     if op in _WRITE_ACTIONS and op == "modeling_boolean_add" and value.get("consume_cutter") is True:

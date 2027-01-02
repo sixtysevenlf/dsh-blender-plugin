@@ -1,5 +1,6 @@
 /** blender_op action=plan：catalog 契约算子执行（会话门由 dispatcher 先做）。 */
 import { T } from '../../constants.js'
+import { shapePlanPresentation } from '../../contracts/shape-guidance.js'
 import { ensureGateway } from '../shared/gateway.js'
 import { gatewayPost } from '../../gateway-client/index.js'
 import { jsonPayload, leasedText } from '../../gateway-client/payload.js'
@@ -63,6 +64,7 @@ export async function executePlan(
   binding: GatewayBinding,
   argsIn: Record<string, unknown>,
   routed: { sessionId?: string; instanceId?: string } = {},
+  available?: () => readonly string[],
 ): Promise<unknown> {
   const unavailable = await ensureGateway(binding, 'gateway_unreachable')
   if (unavailable) return unavailable
@@ -88,5 +90,9 @@ export async function executePlan(
       message: 'OP ' + op + ' 失败 · ' + text(r.error || r.raw || 'unknown'),
       next_action: '检查 /plan op 名与参数；不确定先 blender_op action=plan op=catalog',
     })
-  return await finishPlanResponse(ctx, op, r.result, argsIn)
+  const shown =
+    available && ['catalog', 'shape_draft', 'shape_plan', 'shape_help'].includes(op)
+      ? shapePlanPresentation(op, r.result, available())
+      : r.result
+  return await finishPlanResponse(ctx, op, shown, argsIn)
 }

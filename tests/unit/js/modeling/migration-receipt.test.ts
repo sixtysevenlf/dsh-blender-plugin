@@ -1037,6 +1037,26 @@ function sculptDomain(op: string, persistence: OperatorPersistence): OperatorDom
   }
 }
 
+describe('measured decimation results', () => {
+  it('does not accept a success claim when the supplied triangle counts did not decrease', async () => {
+    for (const [before, after] of [
+      [12, 12],
+      [12, 15],
+      [12, -1],
+      [12, 0],
+      [12, 11.5],
+    ]) {
+      const domain = meshDomain(MESH_DECIMATE, 'bake')
+      domain.mesh = {
+        ...(domain.mesh as JsonObject),
+        before: { counts: { triangles: before } },
+        after: { counts: { triangles: after } },
+      }
+      await forged(MESH_DECIMATE, DECIMATE_RATIO_ARGS, domain)
+    }
+  })
+})
+
 describe('migrated mesh and sculpt receipts', () => {
   it.each([
     [MESH_REPAIR, REPAIR_ARGS, 'bake'],

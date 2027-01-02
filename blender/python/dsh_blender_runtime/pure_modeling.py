@@ -129,7 +129,7 @@ def _dispatch(op, args):
     provider = _load_provider("shape")
     from dsh_blender_runtime.modeling.adapters import shape as adapter
 
-    return adapter.dispatch(op, args, trusted=provider)
+    return adapter.dispatch_wire(op, args, trusted=provider)
 
 
 def _is_number(value):

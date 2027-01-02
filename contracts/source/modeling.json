@@ -301,7 +301,8 @@
         "strength": "gn_number",
         "falloff": "brush_falloff",
         "symmetry": "stroke_symmetry",
-        "invert": "bool"
+        "invert": "bool",
+        "direction": "point_data"
       },
       "required": [
         "points",

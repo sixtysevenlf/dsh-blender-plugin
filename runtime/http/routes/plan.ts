@@ -100,6 +100,8 @@ async function runModelingPlan(
 ): Promise<void> {
   const t0 = Date.now()
   E.stats.plan = (E.stats.plan || 0) + 1
+  // The existing proof covers the entire body. Never read a decision from modeling.input.
+  const evaluation = payload.decision_context
   const validated = validateModelingRequest(payload, 'plan')
   if (!validated.ok) {
     E.stats.lastError = validated.message
@@ -116,9 +118,21 @@ async function runModelingPlan(
     ctx.json(call.status, call.body)
     return
   }
+  if (
+    evaluation !== undefined &&
+    (request.op !== 'modeling_evaluate' ||
+      call.context.caller.role !== 'main' ||
+      ctx.caller?.dshSessionId !== call.context.caller.id)
+  ) {
+    ctx.json(
+      409,
+      modelingFailure('scope_forbidden', 'decision context requires a supervised main evaluation'),
+    )
+    return
+  }
   try {
     const out = await E.engine.act(
-      modelingInstruction(request, call.context),
+      modelingInstruction(request, call.context, evaluation),
       MODELING_TIMEOUT_MS,
       null,
       request.instanceId,

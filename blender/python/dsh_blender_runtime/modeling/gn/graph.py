@@ -558,8 +558,16 @@ def attach_object(graph_or_tree, ob, *, scene=None) -> dict:
     return {"tree_ref": tree_ref, "object_id": obj_ref["id"], "modifier_ref": mod_ref, "receipt": receipt}
 
 
-def commit_tree_write(tree, changed_fields, *, scene) -> dict:
+def control_bindings(tree) -> dict[str, str]:
+    """Map persistent instance storage keys to the current public binding identifiers."""
+    return {key: entry.get("binding", key) for key, entry in read_registry(tree)["interfaces"].items()}
+
+
+def commit_tree_write(tree, changed_fields, *, scene, detached=(), connected=()) -> dict:
+    from .interface import advance_bindings
+
     reg = read_registry(tree)
+    advance_bindings(reg, detached, connected)
     reg["fingerprint"] = tree_fingerprint(tree)
     write_registry(tree, reg)
     tree_ref = resources.current_ref(tree, "node_tree", scene=scene)
@@ -879,14 +887,13 @@ def remove_interface_item(graph_or_tree, identifier, *, scene=None, scope=None) 
 
 
 def connect(graph_or_tree, from_handle, to_handle, *, scene=None, scope=None) -> dict:
-    from . import intents
+    from . import edit_links, intents
 
     from_node_handle, from_direction, from_socket_id = _split_socket_handle(from_handle)
     to_node_handle, to_direction, to_socket_id = _split_socket_handle(to_handle)
     if from_direction != OUTPUT or to_direction != INPUT:
         raise _fail("invalid_params", "links must go from an output socket to an input socket", reason="invalid_direction", source=from_handle, target=to_handle)
     tree, _ref, scene = resolve_graph(graph_or_tree, scene=scene)
-    intents.check_write_intent(graph_or_tree, "connect", allow_shared=True, scene=scene)
     source_node = _find_node(tree, from_node_handle)
     target_node = _find_node(tree, to_node_handle)
     source = _find_socket(source_node, OUTPUT, from_socket_id)
@@ -895,8 +902,11 @@ def connect(graph_or_tree, from_handle, to_handle, *, scene=None, scope=None) ->
         raise _fail("invalid_params", f"socket types are incompatible: {_socket_kind(source)} -> {_socket_kind(target)}", reason="incompatible_socket_type", source_type=_socket_kind(source), target_type=_socket_kind(target))
     if target.is_linked:
         raise _fail("invalid_params", "target input socket is already linked", reason="input_occupied", target=to_handle)
+    edit_links.validate_link_source(tree, source_node, from_socket_id, target_node, target, scene)
+    intents.check_write_intent(graph_or_tree, "connect", allow_shared=True, scene=scene)
     link = tree.links.new(source, target)
-    receipt = commit_tree_write(tree, ["links"], scene=scene)
+    connected = [from_socket_id] if source_node.bl_idname == "NodeGroupInput" else []
+    receipt = commit_tree_write(tree, ["links"], scene=scene, connected=connected)
     return {"from": from_handle, "to": to_handle, "link": [link.from_socket.identifier, link.to_socket.identifier], "tree_ref": receipt["target"], "receipt": receipt}
 
 
@@ -919,7 +929,8 @@ def disconnect(graph_or_tree, from_handle, to_handle, *, scene=None, scope=None)
     if match is None:
         raise _fail("invalid_params", "link does not exist", reason="link_not_found", source=from_handle, target=to_handle)
     tree.links.remove(match)
-    receipt = commit_tree_write(tree, ["links"], scene=scene)
+    detached = [from_socket_id] if source_node.bl_idname == "NodeGroupInput" else []
+    receipt = commit_tree_write(tree, ["links"], scene=scene, detached=detached)
     return {"from": from_handle, "to": to_handle, "tree_ref": receipt["target"], "receipt": receipt}
 
 

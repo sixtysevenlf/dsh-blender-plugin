@@ -114,6 +114,12 @@ I 维护权威声明和版本。新名以 `modeling_` 开头，统一由 `blende
 
 `keep_live` 保留可调效果，`bake` 是显式固化意图。添加操作先验证是否支持所求持久性；明确固化只能选 `bake`。布尔切割默认保留输入，`consume_cutter` 默认为 false，只有显式固化、明确要求消费、权限充足且可恢复时才可能删除。引用仍在使用时拒绝。禁止顺带固化未指定的栈项。
 
+## 2026-12-31 · 逐对象修复和方向笔触
+
+本次 `contracts/source/modeling.json` 的 SHA-256 为 `5e7cc1a8d54c465e79fb1dbc7609326b2fd529d3ff67c935a760fc7d673bff7b`。保留以上历史摘要。仅在 `sculpt_stroke` 中增加可选的 `direction:point_data`，坐标为三个有限数，向量不能全为零。省略时保留原笔刷方向。动作仍为 62 个，未新增工具或错误码。
+
+实际安装并启用的 `modeling_sculpt_displace` 和 `modeling_mesh_repair` 允许用 `targets` 代替 `target`。使用同一显式 `session_id`，按顺序提供 1 至 16 个不同对象的稳定引用，两个字段互斥。SDK 批量输入沿用各单件字段。首笔前检查全部参数，随后逐件核对授权、实例、当前修订和写入范围，分别使用原检查点和单件回执。拒绝、补偿或中断都不能把整批标成成功。`domain.batch.items` 按输入顺序列出 `applied`、`rejected`、`compensated`、`needs_recovery` 或 `not_attempted`，保留已完成对象的修订。部分写入标为 `needs_recovery`，不得自动重做成功项。
+
 ## 统一回执与错误
 
 `OperatorReceipt` v1 必有 `version`、`ok`、`op`、`targets`、`affected`、`persistence`、`observations`、`artifacts`、`failure`。目标和影响带实际引用与修订，观察包含 `target`、`view`、`revisions`、`digest`、`coverage`、`data`。不适用集合为空数组。读操作和未提交结果不声称已完成固化。证据引用不含凭据。领域结果不能覆盖信封的状态。

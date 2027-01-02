@@ -37,7 +37,22 @@ _RECIPES = {
     "plan_build": ("workflow.plan", "build"),
     "pipe_run": ("workflow.pipeline", "run"),
 }
-_DRY_RUN_ALLOWED = frozenset(("plan_build", "pipe_run"))
+_GENERATORS = {
+    "surface_loft": ("geometry.surface", "loft"),
+    "vehicle_base": ("assembly.vehicle", "base"),
+    "vehicle_loft": ("assembly.vehicle", "loft"),
+    "vehicle_panels": ("assembly.vehicle", "panels"),
+    "vehicle_regions": ("assembly.vehicle", "regions"),
+    "shape_loft": ("geometry.shapegen", "loft"),
+    "shape_panels": ("geometry.shapegen", "panels"),
+    "shape_regions": ("geometry.shapegen", "regions"),
+    "human_base": ("assembly.human", "base"),
+    "human_head": ("assembly.human", "head"),
+    "asm_repair": ("assembly.assembly", "repair"),
+    "fix_clash": ("assembly.assembly", "fix_clash"),
+}
+_REPAIRS = ("asm_repair", "fix_clash")
+_DRY_RUN_ALLOWED = frozenset(("plan_build", "pipe_run", *_REPAIRS))
 _FORBIDDEN_KEYS = frozenset((
     "caller", "session", "scope", "trusted", "trusted_context", "context",
     "authorization", "authorized", "identity", "agent", "agent_id", "role",
@@ -64,6 +79,11 @@ _WRITE_PERSISTENCE = {
     "shape_revolve": ("bake",),
     "plan_build": ("bake",),
 }
+for _name in _GENERATORS:
+    _canonical = "asm_repair" if _name in _REPAIRS else _name.replace("shape_", "vehicle_")
+    _INNER_OPS[_name] = _FAILURE_OPS[_name] = _canonical
+    _WRITE_PERSISTENCE[_name] = (("bake", "keep_live") if _canonical in (
+        "vehicle_loft", "vehicle_regions", "human_head") else ("bake",))
 _RECOVERY_STATES = ("rejected_before_write", "compensated", "needs_recovery")
 _EVIDENCE_KEYS = ("targets", "affected", "observations", "artifacts")
 _VIEWS = frozenset(("base", "evaluated"))
@@ -126,7 +146,21 @@ def _validate_batch_resets(payload):
 def _validate_input(recipe, payload):
     if not isinstance(payload, dict):
         raise resources.ModelingError("invalid_params", "recipe input must be an object")
-    _reject_trust_keys(payload, "input")
+    if recipe in _GENERATORS and "args" in payload:
+        nested = payload["args"]
+        if not isinstance(nested, dict) or "args" in nested or set(nested).intersection(payload):
+            raise resources.ModelingError("invalid_params", "ambiguous generator arguments")
+        payload = {**payload, **nested}
+        del payload["args"]
+    checked = payload
+    if recipe in _REPAIRS and "scope" in payload:
+        # Assembly scope is an object/collection selector. It can never supply a trusted write scope.
+        scope = payload["scope"]
+        names = scope if isinstance(scope, list) else [scope]
+        if not names or not all(common.nonblank(item) for item in names):
+            raise resources.ModelingError("invalid_params", "assembly scope requires object or collection names")
+        checked = {key: value for key, value in payload.items() if key != "scope"}
+    _reject_trust_keys(checked, "input")
     if "dry_run" in payload:
         if not isinstance(payload["dry_run"], bool):
             raise resources.ModelingError("invalid_params", "dry_run must be a boolean")
@@ -135,6 +169,8 @@ def _validate_input(recipe, payload):
                 "invalid_params",
                 "dry_run is not supported for " + recipe + "; no write was performed",
             )
+    if recipe in _GENERATORS and recipe not in _REPAIRS and "dry_run" in payload:
+        payload = {key: value for key, value in payload.items() if key != "dry_run"}
     if recipe == "blockout_batch" and payload.get("cleanup") is not False:
         raise resources.ModelingError(
             "invalid_params",
@@ -507,6 +543,21 @@ def _normalize(recipe, raw, payload):
         return receipt
     if result.get("ok") is not True:
         return _conservative(recipe, result, result.get("error"))
+    if recipe in _REPAIRS and result.get("committed") is False:
+        domain = result.get("domain")
+        if not isinstance(domain, dict):
+            return _conservative(recipe, result)
+        preview = payload.get("dry_run") is not False or payload.get("policy") == "manual"
+        if (result.get("op") == "asm_repair" and result.get("complete") is True
+                and result.get("persistence") is None and result.get("failure") is None
+                and all(result.get(key) == [] for key in _EVIDENCE_KEYS)
+                and domain.get("ok") is True and domain.get("method") == "asm_repair"
+                and (domain.get("dry_run") is preview or (preview and domain.get("stage") == "manual_policy"))
+                and not domain.get("applied")):
+            return _empty_success(recipe, domain)
+        return _conservative(recipe, result)
+    if recipe in _REPAIRS and (payload.get("dry_run") is not False or payload.get("policy") == "manual"):
+        return _conservative(recipe, result)
     if recipe == "blockout_batch":
         normalized = _batch_success(result)
     elif recipe == "plan_build":
@@ -517,6 +568,8 @@ def _normalize(recipe, raw, payload):
         normalized = _write_success(recipe, result)
     if normalized is None:
         return _conservative(recipe, result, result.get("error") or result.get("message"))
+    if recipe in _REPAIRS and result.get("verdict") in ("pass", "fail", "degraded"):
+        normalized["verdict"] = result["verdict"]
     return normalized
 
 
@@ -524,7 +577,8 @@ def execute(recipe, payload, context):
     """Execute one locked first-party recipe under a verified trusted context."""
     op = recipe if isinstance(recipe, str) else ""
     if op not in _RECIPES:
-        return common.failure(op, "unsupported", detail="unknown or unlocked first-party recipe")
+        if op not in _GENERATORS:
+            return common.failure(op, "unsupported", detail="unknown or unlocked first-party recipe")
     try:
         normalized = common.normalize_context(context)
     except resources.ModelingError as error:
@@ -533,10 +587,14 @@ def execute(recipe, payload, context):
         data = _validate_input(op, payload)
     except resources.ModelingError as error:
         return common.failure(op, error.code, detail=error.message)
-    address, api_op = _RECIPES[op]
+    address, api_op = _GENERATORS[op] if op in _GENERATORS else _RECIPES[op]
     try:
         with bound_recipe_call(normalized):
-            raw = _call_actual_api(address, api_op, data)
+            if op == "surface_loft":
+                from .surface import loft
+                raw = loft(data, lambda: _call_actual_api(address, api_op, data))
+            else:
+                raw = _call_actual_api(address, api_op, data)
     except resources.ModelingError as error:
         return common.failure(op, error.code, detail=error.message)
     except Exception as error:

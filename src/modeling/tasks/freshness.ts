@@ -21,10 +21,15 @@ export interface ResourceRecoveryState {
 /** 受信宿主提供的证据存档、当前资源戳与规则版本查询。 */
 export interface RevisionProvider {
   resolveEvidence(taskId: string, evidenceId: string): EvidenceRecord | undefined
+  isEvidenceCurrent?(taskId: string, evidenceId: string): boolean
   currentResource(resourceId: string): ResourceStamp | undefined
   currentRuleVersion(taskId: string, kind: string): string | undefined
   isEquivalent?(observed: ResourceStamp, current: ResourceStamp): boolean
-  recoveryState?(resourceId: string): ResourceRecoveryState | undefined
+  recoveryState?(
+    resourceId: string,
+    taskId?: string,
+    record?: EvidenceRecord,
+  ): ResourceRecoveryState | undefined
 }
 
 export interface CompletionCheck {
@@ -67,7 +72,7 @@ interface Snapshot {
   resources: Map<string, FullStamp | null>
   rules: Map<string, string | null>
   archives: Map<string, unknown>
-  recovery: Map<string, boolean>
+  recovery: Map<string, 'clean' | 'pending' | 'unavailable'>
 }
 
 interface EvidenceEntry {
@@ -207,18 +212,30 @@ function matchesArchive(stored: unknown, archived: unknown): boolean {
 }
 
 /** 只有明确的 undefined/null 表示健康；其余返回值、畸形状态或抛错一律失败关闭。 */
-function recoveryBlocked(snapshot: Snapshot, resourceId: string): boolean {
-  if (typeof snapshot.provider.recoveryState !== 'function') return false
-  if (snapshot.recovery.has(resourceId)) return snapshot.recovery.get(resourceId) ?? true
-  let blocked: boolean
+function recoveryStatus(
+  snapshot: Snapshot,
+  resourceId: string,
+  taskId: string,
+  record: EvidenceRecord,
+) {
+  if (typeof snapshot.provider.recoveryState !== 'function') return 'clean'
+  const key = JSON.stringify([resourceId, taskId, record.id])
+  const known = snapshot.recovery.get(key)
+  if (known) return known
+  let status: 'clean' | 'pending' | 'unavailable' = 'unavailable'
   try {
-    const value: unknown = snapshot.provider.recoveryState(resourceId)
-    blocked = value !== undefined && value !== null
+    const value = snapshot.provider.recoveryState(resourceId, taskId, record)
+    if (value === undefined || value === null) status = 'clean'
+    else if (
+      value.status === 'needs_recovery' &&
+      (value.resourceId === undefined || value.resourceId === resourceId)
+    )
+      status = 'pending'
   } catch {
-    blocked = true
+    // An unavailable source invalidates evidence without fabricating a failure event.
   }
-  snapshot.recovery.set(resourceId, blocked)
-  return blocked
+  snapshot.recovery.set(key, status)
+  return status
 }
 
 function parseResourceVector(
@@ -321,8 +338,14 @@ export function inspectEvidenceShape(value: unknown): ShapeResult {
   }
 }
 
-function checkResource(snapshot: Snapshot, stamp: FullStamp): EvidenceIssue | null {
-  if (recoveryBlocked(snapshot, stamp.resourceId)) return 'resource-unavailable'
+function checkResource(
+  snapshot: Snapshot,
+  stamp: FullStamp,
+  taskId: string,
+  record: EvidenceRecord,
+): EvidenceIssue | null {
+  if (recoveryStatus(snapshot, stamp.resourceId, taskId, record) !== 'clean')
+    return 'resource-unavailable'
   const live = readResource(snapshot, stamp.resourceId)
   if (!live) return 'resource-unavailable'
   if (
@@ -342,6 +365,18 @@ function checkResource(snapshot: Snapshot, stamp: FullStamp): EvidenceIssue | nu
   }
 }
 
+function currentEvidence(snapshot: Snapshot, taskId: string, evidenceId: string): boolean {
+  try {
+    const provider = snapshot.provider
+    return (
+      provider.isEvidenceCurrent === undefined ||
+      provider.isEvidenceCurrent(taskId, evidenceId) === true
+    )
+  } catch {
+    return false
+  }
+}
+
 function checkEntry(entry: EvidenceEntry, duplicate: boolean, snapshot: Snapshot): EvidenceIssue[] {
   const issues = new Set<EvidenceIssue>()
   const shape = inspectEvidenceShape(entry.record)
@@ -350,12 +385,14 @@ function checkEntry(entry: EvidenceEntry, duplicate: boolean, snapshot: Snapshot
   if (isOpaqueId(entry.record.id)) {
     const archive = readArchive(snapshot, entry.taskId, entry.record.id)
     if (!matchesArchive(entry.record, archive)) issues.add('evidence-missing')
+    else if (!currentEvidence(snapshot, entry.taskId, entry.record.id))
+      issues.add('resource-unavailable')
   }
   if (shape.strict) {
     const rule = readRule(snapshot, entry.taskId, shape.strict.kind)
     if (rule !== shape.strict.ruleVersion) issues.add('rule-version')
     for (const stamp of shape.strict.resources) {
-      const issue = checkResource(snapshot, stamp)
+      const issue = checkResource(snapshot, stamp, entry.taskId, entry.record)
       if (issue) issues.add(issue)
     }
     if (shape.strict.coverage !== 'complete') issues.add('coverage-incomplete')
@@ -367,6 +404,7 @@ function checkEntry(entry: EvidenceEntry, duplicate: boolean, snapshot: Snapshot
 export function checkEvidenceFreshness(
   events: readonly TaskEvent[],
   provider: RevisionProvider,
+  pending?: Set<number>,
 ): Map<number, EvidenceIssue[]> {
   const snapshot = createSnapshot(provider)
   const entries: EvidenceEntry[] = []
@@ -381,6 +419,14 @@ export function checkEvidenceFreshness(
   for (const entry of entries) {
     const key = entry.taskId + '\0' + entry.record.id
     checks.set(entry.seq, checkEntry(entry, (counts.get(key) ?? 0) > 1, snapshot))
+    if (
+      pending &&
+      entry.record.resources.some(
+        (stamp) =>
+          recoveryStatus(snapshot, stamp.resourceId, entry.taskId, entry.record) === 'pending',
+      )
+    )
+      pending.add(entry.seq)
   }
   return checks
 }
@@ -390,7 +436,8 @@ export function deriveFreshLedger(
   events: readonly TaskEvent[],
   provider: RevisionProvider,
 ): DerivedLedger {
-  return deriveLedger(events, checkEvidenceFreshness(events, provider))
+  const pending = new Set<number>()
+  return deriveLedger(events, checkEvidenceFreshness(events, provider, pending), pending)
 }
 
 /** 登记前核对形状、验收版本、同卡重复 id、独立存档、规则版本与当前资源。 */
@@ -421,11 +468,13 @@ export function validateEvidenceSubmission(
   const archive = readArchive(snapshot, parsed.taskId, strict.id)
   if (archive === undefined) reasons.push('evidence-not-archived')
   else if (!matchesArchive(strict, archive)) reasons.push('evidence-archive-mismatch')
+  else if (!currentEvidence(snapshot, parsed.taskId, strict.id))
+    reasons.push('resource-unavailable')
   if (readRule(snapshot, parsed.taskId, strict.kind) !== strict.ruleVersion) {
     reasons.push('rule-version')
   }
   for (const stamp of strict.resources) {
-    const issue = checkResource(snapshot, stamp)
+    const issue = checkResource(snapshot, stamp, parsed.taskId, parsed.evidence)
     if (issue) reasons.push(issue)
   }
   const unique = [...new Set(reasons)]

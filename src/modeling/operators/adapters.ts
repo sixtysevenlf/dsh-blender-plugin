@@ -26,7 +26,10 @@ import {
 } from './registry.js'
 import type { OperatorSelectors, WorkflowSelectors } from '../rollout.js'
 import { projectGnData } from './graph-projection.js'
+import { withGraphRequest } from './graph-rejection.js'
 import { projectMigrationData } from './migration-projection.js'
+import * as batches from './object-batch.js'
+import { recoverBatchRepair } from './batch-recovery.js'
 import { filterGatedKernelOps } from './migration-readiness.js'
 import type { OperatorContext, OperatorReceipt, OperatorRegistry } from './types.js'
 
@@ -217,7 +220,11 @@ function projectReceipt(value: unknown): Record<string, unknown> {
     }
   }
   const gn = projectGnData(value)
+  const batch = batches.batchProjection(value)
+  const decimation = batches.decimationProjection(value)
   return {
+    ...(batch ? { batch } : {}),
+    ...(decimation ? { decimation } : {}),
     version: value.version === 1 ? 1 : null,
     ok: value.ok === true,
     op: safeString(value.op, 80) ?? '',
@@ -370,6 +377,7 @@ function gatedSurface(
   source: KernelModelingSurface,
 ): KernelModelingSurface {
   const gated: KernelModelingSurface = {
+    objectBatch: { ops: batches.OBJECT_BATCH_OPS, limit: batches.OBJECT_BATCH_LIMIT },
     legalOps: () =>
       kernelGate(
         selectors,
@@ -393,6 +401,7 @@ async function invokeKernel(
   selectors: OperatorSelectors,
   kernel: KernelOperatorAdapterOptions,
   surface: KernelModelingSurface,
+  batchItem = false,
 ): Promise<OperatorReceipt> {
   return kernelGate(
     selectors,
@@ -402,22 +411,34 @@ async function invokeKernel(
       if (!surface.legalOps().includes(rawOp)) return rejectedReceipt(rawOp, 'unsupported')
       const envelope = validKernelEnvelope(args, kernelOps)
       if (!envelope) return rejectedReceipt(rawOp, 'invalid_params')
+      if (batches.acceptsBatch(rawOp) && Object.hasOwn(envelope.modeling, 'targets')) {
+        if (!envelope.sessionId) return rejectedReceipt(rawOp, 'session_required')
+        const session_id = envelope.sessionId
+        return batches.runObjectBatch(rawOp, envelope.modeling, (modeling) => {
+          const single = { op: rawOp, session_id, modeling }
+          return invokeKernel(rawOp, single, exec, kernelOps, selectors, kernel, surface, true)
+        })
+      }
       if (isCreationOp(rawOp) && envelope.sessionId === null) {
         return rejectedReceipt(rawOp, 'session_required')
       }
       let context: OperatorContext | null
       try {
-        context = await kernel.context({
-          op: rawOp,
-          sessionId: envelope.sessionId,
-          exec,
-          modeling: envelope.modeling,
-        })
+        context = await kernel.context({ ...envelope, exec })
       } catch {
         return rejectedReceipt(rawOp, 'caller_identity_required')
       }
       if (!context) return rejectedReceipt(rawOp, 'caller_identity_required')
-      return kernel.invoke(rawOp, envelope.modeling, context)
+      const result = await withGraphRequest(rawOp, envelope.modeling, envelope.sessionId, (input) =>
+        kernel.invoke(rawOp, input, context),
+      )
+      if (!batchItem || rawOp !== 'modeling_mesh_repair' || result.ok) return result
+      return recoverBatchRepair(result, envelope.modeling.target, context, (target) => {
+        const op = 'modeling_observe'
+        const modeling = { targets: [target], view: 'base' }
+        const read = { op, modeling, session_id: envelope.sessionId }
+        return invokeKernel(op, read, exec, kernelOps, selectors, kernel, surface)
+      })
     },
   )
 }
@@ -452,6 +473,7 @@ function buildBinding(
   }
   if (kernel && surface) {
     binding.kernel = {
+      ...(surface.objectBatch ? { objectBatch: surface.objectBatch } : {}),
       legalOps: () => surface.legalOps(),
       parameters: (hostOpsArg: readonly string[] = hostOps) =>
         buildKernelModelingOpParameters(hostOpsArg, surface),

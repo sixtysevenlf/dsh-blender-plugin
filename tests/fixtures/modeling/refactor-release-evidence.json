@@ -5,10 +5,39 @@
   "state": "incomplete",
   "formal_evidence": false,
   "ready_for_release": false,
-  "tested_source": "aead25c6c4f541e1ccf2e19a0c02b28735e431f0",
-  "package_commit": "aead25c6c4f541e1ccf2e19a0c02b28735e431f0",
-  "package_sha256": "74aa2c3ffdb3ef0ec7a328825f2a0abb338b8101ca81b0fe765d25403fa8a934",
+  "recommended_default_switched": false,
+  "review_base": "43c12e1fb3a2232bf6c7af5f6d2b7a261c23cf11",
+  "progress": {
+    "total": 96,
+    "complete": 83,
+    "remaining": 13,
+    "prior_complete": 73,
+    "newly_checked": [
+      "3.11",
+      "3.14",
+      "5.10",
+      "6.4",
+      "6.7",
+      "6.8",
+      "7.5",
+      "8.8",
+      "8.9",
+      "9.9"
+    ]
+  },
+  "tested_source": "e8d0d69afdb6a3fc193edb5c875f6616082261ab",
+  "tested_tree": "7af69a0d2838ea371116ecafd40c7f36c13c0cd4",
+  "package_commit": "e8d0d69afdb6a3fc193edb5c875f6616082261ab",
+  "package_sha256": "1fd67495b636b27f7b119ff414f4e373aec649f222aa6d01f5ba9f71cac97ba7",
+  "package_integrity": "sha512-jj/bQe8bQxPAftQVvPjL0OgIH7M74e8RjhJKh/S8weEbZTe3c7alU2XGicRJudn/VEpCfXn1tWMFoyYEP5sYnw==",
+  "package_files": 1982,
+  "package_bytes": 4888417,
   "bridge_sha256": "6f928874c24e18ba487b524edfa2cd6b29a63b2811f50d124363d49cd9a7009f",
+  "bridge": {
+    "version": "2.2.0",
+    "protocol": 13,
+    "entries": 96
+  },
   "host_profiles": {
     "web": {
       "host": "0.4.0-alpha.2",
@@ -17,24 +46,14 @@
       "ui_verified": false,
       "preset": true,
       "entry_sha256": "f84c568714a2bce3f11c386a308f7714e9fa467a13c3a4d8e3d4bd2072b21180",
-      "native_reads": [
-        "references/foundation/projection-and-scale.md",
-        "references/methods/modeling-task-hygiene.md",
-        "references/recipes/procedural-gn-iteration.md"
-      ],
-      "native_task_ops": [
-        "modeling_task_create",
-        "modeling_task_assign",
-        "modeling_task_progress",
-        "modeling_task_complete",
-        "modeling_task_read",
-        "modeling_task_complete",
-        "modeling_task_read"
-      ],
-      "observed_rejections": [
-        "scope_forbidden",
-        "modeling_evidence_missing"
-      ],
+      "native_reads": {
+        "references/foundation/projection-and-scale.md": "e002ba483db1a8ee9af58f657c478332c283c806a38bffe5c8ecea8a7d849506",
+        "references/methods/modeling-task-hygiene.md": "8cece35b1170671a516520d4a8d11414e8a3842dcaaee16316f81d60c66375a7",
+        "references/recipes/procedural-gn-iteration.md": "0f7231c80116cb9719731227399b0218d5fe2c48be84f485d057944043c49c34",
+        "references/rules/budget-calibration.md": "1bdb5197d68880ae1f2b3ae4a78381bc578879b42c8acde1938d93e62fc66177",
+        "references/methods/live-dependencies-and-recovery.md": "c576bc98b5c63a0c0021189d62f519a847fd44cd6a4a1cc533af16bda4a9323e"
+      },
+      "native_task_ledger": true,
       "compatibility": {
         "profile": true,
         "disabled": true,
@@ -42,28 +61,220 @@
         "zeroActions": true
       },
       "receipt_sha256": {
-        "trial": "ebb6baf08824eb13b818329bcad614bb38718cf1788560580051053ce6b7cc36",
-        "default": "3a9cb3373980eaea57ce40654fb1efce200afae229fbd84e311459350dc7636d"
+        "trial": "75a2b65b000eee883cdd68a801fe14fc2afe24b7d66abec7f3b304094f32b3e6",
+        "default": "890f1fc74f128490f9f1936b1ddfd9e85c8b5bfa9da7ec85840816cdc7a37343"
       },
       "controlled_sdk": {
         "distinct_from_host": true,
-        "reopen_actions": 34,
-        "sqlite_events": 13,
-        "projection_states": [
-          "done",
-          "stale_done",
-          "stale_done",
-          "done",
-          "stale_done",
-          "stale_done"
+        "guide_actions": 36,
+        "blender_calls": 35,
+        "legacy": 0,
+        "gn_receipts_sha256": "d277e61d32fd1234157b303000ee4fd7837f5918cad5fcd92f8bf4926584db17"
+      },
+      "official_programs": {
+        "workflow": {
+          "business_finished": true,
+          "outer_passed": false,
+          "guard_clean": false,
+          "guard_denials": [
+            "keyring"
+          ],
+          "source_sha256": {
+            "measure.json": "8f3a1d2038772ed6fac3bd6b1cbf91a95566efdcb75642eb6e9e3bf02bbf96f4",
+            "summary.json": "415dae20266a50fe4468345f46ef1a565fa294c2300262d610751db3b7bbb139"
+          },
+          "program_sha256": "c6305705515fa9ca94ddface53100b4eb08189f3613c2b468ca46f40667a49ab",
+          "desktop_stop": null
+        },
+        "views": {
+          "business_finished": true,
+          "outer_passed": false,
+          "guard_clean": false,
+          "guard_denials": [
+            "keyring"
+          ],
+          "source_sha256": {
+            "measure.json": "cc571725a7916540cb99d32c9fedee3992573e6488707f2afaa501f3fc46d10e",
+            "summary.json": "2c01b6f1d96fd47753a094b328a36ae5dce7718d0020e165f396378c63d3adde"
+          },
+          "program_sha256": "c6305705515fa9ca94ddface53100b4eb08189f3613c2b468ca46f40667a49ab",
+          "desktop_stop": null
+        },
+        "risk": {
+          "business_finished": true,
+          "outer_passed": false,
+          "guard_clean": false,
+          "guard_denials": [
+            "keyring"
+          ],
+          "source_sha256": {
+            "measure.json": "899d990b583657d70a0467ed813001a69297dfec262e8cd25ebb6a604a528701",
+            "summary.json": "f278f8b8df4fdd76a3c6098138b68ccefbbce4ecb8f2b6eac087c598029ef042"
+          },
+          "program_sha256": "c6305705515fa9ca94ddface53100b4eb08189f3613c2b468ca46f40667a49ab",
+          "desktop_stop": null
+        }
+      },
+      "workspace_permission": "workspace-write",
+      "single_program_calls": 65,
+      "gn_actions": 51,
+      "gn_sample_vertices": [
+        12,
+        20,
+        20,
+        12,
+        12,
+        24,
+        12,
+        8,
+        24,
+        12,
+        12,
+        24,
+        8,
+        0,
+        0
+      ],
+      "gn_old_control_denials": 4,
+      "gn_edits": [
+        "MULTIPLY",
+        "DISCONNECTED",
+        "REMOVED"
+      ],
+      "mixed_faces": [
+        6,
+        54
+      ],
+      "verdict": "degraded",
+      "delivery": "blocked",
+      "projection": [
+        {
+          "stage": "completed",
+          "seq": 6,
+          "parent": "done",
+          "child": "done"
+        },
+        {
+          "stage": "stale",
+          "seq": 6,
+          "parent": "stale_done",
+          "child": "stale_done"
+        },
+        {
+          "stage": "resubmitted",
+          "seq": 9,
+          "parent": "stale_done",
+          "child": "stale_done"
+        },
+        {
+          "stage": "recompleted",
+          "seq": 11,
+          "parent": "done",
+          "child": "done"
+        },
+        {
+          "stage": "unavailable",
+          "seq": 11,
+          "parent": "stale_done",
+          "child": "stale_done"
+        }
+      ],
+      "history": {
+        "continuous": true,
+        "events": 12,
+        "refusalsStable": true,
+        "readOnly": "registered-HTTP-route/official-browserPeer",
+        "unsavedMissing": true
+      },
+      "capture": {
+        "requests": 7,
+        "png": 6,
+        "labels": [
+          "unmanaged",
+          "mixed",
+          "viewport",
+          "custom",
+          "duplicate",
+          "force",
+          "camera"
         ],
-        "gn_actions": 36,
-        "guide_actions": 25,
-        "guide_quality": "degraded",
-        "guide_delivery": "blocked",
-        "gn_receipts_sha256": "811356790b3f319f0c0af2b7077e31ebbf6297ec405f5d53450b65ed7cbd765c",
-        "sqlite_history_sha256": "0638ecd36cb95b35e646db4307a95918ca5af88ffd1c78f9095e54eb17d22fd9"
-      }
+        "state_preserved": true
+      },
+      "decision": {
+        "status": "unavailable",
+        "highRiskExemption": "blocked",
+        "accepted": false,
+        "verdict": "fail",
+        "delivery": "blocked",
+        "noGrantInReceipt": true
+      },
+      "compact": {
+        "trigger": "commands.execute(/compact)",
+        "restarted": true,
+        "sameHistory": true,
+        "ledgerEvents": 9,
+        "openChildren": 1,
+        "resourceStaleVerified": true,
+        "summaryBlocked": 1,
+        "adapterDispatches": 0,
+        "officialSummary": false,
+        "acceptance312": false
+      },
+      "visible_ledger_panel": {
+        "result": "pass",
+        "attempt": "mq02r",
+        "host": "0.4.0-alpha.2",
+        "plugin": "3.1.0-alpha.3",
+        "permission": "read-only",
+        "effort": "max",
+        "model": "qoder/dfmodel",
+        "provider": "magpie",
+        "ledger_basename_digest": "6709ca0a3dbf433faf2fe5506b79bbafd6460924cb8730c746909a6b2fb4944e",
+        "visible_log_sha256": "1fd1021834112d3ba7ee51f5d9f658498f507086a950d06c2ddc8199bbac565a",
+        "host_result_sha256": "0f116dd5325776a5fefcce4cf5b1ded8801b54e31574259cf1745fbc590c563e",
+        "observed_controls": 0,
+        "observation_method": "visible DOM",
+        "prior_incomplete": {
+          "run": "mq02",
+          "reason": "connection refused after ready, empty exit receipt; cause unknown",
+          "stage": "ready",
+          "modelSteps": 0,
+          "sourceSha256": "621cdea8bc58322e3adf200c1eb8dea767a15e7a9fe52f236e6b22c3455a9c7c",
+          "afterRestart": "original tree rendered, historical chat reported an out-of-turn dispatch event",
+          "earlierRunUsedForSuccess": false
+        },
+        "steps": [
+          {
+            "stage": "ready",
+            "last_success": "最后成功：15:47:49",
+            "display": "进度：01 车壳子任务已建立",
+            "ledger": "01 车壳子任务已建立",
+            "calls": 11
+          },
+          {
+            "stage": "advanced",
+            "last_success": "最后成功：15:48:13",
+            "display": "进度：02 正在核对车壳轮廓",
+            "ledger": "02 正在核对车壳轮廓",
+            "calls": 14
+          },
+          {
+            "stage": "paused",
+            "last_success": "最后成功：15:48:13",
+            "display": "进度：02 正在核对车壳轮廓",
+            "ledger": "03 断开期间新增轮廓复核项",
+            "calls": 17
+          },
+          {
+            "stage": "recovered",
+            "last_success": "最后成功：15:48:59",
+            "display": "进度：03 断开期间新增轮廓复核项",
+            "ledger": "03 断开期间新增轮廓复核项",
+            "calls": 19
+          }
+        ]
+      },
+      "ui_verification_scope": "ui_verified refers to the original background host only; visible_ledger_panel is a separate 3.11 run"
     },
     "desktop": {
       "host": "0.4.0-alpha.2",
@@ -72,24 +283,14 @@
       "ui_verified": false,
       "preset": true,
       "entry_sha256": "f84c568714a2bce3f11c386a308f7714e9fa467a13c3a4d8e3d4bd2072b21180",
-      "native_reads": [
-        "references/foundation/projection-and-scale.md",
-        "references/methods/modeling-task-hygiene.md",
-        "references/recipes/procedural-gn-iteration.md"
-      ],
-      "native_task_ops": [
-        "modeling_task_create",
-        "modeling_task_assign",
-        "modeling_task_progress",
-        "modeling_task_complete",
-        "modeling_task_read",
-        "modeling_task_complete",
-        "modeling_task_read"
-      ],
-      "observed_rejections": [
-        "scope_forbidden",
-        "modeling_evidence_missing"
-      ],
+      "native_reads": {
+        "references/foundation/projection-and-scale.md": "e002ba483db1a8ee9af58f657c478332c283c806a38bffe5c8ecea8a7d849506",
+        "references/methods/modeling-task-hygiene.md": "8cece35b1170671a516520d4a8d11414e8a3842dcaaee16316f81d60c66375a7",
+        "references/recipes/procedural-gn-iteration.md": "0f7231c80116cb9719731227399b0218d5fe2c48be84f485d057944043c49c34",
+        "references/rules/budget-calibration.md": "1bdb5197d68880ae1f2b3ae4a78381bc578879b42c8acde1938d93e62fc66177",
+        "references/methods/live-dependencies-and-recovery.md": "c576bc98b5c63a0c0021189d62f519a847fd44cd6a4a1cc533af16bda4a9323e"
+      },
+      "native_task_ledger": true,
       "compatibility": {
         "profile": true,
         "disabled": true,
@@ -97,33 +298,242 @@
         "zeroActions": true
       },
       "receipt_sha256": {
-        "trial": "e6ffa03c3d76325cd40e6ce58694a6cc7840f418a314b5b8adbc7d6cc53eba15",
-        "default": "4ad96a995eec0a9422ee86880171176048ab22cfa0652e86bcb24fa83dc6ef22"
+        "trial": "e2da498c704886cbfff868a4621fb4317194d11371d67dd0c0abbabcb2a5b172",
+        "default": "cae14761059109a7e0393fb72920f98379188273231f105846cac0f901bd7ea1"
       },
       "controlled_sdk": {
         "distinct_from_host": true,
-        "reopen_actions": 34,
-        "sqlite_events": 13,
-        "projection_states": [
-          "done",
-          "stale_done",
-          "stale_done",
-          "done",
-          "stale_done",
-          "stale_done"
+        "guide_actions": 36,
+        "blender_calls": 35,
+        "legacy": 0,
+        "gn_receipts_sha256": "7b9adef55cd5ad63581c8cdc8552b4c5359b528be54577b55a003d25deb04cb6"
+      },
+      "official_programs": {
+        "workflow": {
+          "business_finished": true,
+          "outer_passed": false,
+          "guard_clean": false,
+          "guard_denials": [
+            "nonlocal-fetch",
+            "keyring"
+          ],
+          "source_sha256": {
+            "measure.json": "28e6e83ca3f14b8bafcf3bdea82557d556f4e85cc1f67eca3cd18aee162d1453",
+            "summary.json": "b70411b719967ab8109064d846807948c506b61fd0b3d21316f7edcf55d49a74",
+            "desktop.json": "325809cb7648be672209239b88012a28c0a0eaddbe3fc1983d8c7c890e91d47c"
+          },
+          "program_sha256": "c6305705515fa9ca94ddface53100b4eb08189f3613c2b468ca46f40667a49ab",
+          "desktop_stop": {
+            "ready": true,
+            "stopped": false,
+            "visibleWindow": false,
+            "stage": "done",
+            "stopReason": "unclean-stop"
+          }
+        },
+        "views": {
+          "business_finished": true,
+          "outer_passed": false,
+          "guard_clean": false,
+          "guard_denials": [
+            "nonlocal-fetch",
+            "keyring"
+          ],
+          "source_sha256": {
+            "measure.json": "7d6928f10d0cf154be19b26d4db5083fdaaf9a0fe06f1a3a31933026d772d7a1",
+            "summary.json": "e93bf0ed43d3a19c85045e04a96979ad8b99e420afc9def7db4788badf2ed223"
+          },
+          "program_sha256": "c6305705515fa9ca94ddface53100b4eb08189f3613c2b468ca46f40667a49ab",
+          "desktop_stop": {
+            "ready": true,
+            "stopped": true,
+            "visibleWindow": false,
+            "stage": "done"
+          }
+        },
+        "risk": {
+          "business_finished": true,
+          "outer_passed": false,
+          "guard_clean": false,
+          "guard_denials": [
+            "nonlocal-fetch",
+            "keyring"
+          ],
+          "source_sha256": {
+            "measure.json": "3a5d1d870e0f4c97478f207e8332172a59d7e401e374bbd172f73a30053b8f6f",
+            "summary.json": "94dfff8210f730612a489f30e29a1589f0a325de26c0933834cc49727d94b823"
+          },
+          "program_sha256": "c6305705515fa9ca94ddface53100b4eb08189f3613c2b468ca46f40667a49ab",
+          "desktop_stop": {
+            "ready": true,
+            "stopped": true,
+            "visibleWindow": false,
+            "stage": "done"
+          }
+        }
+      },
+      "workspace_permission": "workspace-write",
+      "single_program_calls": 65,
+      "gn_actions": 51,
+      "gn_sample_vertices": [
+        12,
+        20,
+        20,
+        12,
+        12,
+        24,
+        12,
+        8,
+        24,
+        12,
+        12,
+        24,
+        8,
+        0,
+        0
+      ],
+      "gn_old_control_denials": 4,
+      "gn_edits": [
+        "MULTIPLY",
+        "DISCONNECTED",
+        "REMOVED"
+      ],
+      "mixed_faces": [
+        6,
+        54
+      ],
+      "verdict": "degraded",
+      "delivery": "blocked",
+      "projection": [
+        {
+          "stage": "completed",
+          "seq": 6,
+          "parent": "done",
+          "child": "done"
+        },
+        {
+          "stage": "stale",
+          "seq": 6,
+          "parent": "stale_done",
+          "child": "stale_done"
+        },
+        {
+          "stage": "resubmitted",
+          "seq": 9,
+          "parent": "stale_done",
+          "child": "stale_done"
+        },
+        {
+          "stage": "recompleted",
+          "seq": 11,
+          "parent": "done",
+          "child": "done"
+        },
+        {
+          "stage": "unavailable",
+          "seq": 11,
+          "parent": "stale_done",
+          "child": "stale_done"
+        }
+      ],
+      "history": {
+        "continuous": true,
+        "events": 12,
+        "refusalsStable": true,
+        "readOnly": "registered-HTTP-route/official-browserPeer",
+        "unsavedMissing": true
+      },
+      "capture": {
+        "requests": 7,
+        "png": 6,
+        "labels": [
+          "unmanaged",
+          "mixed",
+          "viewport",
+          "custom",
+          "duplicate",
+          "force",
+          "camera"
         ],
-        "gn_actions": 36,
-        "guide_actions": 25,
-        "guide_quality": "degraded",
-        "guide_delivery": "blocked",
-        "gn_receipts_sha256": "b96ec3a84bad665a6e26d240552365a644f979cedc8b9499d9ebe0d5bf1ca8fd",
-        "sqlite_history_sha256": "8cdccb467829bbcefe162a70abf3ff0c8a3883d9f38b75bbe80f7d10839d520c"
-      }
+        "state_preserved": true
+      },
+      "decision": {
+        "status": "unavailable",
+        "highRiskExemption": "blocked",
+        "accepted": false,
+        "verdict": "fail",
+        "delivery": "blocked",
+        "noGrantInReceipt": true
+      },
+      "compact": {
+        "trigger": "commands.execute(/compact)",
+        "restarted": true,
+        "sameHistory": true,
+        "ledgerEvents": 9,
+        "openChildren": 1,
+        "resourceStaleVerified": true,
+        "summaryBlocked": 1,
+        "adapterDispatches": 0,
+        "officialSummary": false,
+        "acceptance312": false
+      },
+      "visible_ledger_panel": {
+        "result": "pass",
+        "attempt": "mq02",
+        "host": "0.4.0-alpha.2",
+        "plugin": "3.1.0-alpha.3",
+        "permission": "read-only",
+        "effort": "max",
+        "model": "qoder/dfmodel",
+        "provider": "magpie",
+        "ledger_basename_digest": "22749f889ae526eab9b914087c6b28c2f217cd0bd119721469200751c5f6c144",
+        "visible_log_sha256": "eed0a77b0a22ea1483f659c8a2f4a2c894a774b6a0ec9581ce40fe59eb9acdc4",
+        "host_result_sha256": "ad6af79d3b95a6b46c67e31123b61a4d8d1a68f8b50b2d1998f5cd5989282ee2",
+        "observed_controls": 0,
+        "observation_method": "Windows UI Automation",
+        "prior_incomplete": {
+          "run": "mq01",
+          "reason": "panel-required-guard",
+          "phase": "startup",
+          "sourceSha256": "2c60176584f028f96508c9a4fd311de41f2ed7e29fa31822ef883ab860b80a8b"
+        },
+        "steps": [
+          {
+            "stage": "ready",
+            "last_success": "最后成功：15:23:52",
+            "display": "进度：01 车壳子任务已建立",
+            "ledger": "01 车壳子任务已建立",
+            "calls": 11
+          },
+          {
+            "stage": "advanced",
+            "last_success": "最后成功：15:24:08",
+            "display": "进度：02 正在核对车壳轮廓",
+            "ledger": "02 正在核对车壳轮廓",
+            "calls": 14
+          },
+          {
+            "stage": "paused",
+            "last_success": "最后成功：15:24:08",
+            "display": "进度：02 正在核对车壳轮廓",
+            "ledger": "03 断开期间新增轮廓复核项",
+            "calls": 17
+          },
+          {
+            "stage": "recovered",
+            "last_success": "最后成功：15:25:07",
+            "display": "进度：03 断开期间新增轮廓复核项",
+            "ledger": "03 断开期间新增轮廓复核项",
+            "calls": 19
+          }
+        ]
+      },
+      "ui_verification_scope": "ui_verified refers to the original background host only; visible_ledger_panel is a separate 3.11 run"
     }
   },
   "native_blender": {
     "version": "Blender 4.2.23 LTS d0cbe84903e8",
-    "passed": 50,
+    "passed": 54,
     "tests": [
       "boolean_live_dependencies.py",
       "catalog_help_smoke.py",
@@ -166,30 +576,332 @@
       "migrated_geometry.py",
       "modifier_family_live.py",
       "observe_evaluated.py",
+      "recipe_collections.py",
+      "recipe_cut_bindings.py",
       "recipe_entry.py",
+      "recipe_transactions.py",
       "resource_identity.py",
       "retired_names_runtime.py",
       "revision_dependencies.py",
       "scoped_compensation.py",
       "sculpt_adapters.py",
       "shared_write_adversarial.py",
+      "view_evidence.py",
       "visual_review.py",
       "writeplan_intents.py"
-    ]
-  },
-  "knowledge": {
-    "registered": 17,
-    "preview_only": [
-      "budget-calibration",
-      "live-dependencies-and-recovery"
     ],
-    "content_approval_recorded": [],
-    "preview_source": "1ac86d4370859297cd7b4716c98847fee026245d",
-    "in_memory_only": true
+    "log_sha256": {
+      "boolean_live_dependencies.py": "7ad35c671ea40f9a10c8bc50a7de7e5f594f4975f82ce61ddfa52f446d22777b",
+      "catalog_help_smoke.py": "26dee0ce6b3fff4742e586636af5b99f88fe67b1ac9c6638a69b7e63b4ec7926",
+      "coordination_serialized.py": "af9d9df89b93133c3be03409e605dfd8e808681aabbb7964a02da5177cda805e",
+      "delivery_consistency.py": "8e1915085da98e96d67aadd1b244cf57a9ca6c00c259ada49e9694e89c471642",
+      "eval_assessment.py": "69fc49273be93f21660ce97f6df93ee7df9fa2ae40ae9888d19563a5623bf2a0",
+      "eval_budget_stack.py": "60599dadebc3b57b3305b24047d3460cff8a1788dc3d45117bea16b3df7848ae",
+      "eval_exception_invalidation.py": "7b892e09781aa52d3b9da169281760fda9b9da78b9465727fc9120b58d22bc35",
+      "eval_ledger_flow.py": "b08ea404e79faaff419b513cf1c8aa7d4639e5bf619d734d6f839d4f0613a6e6",
+      "eval_shading_signals.py": "12449c277fec83d3ec07b1b3e66a8d3cc88791f5f6a320c2ec0d1110132bcad3",
+      "eval_topology_advanced.py": "10d54e9bd0c4520747d96d184f5f2f1c8d2f9849fc4f405035630791a277c734",
+      "eval_topology_core.py": "b83b7664350955bd27a63f982358dd5cf4c586d8c24cd5b3420274fbf96e652b",
+      "evaluation_action.py": "f7f4ceaacc0d2c9f074e45fc69258766dcce36c149723ae53aa08ac02ccec254",
+      "external_py_fence.py": "77648cf4c6164b1b484504e527620246b309f73c7376f17bbd8aaf122366858d",
+      "failure_taint.py": "6b57e7093a626b2f4ebaf538e406e8796c0a219e38271992fe83d57e2f32d7b5",
+      "first_party_recipes.py": "60d0d6c9ca9f203352012ea5c49df2ba1bb680c8697b59213bdfdf65edc18a6f",
+      "gate_scope.py": "cccac1ee7004ddb28377746650b2948ac03279791b8494f8759606c890b6dc35",
+      "gn_actions.py": "1510497f880d43be103809f841def13a5d3e5d382ce8eeae93fed232f40d027a",
+      "gn_catalog.py": "e5ac4a851163dbf20dc41affc102e79fa23501286e412816fe694f02bd104c64",
+      "gn_controls.py": "39c80b6c0d08026fb42d58f550cdade048df4e1ab6579a31c28d4e64c73ac896",
+      "gn_eval_coverage.py": "9c59ca72c89b92ee85fda41ab73decdb10956d0a2155e8ca2befab97b962c4fe",
+      "gn_golden_tasks.py": "602b1cc65993ed1e368abd519a585c03cbc0ca43adc0302422808216aa6b5688",
+      "gn_graph_ownership.py": "2359859e747dc60790e3a826f10e1cce2016bf892fbad29c2883edac24960b0f",
+      "gn_guard.py": "47380a466f235d1ce295cbb65f0859f2161c06ef7d0b72059e6090f2db4dd708",
+      "gn_invalid_inputs.py": "0b978fdf5646deebce755fb31ad934764317186ef1096892418c336ae0c252c2",
+      "gn_invalidation_math.py": "9e814181b2b6ebdc8060acf547abdc4565b611d40a8d60900afe6f5505381593",
+      "gn_links.py": "42f010580d784487d4a5630d40bbce794050414414e3d4dadb3a0cd6b74a3dcf",
+      "gn_node_edit.py": "d176d9d5d00728c164f6bfb22d5d18e96eb43f41638b71405d47726d106e17aa",
+      "guarded_dispatch.py": "d37a46d7cab7c350b1e5a6f271adec1b7613d5c13b921daa60e7c13888031e39",
+      "headless_batch.py": "4cce9077a1a77a4f0d178bcfe1eb64c7e61f8deb57af4c9ef9559bb06dd2b026",
+      "immediate_geometry_family.py": "8adfd0ae7be6fa0e6be9e00ab31391f35197c2260b99d8c541fd28fbbd6e88b4",
+      "join_world_space.py": "d04dc7417209bdf5715f08502b287134d144fde68519db7b7fe5cfd4a16aca42",
+      "kernel_dispatch.py": "f972342827b180548467e247c4708f14e71e8a9184a04579d8cf894e70b565c3",
+      "legacy_geometry_semantics.py": "d3da646dfedbf45b2ec1a50246d629d7e5556866309343721985482dd0b3a63b",
+      "live_bevel_stack.py": "279dd7315c448414133a65c8a2bd474c2ec8d4181f760c99a9aadcf47a4c03a3",
+      "mesh_fix_adapters.py": "6a304863ac4f719058b7420508577528eb390c275db842e8c6279d9a607a176d",
+      "migrated_adapters.py": "d8d040e6fceb0658436bc38136a4e7bf93b041a48fdf2d95617860873d257ccb",
+      "migrated_dispatch.py": "b50fbc7cd07a2a57572b51b104bb1c68fa64533191316b2c9c54e42d6bcd0942",
+      "migrated_effects.py": "b107698226843d564d3b07252fa223f19d2169885e9803979e9413c1f38f1e4e",
+      "migrated_geometry.py": "126b9ddc91495d8240a93a32c6535bcc239645a7be4b790c9155a4aa52ed23a9",
+      "modifier_family_live.py": "00c987b0e93bcad00e345d180e817f4dc7e4c11f1fd88f365878a9e11007f40d",
+      "observe_evaluated.py": "b4a8344ebe712936ea84990d46feef8d2734edf1b0da1971bc4cd13794b13ed6",
+      "recipe_collections.py": "edb8861ccf0903b9c066ec8517744a6f7c217e13200df5bd789628d8244086e7",
+      "recipe_cut_bindings.py": "1f306d593c215042af29c353e597fdc8a5955b7e5d498457ee49c24412d7e5c7",
+      "recipe_entry.py": "bbcba855cca22f391d3a0238958a9d768f6a8b476e1b0274c8d596603724fefc",
+      "recipe_transactions.py": "447b6e8ec60f67dda1ad9f4ac8607b9c324d7651ce58cb2de23a34ea2d5c84fc",
+      "resource_identity.py": "25740a330e1c164c69d6d32ddeda0e677d65ad96e4b354c1ab183b119230f317",
+      "retired_names_runtime.py": "e81f1c26f9e67ba98437733ee427286f3741fac8c0a372d0fb2214161b5d6b10",
+      "revision_dependencies.py": "dd3ea79b79f73cf0fbe4ba1abd68f115f044848df88d3c85cb1648a7af81cfc8",
+      "scoped_compensation.py": "542062dac79ddadceb886c9135e4d82249042cca2311c95af67ff9ba8798e073",
+      "sculpt_adapters.py": "0b3bdb2c51a5caf258d32d3a301defaabc43173939f71379e746c2918e566895",
+      "shared_write_adversarial.py": "d31cf5fbd1a40eeeb7bddb726b3d45a2dec6f15db187fc2720b7dac725bc34b8",
+      "view_evidence.py": "071f08ae136253411c78998640ba68e3da0a29f6baf2cc3efd75a7b250642f1e",
+      "visual_review.py": "529e66116b393a318ab591a66ca86745639c1737051139960d97b457d5b5b380",
+      "writeplan_intents.py": "7a56d0f424c0c255ab80fa2f637d131a3de351517cf7057cd5e51527bff5aa54"
+    }
+  },
+  "isolated_decision_control": {
+    "official_host": false,
+    "reads": 7,
+    "references": 1,
+    "receipt_sha256": "59d1460d037d300e2ce8107c1e9dc0ac7c17ef4d7e3f540061a325dfe0339c74"
+  },
+  "windows": {
+    "gate_passed": 28,
+    "gate_failed": 0,
+    "gate_blocked": 0,
+    "gate_steps": [
+      "typecheck",
+      "typecheck-scripts",
+      "lint",
+      "python-imports",
+      "format",
+      "build",
+      "structure",
+      "old-paths",
+      "no-transitional-job",
+      "process-boundary",
+      "build-check",
+      "git-hygiene",
+      "finalization",
+      "unit",
+      "integration",
+      "contract",
+      "python",
+      "matrix",
+      "extension-unit",
+      "extension-typecheck",
+      "python-static",
+      "extension-check",
+      "extension-build",
+      "package",
+      "win-helper-build",
+      "win-helper-e2e",
+      "win-helper-check",
+      "smoke-install"
+    ],
+    "gate_log_sha256": "2f850f94271625282132ff393bd99ee0224fa059013c352b9f401b885dcf8f92",
+    "gate_seconds": 477.99,
+    "independent_commands": [
+      {
+        "name": "typecheck",
+        "exit": 0,
+        "log_sha256": "2a0ae0dc5a83860b95a0b743dded795bdaf3274352c9af82fd2470d3cb1b82dc"
+      },
+      {
+        "name": "build",
+        "exit": 0,
+        "log_sha256": "ec72da7f9d1d962c18172f65f4f30286f7a88840505b799ab5e2584566789306"
+      },
+      {
+        "name": "build-extension",
+        "exit": 0,
+        "log_sha256": "8b4a207e92de00a750efbc963a929acbae64ca43c6566759896258028b0e91dd"
+      },
+      {
+        "name": "check-extension",
+        "exit": 0,
+        "log_sha256": "95498321968d2edef65d4347359a00df4e2f67c4920752dbc557fadbef928f5c"
+      },
+      {
+        "name": "format-check",
+        "exit": 0,
+        "log_sha256": "a0d088ea1bb0697fbf65e41e34b52ffc18d52ac5a2e315b7ba44adee0e681521"
+      },
+      {
+        "name": "check-python-imports",
+        "exit": 0,
+        "log_sha256": "920334ec49c6c6db7fa290a040e8bbd3757710330ef2e03e5a7479ee37797c07"
+      },
+      {
+        "name": "check-python-static",
+        "exit": 0,
+        "log_sha256": "174142baf76cbe78871647e8d9dc16a791990a0f744088d8aca7cb23edd3720b"
+      },
+      {
+        "name": "test-unit",
+        "exit": 0,
+        "log_sha256": "7ec329deabe4e5cf75d660f013daaf20ebda0e76624fd2cfdd33cb8f99afca69"
+      },
+      {
+        "name": "test-integration",
+        "exit": 0,
+        "log_sha256": "5a2254169faadfe557dc28d1c64bba9e5a740a815e367a68fff8c1f08bd9e43a"
+      },
+      {
+        "name": "test-contract",
+        "exit": 0,
+        "log_sha256": "2513dd80e84f3218ef17c87e448fdccdef86d8b84fc50cdb35b9f0cf186e3728"
+      },
+      {
+        "name": "test-python",
+        "exit": 0,
+        "log_sha256": "83c8f50d927c48f59f71c24b4a2e2d3699a31596d4ea1d55f513f25c044e111e"
+      },
+      {
+        "name": "pack-dry",
+        "exit": 0,
+        "log_sha256": "10bc5845ac7e2afeea23e06ceb1b211a817ad469d091fd02decf69b001defd2e"
+      }
+    ],
+    "tests": {
+      "unit": 2822,
+      "integration": 908,
+      "contract": 660,
+      "python": 1905,
+      "python_contract": 5,
+      "extension": 312
+    },
+    "existing_skips": {
+      "macos_only": 2,
+      "onnxruntime": 2
+    },
+    "targeted_checks": 20,
+    "workflow_files": 21,
+    "workflow_tests": 500
+  },
+  "previous_failures": [
+    {
+      "batch": "windows-interim1",
+      "name": "gate",
+      "source": "75e30c0e5ed07035a9bd6cc3d69df5e94912131e",
+      "exit": 1,
+      "log_sha256": "9f5bc6e0c8cc995183b18f2b4e136a4a0fb912fe611480896cf91aa7450c21b2"
+    },
+    {
+      "batch": "candidate-ecd3",
+      "name": "test-contract",
+      "source": "ecd3d7bf93bc90921079846eda5b2a0e54bf54b2",
+      "exit": 1,
+      "log_sha256": "0be7971ad26f6296206b469733bb891c98155ebd01ba7f2e9459b216e23bb13d"
+    },
+    {
+      "batch": "candidate-ecd3",
+      "name": "test-python",
+      "source": "ecd3d7bf93bc90921079846eda5b2a0e54bf54b2",
+      "exit": 1,
+      "log_sha256": "009dd49e3646452f5d01d4345828d3fcdc9d228e514cd65ae704055db2b8d34b"
+    },
+    {
+      "batch": "native-first54",
+      "name": "retired_names_runtime.py",
+      "source": "f3f063ae9ee32b5b27a18461ce391a2d3c8db8f3",
+      "exit": 1,
+      "log_sha256": "a65695dd0b372cef6bc5ef9ea598bf2e7c4f343bf5716870af9ee148582bc9e1"
+    },
+    {
+      "batch": "native-pass2",
+      "name": "eval_topology_advanced.py",
+      "source": "98b507e2a2113de4f764f463b4f710dcaaa19ef0",
+      "exit": 1,
+      "log_sha256": "cb26d07c9312bab1ddbb5acb1a153119123524c2b7b15297f1f893ee582d197a"
+    },
+    {
+      "batch": "native-pass2",
+      "name": "failure_taint.py",
+      "source": "98b507e2a2113de4f764f463b4f710dcaaa19ef0",
+      "exit": 1,
+      "log_sha256": "5cae0f29f5bd6212817376b7344697df74633e5cb8ec809c4591efff92aa38f4"
+    },
+    {
+      "batch": "commands-pass2",
+      "name": "test-integration",
+      "source": "98b507e2a2113de4f764f463b4f710dcaaa19ef0",
+      "exit": 1,
+      "log_sha256": "3181500dd1cd17b4e95e26bba0f3585d5ad037de6c002a6bd126947f90f200cc"
+    },
+    {
+      "batch": "commands-standalone",
+      "name": "test-unit",
+      "source": "98b507e2a2113de4f764f463b4f710dcaaa19ef0",
+      "exit": 1,
+      "log_sha256": "241b30dad4f7d652de4fd6fb8aeec4f6128bc1b8606ebd5cb3a051d307f29fb2"
+    },
+    {
+      "batch": "windows-batch01",
+      "name": "gate",
+      "source": "2f8be768515d7c8d1a94667494c0fe71c30f093d",
+      "exit": 1,
+      "log_sha256": "4f588dd4b64de94bb6fdd2d6c7196c88a80a2f3863bef0f3d8c55733f5649cec"
+    },
+    {
+      "batch": "windows-merge01",
+      "name": "gate",
+      "source": "60faa74a9de08628569bdd1b62d85fab5a51f57f",
+      "exit": 1,
+      "log_sha256": "8323220721d418a778e683b3982f05e1c2643c5a4f32ffc98c8cf5d5cfec5aa7"
+    },
+    {
+      "batch": "commands-merge01",
+      "name": "test-contract",
+      "source": "60faa74a9de08628569bdd1b62d85fab5a51f57f",
+      "exit": 1,
+      "log_sha256": "b1f62f4f96952598aefa19763b060099b826cb7c4e4eea380694f56e444cd216"
+    }
+  ],
+  "knowledge": {
+    "registered": 19,
+    "checks": {
+      "checkedPaths": 31,
+      "routes": 10,
+      "mapRoutes": 2,
+      "entryBytes": 4291,
+      "counts": {
+        "foundation": 3,
+        "method": 10,
+        "recipe": 6
+      },
+      "links": 86,
+      "cases": 14,
+      "modules": 19,
+      "negative": 34,
+      "contentApproval": "not assessed"
+    },
+    "approval_ref": "ask_9f5cd778a29732797f845f94",
+    "approved_original_text": [
+      "3.13",
+      "5.11",
+      "6.8",
+      "7.8",
+      "8.9"
+    ],
+    "approved_added_chapters": [
+      "6.8",
+      "7.8"
+    ],
+    "pending_changed_guides": [
+      {
+        "task": "3.13",
+        "source": "docs/modeling/tasks-guide.md",
+        "approved_sha256": "a98b856f608860198f5dd58e13a0337b76354e7821f58247cf7ef0723f78c1a4",
+        "current_sha256": "fe18f83b0034b9e1e37b2a47249f0ea8b11f11cb55b4f10e4b1d84829e4e5ad0"
+      },
+      {
+        "task": "5.11",
+        "source": "docs/modeling/gn-guide.md",
+        "approved_sha256": "0aa7594e752d18154537aecb7f80fb504988a1c2875d01cd7be88cf8ee513f16",
+        "current_sha256": "5736b3a80c7c21fe51425a66057ef872894d844c7176a27b82c694969fd2bd12"
+      },
+      {
+        "task": "7.8",
+        "source": "docs/modeling/multiagent-guide.md",
+        "approved_sha256": "3e6a3d07361967ff0fdd8f1b75c1361ca0cd240afed618522a71f07e4a9cada2",
+        "current_sha256": "a7dc6b957b86ada35e3699879d8e4f8f9d32f957dda3be6296cfb4b0ebff89fa"
+      }
+    ],
+    "approval_covers_later_guide_revisions": false
   },
   "migration": {
     "old_entries": 218,
     "measured": 218,
+    "measurement_source": "82c661841efa67c792d890653ed68a475ad9fb60",
     "observations": {
       "success": 204,
       "rejected": 10,
@@ -219,9 +931,59 @@
       "geometry.surface.surface_spec_normalize",
       "geometry.surface.surface_mesh_data"
     ],
+    "audit": {
+      "entries_total": 218,
+      "by_relationship": {
+        "public_replacement_candidate": 29,
+        "kernel_replacement_candidate": 0,
+        "partial_or_composed": 35,
+        "none": 154
+      },
+      "decision_required": 22,
+      "complementary_retained": 10,
+      "retired": 0,
+      "approved": 0,
+      "deferred": 0,
+      "wave1": 0,
+      "missing_evidence_all": true,
+      "legacy_removed": 0
+    },
+    "actions_by_tier": {
+      "host_local": 8,
+      "blender_session": 48,
+      "pure_compute": 6
+    },
+    "two_person_required": true,
     "approved": 0,
-    "retired": 0,
-    "deferred": 0
+    "deferred": 0,
+    "retired": 0
+  },
+  "calibration": {
+    "rulepack": {
+      "pack_id": "evaluation-rules",
+      "version": "v1",
+      "digest": "fac34faadedf923ec3d4cba327cce904ae5ed1cda804cb6ac50a4be22471510a"
+    },
+    "diagnostic_source": "5a36297dbead2e0341ac0fbc9db8dd94840945f9",
+    "batch": "b04",
+    "standalone_diagnostic": {
+      "control": 36,
+      "combination_replications": 18,
+      "rows": 54,
+      "strict_b03_compatible_rows": 51,
+      "shading_observations": 18,
+      "budget_probes": 378,
+      "verdict_counts": {
+        "pass": 108,
+        "degraded": 216,
+        "fail": 54
+      }
+    },
+    "result_sha256": "f05351af9061a5631b058d0d969865a1ceb95e01cfb0837ec98416afff791cc5",
+    "summary_sha256": "63f462d60bbc6eb8b4471b1febfc8d6e82d5c6065cba4e2f2f0cd1dc7456ac20",
+    "uncalibrated_slots": 5,
+    "formal_calibration": false,
+    "new_holdout": false
   },
   "replay": {
     "decision_gate": "modeling-replay-v1",
@@ -229,26 +991,106 @@
     "version": "1.0.0-proposed",
     "approval_ref": "ask_9d5e2e67381583f2ca762dff",
     "gate_content_sha256": "c5afd5e7c5a25a0f5456a1a8141ea80caa48364249a16fe14f61eb454cb5735f",
-    "task_set_version": "1.0.1",
+    "previous_task_set_sha256": "eee1cf7288bac38091f5785c72e0321d484b0b77bb2f211273ae5343934a31e7",
+    "task_set_version": "1.0.2",
+    "task_set_content_sha256": "59d314c907285a30f48401f553237faf944f44304e1176a4e0c00c1f5f17f20e",
+    "summary_script_sha256": "9afc8bc7280f051aa2fce003e9ef1b933a22c8cecd7a0b0c54defa1546601517",
+    "provider_policy": {
+      "routes": [
+        "minimax/DeepSeek-Flash"
+      ],
+      "approval_ref": "ask_89798b9a11c3fdeb8bf47842",
+      "fallback": "none"
+    },
+    "effort": "max",
+    "budget": {
+      "max_model_steps": 60,
+      "max_wall_time_ms": 2700000,
+      "max_full_frame_previews": 8,
+      "max_native_window_previews": 6
+    },
+    "new_charges_authorized": false,
+    "subscription_bound_for_run": false,
+    "baseline_package_sha256": "55b3ac5367724aeb44296a3da32cf2ce5ffe998b16915b54d63e4384d369aec9",
+    "preflight": {
+      "web": {
+        "workspace": {
+          "receipt_sha256": "78bc09aba5a9b33cb3325b992dcfb5dfb08440fd15c127d464372befb3de0809",
+          "permission_mode": "workspace-write",
+          "model_requests": 0,
+          "cleanup": true,
+          "privacy_checked": true,
+          "verified_io": true
+        },
+        "ready": {
+          "receipt_sha256": "0efb9e534a75cbf4b2b5054b8d7a8c08961049a54fa09661ce573f2e97e4bdaf",
+          "permission_mode": "workspace-write",
+          "model_requests": 0,
+          "cleanup": true,
+          "privacy_checked": true,
+          "doctor": "ok"
+        }
+      },
+      "desktop": {
+        "workspace": {
+          "receipt_sha256": "9202dabaa798a71f9fdc9510a7db91e0e6de5df1cdc4ae0e4b9e71f7c00af4fa",
+          "permission_mode": "workspace-write",
+          "model_requests": 0,
+          "cleanup": true,
+          "privacy_checked": true,
+          "verified_io": true
+        },
+        "ready": {
+          "receipt_sha256": "822c3b968683062dbe824364ff0a7eab8d41c54f07adf39252c196f26b5b7c06",
+          "permission_mode": "workspace-write",
+          "model_requests": 0,
+          "cleanup": true,
+          "privacy_checked": true,
+          "doctor": "ok"
+        }
+      }
+    },
+    "runs_required": 24,
+    "runs_started": 0,
+    "formal_model_requests": 0,
     "sealed_baseline": false,
     "sealed_candidate": false,
     "sealed_human_reviews": false,
-    "formal_verdict_available": false
+    "formal_verdict_available": false,
+    "results_by_end": {
+      "web": {
+        "pairs": 0,
+        "human_reviews": 0,
+        "state": "insufficient_evidence",
+        "unrun_tasks": [
+          "replay-hs-01",
+          "replay-hs-02",
+          "replay-sm-01",
+          "replay-sm-02",
+          "replay-pr-01",
+          "replay-pr-02"
+        ]
+      },
+      "desktop": {
+        "pairs": 0,
+        "human_reviews": 0,
+        "state": "insufficient_evidence",
+        "unrun_tasks": [
+          "replay-hs-01",
+          "replay-hs-02",
+          "replay-sm-01",
+          "replay-sm-02",
+          "replay-pr-01",
+          "replay-pr-02"
+        ]
+      }
+    }
   },
   "pending": {
-    "3.11": "在真实 DSH Web 与 DSH Desktop 两端打包安装走通建模会话账本只读视图",
     "3.12": "在 DSH Web 与 DSH Desktop 实测真实会话上下文压缩与进程重启后的账本连续性和恢复",
     "3.13": "完成账本运维、恢复与用户查看说明",
-    "3.14": "接入 DSH Web 与 DSH Desktop 的可信用户决定来源，作为唯一签发方并注入短期 DecisionGrant",
-    "5.10": "实现 GN 模型可见增量动作、接口错误与统一回执，并通过真实 blender_op 调用",
     "5.11": "增加 GN 黄金任务与知识文档验收，确认可编辑而非只跟脚本",
-    "6.4": "实现“已声明、待确认”例外叠加层、指纹失效与高风险门，并仅验证消费可信 DecisionGrant",
-    "6.7": "增强 blender_see 取图回执的证据关联并保留原回传、去重与只读语义",
-    "6.8": "定义版本化规则包、预算校准协议与未知项降级口径",
-    "7.5": "实现可持久恢复状态、失败不发布修订与证据失效联动",
     "7.8": "编写多 Agent 协作、恢复与故障排查指南",
-    "8.8": "清理第一方 recipe／blockout／shapegen 等私有自动 apply 旁路并接入正式动作",
-    "8.9": "按能力整理建模算子发现、命名、帮助与过时攻略，减少重复入口",
     "8.10": "在真实对照与调用者迁移完成后立即退役第一批已替代旧建模名",
     "8.11": "完成剩余能力迁移审计、延期批准记录与用户文档",
     "9.2": "在 DSH Web 与 DSH Desktop 联测内核、评估、账本与只读视图的证据新鲜度和重开恢复",
@@ -256,78 +1098,375 @@
     "9.5": "在相同固定回放集、已批准决策门与条件下独立运行并封存候选新预设／ops",
     "9.6": "汇总基线与候选差异、完成盲化视觉人评并按预注册门公开逐端结论与负面发现",
     "9.7": "以公开指导与真实回放证据校准预算推荐档位及着色阈值为版本化规则包",
-    "9.9": "更新用户操作、恢复与新预设使用文档（中英同步，覆盖双端）",
     "9.11": "让新路径在 DSH Web 与 DSH Desktop 都成为正式推荐入口并清理功能旗标",
     "9.12": "在双端跑完整交付门、打包与扩展检查并完成总验收报告"
   },
-  "package_files": 1946,
-  "package_integrity": "sha512-qyGQCbZ4dw+8Occb520NaaMV9yuiyvmcHVGFxoIJdA9G8I4dcySpqW2dPsuW5Fql7mdfoAMm4YkR7LSjlwiWXw==",
-  "windows": {
-    "gate_passed": 28,
-    "gate_failed": 0,
-    "gate_blocked": 0,
-    "independent_commands": [
+  "official_measurements_sha256": "c986aec8ff323f459bfe0ce1a4204799047717ae62147848822cb0238694fb45",
+  "shape_input_compatibility": {
+    "decision": "ask_25fd8e13c6d47652769411cb",
+    "items": [
+      5,
+      6,
+      7
+    ],
+    "scope": "input_compatibility_only",
+    "legacy_retirement_authorized": false,
+    "sdk_only": true,
+    "receipt_sha256": "4f847fabb1f687d88b16b07da82c912c60aaf7c4bdf683dcfbb71480275412ed",
+    "workers_per_profile": 16,
+    "rejected_per_profile": 52,
+    "blank_draft_errors": 10,
+    "warnings": 1,
+    "matched_package_files": 13,
+    "worker_request_max_bytes": 524288,
+    "plan_numeric_refusal": "invalid_params_before_compute",
+    "worker_input_type_preserved": true,
+    "guidance_help_fields": 6
+  },
+  "earlier_revision": {
+    "tested_source": "98b507e2a2113de4f764f463b4f710dcaaa19ef0",
+    "evidence_sha256": "176a898f553c51a56651922dda0551e30894c32a5c142263ce84c7bc16509978",
+    "same_release": false
+  },
+  "batch_recovery": {
+    "checks": {
+      "matched": 24,
+      "success": 10,
+      "expected_business_failure": 14,
+      "act_requests": 40,
+      "protected_reads": 6,
+      "denied_inputs": 8
+    },
+    "scope": "SDK plus factory Blender, simulated ownership and transport",
+    "data_sha256": "928350abe2df7551009b188c78c519de94b9bc137e744f08eba50ce8f800c377",
+    "actual_model_runs": 0
+  },
+  "compatibility_review": {
+    "answers": 18,
+    "unresolved": [
+      18,
+      20,
+      21,
+      22
+    ],
+    "retirement_approvals": 0,
+    "unsigned_fields": 220,
+    "reference_count": 108,
+    "review_sha256": "04432b2ae10fab2144356d608d2b59e9996d3e34746e7168f1ef21d01fd5ecfa",
+    "static_callers": {
+      "sha256": "51c17cafc328304a7dd53c350d2e8eb26992ff2bcb2472a90210d65bd9ef0d0b",
+      "coverage": {
+        "rows": 22,
+        "candidate_actions": 23,
+        "python_ast": 729,
+        "ts_js_ast": 1139,
+        "typescript_parser": "6.0.3",
+        "docs_text": 71,
+        "skill_text": 35,
+        "resolved_non_test_dependency_rows": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          13,
+          14,
+          16,
+          21,
+          22
+        ],
+        "no_fixed_non_test_inbound_rows": [
+          11,
+          12,
+          15,
+          17,
+          18,
+          19,
+          20
+        ],
+        "counts_by_kind": {
+          "direct": 15,
+          "complementary": 2,
+          "selftest": 21,
+          "tests": 64
+        },
+        "compat_skill_rows": [
+          3,
+          5,
+          6,
+          7
+        ],
+        "current_skill_rows": [],
+        "doc_instruction_rows": [
+          20
+        ]
+      },
+      "complete_migration": false
+    }
+  },
+  "declaration_and_recipe_controls": {
+    "source": "e8d0d69afdb6a3fc193edb5c875f6616082261ab",
+    "prior": "60faa74a9de08628569bdd1b62d85fab5a51f57f",
+    "recipe_transport": {
+      "version": "v24.22.3",
+      "undici": "7.30.2",
+      "cases": {
+        "red-bad": {
+          "exit": 1,
+          "fixtureSha256": "9408f444f06164ddf94693b7824545069b3010b0d7210b40ae9fb7e4d2f50f93",
+          "remainingAmbientOwners": 1,
+          "remainingFixtureHomes": 0,
+          "source_sha256": "92c1fad8708b78ad25d34dfa7e494a773142e7a8b64a281013c8cf6d842b87d0",
+          "observations_sha256": "525aad4474edc91e95b51a6e259d4aaf953829ccc80d8019904ab6af09b82bf2"
+        },
+        "red-control": {
+          "exit": 0,
+          "fixtureSha256": "9408f444f06164ddf94693b7824545069b3010b0d7210b40ae9fb7e4d2f50f93",
+          "remainingAmbientOwners": 1,
+          "remainingFixtureHomes": 0,
+          "source_sha256": "830e92e6f22fefeca801b05f337cbe33be7402e56680c9ac05763605dfb391d7",
+          "observations_sha256": "fcce77a5803f94765d3750e278d8f1a49171b0586352e2955a0a4850af57b79f"
+        },
+        "red-assertions": {
+          "exit": 1,
+          "fixtureSha256": "ec07253a068244780b801533d802b996e76951cf5caf31998f8036c88a407f41",
+          "remainingAmbientOwners": 1,
+          "remainingFixtureHomes": 0,
+          "source_sha256": "e7afbaef3fe59d3d6ccd32f0963cd2086cac6d8f3ceed07979c84f35ca2cc9a8",
+          "observations_sha256": "1118863f58359952aed66919d9cb6a589edb4513f8b91d346af2d4b68e6964b6"
+        },
+        "green-all": {
+          "exit": 0,
+          "fixtureSha256": "1b4c0e9046fe6363e9f22266bb138dbfb8085c6c5fb449153d0b5712aeb1a6d2",
+          "remainingAmbientOwners": 0,
+          "remainingFixtureHomes": 0,
+          "source_sha256": "03dec34c80661e76f833e078828f5171bf47b4d9fda7a8b0ee4b341622aec481",
+          "observations_sha256": "1dee70ede434af9549b708cef4da6b8363360068228dbbc856cc9e9e1426a6ce"
+        },
+        "green-collision": {
+          "exit": 1,
+          "fixtureSha256": "1b4c0e9046fe6363e9f22266bb138dbfb8085c6c5fb449153d0b5712aeb1a6d2",
+          "remainingAmbientOwners": 0,
+          "remainingFixtureHomes": 0,
+          "source_sha256": "24f16d3ca393e89759cf486d960554d0ee81de8d77715bb8b561d2adcd47fa42",
+          "observations_sha256": "5ee228e225a646ce4c4a62b9fb27db74d67311aa3584afbe02909eed4c79cc7a"
+        },
+        "managed-regress": {
+          "exit": 0,
+          "fixtureSha256": "1b4c0e9046fe6363e9f22266bb138dbfb8085c6c5fb449153d0b5712aeb1a6d2",
+          "remainingAmbientOwners": 1,
+          "remainingFixtureHomes": 0,
+          "source_sha256": "0a029b1489de6771995fb7e0172cb810d10ad4c1208445634e1e7015aa8ee907"
+        }
+      },
+      "restricted_ports": [
+        5060,
+        6667
+      ],
+      "no_connection": true,
+      "control_ports": [
+        5059,
+        6670
+      ],
+      "bound_pairs": [
+        4,
+        6
+      ],
+      "fixture_owner_counts": [
+        0,
+        1,
+        0
+      ],
+      "all_cases": 14,
+      "collision_expected_failures": 2,
+      "original_failed_ports_known": false,
+      "port_reservation_guaranteed": false
+    },
+    "declarations": {
+      "original": "0a13ce72842131a525dd46e017a8fd9c702fd4bb316546aa0d843de3095acdca",
+      "current": "5e7cc1a8d54c465e79fb1dbc7609326b2fd529d3ff67c935a760fc7d673bff7b",
+      "only_addition": "types.sculpt_stroke.$fields.direction=point_data",
+      "restored_prior_bytes": true,
+      "red_sha256": "8cd859d647b49a59ac334f46b3ee937048ecf715eaaa84c358894eed7c73fd1a",
+      "green_sha256": "0a02a8043aeac330b9c39a4f91c02ffbfd746e8bace451965a1086651d9a54b4",
+      "generation_tests": 27,
+      "runtime_diff_from_previous": false
+    }
+  },
+  "official_aggregation": {
+    "passed": false,
+    "exit": 1,
+    "reason": "Desktop workflow unclean-stop",
+    "six_outer_failures": true,
+    "panel": {
+      "run": "uig3",
+      "packageSHA256": "1fd67495b636b27f7b119ff414f4e373aec649f222aa6d01f5ba9f71cac97ba7",
+      "clientSHA256": "2c9c3e44ef14374e9678f49b50e6b29571f1a8d7477c1b6cb2e06d70e5ba447e",
+      "prepared_sha256": "82d29b39987803cfc16075f2c1188fec2ec9a525daef22cb656d4c54685fe89d",
+      "offline92_sha256": "ed74f668ac8b1e7f8dc2bcecc63337454b5bf904a1b69be611aaebf2859288b8",
+      "preflightExit": 2,
+      "liveEntry": false,
+      "actualUI": false,
+      "installedRuntimePackages": 21,
+      "anchors": [
+        "completed",
+        "stale",
+        "refused",
+        "resubmitted",
+        "recompleted",
+        "unavailable"
+      ],
+      "blockers": [
+        "clean-owner-sign-in-requires-nonlocal-auth-exchange-guard-denies-network-and-keyring",
+        "read-only-panel-and-workspace-write-factory-require-different-process-permissions",
+        "no-approved-same-live-session-visible-owner-supervisor",
+        "private-interactive-console-and-clean-windows-environment-required",
+        "fresh-private-workspace-and-temp-acl-required-per-target",
+        "personal-loss-confirmation-and-current-factory-identity-required"
+      ]
+    },
+    "independent_teardown": {
+      "result_sha256": "44683404b72af730c3fe4467c6459ecdeefe89519577bc71a85da69991d95d3a",
+      "measurement_sha256": "e7462e7dc6a346cd7d54f66c0ce88df6d5d219ed5bb33833667cb6b256b2d110",
+      "stop": {
+        "ready": true,
+        "stopped": true,
+        "visibleWindow": false,
+        "stage": "done",
+        "stopMilliseconds": 1462
+      },
+      "exit": 1,
+      "outer_passed": false,
+      "historical_failure_replaced": false
+    }
+  },
+  "official_batch_probes": {
+    "sha256": "d574bf1fd114bc7e164679dc30f59e56ffd7344d6438a13c65a2e3b8ce9942b7",
+    "business_complete": 2,
+    "groups": 4,
+    "launches_passed": 0,
+    "failed_launches": 3,
+    "earlier_web": "factory-bridge",
+    "prior_web_cause_known": false
+  },
+  "geometry_sdk": {
+    "sha256": "e3bf6507f409db3994baad16307f88351f9076949cd3a56737b0efe1d99e8904",
+    "historical_source": "60faa74a9de08628569bdd1b62d85fab5a51f57f",
+    "historical_assertion_failures": 8,
+    "current_web": {
+      "stats": {
+        "scenarios": 8,
+        "passed": 8,
+        "planned": 18,
+        "calls": 18,
+        "act": 16,
+        "host_zero_act": 2,
+        "commits": 10,
+        "denials": 8,
+        "sdk_errors": 0,
+        "verified": 18
+      },
+      "denials": {
+        "invalid_params": 2,
+        "scope_forbidden": 4,
+        "unsupported": 1,
+        "modeling_invalid_order": 1
+      }
+    },
+    "current_desktop": {
+      "stats": {
+        "scenarios": 8,
+        "passed": 8,
+        "planned": 18,
+        "calls": 18,
+        "act": 16,
+        "host_zero_act": 2,
+        "commits": 10,
+        "denials": 8,
+        "sdk_errors": 0,
+        "verified": 18
+      },
+      "denials": {
+        "invalid_params": 2,
+        "scope_forbidden": 4,
+        "unsupported": 1,
+        "modeling_invalid_order": 1
+      }
+    },
+    "gateway": false
+  },
+  "local_evidence_index_sha256": "416e6744a271e7a97b864bbf9fae73cee1e14592f55079cf46ff7f3fa0490547",
+  "ledger_panel_acceptance": {
+    "report_sha256": "36df0f579f4808d98b3db782932a2cc918f3b0bacee39bb1a735fc181e330f79",
+    "source": "e8d0d69afdb6a3fc193edb5c875f6616082261ab",
+    "guide_commit": "0cf9299ba689554e66cc1b9f50e7774ebc400270",
+    "checklist_commit": "9d5469d471e078382f17dad32855eb0f5f8398c5",
+    "same_archive": true,
+    "independent_ledgers": true,
+    "test_log_sha256": "f9856d93adb23b437972e9fd96487c412c0df17a64b9b415c3a8cff117248d8d",
+    "test_exit": 0,
+    "visible_steps_per_side": 4,
+    "scope": "3.11",
+    "inference": false,
+    "acceptance_9_2": false,
+    "acceptance_3_12": false
+  },
+  "dedicated_model_selection": {
+    "approval": "ask_3b384802434ba772bcc8bb0a",
+    "provider": "magpie",
+    "model": "qoder/dfmodel",
+    "effort": "max",
+    "formal_replay_changed": false,
+    "interactive_inference_tested": false,
+    "interactive_selection_sha256": "58ca9b92cf72ab224f8ce4f5c90e0788acd3abf2784cfbb4452d10a9fcaca3b0"
+  },
+  "guide_acceptance": {
+    "scope": "9.9",
+    "docs": "b220087d67ed1c5235334186252ab84dd5416a8e",
+    "checklist": "d192a4849e17f4e98cab13a94db26906830159e7",
+    "attempts": [
       {
-        "name": "typecheck",
-        "exit": 0
+        "commit": "f1246cbc848806646a63004cc1b0f2e9fa62da46",
+        "differences": 21,
+        "sha256": "c62eff3aa55847110072d37b82af175fd40209895ad4f57e6400b808f79b5b70"
       },
       {
-        "name": "build",
-        "exit": 0
+        "commit": "1c7c52c4cc503895f738ffb1f24479ec93188c7c",
+        "differences": 1,
+        "sha256": "dd08742bc90e5df6483a3fce1079d4f910a9cad3950cde14d7721e20f76a055c"
       },
       {
-        "name": "build-extension",
-        "exit": 0
-      },
-      {
-        "name": "check-extension",
-        "exit": 0
-      },
-      {
-        "name": "format-check",
-        "exit": 0
-      },
-      {
-        "name": "check-python-imports",
-        "exit": 0
-      },
-      {
-        "name": "check-python-static",
-        "exit": 0
-      },
-      {
-        "name": "test-unit",
-        "exit": 0
-      },
-      {
-        "name": "test-integration",
-        "exit": 0
-      },
-      {
-        "name": "test-contract",
-        "exit": 0
-      },
-      {
-        "name": "test-python",
-        "exit": 0
-      },
-      {
-        "name": "pack-dry",
-        "exit": 0
+        "commit": "b220087d67ed1c5235334186252ab84dd5416a8e",
+        "differences": 0,
+        "sha256": "5a91b84b6052a24c5dd573e098df7623abee663e026a7a49a37dae4ed7701602"
       }
     ],
-    "tests": {
-      "unit": 2818,
-      "integration": 854,
-      "contract": 654,
-      "python": 1857,
-      "python_contract": 5,
-      "extension": 312
-    },
-    "existing_skips": {
-      "macos_only": 2,
-      "onnxruntime": 2
-    },
-    "gate_log_sha256": "4cdd27f93a1c73c66ac67378355b0692e231bedc1da4120197fad9e8e29d8f8e"
+    "checks": 134,
+    "relative_links": 157,
+    "anchors": 23,
+    "mixed_template_sha256": "c6305705515fa9ca94ddface53100b4eb08189f3613c2b468ca46f40667a49ab",
+    "sessions_combined": false,
+    "formal_model_inference": false,
+    "gateway_failures_retained": true,
+    "package_comparison_sha256": "5356ea6d28258e6e98baaa4634be1035f22dec0586378c21be36880161cd70a4",
+    "rebuild_used_as_tested_package": false,
+    "declaration_delta": "union member ordering",
+    "source_only_guides": [
+      "README.md",
+      "docs/modeling/user-guide.md",
+      "docs/zh/README.md",
+      "docs/操作教程.md"
+    ]
+  },
+  "pending_reopen": {
+    "integration_tests": 12,
+    "log_sha256": "7ebbf18fcb31a3828fbe6a2a7521d9bde3d1f7ff53c4b0cc5175205d310e298c",
+    "visible_reopen_verified": false,
+    "offline_checks_are_not_acceptance": true
   }
 }

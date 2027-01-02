@@ -1,6 +1,8 @@
 /** 迁移动作分类、真实新增参数约束与请求事实提取；isCreationOp 仍只在 registry 表示 modeling_box_create。 */
 import { MODELING_ACTION_DESCRIPTORS } from '#shared/protocol/tool-surface.generated.js'
 import type { OperatorResourceRef, OperatorScopeFact, OperatorWriteRequest } from './types.js'
+import { validStroke } from './sculpt-strokes.js'
+import { duplicateRingIndex, orderedStations } from './section-validation.js'
 type JsonRecord = Record<string, unknown>
 const SESSION_DESCRIPTORS = MODELING_ACTION_DESCRIPTORS.filter(
   (entry) => entry.owner === 'P' && entry.tier === 'blender-session',
@@ -64,8 +66,6 @@ const REPAIR_ACTIONS = new Set(
 )
 const DECIMATE_MODES = new Set(['COLLAPSE', 'UNSUBDIV', 'DISSOLVE'])
 const REMESH_MODES = new Set(['voxel', 'sharp', 'smooth', 'blocks'])
-const BRUSH_KINDS = new Set(['draw', 'inflate', 'pinch', 'flatten', 'smooth', 'crease'])
-const BRUSH_FALLOFFS = new Set(['smooth', 'linear', 'sphere', 'constant', 'sharp'])
 const BOOL_EFFECT_FIELDS = new Set(
   'use_even_offset use_rim use_clip use_mirror_merge use_relative_offset use_constant_offset use_merge_vertices'.split(
     ' ',
@@ -247,6 +247,7 @@ function validLoftArgs(args: JsonRecord): boolean {
   if (!rings.every(validRing)) return false
   const width = (rings[0] as unknown[]).length
   if (!rings.every((ring) => (ring as unknown[]).length === width)) return false
+  if (duplicateRingIndex(rings) >= 0) return false
   if (hasOwn(args, 'cap') && typeof args.cap !== 'boolean') return false
   return args.persistence === 'bake' && optionalName(args)
 }
@@ -265,6 +266,7 @@ function validStackArgs(args: JsonRecord): boolean {
     if (width === null) width = count
     else if (width !== count) return false
   }
+  if (!orderedStations(sections as { at: number }[])) return false
   if (hasOwn(args, 'axis') && (typeof args.axis !== 'string' || !UPPER_AXES.has(args.axis)))
     return false
   if (hasOwn(args, 'cap') && typeof args.cap !== 'boolean') return false
@@ -408,27 +410,6 @@ function validRemeshArgs(args: JsonRecord): boolean {
 }
 function validMultiresArgs(args: JsonRecord): boolean {
   return validTarget(args, 'keep_live') && intIn(args.levels, 1, 6)
-}
-function validStroke(stroke: unknown): boolean {
-  if (!isRecord(stroke)) return false
-  const allowed = ['brush', 'points', 'radius', 'strength', 'falloff', 'symmetry', 'invert']
-  if (!Object.keys(stroke).every((key) => allowed.includes(key))) return false
-  if (!Array.isArray(stroke.points) || stroke.points.length < 1 || stroke.points.length > 64) {
-    return false
-  }
-  if (!stroke.points.every((point) => vec(point, 3))) return false
-  if (!finiteNumber(stroke.radius) || stroke.radius <= 0 || stroke.radius > 1e6) return false
-  if (hasOwn(stroke, 'brush') && !BRUSH_KINDS.has(stroke.brush as string)) return false
-  if (hasOwn(stroke, 'strength') && !inRange(stroke.strength, 0, 10)) return false
-  if (hasOwn(stroke, 'falloff') && !BRUSH_FALLOFFS.has(stroke.falloff as string)) return false
-  if (hasOwn(stroke, 'invert') && typeof stroke.invert !== 'boolean') return false
-  if (hasOwn(stroke, 'symmetry')) {
-    const symmetry = stroke.symmetry
-    if (!Array.isArray(symmetry) || symmetry.length > 3) return false
-    if (new Set(symmetry).size !== symmetry.length) return false
-    if (!symmetry.every((entry) => typeof entry === 'string' && LOWER_AXES.has(entry))) return false
-  }
-  return true
 }
 function validDisplaceArgs(args: JsonRecord): boolean {
   if (!validTarget(args)) return false

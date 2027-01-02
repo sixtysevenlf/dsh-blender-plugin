@@ -11,18 +11,18 @@ export type JsonValue =
 export type JsonRecord = { [key: string]: JsonValue }
 export type SnapshotResult = { ok: true; value: JsonValue } | { ok: false }
 export interface InvokerTrustedContext extends OperatorTrustedContext {
-  decision: unknown | null
+  decision: null
 }
 const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 const MAX_DEPTH = 64
-export const PROTECTED_DECISION_SIDECAR = Symbol.for('dsh.modeling.protectedDecisionSidecar')
+export const PROTECTED_DECISION_SIDECAR = Symbol('dsh.modeling.protectedDecisionSidecar')
 const PROTECTED_ARG_KEYS = new Set(
   (
     'decision_grant decisionGrant grant grant_token grantToken human_decision humanDecision ' +
     'decision decision_id request_sha256 public_key publicKey public_keys publicKeys ' +
     'verification_key verificationKey verification_keys verificationKeys alg kid typ iss aud ' +
     'sidecar decision_sidecar decisionSidecar trusted_context trustedContext user_accepted ' +
-    'userAccepted'
+    'userAccepted decision_context decisionContext trustedDecision evaluation_context'
   ).split(' '),
 )
 export function readProtectedDecisionSidecar(context: unknown): ProtectedDecisionSidecar | null {
@@ -122,20 +122,6 @@ function snapshotVerifier(value: unknown): OperatorTrustedContext['verifyRestora
     ? (value as NonNullable<OperatorTrustedContext['verifyRestoration']>)
     : null
 }
-function snapshotDecisionContext(value: unknown): unknown | null {
-  if (!isPlainRecord(value)) return null
-  const snapshot = snapshotJson(value)
-  if (!snapshot.ok || !isJsonRecord(snapshot.value)) return null
-  const keys = Object.keys(snapshot.value)
-  if (
-    keys.length !== 2 ||
-    !Object.hasOwn(snapshot.value, 'request') ||
-    !Object.hasOwn(snapshot.value, 'observation')
-  ) {
-    return null
-  }
-  return snapshot.value
-}
 export function stripProtectedArgs(value: unknown): unknown {
   if (!isPlainRecord(value)) return value
   const out: Record<string, unknown> = {}
@@ -147,6 +133,11 @@ export function stripProtectedArgs(value: unknown): unknown {
   return out
 }
 export function snapshotContext(context: unknown): InvokerTrustedContext {
+  return snapshotInvocation(context).trusted
+}
+
+/** Keep the refusal audit bit private to the invoker, never in a handler's trusted facts. */
+export function snapshotInvocation(context: unknown) {
   const empty: InvokerTrustedContext = {
     caller: null,
     session: null,
@@ -156,16 +147,19 @@ export function snapshotContext(context: unknown): InvokerTrustedContext {
     decision: null,
   }
   try {
-    if (!isPlainRecord(context)) return empty
-    return {
+    if (!isPlainRecord(context)) return { trusted: empty, reportedDecision: false }
+    const reportedDecision =
+      Object.hasOwn(context, 'decision') || Object.hasOwn(context, 'trustedDecision')
+    const trusted: InvokerTrustedContext = {
       caller: snapshotCaller(context.caller),
       session: snapshotSession(context.session),
       scope: snapshotScope(context.scope),
       checkpoint: snapshotCheckpoint(context.checkpoint),
       verifyRestoration: snapshotVerifier(context.verifyRestoration),
-      decision: snapshotDecisionContext(context.decision),
+      decision: null,
     }
+    return { trusted, reportedDecision }
   } catch {
-    return empty
+    return { trusted: empty, reportedDecision: false }
   }
 }

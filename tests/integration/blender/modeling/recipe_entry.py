@@ -464,6 +464,279 @@ def test_batch_requires_explicit_cleanup_false_and_rejects_trust_fields_before_w
     assert recipes.active_context() is None
 
 
+def test_generated_model_entry_and_shape_delegation():
+    stations = [{"x_mm": x, "z_bottom_mm": 60, "z_top_mm": 840, "half_w_mm": 530}
+                for x in (10, 250, 500, 750, 1000, 1250)]
+    for prefix in ("vehicle", "shape"):
+        reset()
+        loft = prefix + "_loft"
+        initial = entry.execute(loft, {"name": "Asset", "stations": stations}, ctx())
+        expect_ok(initial, loft, "keep_live")
+        obj = resources.resolve(initial["affected"][0]).block
+        assert obj.name == "Asset" and obj.modifiers[0].type == "SUBSURF"
+        live = resources.current_ref(obj.modifiers[0], "modifier", owner=obj)
+        expect_fail(entry.execute(loft, {"name": "Asset", "stations": stations}, ctx()), "scope_conflict")
+        assert resources.resolve(live).block == obj.modifiers[0]
+        panels = prefix + "_panels"
+        result = entry.execute(panels, {"object_name": "Asset", "cuts_mm": [360], "separate": False}, ctx())
+        expect_ok(result, panels, "bake")
+        assert resources.resolve(live).block == obj.modifiers[0]
+        assert result["affected"][0]["id"] == initial["affected"][0]["id"]
+        regions = prefix + "_regions"
+        args = {"stations": stations, "regions": [{"name": "a", "x0_mm": 0, "x1_mm": 500},
+                                                 {"name": "b", "x0_mm": 740, "x1_mm": 1300}]}
+        before = scene_names()
+        bad = dict(args, regions=[args["regions"][0], {"name": "b", "x0_mm": 1200, "x1_mm": 1300}])
+        assert not entry.execute(regions, bad, ctx())["ok"] and scene_names() == before
+        parts = entry.execute(regions, args, ctx())
+        expect_ok(parts, regions, "keep_live")
+        assert len(parts["affected"]) == 2 and recipes.active_context() is None
+    reset()
+    spec_loft = entry.execute("vehicle_loft", {"spec": {"length_mm": 4300}, "subsurf": 0}, ctx())
+    expect_ok(spec_loft, "vehicle_loft", "bake")
+    assert not resources.resolve(spec_loft["affected"][0]).block.modifiers
+    for op, persistence in (("human_base", "bake"), ("human_head", "keep_live"), ("vehicle_base", "bake")):
+        reset()
+        expect_ok(entry.execute(op, {"markers": False}, ctx()), op, persistence)
+
+
+def test_protected_assembly_preview_and_translation():
+    for op in ("asm_repair", "fix_clash"):
+        reset()
+        for x, size, name in ((0, 1, "Box"), (0.89, 0.8, "Part")):
+            bpy.ops.mesh.primitive_cube_add(size=size, location=(x, 0, 0))
+            bpy.context.object.name = name
+        obj = bpy.data.objects["Part"]
+        ref = resources.adopt(obj, "object")
+        resources.adopt(obj.data, "mesh")
+        args = {"objects": ["Box", "Part"], "snapshot": False, "policy": "safe"}
+        spoof = dict(args, dry_run=True, args={"dry_run": False})
+        expect_fail(entry.execute(op, spoof, ctx()), "invalid_params")
+        assert resources.resolve(ref).block == obj and abs(obj.location.x - 0.89) < 1e-5
+        preview = entry.execute(op, {"scope": ["Box", "Part"]}, ctx())
+        expect_ok(preview, op, committed=False)
+        assert preview["domain"]["dry_run"] and resources.resolve(ref).block == obj
+        from unittest.mock import patch
+        with patch.object(recipes.common, "observe_ref", side_effect=RuntimeError("post-translation")):
+            failed = entry.execute(op, dict(args, dry_run=False), ctx())
+        expect_fail(failed, "unsupported", recovery="compensated")
+        assert abs(obj.location.x - 0.89) < 1e-5 and resources.resolve(ref).block == obj
+        changed = entry.execute(op, dict(args, dry_run=False), ctx())
+        expect_ok(changed, op, "bake")
+        assert changed["affected"][0]["id"] == ref["id"] and changed["affected"][0]["revision"] > ref["revision"]
+        assert obj.location.x > 0.9 and recipes.active_context() is None
+
+
+def _assembly_boolean_trial(width, *, cutter_width=None):
+    from unittest.mock import patch
+
+    reset()
+    refs = []
+    for x, size, name in ((0, 2, "Shell"), (0.9, 0.7, "Operand")):
+        bpy.ops.mesh.primitive_cube_add(size=size, location=(x, 0, 0))
+        obj = bpy.context.object
+        obj.name = name
+        modifier = obj.modifiers.new("LeaveLive", "BEVEL")
+        modifier.width = cutter_width if name == "Operand" and cutter_width is not None else width
+        refs.append((resources.adopt(obj, "object"), resources.adopt(obj.data, "mesh"),
+                     resources.adopt_modifier(obj, modifier), obj, modifier.as_pointer()))
+    args = {"objects": ["Shell", "Operand"], "policy": "aggressive", "allow_boolean": True,
+            "max_move_mm": 0, "max_rounds": 1, "dry_run": False}
+    denied = entry.execute("asm_repair", dict(args, snapshot=False), ctx())
+    expect_fail(denied, "unsupported")
+    assert resources.resolve(refs[0][0]).block == refs[0][3]
+    with patch.object(sys.modules["dsh_rt_kernel"].paths, "out_dir", str(Path.cwd())), \
+            patch.object(recipes.common, "execute_action", wraps=recipes.common.execute_action) as calls:
+        result = entry.execute("asm_repair", dict(args, snapshot=True), ctx())
+    action, = calls.call_args_list
+    params = action.args[1]
+    assert params["operation"] == "difference" and params["solver"] == "exact" and params["persistence"] == "bake"
+    return refs, result, calls
+
+
+def _assert_bevel_overlap(shell, cutter):
+    """A point in the re-entrant bevel lies outside the cut base and inside both evaluated solids."""
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    point = Vector((0.55083785, -0.34475685, 0.34475685))
+    for ob, sign in ((shell, 1), (shell.evaluated_get(depsgraph), -1), (cutter.evaluated_get(depsgraph), -1)):
+        mesh = ob.data
+        mesh.calc_loop_triangles()
+        tree = BVHTree.FromPolygons([ob.matrix_world @ v.co for v in mesh.vertices],
+                                    [tuple(t.vertices) for t in mesh.loop_triangles], all_triangles=True)
+        nearest, normal, _, _ = tree.find_nearest(point)
+        assert sign * (point - nearest).dot(normal) > 0.0005, (ob.name, nearest, normal)
+
+
+def test_assembly_boolean_rejects_bevel_overlap():
+    from dsh_blender_runtime.modeling import observe, recovery
+
+    refs, result, calls = _assembly_boolean_trial(0.005)
+    expect_fail(result, "modeling_recovery_required", recovery="needs_recovery", scene_changed=True)
+    assert result["complete"] is False and result["persistence"] is None
+    assert result["affected"] == result["observations"] == result["artifacts"] == []
+    assert [call.args[0] for call in calls.call_args_list] == ["modeling_boolean_cut"]
+    assert scene_names() == ["Operand", "Shell"] and len(bpy.data.meshes) == 2
+    domain = result["domain"]["domain"]
+    assert domain["ok"] is False and domain["verdict"] == "fail" and domain["stage"] == "rechecked"
+    assert domain["rounds"] == 1 and len(domain["applied"]) == 1 and domain["residual"]["clash"] == 1
+    clash, = domain["after"]["offenders"]
+    assert clash["class"] == "clash" and {clash["a"], clash["b"]} == {"Shell", "Operand"}
+    assert abs(clash["depth_mm"] - 0.7723) < 0.001, clash
+    shell, cutter = refs[0][3], refs[1][3]
+    _assert_bevel_overlap(shell, cutter)
+    assert len(shell.data.vertices) > 8 and len(cutter.data.vertices) == 8
+    assert resources.resolve(refs[1][0]).block == cutter and resources.resolve(refs[1][1]).block == cutter.data
+    for _, _, mod_ref, obj, ptr in refs:
+        assert resources.resolve(mod_ref).block.as_pointer() == ptr == obj.modifiers[0].as_pointer()
+        assert len(obj.modifiers) == 1 and abs(obj.modifiers[0].width - 0.005) < 1e-8
+    current = resources.current_ref(shell, "object")
+    mesh = resources.current_ref(shell.data, "mesh")
+    assert current["id"] == refs[0][0]["id"] and current["revision"] > refs[0][0]["revision"]
+    assert mesh["id"] != refs[0][1]["id"]
+    assert {item["id"] for item in result["targets"]} == set(recovery.tainted_resources()) == {current["id"], mesh["id"]}
+    for ref in (current, mesh):
+        for check in (recovery.assert_resource_writable, observe.observe):
+            try:
+                check(ref)
+            except resources.ModelingError as error:
+                assert error.code == "modeling_recovery_required", error
+            else:
+                raise AssertionError((check, ref))
+    recovery.assert_resource_writable(refs[1][0])
+    recovery.assert_resource_observable(refs[1][1])
+
+
+def test_assembly_boolean_rejects_missed_bevel_contact():
+    """The area sampler only sees 0.1718 mm at this width. A cavity facet goes past 0.2 mm."""
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+    from dsh_blender_runtime.modeling import observe, recovery
+
+    refs, result, calls = _assembly_boolean_trial(0.001)
+    shell, cutter = refs[0][3], refs[1][3]
+    graph = bpy.context.evaluated_depsgraph_get()
+    witness = Vector((0.5502645622, -0.3489111699, 0.3489111699))
+    for ob in (shell, cutter):
+        evaluated = ob.evaluated_get(graph)
+        mesh = evaluated.data
+        mesh.calc_loop_triangles()
+        tree = BVHTree.FromPolygons([evaluated.matrix_world @ v.co for v in mesh.vertices],
+                                    [tuple(t.vertices) for t in mesh.loop_triangles], all_triangles=True)
+        nearest, normal, _, distance = tree.find_nearest(witness)
+        if ob == shell:
+            assert distance < 1e-7, distance
+        else:
+            assert (witness - nearest).dot(normal) < -0.00024, distance
+    expect_fail(result, "modeling_recovery_required", recovery="needs_recovery", scene_changed=True)
+    assert result["complete"] is False and result["affected"] == result["observations"] == result["artifacts"] == []
+    assert [call.args[0] for call in calls.call_args_list] == ["modeling_boolean_cut"]
+    domain = result["domain"]["domain"]
+    assert domain["ok"] is False and domain["verdict"] == domain["after"]["verdict"] == "fail"
+    assert domain["rounds"] == 1 and len(domain["applied"]) == 1 and domain["residual"]["clash"] == 1
+    assert domain["after"]["counts"]["contact"] == 0
+    clash, = domain["after"]["offenders"]
+    assert clash["class"] == "clash" and {clash["a"], clash["b"]} == {"Shell", "Operand"}
+    assert 0.249 < clash["depth_mm"] < 0.253, clash
+    target = resources.current_ref(shell, "object")
+    data = resources.current_ref(shell.data, "mesh")
+    assert {target["id"], data["id"]} == set(recovery.tainted_resources()) == {ref["id"] for ref in result["targets"]}
+    for ref in (target, data):
+        for check in (recovery.assert_resource_writable, observe.observe):
+            try:
+                check(ref)
+            except resources.ModelingError as error:
+                assert error.code == "modeling_recovery_required", error
+            else:
+                raise AssertionError((check, ref))
+    for _, _, mod_ref, obj, ptr in refs:
+        assert resources.resolve(mod_ref).block.as_pointer() == ptr == obj.modifiers[0].as_pointer()
+        assert len(obj.modifiers) == 1 and abs(obj.modifiers[0].width - 0.001) < 1e-8
+    assert resources.resolve(refs[1][0]).block == cutter and resources.resolve(refs[1][1]).block == cutter.data
+    recovery.assert_resource_writable(refs[1][0])
+
+
+def test_assembly_boolean_missing_rescan_threshold_is_uncertain():
+    import importlib
+    from unittest.mock import patch
+
+    repair = importlib.import_module("dsh_blender_runtime.assembly.assembly.repair")
+    rescan = repair._repair_rescan
+
+    def missing_threshold(*args):
+        scan = rescan(*args)
+        del scan["thresholds"]["depth_eps_mm"]
+        return scan
+
+    with patch.object(repair, "_repair_rescan", side_effect=missing_threshold):
+        _, result, _ = _assembly_boolean_trial(0.001)
+    expect_fail(result, "modeling_recovery_required", recovery="needs_recovery", scene_changed=True)
+    domain = result["domain"]["domain"]
+    assert domain["ok"] is False and domain["verdict"] == domain["after"]["verdict"] == "degraded"
+    assert domain["residual"]["unresolved"] == 1 and domain["after"]["coverage"]["complete"] is False
+
+
+def test_assembly_boolean_requires_snapshot_and_keeps_both_assets():
+    """A zero-width live target bevel preserves the exact recess of the evaluated 5 mm cutter."""
+    from dsh_blender_runtime.modeling import recovery
+
+    refs, result, calls = _assembly_boolean_trial(0.0, cutter_width=0.005)
+    expect_ok(result, "asm_repair", "bake")
+    assert [call.args[0] for call in calls.call_args_list] == ["modeling_boolean_cut"]
+    assert scene_names() == ["Operand", "Shell"] and len(bpy.data.meshes) == 2
+    assert result["affected"][0]["id"] == refs[0][0]["id"]
+    assert len(refs[0][3].data.vertices) > 8
+    assert resources.resolve(refs[1][0]).block == refs[1][3]
+    assert resources.resolve(refs[1][1]).block == refs[1][3].data
+    for _, _, mod_ref, obj, ptr in refs:
+        assert resources.resolve(mod_ref).block.as_pointer() == ptr == obj.modifiers[0].as_pointer()
+        expected_width = 0.0 if obj == refs[0][3] else 0.005
+        assert len(obj.modifiers) == 1 and abs(obj.modifiers[0].width - expected_width) < 1e-8
+    current = resources.current_ref(refs[0][3], "object")
+    assert current == result["affected"][0] and current["revision"] > refs[0][0]["revision"]
+    assert resources.current_ref(refs[0][3].data, "mesh")["id"] != refs[0][1]["id"]
+    domain = result["domain"]["domain"]
+    assert domain["rounds"] == 1 and len(domain["applied"]) == 1
+    assert result["verdict"] == domain["verdict"] == domain["after"]["verdict"] == "pass"
+    assert domain["after"]["counts"]["contact"] == 1 and not any(domain["residual"].values())
+    assert not recovery.tainted_resources()
+    # In this control each shell triangle lies outside at least one supporting cutter plane.
+    graph = bpy.context.evaluated_depsgraph_get()
+    shell, cutter = (row[3].evaluated_get(graph) for row in refs)
+    planes = [(face.normal, cutter.matrix_world @ face.center) for face in cutter.data.polygons]
+    shell.data.calc_loop_triangles()
+    for triangle in shell.data.loop_triangles:
+        points = [shell.matrix_world @ shell.data.vertices[i].co for i in triangle.vertices]
+        assert any(all(n.dot(p - a) >= -1e-7 for p in points) for n, a in planes)
+
+
+def test_surface_loft_preserves_spec_metadata_and_compensates():
+    from unittest.mock import patch
+
+    reset()
+    args = {"sections": [{"z_mm": z, "points_mm": [[-40, -30], [40, -30], [40, 30], [-40, 30]]}
+                         for z in (0, 100, 220)], "closed": True, "name": "Loft", "collection": "Surfaces"}
+    legacy = kit.api("geometry.surface")("loft", args)
+    assert legacy["ok"], legacy
+    reset()
+    before = bpy.context.scene.get(resources.INDEX_NAMESPACE)
+    with patch.object(recipes.common, "observe_ref", side_effect=RuntimeError("late")):
+        failed = entry.execute("surface_loft", args, ctx())
+    expect_fail(failed, "unsupported", recovery="compensated")
+    assert not scene_names() and not bpy.data.meshes and not bpy.data.collections
+    assert bpy.context.scene.get(resources.INDEX_NAMESPACE) == before
+    receipt = entry.execute("surface_loft", args, ctx())
+    expect_ok(receipt, "surface_loft", "bake")
+    ob = resources.resolve(receipt["affected"][0]).block
+    assert ob.name == legacy["object"] and ob["surface.spec_hash"] == legacy["spec_hash"]
+    assert len(ob.data.vertices) == legacy["verts"] and ob.users_collection[0].name == "Surfaces"
+    assert resources.resolve(resources.current_ref(ob.data, "mesh")).block == ob.data
+    expect_fail(entry.execute("surface_loft", args, ctx()), "scope_conflict")
+    assert scene_names() == ["Loft"]
+
+
 if __name__ == "__main__":
     boot_kernel()
     test_locked_names_and_closed_payload_validation()
@@ -474,4 +747,11 @@ if __name__ == "__main__":
     test_dry_run_never_writes_for_unsupported_recipe_and_unknown_api_result_recovers()
     test_batch_requires_explicit_cleanup_false_and_rejects_trust_fields_before_write()
     test_entry_matches_direct_api_receipts_and_preserves_evidence()
+    test_generated_model_entry_and_shape_delegation()
+    test_surface_loft_preserves_spec_metadata_and_compensates()
+    test_protected_assembly_preview_and_translation()
+    test_assembly_boolean_rejects_bevel_overlap()
+    test_assembly_boolean_requires_snapshot_and_keeps_both_assets()
+    test_assembly_boolean_rejects_missed_bevel_contact()
+    test_assembly_boolean_missing_rescan_threshold_is_uncertain()
     print("PASS recipe_entry")

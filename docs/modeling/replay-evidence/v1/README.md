@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | [回放协议](../../replay-protocol.md) | 9.3 门槛、独立盲评与来源核验 | 已批准 |
 | [决策门](../../../../tests/fixtures/modeling/replay-decision-gate.json) | 版本化门与内容哈希 | `approved`，`frozen: true` |
-| [回放集](../../../../tests/fixtures/modeling/replay-tasks.json) | 每端 6 项脱敏文字，另存初始征集快照 | 已冻结，运行需校验摘要和宿主 |
+| [回放集](../../../../tests/fixtures/modeling/replay-tasks.json) | 保存 1.0.1 原件与初始征集快照。按[协议第 2.7 节](../../replay-protocol.md)派生 1.0.2 | 当前只用 MiniMax DeepSeek-Flash，两端各 6 题，执行前核对派生摘要和宿主 |
 | [聚合脚本](../../../../scripts/modeling-replay-summary.mjs) | 只读封存输入、逐端三态聚合 | 仅工具，不生成正式证据 |
 
 ## 后续持久化约定（尚未创建）

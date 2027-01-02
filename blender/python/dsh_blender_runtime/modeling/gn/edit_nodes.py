@@ -338,6 +338,10 @@ def remove_node(graph_or_tree, handle, *, scene=None, scope=None) -> dict:
     if handle == graph.GROUP_INPUT_HANDLE or node.bl_idname == "NodeGroupInput":
         raise graph._fail("invalid_params", "group input node is managed by the graph and cannot be removed", reason="system_node", handle=handle)
     name = node.name
+    detached = {
+        link.from_socket.identifier for link in tree.links
+        if link.to_node == node and link.from_node.bl_idname == "NodeGroupInput"
+    }
     tree.nodes.remove(node)
     reg = graph.read_registry(tree)
     reg["handles"].pop(handle, None)
@@ -346,5 +350,5 @@ def remove_node(graph_or_tree, handle, *, scene=None, scope=None) -> dict:
     graph.write_registry(tree, reg)
     for user in graph.users_of_tree(tree, scene):
         graph._tag_instance(user["object"], tree)
-    receipt = graph.commit_tree_write(tree, ["nodes", "links"], scene=scene)
+    receipt = graph.commit_tree_write(tree, ["nodes", "links"], scene=scene, detached=detached)
     return {"removed": handle, "name": name, "tree_ref": receipt["target"], "receipt": receipt}

@@ -369,6 +369,52 @@ describe('blender_see view evidence trust boundary', () => {
     })
   })
 
+  it('checks the native capture token, scope, PNG, pose and delivered attachment independently', async () => {
+    const bytes = png()
+    const binding = makeBinding({ content_sha256: sha(bytes) })
+    const attachment = { ...ATTACHMENT, bytes: bytes.length }
+    const facts = {
+      ...baseFacts(),
+      captureId: CAPTURE_ID,
+      attachment,
+      meta: {
+        ...baseFacts().meta,
+        mode: 'viewport',
+        viewpoint: 'custom',
+        frame: 9,
+        proj_matrix: REQUEST.pose.view_matrix,
+        view_evidence: binding,
+      },
+    }
+    const hook = createViewEvidenceHook(undefined)
+    expect(parseLine(await hook(facts))).toMatchObject({
+      attributed: true,
+      target: TARGET,
+      frame: 9,
+      content_sha256: sha(bytes),
+      attachment_id: attachment.attachmentId,
+    })
+    for (const patch of [
+      { captureId: undefined },
+      { captureId: TARGET.id },
+      { sessionId: 'other' },
+      { instanceId: 'other' },
+      { png: Uint8Array.from([...bytes, 42]) },
+      { attachment: { ...attachment, width: 7 } },
+      { attachment: { ...attachment, bytes: 1 } },
+      { attachment: { ...attachment, mediaType: 'image/jpeg' } },
+      { meta: { ...facts.meta, view_matrix: [0] } },
+      { meta: { ...facts.meta, mode: 'render' } },
+      { meta: { ...facts.meta, viewpoint: 'camera' } },
+      { meta: { ...facts.meta, width: 7 } },
+      { meta: { ...facts.meta, view_evidence: { ...binding, target: RACED_TARGET, pass: true } } },
+    ]) {
+      const result = parseLine(await hook({ ...facts, ...patch }))
+      expect(result.attributed).toBe(false)
+      expect(result).not.toHaveProperty('target')
+    }
+  })
+
   it('formats a lossless evidence line that never claims a quality pass', () => {
     const unattributed = parseLine(
       formatViewEvidenceLine({ attributed: false, reason: 'no_source' }),

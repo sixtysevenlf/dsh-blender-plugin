@@ -16,7 +16,7 @@ ops：
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.0.1"
+__version__ = "2.0.3"
 
 import json
 
@@ -33,6 +33,7 @@ DEFAULT_HEADS = 7.5
 
 
 from dsh_blender_runtime.kernel import kit as _KIT
+from dsh_blender_runtime.modeling.recipes import generator_selftest as _selftest, generators as _generators
 
 
 _api = _KIT.api  # 共享内核
@@ -138,10 +139,8 @@ def _drop(nm):
             pass
 
 
-def _build_once(sp, nm, head_scale=1.0, subsurf=1, smooth=True):
-    """建一次（Skin + Subsurf 全部应用）。返回 (ob, applied)。"""
-    _drop(nm)
-    me = bpy.data.meshes.new(nm)
+def _body_source_mesh(sp, nm, head_scale):
+    """生成头部椭球与带蒙皮半径的骨架，供两条入口共用。"""
     bm = bmesh.new()
     layer = bm.verts.layers.skin.verify()
     vmap = {}
@@ -173,9 +172,41 @@ def _build_once(sp, nm, head_scale=1.0, subsurf=1, smooth=True):
             bm.edges.new((vmap[a], vmap[b]))
         except Exception:
             pass
+    me = bpy.data.meshes.new(nm)
     bm.to_mesh(me)
     bm.free()
-    ob = bpy.data.objects.new(nm, me)
+    return me
+
+
+def _build_once(sp, nm, head_scale=1.0, subsurf=1, smooth=True):
+    """建一次（Skin + Subsurf 全部应用）。返回 (ob, applied)。"""
+    batch = _generators.current()
+    if batch is None:
+        _drop(nm)
+    elif nm in batch.created:
+        batch.retire_trial(batch.created[nm])
+    me = _body_source_mesh(sp, nm, head_scale)
+    if batch is not None:
+        # Skin has no editable kernel equivalent. Height convergence requires actual skin vertices.
+        import mathutils
+        from dsh_blender_runtime.modeling.immediate import mesh_ops
+
+        def skin(temp):
+            temp.modifiers.new("skin", "SKIN").use_smooth_shade = bool(smooth)
+
+        try:
+            body = mesh_ops._evaluate_modifier(me, mathutils.Matrix.Identity(4), skin)
+        finally:
+            bpy.data.meshes.remove(me)
+        ob = batch.create(nm, body)
+        batch.steps.append({"effect": "skin", "persistence": "bake", "reason": "height_convergence"})
+        applied = ["skin"]
+        if int(subsurf or 0) > 0:
+            batch.subdivide(ob, subsurf, persistence="bake")
+            applied.append("subsurf")
+        bpy.context.view_layer.update()
+        return ob, applied
+    ob = _selftest.new_object(nm, me)
     bpy.context.scene.collection.objects.link(ob)
     sk = ob.modifiers.new("skin", "SKIN")
     try:
@@ -191,7 +222,7 @@ def _build_once(sp, nm, head_scale=1.0, subsurf=1, smooth=True):
     ob.select_set(True)
     bpy.context.view_layer.objects.active = ob
     applied = []
-    for m in list(ob.modifiers):
+    for m in ([sk, ss] if int(subsurf or 0) > 0 else [sk]):
         _mn = str(m.name)
         bpy.ops.object.modifier_apply(modifier=_mn)
         applied.append(_mn)
@@ -202,6 +233,12 @@ def _fit_height(ob, target_m):
     """按目标身高校正（Subsurf 会缩）：返回缩放系数 k 与校正后高度。"""
     h_raw = float(ob.dimensions.z) or 1e-9
     k = target_m / h_raw
+    if _generators.current() is not None:
+        from mathutils import Matrix
+        ob.data.transform(Matrix.Scale(k, 4))
+        ob.data.update()
+        bpy.context.view_layer.update()
+        return k, float(ob.dimensions.z)
     ob.scale = (k, k, k)
     for o in bpy.context.selected_objects:
         o.select_set(False)
@@ -222,6 +259,7 @@ def _head_geo(ob, sp, k):
     return (abs(float(ob.dimensions.z)) / (2.0 * r), 2.0 * r * 1000.0)
 
 
+@_generators.generator("human_base")
 def human_base(spec=None, height_mm=None, heads=None, shoulder_w_mm=None, pose="A", limb_r_mm=None,
                name="HumanBase", markers=True, subsurf=1, smooth=True, converge=True):
     """建素体：骨架 → Skin → Subsurf → 按目标身高校正 →（可选）按几何头高收敛一次。"""
@@ -251,19 +289,10 @@ def human_base(spec=None, height_mm=None, heads=None, shoulder_w_mm=None, pose="
         mmu = _KIT.units()
         mk = []
         if markers:
-            coll = bpy.data.collections.get(nm + "_joints")
-            if coll is None:
-                coll = bpy.data.collections.new(nm + "_joints")
-                bpy.context.scene.collection.children.link(coll)
-            for o in list(coll.objects):
-                bpy.data.objects.remove(o, do_unlink=True)
+            coll = _generators.marker_collection(nm + "_joints")
             for pname, co in sp["points"].items():
-                e = bpy.data.objects.new(nm + "_J_" + pname, None)
-                e.empty_display_type = "SPHERE"
-                e.empty_display_size = 0.03
-                e.location = (co[0] * k, co[1] * k, co[2] * k)
-                coll.objects.link(e)
-                mk.append(e.name)
+                position = (co[0] * k, co[1] * k, co[2] * k)
+                mk.append(_generators.add_marker(coll, nm + "_J_" + pname, position, 0.03, "SPHERE"))
             try:
                 bpy.context.view_layer.update()
             except Exception:
@@ -369,6 +398,7 @@ def human_spec(image, samples=9, invert=False, threshold=None):
                "note": "这些是像素比：对到 spec 的 heads/shoulder_w_mm；毫米要自己钉（或给已知长度标定）"})
 
 
+@_generators.generator("human_head")
 def head_base(landmarks=None, head_mm=None, width_ratio=0.75, depth_ratio=0.90,
               name="HeadBase", markers=True, subsurf=1):
     """参数化头型：颅椭球 + 下颌楔 + 五官定位标记（眼/鼻底/嘴/下巴/颅顶）。
@@ -400,8 +430,9 @@ def head_base(landmarks=None, head_mm=None, width_ratio=0.75, depth_ratio=0.90,
     hd = hd_mm / 1000.0
     hw, hde = hd * float(width_ratio), hd * float(depth_ratio)
     nm = str(name or "HeadBase")
-    _drop(nm)
-    me = bpy.data.meshes.new(nm)
+    batch = _generators.current()
+    if batch is None:
+        _drop(nm)
     bm = bmesh.new()
     # 颅：椭球（中心在头中偏上）
     mtx = mathutils.Matrix.Translation((0.0, 0.0, 0.58 * hd)) @ mathutils.Matrix.Diagonal((hw / 2.0, hde / 2.0, hd / 2.0, 1.0))
@@ -430,11 +461,18 @@ def head_base(landmarks=None, head_mm=None, width_ratio=0.75, depth_ratio=0.90,
             bm.faces.new([vs[q] for q in f])
         except Exception:
             pass
+    me = bpy.data.meshes.new(nm)
     bm.to_mesh(me)
     bm.free()
-    ob = bpy.data.objects.new(nm, me)
-    bpy.context.scene.collection.objects.link(ob)
-    if int(subsurf or 0) > 0:
+    if batch is not None:
+        ob = batch.create(nm, me)
+        if int(subsurf or 0) > 0:
+            batch.subdivide(ob, subsurf)
+        bpy.context.view_layer.update()
+    else:
+        ob = bpy.data.objects.new(nm, me)
+        bpy.context.scene.collection.objects.link(ob)
+    if batch is None and int(subsurf or 0) > 0:
         ss = ob.modifiers.new("subsurf", "SUBSURF")
         ss.levels = int(subsurf)
         ss.render_levels = int(subsurf)
@@ -443,29 +481,19 @@ def head_base(landmarks=None, head_mm=None, width_ratio=0.75, depth_ratio=0.90,
         ob.select_set(True)
         bpy.context.view_layer.objects.active = ob
         try:
-            bpy.ops.object.modifier_apply(modifier="subsurf")
+            bpy.ops.object.modifier_apply(modifier=ss.name)
         except Exception:
             pass
     mk = []
     if markers:
-        coll = bpy.data.collections.get(nm + "_marks")
-        if coll is None:
-            coll = bpy.data.collections.new(nm + "_marks")
-            bpy.context.scene.collection.children.link(coll)
-        for o in list(coll.objects):
-            bpy.data.objects.remove(o, do_unlink=True)
+        coll = _generators.marker_collection(nm + "_marks")
         anchors = {"crown": (0.0, 0.0, hd), "chin": (0.0, 0.0, 0.0),
                    "eye_l": (-hw * 0.23, -hde * 0.34, (frac.get("eye_line_frac") or 0.5) * hd),
                    "eye_r": (hw * 0.23, -hde * 0.34, (frac.get("eye_line_frac") or 0.5) * hd),
                    "nose_base": (0.0, -hde * 0.48, (frac.get("nose_line_frac") or 0.72) * hd),
                    "mouth": (0.0, -hde * 0.42, (frac.get("mouth_line_frac") or 0.82) * hd)}
         for an, co in anchors.items():
-            e = bpy.data.objects.new(nm + "_M_" + an, None)
-            e.empty_display_type = "PLAIN_AXES"
-            e.empty_display_size = hd * 0.08
-            e.location = co
-            coll.objects.link(e)
-            mk.append(e.name)
+            mk.append(_generators.add_marker(coll, nm + "_M_" + an, co, hd * 0.08))
         try:
             bpy.context.view_layer.update()
         except Exception:
@@ -480,13 +508,18 @@ def head_base(landmarks=None, head_mm=None, width_ratio=0.75, depth_ratio=0.90,
 
 def human_selftest():
     """自检：1.75m/7.5 头身 → 断言高度误差 <0.5%、几何头身比接近目标、关节标记齐全。"""
+    with _selftest.scratch() as name:
+        return _human_checks(name)
+
+
+def _human_checks(name):
     ev = {}
     try:
-        r = json.loads(human_base(height_mm=1750.0, heads=7.5, name="__dsh_human_selftest"))
+        r = json.loads(human_base(height_mm=1750.0, heads=7.5, name=name))
         ev["base"] = {k: r.get(k) for k in ("ok", "height_mm", "height_rel_err", "heads_target",
                                             "heads_measured", "head_mm", "shoulder_over_head",
                                             "vertices", "polygons", "marker_count", "convergence")}
-        m = json.loads(human_measure(name="__dsh_human_selftest"))
+        m = json.loads(human_measure(name=name))
         ev["measure"] = {k: m.get(k) for k in ("height_mm", "head_mm", "shoulder_w_mm", "heads", "source")}
         hre = r.get("height_rel_err")
         hm = r.get("heads_measured")
@@ -498,12 +531,6 @@ def human_selftest():
         return _dump({"ok": bool(ok), "evidence": ev})
     except Exception as e:
         return _dump({"ok": False, "evidence": ev, "error": "%s: %s" % (type(e).__name__, str(e)[:220])})
-    finally:
-        for o in [x for x in bpy.data.objects if x.name.startswith("__dsh_human_selftest")]:
-            _drop(o.name)
-        c = bpy.data.collections.get("__dsh_human_selftest_joints")
-        if c is not None:
-            bpy.data.collections.remove(c)
 
 
 def human_help():

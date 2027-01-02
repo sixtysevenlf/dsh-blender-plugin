@@ -63,6 +63,7 @@ export interface TrustedUserEventSource {
 export interface DecisionGrantIssuer {
   issueGrant(input: unknown): DecisionGrantIssued | DecisionGrantFailure
   publicKeys(): DecisionTrustedKeys
+  rejectUntrustedContext?(): void
 }
 
 export interface VerifiedHumanDecisionReference {
@@ -86,6 +87,9 @@ export interface DecisionAuditEntry {
 export interface HumanDecisionService extends DecisionGrantIssuer {
   capability(): HostUserDecisionCapability
   verifyReference(input: unknown): DecisionReferenceResult
+  matchObservation(
+    observation: Omit<DecisionBinding, 'user_id'>,
+  ): VerifiedHumanDecisionReference | undefined
   audit(): readonly DecisionAuditEntry[]
   dispose(): void
 }
@@ -216,6 +220,7 @@ class HostHumanDecisionService implements HumanDecisionService {
   readonly #decisions = new Map<string, StoredDecision>()
   readonly #audits: DecisionAuditEntry[] = []
   readonly #uninstall: () => void
+  #disposed = false
 
   constructor(options: HumanDecisionServiceOptions) {
     this.#source = options.source
@@ -226,7 +231,52 @@ class HostHumanDecisionService implements HumanDecisionService {
   }
 
   capability(): HostUserDecisionCapability {
-    return this.#source.capability()
+    if (this.#disposed)
+      return {
+        status: 'unavailable',
+        target: this.#source.target,
+        reason: 'disposed',
+        highRiskExemption: 'blocked',
+      }
+    const source = this.#source.capability()
+    if (
+      source.target !== this.#source.target ||
+      source.highRiskExemption !== 'allowed' ||
+      source.status !== 'available'
+    ) {
+      return {
+        status: 'unavailable',
+        target: this.#source.target,
+        reason: source.reason,
+        highRiskExemption: 'blocked',
+      }
+    }
+    return source
+  }
+
+  rejectUntrustedContext(): void {
+    this.#auditReject('issue', 'untrusted_context')
+  }
+
+  /** Only installed user events identify a principal. A later refusal supersedes acceptance. */
+  matchObservation(
+    observation: Omit<DecisionBinding, 'user_id'>,
+  ): VerifiedHumanDecisionReference | undefined {
+    if (this.capability().status !== 'available') return undefined
+    let user: string | undefined
+    let match: HumanDecisionReference | undefined
+    for (const { reference } of this.#decisions.values()) {
+      if (reference.session_id !== observation.session_id) continue
+      if (user !== undefined && reference.user_id !== user) {
+        this.#auditReject('verify', 'ambiguous_user')
+        return undefined
+      }
+      user = reference.user_id
+      if (sameBinding(reference, { ...observation, user_id: user })) match = reference
+    }
+    if (!match) return undefined
+    const result = this.#resolve(match.decision_id, match, this.#now(), 'verify')
+    return result.ok ? result.verified : undefined
   }
 
   publicKeys(): DecisionTrustedKeys {
@@ -247,6 +297,9 @@ class HostHumanDecisionService implements HumanDecisionService {
   }
 
   dispose(): void {
+    if (this.#disposed) return
+    this.#disposed = true
+    this.#decisions.clear()
     try {
       this.#uninstall()
     } catch {
@@ -322,7 +375,7 @@ class HostHumanDecisionService implements HumanDecisionService {
   }
 
   #capture(event: unknown): void {
-    if (this.#source.capability().status !== 'available') {
+    if (this.capability().status !== 'available') {
       this.#auditReject('capture', 'source_unavailable')
       return
     }
@@ -364,6 +417,8 @@ class HostHumanDecisionService implements HumanDecisionService {
   ): DecisionReferenceResult {
     const stored = this.#decisions.get(decisionId)
     if (!stored) return this.#reject(action, 'decision_unavailable', decisionId)
+    if (this.capability().status !== 'available')
+      return this.#reject(action, 'source_unavailable', decisionId)
     if (stored.outcome !== 'accepted') {
       return this.#reject(action, 'user_rejected', decisionId, stored.reference.task_id)
     }

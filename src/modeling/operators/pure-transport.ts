@@ -24,6 +24,7 @@ import {
 import type { ModelingOpBinding } from '../../tools/op/index.js'
 import { MODELING_ACTION_DESCRIPTORS } from '#shared/protocol/tool-surface.generated.js'
 import { createOperatorInvoker } from './invoker.js'
+import { snapshotModelingInput } from './invoker-snapshot.js'
 import { renderPureReceipt } from './pure-projection.js'
 import { rejectedReceipt } from './receipt.js'
 import { createOperatorRegistry, isPlainRecord } from './registry.js'
@@ -38,6 +39,8 @@ import type { WorkflowSelectors } from '../rollout.js'
 
 type PureActionSelector = <A, B>(legacy: () => A, candidate: () => B) => A | B
 
+// Bytes read from stdin by pure_modeling.py, including op and the input envelope.
+const WORKER_INPUT_BYTES = 512 * 1024
 const ALLOWED_KEYS = new Set(['action', 'op', 'modeling'])
 const FORBIDDEN_KEYS = new Set(
   (
@@ -60,7 +63,7 @@ const PURE_OPS = MODELING_ACTION_DESCRIPTORS.filter((entry) => {
 }).map((entry) => entry.op)
 
 interface PureCallState {
-  readonly exec: unknown
+  readonly numericDraftClass?: number
   readonly caller: OperatorCaller
   readonly signal?: AbortSignal
 }
@@ -80,18 +83,43 @@ function pureSelector(workflow: WorkflowSelectors): PureActionSelector | undefin
   return typeof select === 'function' ? select : undefined
 }
 
-function hasForbidden(value: unknown, op: string, path: string[] = []): boolean {
+// Only this binding decodes these external forms. Canonical action schemas stay unchanged.
+const SHAPE_INPUTS = [
+  {
+    op: 'modeling_shape_draft',
+    field: 'object_class',
+    alternative: 'number',
+    note: '草稿类别可用数字，未知值按原类型回显。',
+  },
+  { op: 'modeling_shape_draft', field: 'hint', note: '空提示按省略处理。' },
+  {
+    op: 'modeling_shape_plan',
+    field: 'object_class',
+    note: '空类别按省略处理，数字类别仅供草稿使用。',
+  },
+  {
+    op: 'modeling_shape_draft_check',
+    field: 'record',
+    alternative: 'string',
+    note: '可传对象或编码同一对象的 JSON 字符串，空白草稿会逐项列错。',
+  },
+] as const
+
+function hasForbidden(value: unknown, op: string, path: (string | null)[] = []): boolean {
   if (path.length > 32) return true
-  if (Array.isArray(value)) return value.some((item) => hasForbidden(item, op, [...path, '[]']))
+  if (Array.isArray(value)) return value.some((item) => hasForbidden(item, op, [...path, null]))
   if (!isPlainRecord(value)) return false
   for (const [key, child] of Object.entries(value)) {
     // The legacy form records a part's geometric role, not a caller role.
     if (
       op === 'modeling_shape_draft_check' &&
       key === 'role' &&
-      path.join('.') === 'record.parts.[]' &&
-      typeof child === 'string' &&
-      ['主体', '配件', '重复件'].includes(child)
+      path.length === 3 &&
+      path[0] === 'record' &&
+      path[1] === 'parts' &&
+      path[2] === null &&
+      (child === null ||
+        (typeof child === 'string' && ['', '主体', '配件', '重复件'].includes(child)))
     )
       continue
     if (FORBIDDEN_KEYS.has(key) || hasForbidden(child, op, [...path, key])) return true
@@ -99,18 +127,51 @@ function hasForbidden(value: unknown, op: string, path: string[] = []): boolean 
   return false
 }
 
+interface PureEnvelope {
+  input: Record<string, unknown>
+  numericDraftClass?: number
+}
+
+function decodeInput(op: string, raw: Record<string, unknown>): PureEnvelope | null {
+  const input = { ...raw }
+  if (op === 'modeling_shape_draft_check' && typeof input.record === 'string') {
+    // Bound the encoded form before parsing. The worker repeats the byte limit on decoded input.
+    if (Buffer.byteLength(input.record, 'utf8') > WORKER_INPUT_BYTES) return null
+    try {
+      const record = snapshotModelingInput(JSON.parse(input.record))
+      if (!record) return null
+      input.record = record
+    } catch {
+      return null
+    }
+  }
+  if (Object.hasOwn(input, 'op') || hasForbidden(input, op)) return null
+  if (op === 'modeling_shape_plan' && input.object_class === '') delete input.object_class
+  if (op === 'modeling_shape_draft') {
+    if (input.hint === '') delete input.hint
+    if (typeof input.object_class === 'number') {
+      // The strict snapshot checked the number. Validate its text form against the frozen
+      // action, then preserve the original type for the formula and its content digest.
+      const numericDraftClass = input.object_class
+      input.object_class = String(numericDraftClass)
+      return { input, numericDraftClass }
+    }
+  }
+  return { input }
+}
+
 function validEnvelope(
-  args: Record<string, unknown>,
+  source: Record<string, unknown>,
   ops: readonly string[],
-): { op: string; input: Record<string, unknown> } | null {
-  if (!isPlainRecord(args)) return null
+): PureEnvelope | null {
+  const args = snapshotModelingInput(source)
+  if (!args) return null
   const op = args.op
   if (typeof op !== 'string' || !ops.includes(op)) return null
   for (const key of Object.keys(args)) if (!ALLOWED_KEYS.has(key)) return null
   if (Object.hasOwn(args, 'action') && args.action !== 'plan') return null
   if (!Object.hasOwn(args, 'modeling') || !isPlainRecord(args.modeling)) return null
-  if (Object.hasOwn(args.modeling, 'op') || hasForbidden(args.modeling, op)) return null
-  return { op, input: args.modeling }
+  return decodeInput(op, args.modeling)
 }
 
 function resolveCaller(exec: unknown): { caller: OperatorCaller; signal?: AbortSignal } | null {
@@ -156,9 +217,17 @@ function pureHandler(
     const readiness = getReadiness()
     if (!readiness.ready || state.signal?.aborted) return failureDomain('unsupported')
     const compute = options.compute ?? runPureCompute
+    const workerInput = { ...input }
+    if (state.numericDraftClass !== undefined) {
+      if (op !== 'modeling_shape_draft' || input.object_class !== String(state.numericDraftClass))
+        return failureDomain('invalid_params')
+      workerInput.object_class = state.numericDraftClass
+    }
+    if (Buffer.byteLength(JSON.stringify({ op, input: workerInput }), 'utf8') > WORKER_INPUT_BYTES)
+      return failureDomain('invalid_params')
     const outcome = await compute({
       op,
-      input: { ...input },
+      input: workerInput,
       readiness,
       ...(state.signal ? { signal: state.signal } : {}),
     })
@@ -217,7 +286,9 @@ function buildPureBinding(
           }
           return callScope.run(
             {
-              exec,
+              ...(envelope.numericDraftClass === undefined
+                ? {}
+                : { numericDraftClass: envelope.numericDraftClass }),
               caller: resolved.caller,
               ...(resolved.signal ? { signal: resolved.signal } : {}),
             },
@@ -227,23 +298,18 @@ function buildPureBinding(
       )
     },
     render(value) {
-      return renderPureReceipt(value)
+      return renderPureReceipt(value, legalOps())
     },
   }
   const surface: KernelModelingSurface = {
     legalOps,
+    inputEncodings: SHAPE_INPUTS,
     parameters: (hostOps: readonly string[] = []) =>
       buildKernelModelingOpParameters(hostOps, surface),
     outputSchema: (hostOps: readonly string[] = []) =>
       buildKernelModelingOpOutputSchema(hostOps, surface),
   }
-  binding.kernel = {
-    legalOps: () => surface.legalOps(),
-    parameters: (hostOps: readonly string[] = []) =>
-      buildKernelModelingOpParameters(hostOps, surface),
-    outputSchema: (hostOps: readonly string[] = []) =>
-      buildKernelModelingOpOutputSchema(hostOps, surface),
-  }
+  binding.kernel = surface
   return binding
 }
 

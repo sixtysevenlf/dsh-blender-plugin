@@ -4,6 +4,9 @@
 from . import common as _common_mod
 globals().update({_k: _v for _k, _v in vars(_common_mod).items() if not _k.startswith('__')})
 
+from dsh_blender_runtime.modeling.recipes import generators as _generators
+
+
 def _apply_insets(pts, insets):
     """特征线（几何层）：把落在指定高度带内、指定 x 区间内的环点**向内收** inset_mm ⇒ 折面/凹槽。
 
@@ -245,13 +248,15 @@ def _ring_from_station(st, n=24, n_top=4.0, n_bot=4.0, tumblehome=0.0, beltline_
 
 def _vehicle_loft_p1(st):
     crease_lines, flare_mm, flare_x_mm, inset_lines, name = (st.get("crease_lines"), st.get("flare_mm"), st.get("flare_x_mm"), st.get("inset_lines"), st.get("name"))
-    shoulder_inset_mm, side, spec, stations = (st.get("shoulder_inset_mm"), st.get("side"), st.get("spec"), st.get("stations"))
+    shoulder_inset_mm, spec, stations = st["shoulder_inset_mm"], st["spec"], st["stations"]
     try:
         import bmesh as _bm
         if not stations:
-            if not (isinstance(spec, dict) and spec.get("length_mm")) and side is None:
-                return _dump({"ok": False, "error": "要么给 stations（vehicle_sections 的输出），要么给 spec/side"})
-            sp = vehicle_spec(**({k: v for k, v in (spec or {}).items() if k in DEFAULTS}), **kw) if spec else vehicle_spec(**kw)
+            if not (isinstance(spec, dict) and spec.get("length_mm")):
+                return _dump({"ok": False, "error": "放样需要 stations 或 spec.length_mm。请先用 vehicle_sections 将 side 转为站表。"})
+            parameters = {k: v for k, v in (spec or {}).items() if k in DEFAULTS}
+            parameters.update(st["kw"])
+            sp = vehicle_spec(**parameters)
             sp["_profile"] = _profile_points(sp)
             L = sp["length_mm"] / 1000.0
             n_st = 24
@@ -275,13 +280,11 @@ def _vehicle_loft_p1(st):
                 if any(abs(s["x_mm"] - fx) <= 0.12 * (sts[-1]["x_mm"] - sts[0]["x_mm"] + 1.0) for fx in flare_x_mm):
                     fl_set.add(round(s["x_mm"], 3))
         nm = str(name or "Shell")
-        o0 = bpy.data.objects.get(nm)
+        if not (st["section_shape"] or st["section_outline"]) and int(st["section_pts"]) < 3:
+            raise ValueError("section_pts 至少为 3")
+        o0 = bpy.data.objects.get(nm) if _generators.current() is None else None
         if o0 is not None:
-            me0 = o0.data
-            bpy.data.objects.remove(o0, do_unlink=True)
-            if me0 is not None and me0.users == 0:
-                bpy.data.meshes.remove(me0, do_unlink=True)
-        me = bpy.data.meshes.new(nm)
+            _check_replacement(o0)
         bm = _bm.new()
         rings = []
         ring_co = []
@@ -362,10 +365,15 @@ def _vehicle_loft_p2(st):
                 except Exception:
                     pass
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        me = bpy.data.meshes.new(nm)
         bm.to_mesh(me)
         bm.free()
-        ob = bpy.data.objects.new(nm, me)
-        bpy.context.scene.collection.objects.link(ob)
+        batch = _generators.current()
+        if batch is None:
+            ob = bpy.data.objects.new(nm, me)
+            bpy.context.scene.collection.objects.link(ob)
+        else:
+            ob = batch.create(nm, me)
         # 特征线（折痕层）：无论有没有 subsurf 都先标（没 subsurf 时折痕不生效但记录在案）
         _zmin = min(x.co.z for x in me.vertices)
         _zmax = max(x.co.z for x in me.vertices)
@@ -395,6 +403,10 @@ def _vehicle_loft_p2(st):
             bv.width = bmax / 1000.0            # 米（模型就是米）
             bv.segments = max(1, min(8, segs))
             bv.profile = min(0.95, max(0.05, float(radius_lines[0].get("profile") or 0.5)))
+            if batch is not None:
+                # The general bevel action only exposes ANGLE, not per-edge weights and profile.
+                ref = _generators.resources.adopt_modifier(ob, bv)
+                batch.steps.append({"effect": "weighted_bevel", "persistence": "keep_live", "modifier": ref})
             # 0.5 = 正圆；>0.5 偏方（更接近 G2 的平顺过渡）、<0.5 偏凹
             bevel_info = {"radius_mm": bmax, "segments": bv.segments, "profile": round(float(bv.profile), 3), "edges": sum(int(q.get("edges") or 0) for q in bevel_report)}
     finally:
@@ -407,7 +419,12 @@ def _vehicle_loft_p3(st):
     beltline_frac, flare_mm, n_bot, n_top, section_outline = (st.get("beltline_frac"), st.get("flare_mm"), st.get("n_bot"), st.get("n_top"), st.get("section_outline"))
     section_shape, shoulder_inset_mm, sill_tuck_mm, subsurf, tumblehome_mm = (st.get("section_shape"), st.get("shoulder_inset_mm"), st.get("sill_tuck_mm"), st.get("subsurf"), st.get("tumblehome_mm"))
     try:
-        if int(subsurf or 0) > 0:
+        batch = _generators.current()
+        if batch is not None:
+            if int(subsurf or 0) > 0:
+                batch.subdivide(ob, subsurf)
+            bpy.context.view_layer.update()
+        elif int(subsurf or 0) > 0:
             ss = ob.modifiers.new("subsurf", "SUBSURF")
             ss.levels = int(subsurf)
             ss.render_levels = int(subsurf)
@@ -415,24 +432,17 @@ def _vehicle_loft_p3(st):
                 o.select_set(False)
             ob.select_set(True)
             bpy.context.view_layer.objects.active = ob
-            for m in list(ob.modifiers):
-                try:
-                    bpy.ops.object.modifier_apply(modifier=m.name)
-                except Exception:
-                    pass
+            for m in ([st["bv"], ss] if bevel_report else [ss]):
+                bpy.ops.object.modifier_apply(modifier=m.name)
         elif bevel_report:
             # 没开 subsurf 也要把圆角落地（否则 bevel 只挂在栈上、几何没变）
             for o in bpy.context.selected_objects:
                 o.select_set(False)
             ob.select_set(True)
             bpy.context.view_layer.objects.active = ob
-            for m in list(ob.modifiers):
-                try:
-                    bpy.ops.object.modifier_apply(modifier=m.name)
-                except Exception:
-                    pass
+            bpy.ops.object.modifier_apply(modifier=st["bv"].name)
         d = [round(float(x) * 1000.0, 1) for x in ob.dimensions]
-        return _dump({"ok": True, "object": ob.name, "stations_used": len(rings),
+        return _dump({"ok": True, "object": st["nm"] if st.get("o0") else ob.name, "stations_used": len(rings),
                    "size_mm": {"len": d[0], "w": d[1], "h": d[2]},
                    "vertices": len(ob.data.vertices), "polygons": len(ob.data.polygons),
                    "section_source": ("custom_outline" if section_outline else ("front_view_shape" if section_shape else "superellipse")),
@@ -449,6 +459,36 @@ def _vehicle_loft_p3(st):
         st.update((k, v) for k, v in locals().items() if k != "st")
 
 
+def _check_replacement(ob):
+    if (ob.type != "MESH" or ob.library or ob.users != 1 or tuple(ob.users_scene) != (bpy.context.scene,)
+            or ob.data.shape_keys or _generators.resources.NAMESPACE in ob or _generators.resources.NAMESPACE in ob.data):
+        raise ValueError("同名对象含受保护数据或不属于当前场景，无法覆盖")
+
+
+def _publish_loft(st):
+    # Leave the original linked until construction, modifier application and serialization all succeed.
+    old, ob, name = st["o0"], st["ob"], st["nm"]
+    if bpy.data.objects.get(name) != old:
+        raise ValueError("同名对象已变更，无法覆盖")
+    _check_replacement(old)
+    mesh = old.data
+    bpy.data.objects.remove(old, do_unlink=True)
+    if not mesh.users:
+        bpy.data.meshes.remove(mesh)
+    ob.name = name
+    if bpy.data.meshes.get(name) is None:
+        ob.data.name = name
+
+
+def _discard_loft(st):
+    ob, mesh = st.get("ob"), st.get("me")
+    if ob is not None and ob.data == mesh and ob.users <= 1 and not set(ob.users_scene) - {bpy.context.scene}:
+        bpy.data.objects.remove(ob, do_unlink=True)
+    if mesh is not None and not mesh.users:
+        bpy.data.meshes.remove(mesh)
+
+
+@_generators.generator("vehicle_loft")
 def vehicle_loft(stations=None, name="Shell", section_pts=24, n_top=4.0, n_bot=4.0,
                  tumblehome_mm=0.0, beltline_frac=0.55, shoulder_inset_mm=0.0, sill_tuck_mm=0.0,
                  flare_mm=0.0, flare_x_mm=None, subsurf=1, crease_shoulder=0.0, close_ends=True,
@@ -468,8 +508,12 @@ def vehicle_loft(stations=None, name="Shell", section_pts=24, n_top=4.0, n_bot=4
         for _fn_ in (_vehicle_loft_p1, _vehicle_loft_p2, _vehicle_loft_p3):
             _r = _fn_(st)
             if _r is not None:
+                if _fn_ is _vehicle_loft_p3 and st.get("o0") is not None:
+                    _publish_loft(st)
                 return _r
     except Exception as e:
+        if _generators.current() is None:
+            _discard_loft(st)
         return _dump({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:220])})
 
 from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer

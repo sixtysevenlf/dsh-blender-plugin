@@ -152,6 +152,7 @@ export async function captureCamera(
   instanceId = '',
   evidence?: ViewEvidenceHook,
 ): Promise<unknown> {
+  const captureId = evidence ? randomUUID() : undefined
   let fv
   try {
     fv = await fetchView(
@@ -164,6 +165,7 @@ export async function captureCamera(
       180000,
       instanceId,
       sessionId,
+      captureId,
     )
   } catch (e: unknown) {
     const msg = failureFromView(e)
@@ -196,6 +198,7 @@ export async function captureCamera(
       }),
     )
   await appendEvidence(out, evidence, {
+    captureId,
     viewpoint: 'camera',
     full: false,
     png: fv.png,
@@ -307,9 +310,10 @@ export async function captureView(
   evidence?: ViewEvidenceHook,
 ): Promise<unknown> {
   const spec = viewSpec(plan)
+  const captureId = evidence ? randomUUID() : undefined
   let fv
   try {
-    fv = await fetchView(binding.client, spec, 180000, instanceId, sessionId)
+    fv = await fetchView(binding.client, spec, 180000, instanceId, sessionId, captureId)
   } catch (e: unknown) {
     return toolError('backend_error', {
       message: 'SEE ' + plan.viewpoint + ' 失败 · ' + text(failureFromView(e)),
@@ -335,6 +339,7 @@ export async function captureView(
   if (attachment) out.image = attachment
   if (sessionId) await publishPlanView(binding, sessionId, plan, mt)
   await appendEvidence(out, evidence, {
+    captureId,
     viewpoint: plan.viewpoint,
     full: false,
     png: fv.png,

@@ -34,12 +34,43 @@ interface TaskState {
   progress: DerivedTask['progress']
   blocked: boolean
   needsRecovery: boolean
-  /** 最近一次仍待恢复的 task/needs-recovery 事件 id；仅匹配的 main 恢复重开可清空。 */
-  pendingRecoveryFailureId: string | null
+  recovery: RecoveryHistory
   evidence: EvidenceEntry[]
   completion: DerivedTask['completion']
   reopenedSeq: number | null
   history: TaskEvent[]
+}
+
+interface RecoveryHistory {
+  required: string[]
+  used: Set<string>
+}
+
+function applyRecovery(state: RecoveryHistory, event: TaskEvent) {
+  if (event.type === 'task/needs-recovery') state.required.push(event.id)
+  // Preserve replay of pre-receipt manual-only ledgers. New reports and kernel faults require proofs.
+  const tracked = state.required.some((id) => id.startsWith('kernel.') || id.startsWith('manual.'))
+  if (event.type === 'task/accepted' && !tracked) state.required.length = 0
+  if (event.type !== 'task/reopened' || event.actor.role !== 'main' || !event.recovery) return
+  const { recovery } = event
+  if (state.required.at(-1) !== recovery.failureEventId) return
+  const proofs = [...(recovery.prior ?? []), recovery]
+  if (recovery.prior || tracked) {
+    if (
+      proofs.length !== state.required.length ||
+      proofs.some((proof, index) => proof.failureEventId !== state.required[index])
+    )
+      return
+  }
+  if (proofs.some((proof) => state.used.has(proof.receiptId))) return
+  for (const proof of proofs) state.used.add(proof.receiptId)
+  state.required.length = 0
+}
+
+export function recoveryHistory(events: readonly TaskEvent[]): RecoveryHistory {
+  const state: RecoveryHistory = { required: [], used: new Set() }
+  for (const event of events) applyRecovery(state, event)
+  return state
 }
 
 interface LedgerState {
@@ -102,6 +133,7 @@ function cloneAcceptance(acceptance: AcceptanceVersion): AcceptanceVersion {
 }
 
 function cloneEvent(event: TaskEvent): TaskEvent {
+  if (event.type === 'task/reopened' && event.recovery) return structuredClone(event)
   if (event.type === 'task/created') {
     return { ...event, acceptance: cloneAcceptance(event.acceptance) }
   }
@@ -148,7 +180,7 @@ function createTask(state: LedgerState, event: Extract<TaskEvent, { type: 'task/
     progress: null,
     blocked: false,
     needsRecovery: false,
-    pendingRecoveryFailureId: null,
+    recovery: recoveryHistory([]),
     evidence: [],
     completion: null,
     reopenedSeq: null,
@@ -198,7 +230,7 @@ function applyTaskEvent(
       return
     case 'task/needs-recovery':
       task.needsRecovery = true
-      task.pendingRecoveryFailureId = event.id
+      applyRecovery(task.recovery, event)
       return
     case 'task/accepted':
       task.completion = {
@@ -209,20 +241,13 @@ function applyTaskEvent(
         seq: event.seq,
       }
       task.blocked = false
-      task.needsRecovery = false
-      task.pendingRecoveryFailureId = null
+      applyRecovery(task.recovery, event)
+      task.needsRecovery = task.recovery.required.length > 0
       return
     case 'task/reopened':
       task.reopenedSeq = event.seq
-      if (
-        event.actor.role === 'main' &&
-        event.recovery !== undefined &&
-        task.needsRecovery &&
-        event.recovery.failureEventId === task.pendingRecoveryFailureId
-      ) {
-        task.needsRecovery = false
-        task.pendingRecoveryFailureId = null
-      }
+      applyRecovery(task.recovery, event)
+      task.needsRecovery = task.recovery.required.length > 0
       return
     case 'attempt/rejected':
     case 'decision/referenced':
@@ -427,6 +452,7 @@ function finalize(
 export function deriveLedger(
   events: readonly TaskEvent[],
   checks?: ReadonlyMap<number, readonly EvidenceIssue[]>,
+  pending?: ReadonlySet<number>,
 ): DerivedLedger {
   const state: LedgerState = { resources: new Map(), tasks: new Map() }
   let expected = 0
@@ -441,6 +467,23 @@ export function deriveLedger(
     }
     applyEvent(state, event)
     expected += 1
+  }
+  if (pending?.size) {
+    for (const task of state.tasks.values()) {
+      if (
+        task.evidence.some(
+          ({ seq, record }) =>
+            pending.has(seq) &&
+            record.acceptanceVersion === task.acceptance.version &&
+            (task.reopenedSeq === null || task.reopenedSeq < seq) &&
+            (!task.completion ||
+              task.completion.seq < seq ||
+              task.completion.evidenceIds.includes(record.id)),
+        )
+      ) {
+        task.needsRecovery = true
+      }
+    }
   }
   return finalize(state, events, checks)
 }

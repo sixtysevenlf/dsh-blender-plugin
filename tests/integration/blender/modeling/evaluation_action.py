@@ -13,6 +13,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / "blender/python"))
 
 from dsh_blender_runtime.modeling import observe, recovery, resources, revisions  # noqa: E402
+from dsh_blender_runtime.modeling.actions import dispatch  # noqa: E402
 from dsh_blender_runtime.modeling.evaluation import action, assessment_policy  # noqa: E402
 from dsh_blender_runtime.modeling.evaluation import evidence as ee  # noqa: E402
 from dsh_blender_runtime.modeling.evaluation import types as ev  # noqa: E402
@@ -611,6 +612,44 @@ def empty_mesh_independent_verdict_case():
     }
 
 
+def protected_evaluation_case():
+    reset()
+    _ob, ref, _mesh_ref = mesh_object("RiskEvalMesh", [], [])
+    value = {"target": ref, "task_id": "task-risk", "acceptance_version": 1}
+    context = {
+        "caller": {"id": "test-session", "role": "main"},
+        "session": {"id": "test-blender", "active": True, "authorized": True},
+    }
+    with dispatch.bound_call(context):
+        baseline = dispatch.execute("modeling_evaluate", value)
+    assert baseline["ok"] and baseline["assessment"]["delivery"] == "blocked"
+    for field in ("decision", "grant", "public_keys", "user_accepted"):
+        with dispatch.bound_call(context):
+            assert dispatch.execute("modeling_evaluate", {**value, field: True})["failure"]["code"] == "invalid_params"
+        with dispatch.bound_call({**context, field: True}):
+            assert dispatch.execute("modeling_evaluate", value)["failure"]["code"] == "scope_forbidden"
+    for target in ("web", "desktop"):
+        unavailable = {"target": target, "user_id": None, "attempts": []}
+        with dispatch.bound_call(context, evaluation=unavailable):
+            result = dispatch.execute("modeling_evaluate", value)
+        assessment = result["assessment"]
+        assert assessment["verdict"] == baseline["assessment"]["verdict"]
+        assert assessment["delivery"] == "blocked"
+        disclosure = assessment["decision"]
+        assert disclosure["decision_source"]["status"] == "unavailable"
+        assert disclosure["decision_source"]["target"] == target
+        row = disclosure["findings"][0]
+        assert row["code"] == "evaluated_deliverable_empty" and row["risk"] == "high_risk"
+        assert row["blocked"] and not row["accepted"]
+    with dispatch.bound_call(context, evaluation={**unavailable, "user_accepted": True}):
+        invalid = dispatch.execute("modeling_evaluate", value)["assessment"]
+    assert invalid["delivery"] == "blocked" and invalid["verdict"] == baseline["assessment"]["verdict"]
+    assert invalid["decision"]["audit"] == [{"outcome": "rejected", "reason": "invalid_context"}]
+    with dispatch.bound_call(context, evaluation=unavailable):
+        assert dispatch.execute("modeling_observe", {"targets": [ref], "view": "evaluated"})["failure"]["code"] == "scope_forbidden"
+    return {"blocked": True, "source": "unavailable", "risk": row["risk"]}
+
+
 def rejections_case():
     reset()
     ob, obj_ref, mesh_ref = mesh_object("RejectCube", CUBE_VERTS, CUBE_FACES)
@@ -720,6 +759,7 @@ def main():
         "modification_old_evidence": modification_old_evidence_case,
         "dependency_revision": dependency_revision_case,
         "empty_mesh_independent_verdict": empty_mesh_independent_verdict_case,
+        "protected_evaluation": protected_evaluation_case,
         "rejections": rejections_case,
     }
     snapshot = {}

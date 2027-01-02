@@ -29,11 +29,13 @@ import {
   rejectedReceipt,
   validCheckpoint,
   type OperatorTrustedContext,
+  type OutcomeInput,
 } from './receipt.js'
 import {
   PROTECTED_DECISION_SIDECAR,
   isJsonRecord,
   snapshotContext,
+  snapshotInvocation,
   snapshotJson,
   stripProtectedArgs,
   type InvokerTrustedContext,
@@ -42,11 +44,11 @@ import {
 export { readProtectedDecisionSidecar, snapshotModelingInput } from './invoker-snapshot.js'
 import {
   buildProtectedDecisionSidecar,
-  type DecisionGrantFailure,
-  type DecisionGrantIssued,
   type ProtectedDecisionSidecar,
 } from '../tasks/decision-grants.js'
 import type { DecisionGrantIssuer } from '../tasks/human-decisions.js'
+import { sectionError } from './section-validation.js'
+import type { DecisionTransport, ProtectedEvaluation } from '../tasks/decision-transport.js'
 import type {
   OperatorCaller,
   OperatorContext,
@@ -119,6 +121,7 @@ export interface OperatorCoordinationOptions {
 }
 export interface OperatorInvokerOptions {
   decisions?: DecisionGrantIssuer
+  evaluationDecisions?: DecisionTransport
   now?: () => number
   coordination?: OperatorCoordinationOptions
 }
@@ -214,33 +217,15 @@ function checkAccess(
   if (!session.authorized) return 'scope_forbidden'
   return descriptor.effect === 'write' ? checkWriteScope(descriptor, request.write, context) : null
 }
-function buildInvocationSidecar(
-  options: OperatorInvokerOptions,
-  decision: unknown | null,
-): ProtectedDecisionSidecar | null {
-  const service = options.decisions
-  if (!service) return null
-  let keys: unknown
-  try {
-    keys = service.publicKeys()
-  } catch {
-    keys = {}
-  }
-  if (decision === null) return buildProtectedDecisionSidecar(null, keys)
-  const now = options.now ? options.now() : Math.floor(Date.now() / 1000)
-  let issued: DecisionGrantIssued | DecisionGrantFailure
-  try {
-    const raw = decision as { request: unknown; observation: unknown }
-    issued = service.issueGrant({ request: raw.request, observation: raw.observation, now })
-  } catch {
-    issued = { ok: false, code: 'modeling_decision_unavailable', reason: 'decision_service_failed' }
-  }
-  return buildProtectedDecisionSidecar(issued.ok ? issued : null, keys)
+const evaluationSidecars = new WeakMap<object, ProtectedEvaluation>()
+export function readProtectedEvaluation(context: OperatorContext): ProtectedEvaluation | undefined {
+  return evaluationSidecars.get(context)
 }
 function handlerContext(
   context: InvokerTrustedContext,
   caller: OperatorCaller,
   sidecar: ProtectedDecisionSidecar | null,
+  evaluation?: ProtectedEvaluation,
 ): OperatorContext {
   const base: Record<PropertyKey, unknown> = {
     caller: { id: caller.id, role: caller.role },
@@ -248,6 +233,7 @@ function handlerContext(
     scope: context.scope,
     checkpoint: context.checkpoint,
   }
+  if (evaluation) evaluationSidecars.set(base, evaluation)
   if (sidecar) {
     Object.defineProperty(base, PROTECTED_DECISION_SIDECAR, {
       value: sidecar,
@@ -367,6 +353,46 @@ async function coordinateWrite(
   }
   return { ok: true, lease, context: freshContext, caller: freshCaller }
 }
+function createHandlerExecutor(
+  entry: RegisteredOperator,
+  argsSnap: JsonRecord,
+  activeContext: InvokerTrustedContext,
+  activeCaller: OperatorCaller,
+  sidecar: ProtectedDecisionSidecar | null,
+  facts: Pick<OutcomeInput, 'op' | 'request' | 'creation' | 'primitiveCreation'>,
+) {
+  const { op: opName, request, creation, primitiveCreation } = facts
+  return async (evaluation?: ProtectedEvaluation) => {
+    const outcome = await callHandler(
+      entry,
+      argsSnap,
+      handlerContext(
+        activeContext,
+        activeCaller,
+        evaluation?.attempts[0]?.sidecar ?? sidecar,
+        evaluation,
+      ),
+    )
+    if (!outcome.ok)
+      return handlerFailureReceipt(opName, entry.descriptor.tier, entry.descriptor.effect)
+    const domainResult = snapshotJson(outcome.value)
+    const domain =
+      domainResult.ok && isJsonRecord(domainResult.value)
+        ? (domainResult.value as unknown as OperatorDomainResult)
+        : null
+    return classifyOutcome({
+      op: opName,
+      tier: entry.descriptor.tier,
+      effect: entry.descriptor.effect,
+      request,
+      context: activeContext,
+      domain,
+      creation,
+      primitiveCreation,
+    })
+  }
+}
+
 async function dispatch(
   registry: OperatorRegistry,
   options: OperatorInvokerOptions,
@@ -377,7 +403,8 @@ async function dispatch(
   const opName = typeof op === 'string' ? op : ''
   const entry = typeof op === 'string' ? resolveRegistered(registry, opName) : undefined
   if (!entry) return rejectedReceipt(opName, 'unsupported')
-  const contextSnap = deepFreeze(snapshotContext(context))
+  const { trusted, reportedDecision } = snapshotInvocation(context)
+  const contextSnap = deepFreeze(trusted)
   const caller = contextSnap.caller
   if (!caller) return rejectedReceipt(opName, 'caller_identity_required')
   if (!roleAllowed(entry.descriptor, caller.role)) return rejectedReceipt(opName, 'scope_forbidden')
@@ -385,7 +412,13 @@ async function dispatch(
   if (!argsResult.ok || !isJsonRecord(argsResult.value))
     return rejectedReceipt(opName, 'invalid_params')
   const argsSnap = deepFreeze(argsResult.value)
-  if (!validateArguments(opName, argsSnap)) return rejectedReceipt(opName, 'invalid_params')
+  if (!validateArguments(opName, argsSnap)) {
+    const refusal = rejectedReceipt(opName, 'invalid_params')
+    const issue = sectionError(opName, argsSnap)
+    if (issue)
+      refusal.domain = { ok: false, committed: false, complete: false, section_error: issue }
+    return refusal
+  }
   const creation = isCreationOp(opName) ? creationFactsFromArgs(argsSnap) : null
   if (isCreationOp(opName) && !creation) return rejectedReceipt(opName, 'invalid_params')
   const primitiveCreation = isExtendedCreationOp(opName)
@@ -396,7 +429,8 @@ async function dispatch(
   const request = analyzeRequest(opName, argsSnap)
   const accessError = checkAccess(entry.descriptor, request, contextSnap)
   if (accessError) return rejectedReceipt(opName, accessError)
-  const sidecar = buildInvocationSidecar(options, contextSnap.decision)
+  if (reportedDecision) options.decisions?.rejectUntrustedContext?.()
+  const sidecar = options.decisions ? buildProtectedDecisionSidecar(null, {}) : null
   let lease: ResourceLease | null = null
   let activeContext = contextSnap
   let activeCaller = caller
@@ -417,28 +451,24 @@ async function dispatch(
     activeCaller = coordinated.caller
   }
   try {
-    const outcome = await callHandler(
-      entry,
-      argsSnap,
-      handlerContext(activeContext, activeCaller, sidecar),
-    )
-    if (!outcome.ok)
-      return handlerFailureReceipt(opName, entry.descriptor.tier, entry.descriptor.effect)
-    const domainResult = snapshotJson(outcome.value)
-    const domain =
-      domainResult.ok && isJsonRecord(domainResult.value)
-        ? (domainResult.value as unknown as OperatorDomainResult)
-        : null
-    return classifyOutcome({
+    const execute = createHandlerExecutor(entry, argsSnap, activeContext, activeCaller, sidecar, {
       op: opName,
-      tier: entry.descriptor.tier,
-      effect: entry.descriptor.effect,
       request,
-      context: activeContext,
-      domain,
       creation,
       primitiveCreation,
     })
+    if (
+      opName === 'modeling_evaluate' &&
+      activeCaller.role === 'main' &&
+      options.evaluationDecisions
+    ) {
+      try {
+        return await options.evaluationDecisions.evaluate(activeCaller.id, argsSnap, execute)
+      } catch {
+        return rejectedReceipt(opName, 'scope_forbidden')
+      }
+    }
+    return await execute()
   } finally {
     if (lease) lease.release()
   }

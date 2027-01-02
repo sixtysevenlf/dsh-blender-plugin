@@ -20,6 +20,7 @@ import re
 
 from .. import observe, recovery, resources
 from . import assess, assessment_policy, evidence as evidence_module, types as ev
+from .delivery_policy import DeliveryRequirements
 
 __all__ = ["GEOMETRY_EXTRACTOR", "execute_read"]
 
@@ -293,7 +294,43 @@ def _verify_assessment_result(result, target_ref, rule_version, acceptance_versi
         raise resources.ModelingError("unsupported", "verdict evidence binding mismatch")
 
 
-def execute_read(value, *, scene=None):
+def _evaluation_receipt(target, task_id, acceptance_version, observation, geometry_bundle, assessment_result, disclosure):
+    geometry_dict = geometry_bundle.to_dict()
+    verdict_dict = assessment_result.verdict_bundle.to_dict()
+    artifacts = [
+        {
+            "id": geometry_dict["record"]["id"],
+            "kind": "observation",
+            "reference": geometry_dict["digest"],
+        },
+        {
+            "id": verdict_dict["record"]["id"],
+            "kind": "receipt",
+            "reference": verdict_dict["digest"],
+        },
+    ]
+    return {
+        "ok": True,
+        "committed": False,
+        "complete": True,
+        "targets": [dict(target)],
+        "affected": [],
+        "persistence": None,
+        "observations": [observation],
+        "artifacts": artifacts,
+        "failure": None,
+        "assessment": {
+            "task_id": task_id,
+            "acceptance_version": acceptance_version,
+            "geometry": geometry_dict,
+            "verdict": verdict_dict,
+            "delivery": assessment_result.delivery_decision.status.value,
+            **disclosure,
+        },
+    }
+
+
+def execute_read(value, *, scene=None, evaluation_context=None):
     """Return one read-only evaluation domain bound to task version, rules and revisions."""
     target = None
     try:
@@ -323,42 +360,30 @@ def execute_read(value, *, scene=None):
             acceptance_version=acceptance_version,
         )
         _verify_geometry_bundle(geometry_bundle, geometry_observation, target_ref, rule_version, acceptance_version)
-        assessment_result = assess.assess_resource(
-            target, acceptance_version=acceptance_version, scene=scene, evidence_prefix=prefix
-        )
+        if evaluation_context is None:
+            assessment_result = assess.assess_resource(
+                target, acceptance_version=acceptance_version, scene=scene, evidence_prefix=prefix,
+            )
+        else:
+            assessment_result = assess._assess_resource(
+                target, acceptance_version=acceptance_version, scene=scene, evidence_prefix=prefix,
+                requirements=DeliveryRequirements(scope=evaluation_context.scope),
+                evaluation_context=evaluation_context,
+            )
+        disclosure = {}
+        if evaluation_context is not None:
+            if assessment_result.observations[0].digest != observation["digest"]:
+                raise resources.ModelingError("modeling_revision_conflict", "evaluation observation changed")
+            delivery = assessment_result.to_metadata()["delivery"]
+            disclosure["decision"] = {
+                "decision_source": delivery["decision_source"],
+                "findings": delivery["findings"],
+                "audit": [{"outcome": row.outcome, "reason": row.reason} for row in evaluation_context.audit.entries],
+            }
         _verify_assessment_result(assessment_result, target_ref, rule_version, acceptance_version)
-        geometry_dict = geometry_bundle.to_dict()
-        verdict_dict = assessment_result.verdict_bundle.to_dict()
-        artifacts = [
-            {
-                "id": geometry_dict["record"]["id"],
-                "kind": "observation",
-                "reference": geometry_dict["digest"],
-            },
-            {
-                "id": verdict_dict["record"]["id"],
-                "kind": "receipt",
-                "reference": verdict_dict["digest"],
-            },
-        ]
-        return {
-            "ok": True,
-            "committed": False,
-            "complete": True,
-            "targets": [dict(target)],
-            "affected": [],
-            "persistence": None,
-            "observations": [observation],
-            "artifacts": artifacts,
-            "failure": None,
-            "assessment": {
-                "task_id": task_id,
-                "acceptance_version": acceptance_version,
-                "geometry": geometry_dict,
-                "verdict": verdict_dict,
-                "delivery": assessment_result.delivery_decision.status.value,
-            },
-        }
+        return _evaluation_receipt(
+            target, task_id, acceptance_version, observation, geometry_bundle, assessment_result, disclosure
+        )
     except resources.ModelingError as error:
         return _failure(
             _error_code(error),

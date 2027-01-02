@@ -9,6 +9,7 @@ the gn.error field.
 """
 
 import math
+import re
 
 from collections.abc import Mapping
 
@@ -105,7 +106,7 @@ _VALIDATION_CODES = frozenset((
 ))
 _ERROR_TEXT_KEYS = (
     "input", "expected", "reason", "dependency", "handle", "property", "identifier", "object_name",
-    "tree_id", "kind", "operation", "op",
+    "tree_id", "object_id", "kind", "operation", "op",
 )
 _ERROR_NUMBER_KEYS = ("expected_revision", "current_revision", "expected_generation", "current_generation")
 
@@ -415,6 +416,108 @@ def _artifact(operator_observation):
     }
 
 
+def _rejection_hint(op, params, error):
+    """Select numeric correction facts without copying exception text or scene names."""
+    code = error["code"]
+    name = error.get("input")
+    if not isinstance(name, str) or not re.fullmatch(r"[\w .()\-]{1,80}", name):
+        return None
+    if re.search(r"secret|token|passwd|password|api[_-]?key|bearer|sk-", name, re.I):
+        return None
+    hint = {"code": code, "input": name}
+    value = params.get("value")
+    if op == MODELING_GN_DEFAULT:
+        socket = params["socket"]
+        hint["handle"] = socket if ":" in socket else edit_nodes.socket_address(params["node"], "input", socket)
+    elif op == MODELING_GN_VALUE:
+        hint["identifier"] = params["identifier"]
+    elif op == MODELING_GN_EXPOSE and name == "default_value":
+        value = params.get(name)
+    elif op == MODELING_GN_CONNECT and code == "invalid_params" and error.get("native") in ("out_of_range", "invalid_type"):
+        hint.update(source=params["source"], handle=params["destination"])
+        value = error.get("value")
+    else:
+        return None
+    if type(value) not in (int, float) or not math.isfinite(value):
+        return None
+    hint["value"] = value
+    if code == "input_is_linked" and error.get("handle") == hint.get("handle") and op == MODELING_GN_DEFAULT:
+        hint["expected"] = "unlinked_input"
+    elif error.get("native") == "invalid_type" and op == MODELING_GN_CONNECT:
+        if not isinstance(value, float) or value.is_integer():
+            return None
+        hint["expected"] = "integer"
+    elif (code == "out_of_range" or error.get("native") == "out_of_range") and error.get("value") == value:
+        domain = error["domain"]
+        bounds = {k: domain[k] for k in ("minimum", "maximum") if type(domain.get(k)) in (int, float)}
+        if not (value < bounds.get("minimum", value) or value > bounds.get("maximum", value)):
+            return None
+        hint["domain"] = bounds
+    else:
+        return None
+    return hint
+
+
+def rejection_evidence(op, params, domain, post, scene):
+    """Read a current instance under the coordinator after verified non-mutation."""
+    from .. import dependencies, observe, recovery
+
+    failure = domain["failure"]
+    if (domain.get("committed") is not False or domain.get("complete") is not False or domain.get("affected") != []
+            or failure.get("scene_changed") is not False or failure.get("recovery") != "rejected_before_write"
+            or domain.get("targets") != _targets_of(params)):
+        return None
+    error = domain["gn"]["error"]
+    hint = _rejection_hint(op, params, error)
+    if not hint or hint["code"] != failure["code"]:
+        return None
+    tree_ref = params.get("tree", params["target"])
+    tree = resources.resolve(tree_ref, scene=scene, check_revision=True).block
+    if graph.read_registry(tree).get("fingerprint") != graph.tree_fingerprint(tree):
+        return None
+    if op == MODELING_GN_VALUE and interface.resolve_binding(tree, params["identifier"])["name"] != hint["input"]:
+        return None
+    if op == MODELING_GN_DEFAULT:
+        node_id, direction, sock_id = graph._split_socket_handle(hint["handle"])
+        node = graph._find_node(tree, node_id)
+        sock = graph._find_socket(node, direction, sock_id)
+        if edit_nodes._socket_error_name(node, sock) != hint["input"] or bool(sock.is_linked) != (hint["code"] == "input_is_linked"):
+            return None
+    users = graph.users_of_tree(tree, scene)
+    owner = params["target"]["id"] if op == MODELING_GN_VALUE else error.get("object_id")
+    if owner:
+        users = [u for u in users if u["object_id"] == owner]
+    if not users or (owner and len(users) != 1):
+        return None
+    obj, modifier = users[0]["object_ref"], users[0]["modifier_ref"]
+    checked = {item["ref"]["id"]: item for item in post["resources"]}
+    for ref in (obj, modifier, params["target"]):
+        entry = checked[ref["id"]]
+        if entry["ref"] != ref or entry["post_ref"] != ref or not entry["digest"] or entry["digest"] != entry["post_digest"]:
+            return None
+        recovery.assert_resource_observable(ref, scene=scene)
+        resources.resolve(ref, scene=scene, check_revision=True)
+    raw = observe.observe(obj, "evaluated", scene=scene, include_normals=False)
+    current = dependencies.dependency_vector(obj, scene=scene)
+    if raw["revisions"] != current or set(current).intersection(recovery.tainted_resources(scene=scene)):
+        return None
+    observation = _operator_observation(raw)
+    if (observation["coverage"] != "complete" or observation["view"] != "evaluated" or observation["target"] != obj
+            or set(current) != set(observation["revisions"])):
+        return None
+    for ref in (obj, modifier, tree_ref):
+        item = current[ref["id"]]
+        if any(item[field] != ref[field] for field in ("kind", "generation", "revision")):
+            return None
+    observation["data"] = {}
+    # The bounded text projection must retain all three binding stamps even on deep stacks.
+    required = {ref["id"]: ref["revision"] for ref in (obj, tree_ref, modifier)}
+    observation["revisions"] = {**required, **observation["revisions"]}
+    proof = {"op": op, "targets": _targets_of(params), "modifier": modifier,
+             "observations": [observation], "artifacts": [_artifact(observation)]}
+    return {"error": hint, "rejection": proof}
+
+
 def _sample_report(ob, scene):
     try:
         raw = report.evaluated_report(ob, scene=scene)
@@ -448,14 +551,58 @@ def _sample_report(ob, scene):
     }
 
 
-def _bounded_controls(controls):
+def _owner_stamp(ref):
+    return f"{ref['id']}:{ref['revision']}:{ref['generation']}"
+
+
+def _binding_page(tree, start=None, *, changed_only=False, controls_only=False, owner=None):
+    """Page the same stable interface order across writes, inspect and per-instance reads."""
+    registry = graph.read_registry(tree)
+    changed = set(registry.get("binding_changes", []))
+    entries = registry["interfaces"]
+    keys = sorted(entries, key=lambda key: (key not in changed, key))
+    if changed_only:
+        keys = [key for key in keys if key in changed]
+    if controls_only:
+        keys = [key for key in keys if entries[key]["in_out"] == "INPUT"]
+
+    def handle(key):
+        entry = entries[key]
+        if entry["in_out"] == "INPUT":
+            return edit_nodes.socket_address(graph.GROUP_INPUT_HANDLE, "output", entry["bpy_id"])
+        return edit_nodes.socket_address(graph.GROUP_OUTPUT_HANDLE, "input", entry["bpy_id"])
+
+    offset = 0
+    if start is not None:
+        matches = [index for index, key in enumerate(keys) if handle(key) == start]
+        if len(matches) != 1:
+            raise graph._fail("invalid_params", "unknown or ambiguous interface socket", handle=start)
+        offset = matches[0]
+    end = offset + min(MAX_INTERFACES, MAX_CONTROLS)
+    page = {}
+    for key in keys[offset:end]:
+        entry = entries[key]
+        page[key] = {"bpy_identifier": entry["bpy_id"], "identifier": entry.get("binding", key)}
+        if key in changed:
+            page[key]["binding_changed"] = True
+    cursor = {"op": MODELING_GN_INSPECT, "node": handle(keys[end])} if end < len(keys) else None
+    if cursor and owner:
+        cursor["node"] += "@" + owner
+    return page, cursor
+
+
+def _changed_bindings(tree):
+    page, cursor = _binding_page(tree, changed_only=True)
+    result = {"interfaces": list(page.values())} if page else {}
+    if cursor:
+        result["next_inspect"] = cursor
+    return result
+
+
+def _bounded_controls(controls, bindings):
     if not isinstance(controls, dict):
         return {}
-    out = {}
-    for key, value in list(controls.items())[:MAX_CONTROLS]:
-        if isinstance(key, str):
-            out[key] = value
-    return out
+    return {entry["identifier"]: controls[key] for key, entry in bindings.items() if key in controls}
 
 
 def _compact_hit(hit):
@@ -581,30 +728,25 @@ def _compact_graph_links(state):
     return links
 
 
-def _compact_graph_interfaces(tree, scene):
-    try:
-        described = interface.describe_controls(tree, scene=scene)
-    except Exception:
-        described = []
+def _compact_graph_interfaces(tree, scene, bindings):
+    described = {item["identifier"]: item for item in interface.describe_controls(tree, scene=scene)}
     interfaces = []
-    for entry in list(described)[:MAX_INTERFACES]:
-        interfaces.append(
-            {
-                key: entry.get(key)
-                for key in (
-                    "identifier", "bpy_identifier", "name", "socket_type", "type", "in_out",
-                    "default", "min", "max", "range", "description", "supported",
-                )
-            }
-        )
+    fields = ("name", "socket_type", "type", "in_out", "default", "min", "max", "range", "description", "supported")
+    for key, binding in bindings.items():
+        interfaces.append({**binding, **{field: described[key].get(field) for field in fields}})
     return interfaces, len(described)
 
 
-def _compact_graph_users(tree, scene):
+def _compact_graph_users(tree, scene, bindings, owner):
     try:
         raw_users = graph.users_of_tree(tree, scene)
     except Exception:
         raw_users = []
+    if owner is not None:
+        focused = [u for u in raw_users if u.get("object_ref") and _owner_stamp(u["object_ref"]) == owner]
+        if len(focused) != 1:
+            raise graph._fail("modeling_revision_conflict", "sample owner is missing, ambiguous or stale")
+        raw_users = focused
     users = []
     for user in list(raw_users)[:MAX_USERS]:
         controls = user.get("controls") if isinstance(user.get("controls"), dict) else {}
@@ -615,19 +757,24 @@ def _compact_graph_users(tree, scene):
                 "modifier_ref": user.get("modifier_ref"),
                 "modifier_uid": user.get("modifier_uid"),
                 "modifier_name": user.get("modifier_name"),
-                "controls": _bounded_controls(controls),
+                "controls": _bounded_controls(controls, bindings),
             }
         )
     return users, len(raw_users)
 
 
-def _compact_graph(tree, tree_ref, scene):
+def _compact_graph(tree, tree_ref, scene, start=None):
     state = graph.tree_state(tree)
     nodes = _compact_graph_nodes(state)
     links = _compact_graph_links(state)
-    interfaces, interface_count = _compact_graph_interfaces(tree, scene)
-    users, user_count = _compact_graph_users(tree, scene)
+    owner = None
+    if start and "@" in start:
+        start, owner = start.split("@", 1)
+    bindings, cursor = _binding_page(tree, start, controls_only=owner is not None, owner=owner)
+    interfaces, interface_count = _compact_graph_interfaces(tree, scene, bindings)
+    users, user_count = _compact_graph_users(tree, scene, bindings, owner)
     return {
+        **({"next_inspect": cursor} if cursor else {}),
         "tree": _tree_brief(tree_ref, tree),
         "nodes": nodes[:MAX_NODES],
         "links": links[:MAX_LINKS],
@@ -642,7 +789,7 @@ def _compact_graph(tree, tree_ref, scene):
         "truncated": {
             "nodes": len(nodes) > MAX_NODES,
             "links": len(links) > MAX_LINKS,
-            "interfaces": interface_count > MAX_INTERFACES,
+            "interfaces": cursor is not None,
             "users": user_count > MAX_USERS,
         },
     }

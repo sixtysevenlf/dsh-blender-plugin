@@ -9,6 +9,7 @@
  *
  * This fixture is not real dual-end or real Blender evidence.
  */
+import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -21,6 +22,9 @@ import {
   type ValueSchemaSpec,
 } from '@deepseek-ai/dsh-tools'
 import { createPureBinding } from '../../../../src/modeling/operators/pure-transport.js'
+import { composeOperatorSurface } from '../../../../src/modeling/operators/discovery.js'
+import { buildKernelModelingOpParameters } from '../../../../src/contracts/modeling-op.js'
+import { operatorSelectors } from '../../../../src/modeling/rollout.js'
 import { projectPureReceipt } from '../../../../src/modeling/operators/pure-projection.js'
 import {
   purePythonCandidates,
@@ -464,6 +468,279 @@ describe('pure binding exposure, validation and render', () => {
     enabled.value = true
     expect(asRecord(await binding.invoke(args, execMain())).ok).toBe(true)
     expect(compute).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('shape instructions in the mounted pure tool', () => {
+  it('prefers enabled operations without mutating original artifact content or user input', async () => {
+    const enabled = { value: true }
+    const binding = createPureBinding(stubWorkflow(enabled))!
+    const names = ['shape_draft', 'shape_draft_check', 'shape_plan', 'shape_help']
+    const hint = 'shape_plan shape_help shape_draft_check'
+    for (const op of ['shape_help', 'shape_draft', 'shape_plan']) {
+      const modeling = op === 'shape_draft' ? { hint, object_class: 'shape_plan' } : {}
+      const result = asRecord(await binding.invoke({ op: 'modeling_' + op, modeling }, execMain()))
+      expect(result.ok).toBe(true)
+      const original = structuredClone(result)
+      const raw = asRecord(result.domain)
+      const shown = asRecord(renderedReceipt(binding, result).pure)
+      if (op === 'shape_help') {
+        expect(shown.version).toBe(2)
+        expect(shown.ops).toEqual(
+          (raw.ops as string[]).map((v) => (names.includes(v) ? 'modeling_' + v : v)),
+        )
+        expect(shown.draft_stage).toContain('modeling_shape_draft')
+      }
+      if (op === 'shape_draft') {
+        expect(shown.hint_echo).toBe(hint)
+        expect(shown.warning).toBe(raw.warning)
+        expect(shown.unknown_class).toEqual(raw.unknown_class)
+        expect(shown.record).toEqual(raw.record)
+        expect(shown.next).toContain('modeling_shape_draft_check')
+        expect(JSON.stringify(shown.tables)).toContain('modeling_shape_plan')
+        expect(JSON.stringify(shown.iteration)).toContain('modeling_shape_plan')
+      } else {
+        expect((shown.steps as string[])[0]).toContain('modeling_shape_draft_check')
+        expect((shown.steps as string[])[0]).not.toContain('modeling_modeling_')
+      }
+      expect(result).toStrictEqual(original)
+      enabled.value = false
+      expect(renderedReceipt(binding, result)).toStrictEqual(projectPureReceipt(result))
+      enabled.value = true
+    }
+  })
+})
+
+describe('public shape input compatibility', () => {
+  const draft = 'modeling_shape_draft'
+  const check = 'modeling_shape_draft_check'
+  const plan = 'modeling_shape_plan'
+  const record = {
+    object: {
+      name: 'seat',
+      class: 'furniture',
+      size_class: 'C',
+      size_ref: 'arms',
+      confidence: 'mid',
+    },
+    parts: [
+      {
+        part: 'seat',
+        role: '主体',
+        form_class: 'plate',
+        evidence: 'text',
+        to_confirm: ['shape'],
+        confidence: 'mid',
+      },
+    ],
+  }
+
+  it.each(['web', 'desktop'] as const)(
+    'exposes the mounted input formats on %s without opening unrelated branches',
+    (profile) => {
+      const env = {
+        DSH_BLENDER_MODELING_ROLLOUT: JSON.stringify({
+          [profile]: { version: '0.4.0-alpha.2', enable: ['4.1', '4.2', '8.7'] },
+        }),
+      }
+      const pure = createPureBinding(workflowSelectors(profile, env), {
+        readiness: readyFixture(),
+      })!
+      const surface = composeOperatorSurface(
+        undefined,
+        pure,
+        operatorSelectors(profile, env),
+      )!.kernel!
+      for (const kernel of [pure.kernel!, surface]) {
+        const tool = defineTestTool(
+          buildKernelModelingOpParameters([], kernel),
+          kernel.outputSchema(),
+        )
+        const validate = (op: string, modeling: JsonRecord) =>
+          validateJsonSchemaValue(tool.parameters, { op, modeling })
+        expect(validate(draft, { object_class: 5 })).toEqual([])
+        expect(validate(draft, { object_class: 0, hint: '' })).toEqual([])
+        expect(validate(check, { record: JSON.stringify(record) })).toEqual([])
+        expect(validate(check, { record })).toEqual([])
+        expect(validate(plan, { object_class: '' })).toEqual([])
+        for (const bad of [
+          { object_class: true },
+          { object_class: 5, family: 'x' },
+          { hint: 5 },
+          { record: 5 },
+          { record: [] },
+          { spec: '{}' },
+        ]) {
+          expect(validate(draft, bad)).not.toEqual([])
+        }
+      }
+    },
+  )
+
+  it('normalizes empty values before the frozen invoker and preserves numeric types and zero', async () => {
+    const binding = createPureBinding(stubWorkflow({ value: true }))!
+    const invoke = async (op: string, modeling: JsonRecord) =>
+      asRecord(await binding.invoke({ op, modeling }, execMain()))
+    expect(await invoke(plan, { object_class: '', family: 'solid' })).toStrictEqual(
+      await invoke(plan, { family: 'solid' }),
+    )
+    expect(await invoke(draft, { hint: '' })).toStrictEqual(await invoke(draft, {}))
+    expect(await invoke(draft, { object_class: 0 })).toStrictEqual(await invoke(draft, {}))
+    const [numeric, text] = await Promise.all([
+      invoke(draft, { object_class: 5, hint: '' }),
+      invoke(draft, { object_class: '5' }),
+    ])
+    for (const [v, expected] of [
+      [numeric, 5],
+      [text, '5'],
+    ] as const) {
+      expect(v).toMatchObject({
+        ok: true,
+        domain: { committed: false, unknown_class: { object_class: expected } },
+      })
+      expect(renderedReceipt(binding, v)).toMatchObject({
+        pure: { unknown_class: { object_class: expected } },
+      })
+    }
+    expect(numeric.artifacts).not.toEqual(text.artifacts)
+  })
+
+  it('returns every issue on the original unfilled skeleton in object and JSON form', async () => {
+    const binding = createPureBinding(stubWorkflow({ value: true }))!
+    const initial = asRecord(
+      await binding.invoke({ op: draft, modeling: { object_class: 'furniture' } }, execMain()),
+    )
+    const input = asRecord(initial.domain).record
+    const fields = [
+      'object.name',
+      'object.size_class',
+      'object.size_ref',
+      'object.confidence',
+      'parts[0].part',
+      'parts[0].role',
+      'parts[0].form_class',
+      'parts[0].evidence',
+      'parts[0].to_confirm',
+      'parts[0].confidence',
+    ]
+    const invoke = async (value: unknown) =>
+      asRecord(await binding.invoke({ op: check, modeling: { record: value } }, execMain()))
+    for (const value of [input, JSON.stringify(input)]) {
+      const result = await invoke(value)
+      expect(result).toMatchObject({
+        ok: false,
+        failure: { code: 'invalid_params', scene_changed: false },
+        domain: { stage: asRecord(initial.domain).stage, stats: { parts: 1, main: 0 } },
+      })
+      const domain = asRecord(result.domain)
+      const errors = domain.errors as string[]
+      const stats = asRecord(domain.stats)
+      // Full ordered diagnostics from legacy shape_draft_check(shape_draft('furniture').record).
+      const diagnostics = [
+        domain.stage,
+        errors,
+        domain.warnings,
+        stats.parts,
+        stats.main,
+        stats.forms,
+        stats.feature_rows,
+      ]
+      expect(createHash('sha256').update(JSON.stringify(diagnostics)).digest('hex')).toBe(
+        '04969a624a793b17666e9c81cd49970e62bb57ebc944d3dc560a3a2879c2bfc2',
+      )
+      expect(errors.map((item) => item.split(' ')[0])).toEqual(fields)
+      expect(asRecord(renderedReceipt(binding, result).pure).errors).toEqual(errors)
+    }
+    const good = await invoke(record)
+    expect(good.ok).toBe(true)
+    expect(await invoke(JSON.stringify(record))).toStrictEqual(good)
+  })
+
+  it('enforces the entire UTF-8 worker request budget for both public record encodings', async () => {
+    const limit = 512 * 1024
+    const bytes = (form: unknown) =>
+      Buffer.byteLength(JSON.stringify({ op: check, input: { record: form } }), 'utf8')
+    const used = bytes({ ...record, memo: '草稿' })
+    const exact = { ...record, memo: '草稿' + 'x'.repeat(limit - used) }
+    const over = { ...exact, memo: exact.memo + 'x' }
+    expect(bytes(exact)).toBe(limit)
+    expect(bytes(over)).toBe(limit + 1)
+    expect(Buffer.byteLength(JSON.stringify(over))).toBeLessThan(limit)
+    const binding = createPureBinding(stubWorkflow({ value: true }))!
+    const invoke = async (raw: unknown) =>
+      binding.invoke({ op: check, modeling: { record: raw } }, execMain())
+    for (const form of [exact, JSON.stringify(exact)]) {
+      expect(await invoke(form)).toMatchObject({ ok: true, domain: { errors: [] } })
+    }
+    for (const form of [over, JSON.stringify(over)]) {
+      expect(await invoke(form)).toMatchObject({
+        ok: false,
+        op: check,
+        failure: { code: 'invalid_params', scene_changed: false },
+      })
+    }
+  })
+
+  it('rejects a numeric plan on the mounted surface before starting a worker', async () => {
+    const compute = stubCompute()
+    const pure = createPureBinding(stubWorkflow({ value: true }), {
+      readiness: readyFixture(),
+      compute,
+    })!
+    const composed = composeOperatorSurface(undefined, pure, operatorSelectors('web', {}))!
+    const call = { op: plan, modeling: { object_class: 123 } }
+    expect(await composed.invoke(call, execMain())).toMatchObject({
+      ok: false,
+      op: plan,
+      failure: { code: 'invalid_params', scene_changed: false },
+    })
+    expect(compute).not.toHaveBeenCalled()
+  })
+
+  it('checks decoded inputs before computing and never grants authority to a form field', async () => {
+    const compute = stubCompute()
+    const binding = createPureBinding(stubWorkflow({ value: true }), {
+      readiness: readyFixture(),
+      compute,
+    })!
+    const deny = async (op: string, modeling: JsonRecord) => {
+      const result = await binding.invoke({ op, modeling }, execMain())
+      expect(result).toMatchObject({
+        ok: false,
+        failure: { code: 'invalid_params', scene_changed: false },
+      })
+    }
+    for (const value of [
+      '{',
+      '[]',
+      'false',
+      'null',
+      '"{}"',
+      '{"prototype":{}}',
+      '{"a":1e400}',
+      '{"n":-0}',
+      ' '.repeat(524289) + '{}',
+    ])
+      await deny(check, { record: value })
+    for (const value of [
+      { role: null },
+      { parts: [{ role: 'subagent' }] },
+      { parts: [{ role: 'main' }] },
+      { parts: [{ role: null, caller: 'main' }] },
+      { parts: [{ role: { value: '主体' } }] },
+      { parts: [{ role: null, decision_grant: {} }] },
+      { 'parts.[]': { role: '主体' } },
+      { parts: { '[]': { role: '主体' } } },
+    ]) {
+      await deny(check, { record: value })
+      await deny(check, { record: JSON.stringify(value) })
+    }
+    for (const v of [true, null, -0, Number.NaN, Infinity, 2 ** 53, [], {}])
+      await deny(draft, { object_class: v })
+    await deny(plan, { object_class: 123 })
+    await deny(draft, { object_class: 3, hint: 4 })
+    await deny('modeling_surface_mesh_data', { spec: '{}' })
+    expect(compute).not.toHaveBeenCalled()
   })
 })
 

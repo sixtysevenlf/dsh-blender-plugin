@@ -7,6 +7,7 @@ import {
   ENDS,
   aggregateReplay,
   gateContentHash,
+  miniMaxReplayTaskSet,
   sha256Hex,
   taskSetContentHash,
   validateCandidateIntake,
@@ -369,6 +370,67 @@ function expectReject(parts: any, code: string) {
   expect(rejectionCode(() => runBundle(parts))).toBe(code)
 }
 
+describe('MiniMax-only replay registration', () => {
+  it('derives the approved plan without rewriting the historical run definition', () => {
+    const original = clone(REPLAY_SET)
+    const current = miniMaxReplayTaskSet(REPLAY_SET)
+    expect(REPLAY_SET).toStrictEqual(original)
+    expect(current.tasks).toStrictEqual(original.tasks)
+    expect(current.tasks).not.toBe(original.tasks)
+    expect(current.version).toBe('1.0.2')
+    expect(current.execution_authorization.new_charges).toBe(false)
+    expect(current.execution_authorization.previous_task_set_sha256).toBe(
+      taskSetContentHash(original),
+    )
+    expect(current.environment_contract).toStrictEqual({
+      ...original.environment_contract,
+      model: 'minimax/DeepSeek-Flash',
+      provider_policy: {
+        routes: ['minimax/DeepSeek-Flash'],
+        approval_ref: 'ask_89798b9a11c3fdeb8bf47842',
+        fallback: 'none',
+      },
+    })
+    expect(validateTaskSet(current, REAL_GATE)).toBe(current)
+    expect(taskSetContentHash(current)).toBe(
+      '59d314c907285a30f48401f553237faf944f44304e1176a4e0c00c1f5f17f20e',
+    )
+  })
+
+  it('requires the original frozen bytes and rejects changes to the derived registration', () => {
+    const source = clone(REPLAY_SET)
+    source.tasks[0].prompt += ' extra'
+    expect(rejectionCode(() => miniMaxReplayTaskSet(source))).toBe('TASK_SET_BINDING_MISMATCH')
+    const plan = miniMaxReplayTaskSet(REPLAY_SET)
+    for (const patch of [
+      { model: 'qoder/dfmodel' },
+      { effort: 'high' },
+      { provider_policy: undefined },
+      { provider_policy: { ...plan.environment_contract.provider_policy, fallback: 'quota_only' } },
+      { provider_policy: REPLAY_SET.environment_contract.provider_policy },
+      { budget: { ...plan.environment_contract.budget, max_model_steps: 61 } },
+    ]) {
+      const changed = clone(plan)
+      Object.assign(changed.environment_contract, patch)
+      expect(rejectionCode(() => validateTaskSet(changed, REAL_GATE))).toBe(
+        'TASK_SET_BINDING_MISMATCH',
+      )
+    }
+    for (const changed of [
+      { ...plan, tasks: plan.tasks.slice(1) },
+      { ...plan, version: '1.0.1' },
+      { ...plan, execution_authorization: { ...plan.execution_authorization, new_charges: true } },
+    ]) {
+      expect(rejectionCode(() => validateTaskSet(changed, REAL_GATE))).toBe(
+        'TASK_SET_BINDING_MISMATCH',
+      )
+    }
+    const otherGate = clone(REAL_GATE)
+    otherGate.policy.goals[0].priority = 8
+    expect(rejectionCode(() => validateTaskSet(plan, otherGate))).toBe('TASK_SET_BINDING_MISMATCH')
+  })
+})
+
 describe('approved redacted replay set', () => {
   it('accepts only the two authorized routes with an explicit maximum effort and reports mixed pairs', () => {
     const routes = ['fireworks-nexus/deepseek-v4p1-flash-1214-ultrafast', 'qoder/dfmodel']
@@ -514,7 +576,7 @@ describe('sealed aggregation and three-state verdicts', () => {
     const parts = happyParts()
     const result: any = runBundle(parts)
     expect(result.kind).toBe('modeling-replay-summary')
-    expect(result.script_version).toBe('1.0.0')
+    expect(result.script_version).toBe('1.0.1')
     expect(result.evidence_class).toBe('synthetic-test')
     expect(result.formal_evidence).toBe(false)
     expect(result.gate.content_sha256).toBe(gateContentHash(parts.gate))

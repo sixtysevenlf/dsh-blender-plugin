@@ -1,7 +1,9 @@
 """Characterize the legacy helpers in a disposable, real Blender 4.2 process."""
 
 import json
+import math
 import sys
+import unittest
 from itertools import product
 from pathlib import Path
 
@@ -15,6 +17,8 @@ sys.path.insert(0, str(ROOT / "blender/python"))
 
 from dsh_blender_runtime.geometry import geo
 from dsh_blender_runtime.geometry.blockout.common import _add_bevel
+from dsh_blender_runtime.modeling import resources
+from migrated_dispatch import expect_resolve_error, link_object, make_inverted, run_dispatch, write_context
 
 
 UNIT = (0, 1)
@@ -203,6 +207,191 @@ def shade_auto():
     return {"topology": list(topology(ob)), "smooth_faces": smooth, "sharp_edges": sharp}
 
 
+def object_state(ob):
+    mesh = ob.data
+    return (
+        ob.as_pointer(), ob.name, mesh.as_pointer(), mesh.name, ob.select_get(), ob.matrix_world.copy(),
+        ob.get(resources.NAMESPACE), mesh.get(resources.NAMESPACE), ob.get(resources.MODIFIER_NAMESPACE),
+        ob.get("dsh_boolean_guard"), tuple(c.as_pointer() for c in ob.users_collection),
+        [(m.as_pointer(), m.name, m.type, m.show_viewport, getattr(m, "width", None),
+          getattr(m, "segments", None), getattr(m, "thickness", None)) for m in ob.modifiers],
+        [tuple(v.co) for v in mesh.vertices], [tuple(e.vertices) for e in mesh.edges],
+        [tuple(p.vertices) for p in mesh.polygons], [p.use_smooth for p in mesh.polygons],
+        [e.use_edge_sharp for e in mesh.edges], [(a.name, a.domain, a.data_type) for a in mesh.attributes],
+        mesh.attributes.active_index, getattr(mesh.attributes.active, "name", None),
+        [(a.name, [d.value for d in a.data]) for a in mesh.attributes if a.data_type == "BOOLEAN"],
+    )
+
+
+def scene_state():
+    bpy.context.view_layer.update()
+    return (
+        [object_state(ob) for ob in bpy.data.objects], bpy.context.view_layer.objects.active,
+        [(me.as_pointer(), me.name, me.users) for me in bpy.data.meshes],
+        [(c.as_pointer(), c.name) for c in bpy.data.collections], bpy.context.scene.get(resources.INDEX_NAMESPACE),
+    )
+
+
+def live_stack(ob):
+    bevel = ob.modifiers.new("Keep bevel", "BEVEL")
+    bevel.width, bevel.segments = 0.125, 2
+    ob.modifiers.new("Keep shell", "SOLIDIFY").thickness = 0.01
+    assert topology(evaluated(ob)) == (112, 216, 108)
+
+
+class Forward:
+    """Delegate to real RNA, whose built-in methods cannot be replaced on an instance."""
+
+    def __init__(self, block):
+        self.block = block
+
+    def __getattr__(self, key):
+        return getattr(self.block, key)
+
+
+class GeometrySafety(unittest.TestCase):
+    def setUp(self):
+        reset()
+        resources.reset_session_cache()
+
+    def test_explicit_whole_stack(self):
+        for shared in (False, True):
+            with self.subTest(shared=shared):
+                ob = box()
+                old = ob.data
+                old_pointer = old.as_pointer()
+                if shared:
+                    other = link_object("Other", old)
+                    other_before = object_state(other)
+                live_stack(ob)
+                expected = points(evaluated(ob))
+                assert geo.OPS["apply_mods"] is geo.apply_mods
+                assert geo.apply_mods(ob) == ob and not ob.modifiers
+                assert ob.data.as_pointer() != old_pointer and topology(ob) == (112, 216, 108)
+                assert points(ob) == expected
+                assert (old_pointer in {m.as_pointer() for m in bpy.data.meshes}) == shared
+                if shared:
+                    assert old.users == 1 and object_state(other) == other_before
+
+    def test_slots_reject_stack_before_creating_cutters(self):
+        ob = box()
+        live_stack(ob)
+        before = scene_state()
+        slots = [((0.25, 0.75), (0.25, 0.75), (-1, 2))]
+        for verify in (True, False):
+            with self.subTest(verify=verify):
+                with self.assertRaisesRegex(RuntimeError, "geo.slots_cut.*apply_mods"):
+                    geo.slots_cut(ob, slots, coll="Unused cutters", verify=verify)
+                assert scene_state() == before and topology(evaluated(ob)) == (112, 216, 108)
+
+    def test_normal_slot_cut(self):
+        ob = geo.box("Target", (0, 2), (0, 2), (0, 2))
+        assert geo.slots_cut(ob, [((0.5, 1.5), (0.5, 1.5), (0, 2))]) == ob
+        assert list(bpy.data.objects) == [ob] and not ob.modifiers
+        assert topology(ob) == (16, 28, 12) and signed_volume(ob) == 6
+        assert json.loads(ob["dsh_boolean_guard"])["guard"] == "pass"
+
+    def test_invalid_angles_never_write(self):
+        ob = box()
+        live_stack(ob)
+        before = scene_state()
+        for angle in ("bad", None, True, -1, 181, math.nan, math.inf):
+            with self.subTest(angle=angle):
+                with self.assertRaisesRegex(ValueError, "angle_deg"):
+                    geo.shade_auto(ob, angle)
+                assert scene_state() == before
+
+    def test_shading_rollback_after_real_writes(self):
+        for mixed, stage in ((True, "set_sharp_from_angle"), (False, "set_sharp_from_angle"), (True, "update")):
+            with self.subTest(mixed=mixed, stage=stage):
+                ob = box()
+                me = ob.data
+                if mixed:
+                    me.polygons[1].use_smooth = True
+                    me.edges[2].use_edge_sharp = True
+                else:
+                    me.attributes.remove(me.attributes["sharp_face"])
+                    assert "sharp_edge" not in me.attributes
+                for domain in ("EDGE", "FACE"):
+                    marker = me.attributes.new("marker_" + domain, "BOOLEAN", domain)
+                    marker.data[0].value = True
+                me.attributes.active = marker
+                live_stack(ob)
+                ob.select_set(True)
+                bpy.context.view_layer.objects.active = ob
+                resources.adopt(me, "mesh")
+                resources.adopt(ob, "object")
+                resources.adopt_modifier(ob, ob.modifiers[0])
+                before = scene_state()
+                proxy = Forward(ob)
+                proxy.data = Forward(me)
+                calls = []
+
+                def fail_once(**kwargs):
+                    getattr(me, stage)(**kwargs)
+                    if not calls:
+                        calls.append(kwargs)
+                        assert all(p.use_smooth for p in me.polygons) and all(e.use_edge_sharp for e in me.edges)
+                        raise RuntimeError("injected after " + stage)
+
+                setattr(proxy.data, stage, fail_once)
+                with self.assertRaisesRegex(RuntimeError, "injected after " + stage):
+                    geo.shade_auto(proxy, 35)
+                assert calls == ([{"angle": math.radians(35)}] if stage == "set_sharp_from_angle" else [{}])
+                assert scene_state() == before and topology(evaluated(ob)) == (112, 216, 108)
+                assert geo.shade_auto(ob, 35) == ob and topology(ob) == CUBE
+                assert topology(evaluated(ob)) == (112, 216, 108) and ob.data == me
+
+    def test_shared_writes_require_explicit_separation(self):
+        for op, legacy in (("modeling_shade_flat", geo.shade_flat), ("modeling_normals_recalc", geo.recalc_normals),
+                           ("modeling_shade_auto", geo.shade_auto)):
+            for protected in (True, False):
+                with self.subTest(op=op, protected=protected):
+                    self.check_shared_write(op, legacy, protected)
+
+    def check_shared_write(self, op, legacy, protected):
+        ob, mesh, target, original = make_inverted(op, bpy.context.scene)
+        mesh.polygons.foreach_set("use_smooth", [True] * 6)
+        other = link_object("Other", mesh)
+        peer = resources.adopt(other, "object")
+        assert mesh.users == 2 and signed_volume(ob) == -1 and all(p.use_smooth for p in mesh.polygons)
+        before = scene_state()
+        args = {"target": target, "persistence": "bake"}
+        if protected:
+            rejected = run_dispatch(op, args, write_context())
+            assert not rejected["ok"] and not rejected["committed"] and not rejected["complete"]
+            assert rejected["affected"] == [] and rejected["failure"] == {
+                "code": "scope_conflict", "scene_changed": False, "recovery": "rejected_before_write",
+            }, rejected
+        else:
+            with self.assertRaisesRegex(RuntimeError, legacy.__name__ + ".*shared mesh"):
+                legacy(ob)
+        assert scene_state() == before
+        other_before = object_state(other)
+        ob.data, single = resources.duplicate(mesh, "mesh")
+        assert mesh.users == ob.data.users == 1 and single["id"] != original["id"]
+        if protected:
+            result = run_dispatch(op, args, write_context())
+            assert result["ok"] and result["committed"] and result["complete"], result
+            assert result["affected"] == [dict(target, revision=target["revision"] + 1)]
+            assert resources.resolve(result["affected"][0]).block == ob
+            domain = "normals" if legacy is geo.recalc_normals else "shading"
+            assert resources.resolve(result[domain]["mesh"]).block == ob.data
+            expect_resolve_error(single, "modeling_resource_missing")
+            expect_resolve_error(target, "modeling_revision_conflict")
+        else:
+            assert legacy(ob) == ob and resources.resolve(target).block == ob
+            assert resources.resolve(single).block == ob.data
+        assert resources.resolve(peer).block == other and resources.resolve(original).block == other.data
+        assert object_state(other) == other_before and topology(ob) == CUBE
+        if legacy is geo.shade_flat:
+            assert not any(p.use_smooth for p in ob.data.polygons) and signed_volume(ob) == -1
+        elif legacy is geo.shade_auto:
+            assert all(e.use_edge_sharp for e in ob.data.edges) and signed_volume(ob) == -1
+        else:
+            assert signed_volume(ob) == 1
+
+
 def main():
     if not __debug__ or not bpy.app.background or bpy.data.filepath or bpy.app.version[:2] != (4, 2):
         raise RuntimeError("requires a fresh Blender 4.2 background process with assertions enabled")
@@ -224,6 +413,8 @@ def main():
             assert observed["corrected"]["signed_volume"] == 2
             continue
         assert observed == golden[case_id], (case_id, observed, golden[case_id])
+    suite = unittest.defaultTestLoader.loadTestsFromTestCase(GeometrySafety)
+    assert unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful()
 
 
 if __name__ == "__main__":

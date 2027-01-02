@@ -586,6 +586,118 @@ def marks_needs_recovery_then_reevidences():
     }
 
 
+def protected_remesh_context():
+    from dsh_blender_runtime.modeling.actions import protected_adapters
+
+    cases = []
+    for with_active in (True, False):
+        for outcome in ("committed", "rejected_before_write", "compensated"):
+            reset()
+            scene, mesh, target, mesh_ref, obj_ref = adopt_cube("Remesh", "Target")
+            previous = link_object("Previous", cube_mesh("PreviousMesh"))
+            other = link_object("Other", cube_mesh("OtherMesh"))
+            bpy.context.view_layer.update()
+            previous.select_set(True)
+            other.select_set(True)
+            active = previous if with_active else None
+            bpy.context.view_layer.objects.active = active
+            selected = {previous, other}
+            assert set(bpy.context.selected_objects) == selected and not target.select_get()
+            args = {"target": obj_ref, "persistence": "bake", "voxel_size": 0.25}
+            if outcome == "rejected_before_write":
+                args.update(voxel_size=0.01, max_cells=1000)
+            observed = []
+            real_observe = observe.observe
+
+            def fail_observation(*args, **kwargs):
+                observed.append(len(mesh.vertices))
+                raise RuntimeError("fail observation after voxel remesh")
+
+            if outcome == "compensated":
+                observe.observe = fail_observation
+            try:
+                result = protected_adapters.execute(sculpt.SCULPT_REMESH, args, trusted(), scene=scene)
+            finally:
+                observe.observe = real_observe
+            assert bpy.context.view_layer.objects.active == active
+            assert set(bpy.context.selected_objects) == selected and not target.select_get()
+            assert checkpoint_clean(scene) and recovery.tainted_resources(scene=scene) == []
+            if outcome == "committed":
+                assert result["ok"] and result["committed"] and len(mesh.vertices) > 8, result
+            else:
+                if outcome == "rejected_before_write":
+                    expect_rejected("invalid_params", result)
+                else:
+                    assert len(observed) == 1 and observed[0] > 8, observed
+                    assert not result["ok"] and result["failure"]["recovery"] == "compensated", result
+                assert len(mesh.vertices) == 8 and resources.resolve(mesh_ref, scene=scene).ref == mesh_ref
+            cases.append([active.name if active else None, sorted(item.name for item in selected), outcome])
+    return cases
+
+
+def protected_direction_geometry():
+    from dsh_blender_runtime.modeling.actions import protected_adapters
+
+    reset()
+    scene, mesh, obj, mesh_ref, obj_ref = adopt_cube("ProtectedMesh", "Protected")
+    old = link_object("Legacy", cube_mesh("LegacyMesh"))
+    strokes = [
+        {"points": [[0, 0, 0]], "radius": 0.5, "strength": 0.8, "direction": [3, -4, 0]},
+        {"points": [[0.06, -0.08, 0]], "radius": 0.08, "strength": 1, "direction": [0, 0, -2]},
+        {"points": [[1, 1, 1]], "radius": 0.4},
+    ]
+    legacy = json.loads(mature_sculpt.sculpt_apply(object=old.name, strokes=strokes, use_mask=False))
+    assert legacy["ok"] and len(legacy["results"][0]["strokes"]) == 3
+    expected = [tuple(v.co) for v in old.data.vertices]
+    # The second dab only reaches vertex 0 after the first has moved it along [3, -4, 0].
+    assert all(abs(x - y) < 1e-6 for x, y in zip(expected[0], (0.06, -0.08, -0.02))), expected[0]
+    assert expected[6] != CUBE_VERTS[6]
+    args = {"target": obj_ref, "persistence": "bake", "strokes": strokes, "use_mask": False}
+    original = json.dumps(args, sort_keys=True)
+    denied = trusted(scope={"id": "session-1", "kind": "resources", "resources": [obj_ref["id"], mesh_ref["id"]]})
+    expect_rejected("scope_forbidden", protected_adapters.execute(sculpt.SCULPT_DISPLACE, args, denied, scene=scene))
+    assert [tuple(v.co) for v in mesh.vertices] == CUBE_VERTS and checkpoint_clean(scene)
+    result = protected_adapters.execute(sculpt.SCULPT_DISPLACE, args, trusted(), scene=scene)
+    assert result["ok"] and result["committed"] and result["complete"], result
+    assert json.dumps(args, sort_keys=True) == original
+    assert [tuple(v.co) for v in mesh.vertices] == expected
+    assert [tuple(p.vertices) for p in mesh.polygons] == CUBE_FACES and obj.data == mesh
+    plan = result["plan"]
+    assert plan["intent"] == result["intent"] and plan["intent"]["targets"] == [obj_ref]
+    assert plan["exclusive_scope"] and plan["requires_checkpoint"] and result["verification"]["checkpoint_removed"]
+    assert set(plan["writes"]) == set(plan["affected"]) == {obj_ref["id"], mesh_ref["id"]}
+    params = plan["intent"]["parameters"]
+    assert params["use_mask"] is False and len(params["strokes"]) == len(strokes)
+    for actual, requested in zip(params["strokes"], strokes):
+        assert all(actual[k] == v for k, v in requested.items())
+    assert "direction" not in params["strokes"][2]
+    assert result["sculpt"]["topology_preserved"] and result["sculpt"]["changed_vertices"] == 3
+    for ref in (obj_ref, mesh_ref):
+        current = resources.resolve(ref, scene=scene, check_revision=False).ref
+        assert current["revision"] == ref["revision"] + 1 and current in result["affected"]
+    assert checkpoint_clean(scene)
+    return {"legacy_vertex": expected[0], "protected_vertex": tuple(mesh.vertices[0].co), "matched_vertices": len(expected)}
+
+
+def protected_invalid_later_stroke():
+    from dsh_blender_runtime.modeling.actions import protected_adapters
+
+    reset()
+    scene, mesh, _obj, mesh_ref, obj_ref = adopt_cube("ValidationMesh", "Validation")
+    first = {"points": [[0, 0, 0]], "radius": 0.5}
+    args = {"target": obj_ref, "persistence": "bake"}
+    before = checkpoint.resource_digest(mesh_ref, scene=scene)
+    for invalid in ({"direction": [0, 0, 0]}, {"direction": [0, True, 1]}, {"radius": 1e-7}):
+        args["strokes"] = [first, {**first, **invalid}]
+        result = protected_adapters.execute(sculpt.SCULPT_DISPLACE, args, trusted(), scene=scene)
+        expect_rejected("invalid_params", result)
+        assert [tuple(v.co) for v in mesh.vertices] == CUBE_VERTS, (invalid, tuple(mesh.vertices[0].co))
+        assert checkpoint.resource_digest(mesh_ref, scene=scene) == before
+        assert resources.resolve(obj_ref, scene=scene).ref == obj_ref
+        assert resources.resolve(mesh_ref, scene=scene).ref == mesh_ref and checkpoint_clean(scene)
+    return {"invalid_second_strokes": 3, "first_stroke_applied": False}
+
+
 def main():
     if not __debug__ or not bpy.app.background or bpy.data.filepath or bpy.app.version[:2] != (4, 2):
         raise RuntimeError("requires a fresh Blender 4.2 background process with assertions enabled")
@@ -597,6 +709,9 @@ def main():
         "coordination_blocks_conflicting_writer_then_recovers": coordination_blocks_conflicting_writer_then_recovers,
         "compensates_post_write_failure_and_retries": compensates_post_write_failure_and_retries,
         "marks_needs_recovery_then_reevidences": marks_needs_recovery_then_reevidences,
+        "protected_remesh_context": protected_remesh_context,
+        "protected_invalid_later_stroke": protected_invalid_later_stroke,
+        "protected_direction_geometry": protected_direction_geometry,
     }
     snapshot = {}
     for case_id, run_case in cases.items():

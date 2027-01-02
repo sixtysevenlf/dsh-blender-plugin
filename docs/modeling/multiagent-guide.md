@@ -2,7 +2,7 @@
 
 关联[主变更任务 7.3](../../openspec/changes/rebuild-agent-modeling-workflow/tasks.md)、[早期宿主探针](early-host-probes.md)与[原生直属 Agent 联合授权实测](native-delegation.md)。验收核验器见[multi-agent-product.mjs](../../scripts/modeling-probes/multi-agent-product.mjs)，拒绝逻辑的合成回归见[real-multiagent-product.test.ts](../../tests/integration/js/modeling/real-multiagent-product.test.ts)。
 
-## 协作时先核对什么（7.8 操作补充，待开发者审阅）
+## 协作时先核对什么（7.8 操作补充）
 
 main 先确认当前主会话、有效的直属 sub 和同一已附着的 Blender 实例，分别记录各自的职责、可写资源、只读依赖与最后可用存盘。任务卡指派和场景写权限分别检查。准备方案可以并行，同一 Blender 的实际写入在调用边界串行提交。不要在讨论方案时长期占用写权限。
 
@@ -47,7 +47,7 @@ await tools.blender_op({ action: 'plan', op: 'modeling_observe', session_id: SES
 
 [范围补偿夹具](../../tests/integration/blender/modeling/scoped_compensation.py)验证 A 恢复时保留 B 的合法提交，也验证资源已推进时拒绝盲目覆盖。[待恢复夹具](../../tests/integration/blender/modeling/failure_taint.py)验证待恢复标记可随工程保存重开，普通观察和写入可能被 `modeling_recovery_required` 拒绝。由受信恢复流程验证补偿，或核对重建后的身份代次、当前资源的独立摘要。这里描述的是内核能力，当前 [动作声明](../../contracts/source/modeling.json)没有通用的清除恢复标记动作。缺少授权恢复路径时保持阻断，交由维护者处理。
 
-**场景与任务分别复核。** 经 `modeling_task_progress` 报 `state: 'needs_recovery'` 并写明 `note`。解除此状态需要受信来源出具与本卡最近一次失败事件匹配的恢复回执。当前[正式接线](../../src/plugin.ts)使用的[评估提供方](../../src/modeling/tasks/evaluation-provider-resolver.ts)没有实现 `verifiedRecovery`。即使场景已经恢复，main 重开卡片也不能解除账本阻断。保留失败事件、工程副本和复测结果，交由维护者处理。只有在受信流程确认状态解除后，才用最新引用查完整栈、复核共享依赖和他人提交，再按[账本操作指南](tasks-guide.md)补证并逐级核对父项。重启、重开卡片、清除人工编辑提示都不能证明工程已恢复。
+**场景与任务分别复核。** 用当前任务查询检查已记录的故障及其影响。受监督评估会把与已登记证据匹配的内核故障写入账本。若尚无记录且确需报告未知状态，可用 `modeling_task_progress` 报 `state: 'needs_recovery'` 并写明 `note`。手工报告不会生成恢复凭据。main 重开前，[恢复提供方](../../src/modeling/tasks/recovery-provider.ts)通过 `verifiedRecovery` 按任务和事件核对受信回执。任一相关内核故障未解决，或最近的待恢复事件无匹配回执时，保持阻断。保留失败事件、工程副本和复测结果，交由维护者处理。只有在受信流程确认状态解除后，才用最新引用查完整栈、复核共享依赖和他人提交，再按[账本操作指南](tasks-guide.md)补证并逐级核对父项。重启、重开卡片、清除人工编辑提示都不能证明工程已恢复。
 
 ### 常见拒绝与脚本边界
 

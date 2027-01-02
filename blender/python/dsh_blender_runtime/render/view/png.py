@@ -8,7 +8,7 @@ import zlib
 def _kernel():
     return _sys_kit.modules.get("dsh_rt_kernel")
 
-def write_png(path, w, h, rgba, flip=True):
+def write_png(path, w, h, rgba, flip=True, *, digest=None):
     """rgba: 顶层→底层顺序的 RGBA8 字节流（len = w*h*4）。
 
     直接写 PNG（不经过 bpy.data.images）的原因：GPU 帧缓冲读回来的是**已经 sRGB 编码**的 8bit 值，
@@ -30,6 +30,8 @@ def write_png(path, w, h, rgba, flip=True):
            + _chunk(b"IEND", b""))
     with open(path, "wb") as f:
         f.write(png)
+    if digest is not None:
+        digest.update(png)
     return len(png)
 
 

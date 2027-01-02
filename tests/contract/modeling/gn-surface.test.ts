@@ -55,6 +55,24 @@ describe('5.10 incremental GN surface', () => {
       }
     }
   })
+  it('keeps graph state selections on the closed, authorized node property surface', () => {
+    const schema = schemas.modeling_gn_property
+    for (const edit of [
+      { node: 'n1', property: 'n1:input:Value_001', choice: 'DISCONNECTED' },
+      { node: 'n1', property: 'node_state', choice: 'REMOVED' },
+    ]) {
+      const input = { target: tree, ...edit, shared: true }
+      expect(validateJsonSchemaValue(schema, input)).toEqual([])
+      for (const extra of [{ source: 'a' }, { scope: 'exclusive' }, { shared: 1 }]) {
+        expect(validateJsonSchemaValue(schema, { ...input, ...extra })).not.toEqual([])
+      }
+    }
+    expect(MODELING_OP_POLICY.modeling_gn_property).toMatchObject({
+      owner: 'P',
+      tier: 'blender-session',
+      effect: 'write',
+    })
+  })
   it('rejects unsupported sockets, directions and stringified numeric controls', () => {
     const expose = schemas.modeling_gn_expose
     expect(expose).toBeDefined()

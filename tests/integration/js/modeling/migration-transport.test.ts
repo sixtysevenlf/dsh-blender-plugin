@@ -25,6 +25,7 @@ import {
   type KernelOperatorContextProvider,
 } from '../../../../src/modeling/operators/adapters.js'
 import { createOperatorInvoker } from '../../../../src/modeling/operators/invoker.js'
+import { composeOperatorSurface } from '../../../../src/modeling/operators/discovery.js'
 import { createOperatorRegistry } from '../../../../src/modeling/operators/registry.js'
 import {
   createKernelTransportBinding,
@@ -1017,6 +1018,306 @@ function fakeGatewayBinding(replyFor: (path: string, body: JsonRecord) => JsonRe
   } as unknown as GatewayBinding
   return { binding, calls }
 }
+
+describe('protected multi-object edits', () => {
+  const brush = 'modeling_sculpt_displace'
+  const repair = 'modeling_mesh_repair'
+  const decimate = 'modeling_mesh_decimate'
+  const stroke = { points: [[0, 0, 0]], radius: 1, direction: [0, 1, -1] }
+  const brushes = { targets: [RES, CUT], strokes: [stroke], persistence: 'bake' }
+  const fix = { targets: [RES, CUT], actions: ['delete_loose'], persistence: 'bake' }
+  function mount(
+    profile: 'web' | 'desktop',
+    respond?: (op: string, input: JsonRecord, index: number) => JsonRecord,
+  ) {
+    const env = envFor(profile, [...KERNEL_ENABLE, '8.5', '8.6'])
+    const seen: JsonRecord[] = []
+    const gateway = fakeGatewayBinding((endpoint, body) => {
+      expect(endpoint).toBe('/act')
+      expect(body).toMatchObject({
+        sessionId: SESSION_ID,
+        instanceId: INSTANCE_ID,
+        py: true,
+        write_scope: 'exclusive',
+      })
+      const { op, input } = asRecord(body.modeling)
+      const arg = asRecord(input)
+      seen.push(arg)
+      if (respond) return respond(String(op), arg, seen.length)
+      const raw = domainFor(String(op), arg)
+      return seen.length === 1
+        ? raw
+        : (JSON.parse(JSON.stringify(raw).replaceAll(ID5, ID6)) as JsonRecord)
+    })
+    const selectors = operatorSelectors(profile, env)
+    const binding = createKernelTransportBinding({
+      binding: gateway.binding,
+      selectors,
+      workflow: workflowSelectors(profile, env),
+    })!
+    const composed = composeOperatorSurface(binding, undefined, selectors)!
+    const invoke = (op: string, modeling: JsonRecord, extra: JsonRecord = {}) =>
+      EXEC_CTX.run(
+        { caller: { hostId: 'host', agentId: 'root', dshSessionId: 'root', role: 'main' } },
+        async () =>
+          asRecord(
+            await composed.invoke({ op, modeling, session_id: SESSION_ID, ...extra }, execMain()),
+          ),
+      )
+    const tool = defineTestTool(
+      composed.kernel!.parameters(),
+      composed.kernel!.outputSchema(),
+      () => ({}),
+    )
+    const render = (value: unknown) =>
+      JSON.parse((composed.render(value) as { text: string }[])[0].text) as JsonRecord
+    return { seen, gateway, invoke, render, tool, env }
+  }
+  it.each(['web', 'desktop'] as const)(
+    'dispatches independent ordered directed writes on %s and never sends a raw batch to Blender',
+    async (profile) => {
+      const { seen, invoke, render, tool } = mount(profile)
+      for (const [op, modeling] of [
+        [brush, brushes],
+        [repair, fix],
+      ] as const)
+        expect(violations(tool.parameters, { op, modeling, session_id: SESSION_ID })).toEqual([])
+      const result = await invoke(brush, brushes)
+      expect(result).toMatchObject({
+        version: 1,
+        ok: true,
+        op: brush,
+        persistence: 'bake',
+        failure: null,
+        summary: { targets: 2, affected: 4, observations: 2, artifacts: 2 },
+      })
+      expect(violations(tool.output.schema, result)).toEqual([])
+      expect(seen).toEqual(
+        [RES, CUT].map((target) => ({ target, strokes: [stroke], persistence: 'bake' })),
+      )
+      const items = [
+        { target: RES, ok: true, state: 'applied' },
+        { target: CUT, ok: true, state: 'applied' },
+      ]
+      expect(result.domain).toMatchObject({ batch: { items } })
+      expect(render(result)).toMatchObject({ batch: { items } })
+    },
+  )
+  it('preserves successful repairs and exposes each failed or completed item, with no hidden retry', async () => {
+    const { seen, invoke, render, tool } = mount('web', (op, input, index) =>
+      index === 2
+        ? {
+            ok: false,
+            committed: false,
+            complete: false,
+            op,
+            targets: [],
+            affected: [],
+            observations: [],
+            artifacts: [],
+            persistence: null,
+            failure: {
+              code: 'unsupported',
+              scene_changed: false,
+              recovery: 'rejected_before_write',
+            },
+            detail: RAW_PATH,
+          }
+        : domainFor(op, input),
+    )
+    const receipt = await invoke(repair, fix)
+    expect(seen).toHaveLength(2)
+    expect(violations(tool.output.schema, receipt)).toEqual([])
+    expect(receipt).toMatchObject({
+      ok: false,
+      op: repair,
+      persistence: null,
+      failure: { scene_changed: true, recovery: 'needs_recovery' },
+    })
+    const batch = {
+      items: [
+        { target: RES, ok: true, state: 'applied', affected: [{ id: ID5, revision: 2 }, RES] },
+        { target: CUT, ok: false, state: 'rejected', code: 'unsupported' },
+      ],
+    }
+    expect(receipt.domain).toMatchObject({ batch })
+    expect(render(receipt)).toMatchObject({ batch })
+    expect(JSON.stringify(render(receipt))).not.toContain('secret')
+  })
+  it('halts further writes on uncertain results and reports every outstanding object', async () => {
+    const { invoke, seen, render } = mount('desktop', (op, input, i) =>
+      i === 1 ? domainFor(op, input) : { ok: true, committed: true, op },
+    )
+    const receipt = await invoke(repair, { ...fix, targets: [RES, CUT, NEW_OBJECT] })
+    expect(seen).toHaveLength(2)
+    expect(receipt).toMatchObject({ ok: false, failure: { recovery: 'needs_recovery' } })
+    expect(render(receipt)).toMatchObject({
+      batch: {
+        items: [
+          { target: RES, state: 'applied' },
+          { target: CUT, state: 'needs_recovery' },
+          { target: NEW_OBJECT, state: 'not_attempted', ok: false },
+        ],
+      },
+    })
+  })
+  it('validates the whole batch before the first write and keeps unrelated actions closed', async () => {
+    const { invoke, seen } = mount('web')
+    for (const direction of [
+      [0, 0, 0],
+      [1, 2],
+      [true, 0, 1],
+      [0, Number.NaN, 1],
+      [0, 1, 0, 1],
+      [],
+    ]) {
+      const receipt = await invoke(brush, {
+        ...brushes,
+        strokes: [stroke, { ...stroke, direction }],
+      })
+      expect(receipt).toMatchObject({
+        ok: false,
+        failure: { code: 'invalid_params', scene_changed: false },
+      })
+    }
+    for (const targets of [
+      [],
+      [RES, RES],
+      [RES, { ...RES, revision: 8 }],
+      [RES, MOD],
+      [RES, { ...CUT, role: 'main' }],
+      [RES, { ...CUT, generation: -1 }],
+      Array.from({ length: 33 }, (_, i) => ({
+        ...RES,
+        id: ID1.slice(0, -2) + i.toString(16).padStart(2, '0'),
+      })),
+    ]) {
+      expect(await invoke(repair, { ...fix, targets })).toMatchObject({
+        ok: false,
+        failure: { code: 'invalid_params', scene_changed: false },
+      })
+    }
+    expect(await invoke(repair, { ...fix, target: RES })).toMatchObject({ ok: false })
+    expect(await invoke(brush, brushes, { args: {} })).toMatchObject({ ok: false })
+    expect(await invoke(repair, fix, { session_id: '' })).toMatchObject({ ok: false })
+    expect(
+      await invoke(decimate, { targets: [RES, CUT], ratio: 0.5, persistence: 'bake' }),
+    ).toMatchObject({ ok: false })
+    expect(seen).toEqual([])
+  })
+  it('identifies consecutive duplicate loft rings before any write, including changed start and winding', async () => {
+    const env = envFor('web', [...KERNEL_ENABLE, '8.3'])
+    const { adapter, handlers } = buildAdapter(env)
+    const op = 'modeling_loft_create'
+    const first = [
+      [0, 0, 0],
+      [10, 0, 0],
+      [0, 10, 0],
+    ]
+    const second = first.map(([x, y]) => [x, y, 1])
+    for (const repeated of [second, [second[1], second[2], second[0]], [...second].reverse()]) {
+      const result = asRecord(
+        await adapter!.invoke(
+          {
+            op,
+            session_id: SESSION_ID,
+            modeling: { rings_mm: [first, second, repeated], persistence: 'bake' },
+          },
+          execMain(),
+        ),
+      )
+      const issue = { field: 'rings_mm', reason: 'duplicate_section', indices: [1, 2] }
+      expect(result).toMatchObject({
+        ok: false,
+        failure: {
+          code: 'invalid_params',
+          scene_changed: false,
+          recovery: 'rejected_before_write',
+        },
+        domain: { section_error: issue },
+      })
+      const blocks = adapter!.render(result) as { text: string }[]
+      expect(JSON.parse(blocks[0].text)).toMatchObject({ migration: { section_error: issue } })
+    }
+    expect(handlers[op]).not.toHaveBeenCalled()
+    const ok = await adapter!.invoke(
+      {
+        op,
+        session_id: SESSION_ID,
+        modeling: {
+          rings_mm: [first, second, second.map(([x, y]) => [x, y, 1.001])],
+          persistence: 'bake',
+        },
+      },
+      execMain(),
+    )
+    expect(asRecord(ok).ok).toBe(true)
+    expect(handlers[op]).toHaveBeenCalledTimes(1)
+  })
+  it('enforces strictly ordered stack stations with either direction up to 512 entries', async () => {
+    const op = 'modeling_stack_create'
+    const { adapter, handlers } = buildAdapter(
+      envFor('desktop', [...KERNEL_ENABLE, '8.3']),
+      'desktop',
+    )
+    const send = async (values: number[]) =>
+      asRecord(
+        await adapter!.invoke(
+          {
+            op,
+            session_id: SESSION_ID,
+            modeling: {
+              sections_mm: values.map((at) => ({
+                at,
+                points: [
+                  [0, 0],
+                  [10, 0],
+                  [0, 10],
+                ],
+              })),
+              persistence: 'bake',
+            },
+          },
+          execMain(),
+        ),
+      )
+    for (const values of [
+      [0, 1, 1],
+      [4, 3, 5],
+      [0, 3, 2],
+      Array.from({ length: 513 }, (_, i) => i),
+    ]) {
+      expect(await send(values)).toMatchObject({
+        ok: false,
+        failure: { code: 'invalid_params', scene_changed: false },
+      })
+    }
+    expect(handlers[op]).not.toHaveBeenCalled()
+    expect((await send([30, 20, 0])).ok).toBe(true)
+    expect((await send(Array.from({ length: 512 }, (_, i) => i))).ok).toBe(true)
+    expect(handlers[op]).toHaveBeenCalledTimes(2)
+  })
+  it('projects only a consistent no-reduction measurement from the attempted decimation', async () => {
+    const decimation = { status: 'not_reduced', before_triangles: 320, after_triangles: 320 }
+    const { invoke, render } = mount('desktop', (op) => ({
+      op,
+      ok: false,
+      committed: false,
+      complete: false,
+      targets: [RES],
+      affected: [],
+      observations: [],
+      artifacts: [],
+      persistence: null,
+      decimation: { ...decimation, path: RAW_PATH },
+      failure: { code: 'unsupported', scene_changed: false, recovery: 'compensated' },
+    }))
+    const value = await invoke(decimate, sampleArgsFor(decimate))
+    expect(value.ok).toBe(false)
+    expect(render(value).decimation).toStrictEqual(decimation)
+    expect(JSON.stringify(render(value))).not.toContain('secret')
+  })
+})
 
 describe('migrated scene descriptors and independent selectors', () => {
   it('groups generated descriptors into 7 effects, 13 immediate, 1 join, 2 mesh and 3 sculpt plus 6 pure compute', () => {

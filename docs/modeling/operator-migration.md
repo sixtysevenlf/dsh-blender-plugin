@@ -6,7 +6,7 @@
 
 `blender_op` 注册时按宿主开关及安装内容组合最多 8 个任务动作、48 个场景动作和 6 个纯计算动作。用 `action=help` 或 `op=catalog` 配合 `args={family:'modeling'}` 查询当前可用项。加上 `args.op` 可查特定动作的参数、角色、错误和持久化选项。未启用或未知的动作不会列出。
 
-[受保护配方](user-guide.md)沿用五个原计划名和 `args`，独立于上述 62 个 `modeling_*` 动作。启用 8.8 及前置分片后，调用须显式提供 `session_id` 并通过身份、会话和独占授权检查。宿主经受监督的 `/act` 连接[固定 Python 入口](../../blender/python/dsh_blender_runtime/modeling/recipes/entry.py#L523) `execute`。启动时未启用 8.8 仍用原计划。已绑定后撤销开关或缺少实现时拒绝执行，写入结果不明时按 `needs_recovery` 处理。
+[受保护配方](user-guide.md)覆盖原有五个和新增十一个公开计划名，沿用 `args`，独立于上述 62 个 `modeling_*` 动作。启用 8.8 及前置分片后，调用须显式提供 `session_id` 并通过身份、会话和独占授权检查。宿主经受监督的 `/act` 连接[固定 Python 入口](../../blender/python/dsh_blender_runtime/modeling/recipes/entry.py#L576) `execute`。启动时未启用 8.8 仍用原计划。已绑定后撤销开关或缺少实现时拒绝执行，写入结果不明时按 `needs_recovery` 处理。
 
 | 原计划名 | 固定模块和 API 键 | 隔离场景实测与边界 |
 | --- | --- | --- |
@@ -16,37 +16,41 @@
 | `plan_build` | `workflow.plan.build` | 支持预览。盒体、圆柱和阵列样本对齐，球体计划在受保护路径返回 `unsupported` 且场景为空，旧路径可创建球体 |
 | `pipe_run` | `workflow.pipeline.run` | 可预览和运行允许的只读步骤。真实执行时拒绝任意模块转发和旧几何自动固化 |
 
-[宿主装配](../../tests/integration/js/modeling/kernel-transport.test.ts)和[配方传输](../../tests/integration/js/modeling/recipe-transport.test.ts)共 31 项测试通过，使用真实注册和 Gateway、模拟 Blender 引擎。[配方对照](../../tests/integration/blender/modeling/first_party_recipes.py)和[入口回执](../../tests/integration/blender/modeling/recipe_entry.py)另在 Blender 4.2.23 工厂进程实跑。两层证据分开记录，车辆、装配等其它调用者仍需逐个核对。
+[宿主装配](../../tests/integration/js/modeling/kernel-transport.test.ts)和[配方传输](../../tests/integration/js/modeling/recipe-transport.test.ts)验证真实注册和 Gateway，使用模拟 Blender 引擎。[配方对照](../../tests/integration/blender/modeling/first_party_recipes.py)和[入口回执](../../tests/integration/blender/modeling/recipe_entry.py)另在 Blender 4.2.23 工厂进程实跑。两层证据分开记录。另有 11 个公开名称接入受保护路径，覆盖车辆与形状生成、人体、曲面放样和装配修复。后端转接名 `fix_clash` 与 `asm_repair` 共用修复逻辑，不单列为公开计划。计划接线不会自动批准旧入口退役。
 
-8.9 的[目录契约](../../tests/contract/modeling/catalog-usability.test.ts)核对可见性、参数和错误。[帮助冒烟](../../tests/integration/blender/modeling/catalog_help_smoke.py)在同版本工厂进程从 6 面盒体开始，添加和调整倒角后为 54 个求值面，再加 Solidify 后为 108 面。只固化倒角后仍为 108 个求值面，栈中保留 Solidify。身份、范围、参数、过期修订、栈顺序和未知动作六种拒绝均未改变场景。示例实跑未覆盖 Web 和 Desktop 的完整真实会话，技能正文仍须开发者另行确认。
+8.9 的[目录契约](../../tests/contract/modeling/catalog-usability.test.ts)核对可见性、参数和错误。[帮助冒烟](../../tests/integration/blender/modeling/catalog_help_smoke.py)在同版本工厂进程从 6 面盒体开始，添加和调整倒角后为 54 个求值面，再加 Solidify 后为 108 面。只固化倒角后仍为 108 个求值面，栈中保留 Solidify。身份、范围、参数、过期修订、栈顺序和未知动作六种拒绝均未改变场景。示例实跑范围限于上述夹具。开发者在 `ask_9f5cd778a29732797f845f94` 认可了阅读地图和两条新增分册链接。
+
+### 纯计算回执复查
+
+万点曲面的旧展示只返回 8,192 个顶点，保留的面却引用到索引 8,374。[回执投影](../../src/modeling/operators/pure-projection.ts)现将顶点和面作为一个整体检查。成功样本 10,000 点和 32,768 点的最大索引分别为 9,999 和 32,767。36,864 点仍超出适配器预算。数组不完整、计数不符或索引越界时，不输出残缺几何，调用方须检查 `truncated`。形状帮助的 `pure.version` 为 2，外层回执版本仍为 1。对应[对照测试](../../tests/contract/modeling/retired-wave1.test.ts)不替代调用方逐项迁移。
 
 ## 8.11 待用户裁决的 22 项候选
 
 [生成审计](operator-retirement-audit.md)逐项核对 218 条历史记录在目录、API、路由或源码中的存在性。29 项公开候选中有 7 项互补，其余 22 项列在下表。35 项部分覆盖或组合中另有 3 项互补，其余 32 项尚缺独立替代。154 项无直接对应。**当前退役、批准、延期、第一波及获准继续运行的已替代旧名例外均为 0。** 这不表示 218 条都已通过迁移验收。
 
-下表按[台账实测](operator-retirement-ledger.md)列出需要决定的兼容范围和具体待验差异，全表保持 `pending_user`。`plan.` 后是计划名，`geometry.` 开头的是 Python 记录，不能把模块函数直接当作计划名调用。实现归属沿用台账 `owner`，没有指派审批人或延期负责人。
+下表记录[台账实测](operator-retirement-ledger.md)、开发者已决定的兼容范围和当前缺口。退役栏仍全部为 `pending_user`。`plan.` 后是计划名，`geometry.` 开头的是 Python 记录。保留原实现归属，未指派审批人或延期负责人。
 
-| 旧项 | 候选动作 | 待裁决的兼容范围与验收缺口 |
+| 旧项 | 候选动作 | 兼容范围与尚待核验的差异 |
 | --- | --- | --- |
-| `plan.sculpt_apply` | `modeling_sculpt_displace` | 单笔样本一致。镜像笔触、遮罩、多目标处理和失败后的部分位移是否都要保留，需分别对照 |
-| `plan.sculpt_remesh` | `modeling_sculpt_remesh` | 自动体素样本中仅旧路径激活目标。需决定是否保留活动对象变化，并核验其它重构模式和属性损失 |
-| `plan.fix_repair` | `modeling_mesh_repair` | 单个开放壳样本对齐。旧接口返回逐对象结果，需确定批量部分失败、未改善写入与新检查点恢复的对应方式 |
-| `plan.fix_decimate` | `modeling_mesh_decimate` | 比例减面均得到 80 个三角面，仅旧路径激活目标。待确认活动对象约定、目标面数模式与应用失败的判据 |
-| `plan.shape_draft` | `modeling_shape_draft` | 草稿业务字段相符。需核对旧阶段提示和示例调用是否迁到新动作、未知类别警告怎样消费 |
-| `plan.shape_draft_check` | `modeling_shape_draft_check` | 违规样本的错误、警告、统计一致。需核对依赖旧 JSON 错误字段的调用方怎样读取 `invalid_params` 回执 |
-| `plan.shape_plan` | `modeling_shape_plan` | 六类计划样本对齐。需核对计划内嵌步骤和宿主方法提示中的旧名，明确未覆盖类别的验证范围 |
-| `plan.shape_help` | `modeling_shape_help` | 旧帮助列出的 11 个名称仍是返回内容。需决定哪些示例随调用者切换，哪些继续指向仍有效的旧能力 |
-| `geometry.geo.apply_mods` | `modeling_modifier_bake`、`modeling_effect_bake` | 两个候选都只固化指定项。需决定整栈固化和零用户旧网格清理是否继续作为独立能力，不能按相同求值面数判等价 |
-| `geometry.geo.shade_auto` | `modeling_shade_auto` | 常规 35° 结果对齐。旧设锐边失败会加 `EDGE_SPLIT` 并固化整栈，需明确是否允许这种拓扑变化 |
-| `geometry.geo.shade_flat` | `modeling_shade_flat` | 旧调用可同时改变两个共享对象，新动作拒绝且两者不变。需决定共享数据写入是否必须先拆分 |
-| `geometry.geo.recalc_normals` | `modeling_normals_recalc` | 反向闭合立方体结果对齐。需核对开放壳、非流形输入及调用者持有的旧网格引用 |
-| `geometry.geo.box` | `modeling_box_create` | 三轴区间改成毫米尺寸和中心。需确定哪些调用依赖同一步完成集合归属、倒角或平滑 |
-| `geometry.geo.cyl` | `modeling_cylinder_create` | 圆台顶点一致但旧默认有 18 个平滑面、32 条锐边，新均为 0。需决定默认着色及零轴长错误的兼容方式 |
-| `geometry.geo.prism` | `modeling_prism_create` | 仅对齐 Z 轴正向挤出。需核对其它轴、反向区间及旧调用附带的倒角和平滑 |
-| `geometry.geo.loft` | `modeling_loft_create` | 已比三层封端方环。待核对不封端、截面点数不等和退化面处理，尤其是旧 `stack` 的转调 |
-| `geometry.geo.stack` | `modeling_stack_create` | X 轴双截面一致。需核对旧元组到 `sections_mm` 的换算、其它轴及截面顺序 |
+| `plan.sculpt_apply` | `modeling_sculpt_displace` | 每笔可带非零三维 `direction`。单件传 `target`，批量改传 `targets`，显式指定会话，按顺序处理 1 至 16 个不同对象。长度为 1 至 64 笔，半径为 0.000001 到 1,000,000。定向双对象位移与旧公式逐点一致，非法后笔必须在写入前拒绝 |
+| `plan.sculpt_remesh` | `modeling_sculpt_remesh` | 处理后恢复原活动对象及选择，包括原先无活动对象的情况。仍须核对不同模式的 UV 数值、权重和下游依赖 |
+| `plan.fix_repair` | `modeling_mesh_repair` | 可将 `target` 换成 `targets`。每件独立检查和提交，已修好的对象保留。按 `domain.batch.items` 查看逐件结果，部分成功时整体失败；授权失效或结果不明时余项标记 `not_attempted`，不要重做成功项 |
+| `plan.fix_decimate` | `modeling_mesh_decimate` | 以真实基础三角面数严格减少为成功前提。未减少时返回失败，`decimation.status` 为 `not_reduced`，前后数值指补偿前的尝试。恢复状态以受信回执为准。双参数仍须二选一 |
+| `plan.shape_draft` | `modeling_shape_draft` | 空提示按省略处理。数字类别保留原类型，0 按未指定类别处理，5 与 `"5"` 的警告相同但类型和指纹不同。`pure.next` 和填表说明按本端已启用的动作更新，原始工件摘要及用户文本保留 |
+| `plan.shape_draft_check` | `modeling_shape_draft_check` | `record` 可用对象或表示同一对象的合法 JSON 字符串，解码后执行相同的字段与权限检查。家具空白草稿返回 `invalid_params`，在 `pure.errors` 逐项报告 10 处缺失，`pure.warnings` 和 `pure.stats` 同时保留。旧错误字段的调用方仍需迁移 |
+| `plan.shape_plan` | `modeling_shape_plan` | `object_class: ""` 按省略处理，沿用 `generic`。SDK 对单字段 `object_class` 共用参数分支。只有草稿接受数字，计划在计算前返回 `invalid_params`。`pure.steps` 优先指向已启用动作 |
+| `plan.shape_help` | `modeling_shape_help` | 只在已启用且已登记时优先展示新形状名，关闭时保留旧名。原始帮助版本 2 和其余七个未迁名称不变。类别、交接和目录示例采用对应入口的顶层参数。外部脚本迁移仍须核对 |
+| `geometry.geo.apply_mods` | `modeling_modifier_bake`、`modeling_effect_bake` | 独立保留显式整栈固化。两种候选只固化指定项。原生对照确认整栈操作会替换网格，旧网格仍有用户时保留。切槽不得隐式请求这一步 |
+| `geometry.geo.shade_auto` | `modeling_shade_auto` | 正常 35° 结果对齐。旧异常回退已移除。真实设锐边失败时恢复原着色和活动属性并报告，不拆边、不固化栈。共享网格也按单用户约束处理 |
+| `geometry.geo.shade_flat` | `modeling_shade_flat` | 共享写入先拒绝。由使用方明确分离网格后，只改变所选对象，原共享用户保留。独立网格仍须区分原位写回和替换数据的差别 |
+| `geometry.geo.recalc_normals` | `modeling_normals_recalc` | 共享写入先拒绝，明确分离后才重算。闭壳、开放壳与非流形历史样本的绕序对齐。新操作替换网格，使用方应刷新引用 |
+| `geometry.geo.box` | `modeling_box_create` | 三轴区间换成毫米尺寸和中心。归属、倒角和平滑允许分步完成。后续失败保留已创建盒体、原始引用和失败原因，逐步核对回执 |
+| `geometry.geo.cyl` | `modeling_cylinder_create` | 新建圆柱和圆台默认平直。外观件需要时另调 `modeling_shade_auto`，传 `angle_deg: 32`。16 段样本从 0 个平滑面变为 18 个，标记 32 条锐边，拓扑不变。旧脚本的默认参数仍需区分 |
+| `geometry.geo.prism` | `modeling_prism_create` | 三轴与反向拉伸均有对照，归属和精修分步处理。后续失败时保留已成功的几何与引用 |
+| `geometry.geo.loft` | `modeling_loft_create` | 禁止相邻重复截面，起点平移或反向后逐点完全相同也算重复。写入前拒绝，`migration.section_error.indices` 标明从 0 起的两个索引。近似但不同的环可以继续使用 |
+| `geometry.geo.stack` | `modeling_stack_create` | `sections_mm` 接受 2 至 512 个毫米截面，位置须严格递增或严格递减。重复、折返、超限均拒绝。工厂测试覆盖降序 512 层，旧元组仍须转换 |
 | `geometry.geo.hole_cut` | `modeling_hole_cut` | 单个轴向孔样本一致。需确定任意端点斜孔、批量切具合并与失败清理的支持范围 |
-| `geometry.geo.slots_cut` | `modeling_slots_cut` | 单槽样本一致。需对照多槽、带栈目标、切具删除和失败恢复 |
+| `geometry.geo.slots_cut` | `modeling_slots_cut` | 旧入口和受保护入口都在带栈时拒绝，不自动固化。旧入口拒绝前不创建临时切具或集合。需要固化时使用独立且已明确授权的操作 |
 | `geometry.geo.join` | `modeling_join_world_space` | 当前旧名已修正世界坐标。需核对显式消费、共享网格拒绝、旧参数与调用者引用失效，详见下文 8.4 |
 | `geometry.surface.surface_spec_normalize` | `modeling_surface_spec_normalize` | 三类规格与哈希对齐。需确定旧 `(norm, errors)` 的消费者怎样处理统一回执，并保留内部计算依赖 |
 | `geometry.surface.surface_mesh_data` | `modeling_surface_mesh_data` | 顶点和面索引对齐。需核对内存数组转 JSON 列表、计算预算拒绝及曲面对象构建与验证的内部依赖 |

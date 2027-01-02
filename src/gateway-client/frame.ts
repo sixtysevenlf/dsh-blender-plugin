@@ -74,6 +74,7 @@ export async function fetchView(
   timeoutMs = 180000,
   instanceId = '',
   sessionId = '',
+  captureId?: string,
 ): Promise<ViewResult> {
   const t0 = Date.now()
   const body = {
@@ -81,7 +82,8 @@ export async function fetchView(
     ...(instanceId ? { instanceId } : {}),
     ...(sessionId ? { sessionId } : {}),
   }
-  const response = await bytesOrThrow(client, '/view', timeoutMs, body)
+  const path = captureId ? '/view?capture_id=' + encodeURIComponent(captureId) : '/view'
+  const response = await bytesOrThrow(client, path, timeoutMs, body)
   let meta: Record<string, unknown> | null
   try {
     const rawHdr = String(response.headers['x-dsh-view'] || 'null')

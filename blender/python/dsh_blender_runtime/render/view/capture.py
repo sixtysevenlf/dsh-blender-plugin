@@ -1,6 +1,7 @@
 """四种模式的捕获入口（viewport / current / camera / render）与自检。"""
 
 import bpy, json, time, os
+import hashlib
 
 
 from .diagnostics import (
@@ -33,6 +34,14 @@ from .probe import (
 )
 from .png import _texture_rgba, write_png
 
+def _draw_state(scene, layer, space, view, projection):
+    try:
+        from ...modeling.view_evidence import draw_state
+    except ImportError:
+        return None  # Evidence support is optional. Never change the draw path on its behalf.
+    return draw_state(scene, layer, space, view, projection)
+
+
 def _capture_viewport(s, vm=None, pm=None, width=None, height=None):
     """GPUOffScreen 离屏绘制；vm/pm 省略时按 s 的相机参数自建（current/camera 模式传入现成矩阵）。"""
     import gpu
@@ -44,6 +53,8 @@ def _capture_viewport(s, vm=None, pm=None, width=None, height=None):
     if pm is None:
         pm = make_proj_matrix(s["width"], s["height"], s["lens"], s["sensor"], s["clip_start"], s["clip_end"],
                               s["sensor_fit"], s["ortho"], s["ortho_scale"], s["shift_x"], s["shift_y"])
+    evidence = {}
+    before = None
     old_shading = None
     old_overlays = None
     try:
@@ -61,10 +72,15 @@ def _capture_viewport(s, vm=None, pm=None, width=None, height=None):
                 fb.clear(color=(float(c[0]), float(c[1]), float(c[2]), float(c[3]) if len(c) > 3 else 1.0), depth=1.0)
                 scene = getattr(win, "scene", None) or bpy.context.scene
                 vl = getattr(win, "view_layer", None) or bpy.context.view_layer
+                if s.get("capture_id"):
+                    evidence["frame"] = int(scene.frame_current)
+                    before = _draw_state(scene, vl, space, vm, pm)
                 off.draw_view3d(scene, vl, space, reg, vm, pm,
                                 do_color_management=bool(s["color_management"]),
                                 draw_background=bool(s["background"]))
                 rgba = _texture_rgba(off.texture_color.read(), w, h)
+                if before is not None and before == _draw_state(scene, vl, space, vm, pm):
+                    evidence["target"] = before[0]
         finally:
             try:
                 off.free()
@@ -82,11 +98,14 @@ def _capture_viewport(s, vm=None, pm=None, width=None, height=None):
             except Exception:
                 pass
     return rgba, {"region": [reg.x, reg.y, reg.width, reg.height], "area": [area.x, area.y, area.width, area.height],
-                  "shading_used": space.shading.type}
+                  "shading_used": space.shading.type, **evidence}
 
 
 def _capture_render(s):
     """临时相机 + viewport OpenGL 渲染（Workbench/EEVEE 快渲），结束后逐项还原。"""
+    # render.opengl needs a temporary scene camera. A camera observation cannot use it.
+    if s["mode"].lower() == "camera":
+        return None, {"error": "camera capture requires a trustworthy GPU readback"}
     from mathutils import Vector
     scene = bpy.context.scene
     vl = bpy.context.view_layer
@@ -147,10 +166,42 @@ def _capture_render(s):
     return None, {"method": "render.opengl", "engine": s["engine"], "output": s["path"]}
 
 
+def _render_receipt(s, mode, meta, err, readback, t0):
+    """处理直接写文件的渲染路径，保留回退原因、空帧诊断和错误回执。"""
+    path = s["path"]
+    _, meta2 = _capture_render(s)
+    if meta2 and meta2.get("error"):
+        return _dump({"ok": False, "mode": s["mode"], "error": err or meta2["error"]})
+    meta.update(meta2 or {})
+    if not os.path.isfile(path):
+        return _dump({"ok": False, "error": err or "出图失败（viewport 与 render 两条路都没产出）", "mode": mode})
+    size = os.path.getsize(path)
+    # 近空帧/显式 diagnostics 才补跑诊断（原实现这里连调两次 _scene_bbox，403 物体 ~18 ms×2）。
+    need_diag_r = bool(s.get("diagnostics")) or int(size) < EMPTY_PNG_BYTES
+    bbox_r = _scene_bbox() if need_diag_r else None
+    early = {"ok": True, "mode": mode, "path": path, "bytes": size,
+               "width": s["width"], "height": s["height"], "fallback_from": err,
+               "diagnostics": need_diag_r,
+               "coverage_estimate": None, "scene_bbox": bbox_r,
+               "warning": _merge_warning(_fallback_note(s, readback) if err else None,
+                                         None if bbox_r else (_empty_frame_note(0.0, None, s) if need_diag_r else None)),
+               "matrix": {"view": [[round(v, 6) for v in r] for r in make_view_matrix(s["from"], s["look_at"])],
+                          "proj": [[round(v, 6) for v in r] for r in make_proj_matrix(
+                              s["width"], s["height"], s["lens"], s["sensor"], s["clip_start"], s["clip_end"],
+                              s["sensor_fit"], s["ortho"], s["ortho_scale"], s["shift_x"], s["shift_y"])]},
+             "meta": meta, "ms": int((time.perf_counter() - t0) * 1000), "spec": s}
+    early.update(_receipt_extras(s, readback, t0))
+    return _dump(early)
+
+
 def capture(spec_json):
     """出图主入口：按 spec 出一帧 PNG，返回 JSON（含路径/尺寸/矩阵/耗时）。"""
     t0 = time.perf_counter()
-    s = _spec(json.loads(spec_json) if isinstance(spec_json, str) else spec_json)
+    raw = json.loads(spec_json) if isinstance(spec_json, str) else spec_json
+    s = _spec(raw)
+    token = (raw or {}).get("capture_id")
+    if isinstance(token, str) and len(token) == 36:
+        s["capture_id"] = token
     path = s["path"]
     d = os.path.dirname(path)
     if d and not os.path.isdir(d):
@@ -182,9 +233,8 @@ def capture(spec_json):
             rgba, meta = _capture_viewport(s, vm, pm, w, h)
         except Exception as e:
             err = "%s: %s" % (type(e).__name__, e)
-            if vm is not None:
-                s["from"], s["look_at"] = _pose_from_view_matrix(vm)
-            mode = "render"  # 自动降级到同会话 render.opengl
+            # The fallback checks the original mode before touching any camera or render settings.
+            mode = "render"
     elif mode == "current":
         try:
             win, area, reg, space = _find_view3d(s.get("area"))
@@ -210,28 +260,18 @@ def capture(spec_json):
         rgba = None
         mode = "render"
     if rgba is None:
-        rgba, meta2 = _capture_render(s)
-        meta.update(meta2 or {})
-        if not os.path.isfile(path):
-            return _dump({"ok": False, "error": err or "出图失败（viewport 与 render 两条路都没产出）", "mode": mode})
-        size = os.path.getsize(path)
-        # 近空帧/显式 diagnostics 才补跑诊断（原实现这里连调两次 _scene_bbox，403 物体 ~18 ms×2）。
-        need_diag_r = bool(s.get("diagnostics")) or int(size) < EMPTY_PNG_BYTES
-        bbox_r = _scene_bbox() if need_diag_r else None
-        early = {"ok": True, "mode": mode, "path": path, "bytes": size,
-                   "width": s["width"], "height": s["height"], "fallback_from": err,
-                   "diagnostics": need_diag_r,
-                   "coverage_estimate": None, "scene_bbox": bbox_r,
-                   "warning": _merge_warning(_fallback_note(s, readback) if err else None,
-                                             None if bbox_r else (_empty_frame_note(0.0, None, s) if need_diag_r else None)),
-                   "matrix": {"view": [[round(v, 6) for v in r] for r in make_view_matrix(s["from"], s["look_at"])],
-                              "proj": [[round(v, 6) for v in r] for r in make_proj_matrix(
-                                  s["width"], s["height"], s["lens"], s["sensor"], s["clip_start"], s["clip_end"],
-                                  s["sensor_fit"], s["ortho"], s["ortho_scale"], s["shift_x"], s["shift_y"])]},
-                 "meta": meta, "ms": int((time.perf_counter() - t0) * 1000), "spec": s}
-        early.update(_receipt_extras(s, readback, t0))
-        return _dump(early)
-    n = write_png(path, s["width"], s["height"], rgba)
+        return _render_receipt(s, mode, meta, err, readback, t0)
+    if s.get("capture_id"):
+        digest = hashlib.sha256()
+        n = write_png(path, s["width"], s["height"], rgba, digest=digest)
+        frame = meta.pop("frame", None)
+        target = meta.pop("target", None)
+        if frame != extra.get("frame", frame):
+            target = None
+        extra["frame"] = frame
+        extra["view_evidence"] = {"capture_id": token, "content_sha256": digest.hexdigest(), "target": target}
+    else:
+        n = write_png(path, s["width"], s["height"], rgba)
     need_diag = bool(s.get("diagnostics")) or int(n) < EMPTY_PNG_BYTES
     if need_diag:
         cov = _coverage(rgba, s["width"], s["height"], None)   # 底色取众数（background=true 时世界底色也算像素）
@@ -241,6 +281,8 @@ def capture(spec_json):
         except Exception:
             in_frame, margin_px = None, None
         warn = _empty_frame_note(cov, bbox, s, in_frame)
+        if warn and "view_evidence" in extra:
+            extra["view_evidence"]["target"] = None
     else:
         cov = bbox = in_frame = margin_px = warn = None
     out = {"ok": True, "mode": mode, "path": path, "bytes": n,

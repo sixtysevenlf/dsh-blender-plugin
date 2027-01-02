@@ -39,6 +39,7 @@ _OCTREE_MIN, _OCTREE_MAX = 1, 12
 _LEVELS_MIN, _LEVELS_MAX = 1, 6
 _STROKE_POINTS_MAX = 64
 _STRENGTH_MAX = 10.0
+_MAX_SAFE_INTEGER = 2**53 - 1
 _RECOVERY_STATES = ("rejected_before_write", "compensated", "needs_recovery")
 _TRUSTED_KEYS = frozenset(("caller", "session", "scope", "checkpoint"))
 _CALLER_KEYS = frozenset(("id", "role"))
@@ -172,10 +173,22 @@ def _validate_symmetry(symmetry):
     return out
 
 
-def _validate_stroke(stroke):
+def _validate_direction(value):
+    if not isinstance(value, (list, tuple)) or len(value) != 3 or not any(value):
+        _invalid("stroke direction must be a nonzero [x, y, z] vector")
+    for item in value:
+        if (type(item) not in (int, float) or not -_MAX_SAFE_INTEGER <= item <= _MAX_SAFE_INTEGER
+                or (item == 0 and math.copysign(1, item) < 0)):
+            _invalid("stroke direction requires finite, safe numbers without negative zero")
+    return [float(item) for item in value]
+
+
+def _validate_stroke(stroke, allow_direction):
     if not isinstance(stroke, dict):
         _invalid("each stroke must be an object")
     allowed = ("brush", "points", "radius", "strength", "falloff", "symmetry", "invert")
+    if allow_direction:
+        allowed += ("direction",)
     unknown = sorted(set(stroke) - set(allowed))
     if unknown:
         _invalid("unknown stroke argument(s): " + ", ".join(unknown), unknown=unknown)
@@ -183,8 +196,8 @@ def _validate_stroke(stroke):
     if not isinstance(brush, str) or brush.lower() not in _BRUSHES:
         _invalid("brush must be draw, inflate, pinch, flatten, smooth or crease")
     radius = stroke.get("radius")
-    if not _is_number(radius) or float(radius) <= 0.0 or float(radius) > 1e6:
-        _invalid("stroke radius must be a finite number greater than 0")
+    if not _is_number(radius) or not 1e-6 <= radius <= 1e6:
+        _invalid("stroke radius must be a finite number in [1e-6, 1e6]")
     strength = stroke.get("strength", 0.5)
     if not _is_number(strength) or float(strength) < 0.0 or float(strength) > _STRENGTH_MAX:
         _invalid("stroke strength must be a finite number in [0, 10]")
@@ -194,15 +207,17 @@ def _validate_stroke(stroke):
     invert = stroke.get("invert", False)
     if not isinstance(invert, bool):
         _invalid("stroke invert must be a boolean")
-    symmetry = _validate_symmetry(stroke.get("symmetry", []))
-    points = _validate_points(stroke.get("points"))
-    return {
-        "brush": brush.lower(), "points": points, "radius": float(radius), "strength": float(strength),
-        "falloff": falloff.lower(), "symmetry": symmetry, "invert": invert,
+    normalized = {
+        "brush": brush.lower(), "radius": float(radius), "strength": float(strength), "invert": invert,
+        "falloff": falloff.lower(), "symmetry": _validate_symmetry(stroke.get("symmetry", [])),
+        "points": _validate_points(stroke.get("points")),
     }
+    if "direction" in stroke:
+        normalized["direction"] = _validate_direction(stroke["direction"])
+    return normalized
 
 
-def _validate_displace(args):
+def _validate_displace(args, allow_direction):
     _check_keys(args, ("target", "strokes", "persistence"), ("use_mask",))
     target = _validate_target(args)
     persistence = _validate_persistence(args.get("persistence"), SCULPT_PERSISTENCE[SCULPT_DISPLACE])
@@ -210,14 +225,14 @@ def _validate_displace(args):
     if not isinstance(use_mask, bool):
         _invalid("use_mask must be a boolean")
     raw_strokes = args.get("strokes")
-    if not isinstance(raw_strokes, list) or not raw_strokes:
-        _invalid("strokes must be a non-empty list")
-    strokes = [_validate_stroke(stroke) for stroke in raw_strokes]
+    if not isinstance(raw_strokes, list) or not 1 <= len(raw_strokes) <= 64:
+        _invalid("strokes must contain between 1 and 64 strokes")
+    strokes = [_validate_stroke(stroke, allow_direction) for stroke in raw_strokes]
     return {"target": target, "persistence": persistence, "use_mask": use_mask, "strokes": strokes}
 
 
-def validate_sculpt_args(op, args):
-    """Validate and normalize closed sculpt action arguments."""
+def validate_sculpt_args(op, args, *, allow_direction=False):
+    """Keep the legacy closed schema by default. Protected writes opt into direction."""
     if op not in SCULPT_ACTIONS:
         raise resources.ModelingError("unsupported", "unsupported sculpt action", {"op": op})
     args = _require_dict(args)
@@ -225,7 +240,7 @@ def validate_sculpt_args(op, args):
         return _validate_remesh(args)
     if op == SCULPT_MULTIRES:
         return _validate_multires(args)
-    return _validate_displace(args)
+    return _validate_displace(args, allow_direction)
 
 
 def _intent_from_params(op, params):
@@ -249,7 +264,7 @@ def _intent_from_params(op, params):
 
 def build_edit_intent(op, args):
     """Build a truthful EditIntent declaring persistence and topology effects."""
-    return _intent_from_params(op, validate_sculpt_args(op, args))
+    return _intent_from_params(op, validate_sculpt_args(op, args, allow_direction=True))
 
 
 def _trusted_facts(context):
@@ -336,8 +351,11 @@ def build_write_plan(op, args, context, *, scene=None):
     if op not in SCULPT_ACTIONS:
         raise resources.ModelingError("invalid_params", "write plan requires a sculpt action", {"op": op})
     trusted = _require_trusted(context)
-    params = validate_sculpt_args(op, args)
-    scene_obj = resources._scene(scene)
+    params = validate_sculpt_args(op, args, allow_direction=True)
+    return _plan_from_params(op, params, trusted, resources._scene(scene))
+
+
+def _plan_from_params(op, params, trusted, scene_obj):
     resolved = resources.resolve(params["target"], scene=scene_obj, check_revision=True)
     _precheck_target(op, resolved.block)
     mesh_ref = resources.current_ref(resolved.block.data, "mesh", scene=scene_obj)
@@ -452,7 +470,7 @@ def _algorithm_kwargs(op, params, block):
         kwargs["mode"] = "MULTIRES"
         kwargs["levels"] = params["levels"]
     else:
-        kwargs["strokes"] = [dict(stroke) for stroke in params["strokes"]]
+        kwargs["strokes"] = params["strokes"]
         kwargs["use_mask"] = params.get("use_mask", True)
     return kwargs
 
@@ -947,7 +965,7 @@ def execute_write(op, value, trusted, *, scene=None, algorithm=None):
     if error is not None:
         return _rejected(error[0], error[1])
     try:
-        params = validate_sculpt_args(op, value)
+        params = validate_sculpt_args(op, value, allow_direction=True)
     except resources.ModelingError as failure:
         return _rejected(failure.code, failure.message)
     if not _algorithm_ready(algorithm):
@@ -957,7 +975,7 @@ def execute_write(op, value, trusted, *, scene=None, algorithm=None):
     except Exception:
         return _rejected("unsupported", "Blender scene is unavailable")
     try:
-        plan = build_write_plan(op, value, normalized, scene=scene_obj)
+        plan = _plan_from_params(op, params, normalized, scene_obj)
     except resources.ModelingError as failure:
         return _rejected(failure.code, failure.message, targets=_targets_hint(params))
     except Exception as failure:

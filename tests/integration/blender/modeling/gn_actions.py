@@ -206,6 +206,167 @@ def revisions_stale(old, new):
     return dependencies.staleness(expand(old), expand(new))["stale"]
 
 
+def incremental_edits(tree, owners, source, old_id):
+    from dsh_blender_runtime.modeling.actions import dispatch
+
+    context = {
+        "caller": {"id": "graph-editor", "role": "sub"},
+        "session": {"id": "graph-session", "active": True, "authorized": True},
+        "scope": {"id": "graph-session", "kind": "exclusive"},
+    }
+    op = "modeling_gn_property"
+    destination = "n1:input:Vertices X"
+    disconnect = {"node": "n1", "property": destination, "choice": "DISCONNECTED"}
+    remove = {"node": "n1", "property": "node_state", "choice": "REMOVED"}
+
+    def run(name, args, *, error=None, trusted=context):
+        before = state_snapshot(tree, *owners)
+        if name in actions.READ_ACTIONS:
+            trusted = {k: v for k, v in trusted.items() if k != "scope"}
+        with dispatch.bound_call(trusted):
+            result = dispatch.execute(name, args)
+        if error:
+            assert result["ok"] is False and result["committed"] is False, result
+            assert result["failure"] == {"code": error, "scene_changed": False, "recovery": "rejected_before_write"}, result
+            assert result["affected"] == [] and result["observations"] == [] and result["artifacts"] == []
+            assert_unchanged(before, tree, *owners)
+        else:
+            assert result["ok"] and result["failure"] is None, result
+        return result
+
+    def inspect():
+        return run("modeling_gn_inspect", {"target": tree})["gn"]
+
+    def edit(name, values, counts):
+        nonlocal tree
+        result = run(name, {"target": tree, **values, "shared": True})
+        assert result["committed"] is True and result["targets"] == [tree]
+        tree = assert_write_advances(result, tree)
+        modifiers = {user["modifier_ref"]["id"] for user in inspect()["users"]}
+        assert len(modifiers) == len(owners)
+        assert {x["id"] for x in result["affected"]} == {tree["id"], *modifiers, *(owner["id"] for owner in owners)}
+        assert len(result["observations"]) == len(result["artifacts"]) == len(owners)
+        for owner, count in zip(owners, counts, strict=True):
+            sample = run("modeling_gn_sample", {"target": owner, "tree": tree})
+            obs = observation_for(result, owner["id"])
+            assert obs["view"] == "evaluated" and obs["revisions"][tree["id"]] == tree["revision"]
+            assert obs["digest"] == sample["observations"][0]["digest"]
+            assert obs["data"]["counts"]["vertices"] == count
+            assert any(item["reference"] == obs["digest"] for item in result["artifacts"])
+        return result["gn"]
+
+    def binding():
+        control, = [item for item in inspect()["interfaces"] if item["bpy_identifier"] == old_id]
+        return control["identifier"]
+
+    def reject_control(identifier):
+        run("modeling_gn_value", {"target": owners[0], "tree": tree, "identifier": identifier, "value": 7},
+            error="modeling_resource_missing")
+
+    previous = tree
+    for selection in (disconnect, remove):
+        run(op, {"target": tree, **selection}, error="scope_forbidden")
+        run(op, {"target": tree, **selection, "shared": True}, error="scope_forbidden",
+            trusted={k: v for k, v in context.items() if k != "scope"})
+    for reserved in ("group_input", "group_output"):
+        run(op, {"target": tree, **remove, "node": reserved, "shared": True}, error="invalid_params")
+    detail = run("modeling_gn_inspect", {"target": tree, "node": "n1"})["gn"]["edits"]
+    assert detail["op"] == op and remove in detail["properties"] and disconnect in detail["properties"]
+    assert binding() == old_id
+    unlinked = edit(op, disconnect, [9, 9, 9])
+    assert unlinked["from"] == source and unlinked["to"] == destination
+    assert disconnect not in inspect()["edits"]["properties"]
+    run(op, {"target": previous, **disconnect, "shared": True}, error="modeling_revision_conflict")
+    run(op, {"target": tree, **disconnect, "shared": True}, error="invalid_params")
+    reject_control(old_id)
+    detached = binding()
+    assert detached != old_id
+    edit("modeling_gn_connect", {"source": source, "destination": destination}, [18, 6, 12])
+    relinked = binding()
+    assert relinked not in {old_id, detached}
+    reject_control(old_id)
+    reject_control(detached)
+    assert [run("modeling_gn_sample", {"target": owner, "tree": tree})["gn"]["sample"]["controls"]
+            for owner in owners] == [{relinked: 6}, {relinked: 2}, {relinked: 4}]
+    updated = run("modeling_gn_value", {"target": owners[0], "tree": tree, "identifier": relinked, "value": 5})
+    owners[0] = assert_write_advances(updated, owners[0])
+    assert observation_for(updated, owners[0]["id"])["data"]["counts"]["vertices"] == 15
+    prior = tree
+    removed = edit(op, remove, [0, 0, 0])
+    assert removed["node"] == "n1" and removed["choice"] == "REMOVED"
+    assert inspect()["links"] == [] and binding() != relinked
+    reject_control(relinked)
+    run(op, {"target": prior, **remove, "shared": True}, error="modeling_revision_conflict")
+    run(op, {"target": tree, **remove, "shared": True}, error="modeling_resource_missing")
+    replacement = edit("modeling_gn_add", {"node_type": "GeometryNodeMeshGrid"}, [0, 0, 0])["node"]
+    assert replacement["handle"] != "n1"
+    run("modeling_gn_inspect", {"target": tree, "node": "n1"}, error="modeling_resource_missing")
+    return {"relinked_vertices": [18, 6, 12], "removed_vertices": [0, 0, 0], "retired_controls": [old_id, detached, relinked]}
+
+
+def rejection_evidence(tree, owner, peer, identifier):
+    from dsh_blender_runtime.modeling.actions import dispatch
+    from gn_guard import read_context, write_context
+
+    def denied(op, args, context, code):
+        before = state_snapshot(tree, owner, peer)
+        with dispatch.bound_call(context):
+            result = dispatch.execute(op, args)
+        assert result["failure"] == {"code": code, "scene_changed": False, "recovery": "rejected_before_write"}, result
+        assert result["ok"] is result["committed"] is False
+        assert result["affected"] == result["observations"] == result["artifacts"] == []
+        assert_unchanged(before, tree, owner, peer)
+        return result
+
+    linked = {"target": tree, "node": "n1", "socket": "Vertices X", "value": 4, "shared": True}
+    control = {"target": owner, "tree": tree, "identifier": identifier, "value": 0}
+    for op, args, code, name in (
+        (actions.MODELING_GN_DEFAULT, linked, "input_is_linked", "Vertices X"),
+        (actions.MODELING_GN_DEFAULT, dict(linked, socket="Vertices Y", value=0), "out_of_range", "Vertices Y"),
+        (actions.MODELING_GN_VALUE, control, "out_of_range", "Columns"),
+    ):
+        result = denied(op, args, write_context(), code)
+        error = result["gn"]["error"]
+        print("GN_REJECTION " + json.dumps([op, args, result], allow_nan=False), flush=True)
+        assert error["input"] == name and error["value"] == args["value"] and error["code"] == code
+        if code == "input_is_linked":
+            assert error["expected"] == "unlinked_input" and error["handle"] == "n1:input:Vertices X"
+        else:
+            assert error["domain"]["minimum"] == 1
+        proof = result["gn"]["rejection"]
+        assert proof["op"] == op and proof["targets"] == ([owner, tree] if "tree" in args else [tree])
+        observation, = proof["observations"]
+        artifact, = proof["artifacts"]
+        assert observation["target"] in ([owner] if "tree" in args else [owner, peer])
+        assert observation["view"] == "evaluated" and observation["coverage"] == "complete"
+        current = call_read(actions.MODELING_GN_SAMPLE, {"target": observation["target"], "tree": tree})["observations"][0]
+        assert observation["digest"] == current["digest"] == artifact["reference"]
+        assert observation["revisions"] == current["revisions"] and observation["data"] == {}
+        for ref in [*proof["targets"], proof["modifier"], observation["target"]]:
+            assert observation["revisions"][ref["id"]] == ref["revision"]
+        assert artifact == {"id": "obs-" + observation["target"]["id"], "kind": "observation", "reference": current["digest"]}
+    original_observe = actions.observe.observe
+
+    def incomplete(*args, **kwargs):
+        return dict(original_observe(*args, **kwargs), coverage={"complete": False, "unknown": ["mesh"]})
+
+    try:
+        actions.observe.observe = incomplete
+        partial = denied(actions.MODELING_GN_DEFAULT, linked, write_context(), "input_is_linked")
+        assert "gn" not in partial and partial["targets"] == []
+    finally:
+        actions.observe.observe = original_observe
+    for args, context, code in (
+        (linked, read_context(), "scope_forbidden"),
+        (linked, write_context(authorized=False), "scope_forbidden"),
+        (dict(linked, shared=False), write_context(), "scope_forbidden"),
+        (dict(linked, target=dict(tree, revision=tree["revision"] - 1)), write_context(), "modeling_revision_conflict"),
+        (dict(linked, rejection={}), write_context(), "invalid_params"),
+    ):
+        result = denied(actions.MODELING_GN_DEFAULT, args, context, code)
+        assert result["targets"] == [] and "gn" not in result
+
+
 def actions_flow():
     reset()
     a, b, c, d = empty_object("GnA"), empty_object("GnB"), empty_object("GnC"), empty_object("GnD")
@@ -421,6 +582,8 @@ def actions_flow():
     assert obs_a2["digest"] != obs_b2["digest"]
     assert sample_a2["gn"]["sample"]["controls"] == {columns_id: 6}
     assert sample_b2["gn"]["sample"]["controls"] == {columns_id: 2}
+
+    rejection_evidence(tree6, new_a2, new_b2, columns_id)
 
     # ── linked default, range and shared-gate errors leave state untouched ──
     before_errors = state_snapshot(new_a2, new_b2, ref_c, new_d, tree6, tree_d)
@@ -650,6 +813,7 @@ def actions_flow():
     assert facade_rejected["ok"] is False and facade_rejected["failure"]["code"] == "invalid_params"
 
     return {
+        "incremental": incremental_edits(tree10, [new_a2, new_b2, new_c], in_handle, columns_id),
         "catalog_creatable": catalog_info["creatable"],
         "catalog_candidates": catalog_info["candidates"],
         "shared_tree_revision": tree10["revision"],
@@ -667,8 +831,140 @@ def actions_flow():
     }
 
 
+def binding_pages():
+    from dsh_blender_runtime.modeling.actions import dispatch
+    from dsh_blender_runtime.modeling.gn import action_inputs
+    from gn_guard import read_context, write_context
+
+    reset()
+    owner = empty_object("PagedGraph")
+    target = resources.adopt(owner, "object")
+
+    def invoke(op, **args):
+        with dispatch.bound_call(read_context() if op in actions.READ_ACTIONS else write_context()):
+            result = dispatch.execute(op, args)
+        assert result["ok"], result
+        return result
+
+    created = invoke(actions.MODELING_GN_CREATE, target=target)
+    tree = created["gn"]["tree_ref"]
+    target = assert_write_advances(created, target)
+
+    def edit(op, **args):
+        nonlocal tree
+        result = invoke(op, target=tree, **args)
+        tree = assert_write_advances(result, tree)
+        return result["gn"]
+
+    grid = edit(actions.MODELING_GN_ADD, node_type="GeometryNodeMeshGrid")["node"]["handle"]
+    output = edit(actions.MODELING_GN_EXPOSE, name="Geometry", socket_type="NodeSocketGeometry", direction="OUTPUT")
+    edit(actions.MODELING_GN_CONNECT, source=grid + ":output:Mesh",
+         destination="group_output:input:" + output["interface"]["bpy_identifier"])
+    controls = [edit(actions.MODELING_GN_EXPOSE, name=f"Count {i}", socket_type="NodeSocketInt", direction="INPUT",
+                     default_value=4)["interface"] for i in range(25)]
+    control = max(controls, key=lambda item: item["identifier"])
+    port = control["bpy_identifier"]
+    source = "group_input:output:" + port
+    destination = grid + ":input:Vertices X"
+    edit(actions.MODELING_GN_CONNECT, source=source, destination=destination)
+    keys = [control["identifier"]]
+
+    def verify_change(receipt):
+        entry, = [item for item in receipt["interfaces"] if item["bpy_identifier"] == port]
+        binding = entry["identifier"]
+        assert binding not in keys and entry["binding_changed"]
+        keys.append(binding)
+        for args in ({}, {"node": source}):
+            overview = invoke(actions.MODELING_GN_INSPECT, target=tree, **args)["gn"]
+            assert overview["interfaces"][0]["identifier"] == binding
+            assert overview["users"][0]["controls"][binding] == 4
+        sample = invoke(actions.MODELING_GN_SAMPLE, target=target, tree=tree)["gn"]
+        assert sample["sample"]["controls"][binding] == 4
+        assert len(sample["sample"]["controls"]) <= action_inputs.MAX_CONTROLS
+        assert sample["next_inspect"]["op"] == actions.MODELING_GN_INSPECT
+        fail_write(actions.MODELING_GN_VALUE, {"target": target, "tree": tree, "identifier": keys[-2], "value": 5},
+                   "modeling_resource_missing")
+
+    verify_change(edit(actions.MODELING_GN_PROPERTY, node=grid, property=destination, choice="DISCONNECTED"))
+    verify_change(edit(actions.MODELING_GN_CONNECT, source=source, destination=destination))
+    path = str(Path.cwd() / "binding-pages.blend")
+    bpy.ops.wm.save_as_mainfile(filepath=path)
+    bpy.ops.wm.open_mainfile(filepath=path)
+    resources.reset_session_cache()
+    assert invoke(actions.MODELING_GN_INSPECT, target=tree, node=source)["gn"]["interfaces"][0]["identifier"] == keys[-1]
+    verify_change(edit(actions.MODELING_GN_PROPERTY, node=grid, property="node_state", choice="REMOVED"))
+    edit(actions.MODELING_GN_ADD, node_type="ShaderNodeMath")
+    page = invoke(actions.MODELING_GN_INSPECT, target=tree)["gn"]
+    seen = {}
+    while True:
+        assert 0 < len(page["interfaces"]) <= action_inputs.MAX_INTERFACES
+        for entry in page["interfaces"]:
+            assert entry["bpy_identifier"] not in seen
+            seen[entry["bpy_identifier"]] = entry["identifier"]
+            if entry["in_out"] == "INPUT":
+                assert page["users"][0]["controls"][entry["identifier"]] == 4
+        assert page["truncated"]["interfaces"] is bool(page.get("next_inspect"))
+        if not page.get("next_inspect"):
+            break
+        cursor = page["next_inspect"]
+        page = invoke(cursor["op"], target=tree, node=cursor["node"])["gn"]
+    assert len(seen) == len(controls) + 1 and seen[port] == keys[-1]
+    fail_read(actions.MODELING_GN_INSPECT, {"target": tree, "node": "group_input:output:missing"}, "invalid_params")
+    accepted = invoke(actions.MODELING_GN_VALUE, target=target, tree=tree, identifier=seen[port], value=7)
+    assert accepted["gn"]["identifier"] == keys[-1]
+    return {"interfaces": len(seen), "port": port, "distinct_bindings": len(set(keys))}
+
+
+def shared_sample_pages():
+    from dsh_blender_runtime.modeling.actions import dispatch
+    from dsh_blender_runtime.modeling.gn import action_inputs, interface
+    from gn_guard import read_context
+
+    reset()
+    owners = [empty_object(f"Owner{i}") for i in range(action_inputs.MAX_USERS + 1)]
+    g = graph.create_shared_graph(owners)
+    owner = owners[-1]
+    controls = []
+    recovered = []
+
+    def read(op, **args):
+        with dispatch.bound_call(read_context()):
+            result = dispatch.execute(op, args)
+        assert result["ok"] and not result["committed"] and result["affected"] == [], result
+        return result["gn"]
+
+    for count in (25, 49):
+        while len(controls) < count:
+            item = interface.expose_control(g, name=f"Control {len(controls)}", socket_type="NodeSocketInt", default_value=1)
+            controls.append(item["identifier"])
+        last = sorted(controls)[-1]
+        interface.set_control(g, owner, last, count)
+        target = resources.current_ref(owner, "object")
+        tree = graph.inspect_graph(g)["tree_ref"]
+        page = read(actions.MODELING_GN_SAMPLE, target=target, tree=tree)
+        values = dict(page["sample"]["controls"])
+        assert len(values) == action_inputs.MAX_CONTROLS and last not in values
+        first = page["next_inspect"]["node"]
+        while page.get("next_inspect"):
+            cursor = page["next_inspect"]
+            page = read(cursor["op"], target=tree, node=cursor["node"])
+            assert 0 < len(page["users"]) <= action_inputs.MAX_USERS
+            selected = [user for user in page["users"] if user["object_id"] == target["id"]]
+            assert len(selected) == 1, (count, cursor, target["id"])
+            batch = selected[0]["controls"]
+            assert 0 < len(batch) <= action_inputs.MAX_CONTROLS and not values.keys() & batch.keys()
+            values.update(batch)
+        assert len(values) == count and values[last] == count
+        recovered.append(len(values))
+        call_write(actions.MODELING_GN_VALUE, {"target": target, "tree": tree, "identifier": last, "value": count + 1})
+        fail_read(actions.MODELING_GN_INSPECT, {"target": tree, "node": first}, "modeling_revision_conflict")
+    return {"users": len(owners), "controls": recovered}
+
+
 def main():
     summary = actions_flow()
+    summary["binding_pages"] = binding_pages()
+    summary["shared_pages"] = shared_sample_pages()
     print("GN_ACTIONS_SUMMARY " + json.dumps(summary, sort_keys=True))
 
 

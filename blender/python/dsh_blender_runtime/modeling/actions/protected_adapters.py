@@ -147,7 +147,7 @@ def _failure(op, code, detail=None, *, targets=None, scene_changed=False, recove
 def _validate_args(op, value):
     if op in (MESH_REPAIR, MESH_DECIMATE):
         return mesh_fix.validate_args(op, value)
-    return sculpt.validate_sculpt_args(op, value)
+    return sculpt.validate_sculpt_args(op, value, allow_direction=True)
 
 
 def _normalize_result(op, result, params):

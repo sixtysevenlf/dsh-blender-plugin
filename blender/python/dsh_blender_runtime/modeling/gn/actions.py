@@ -18,7 +18,9 @@ from .action_inputs import (
     ACTION_NAMES,
     CATALOG_DESCRIPTION_CHARS,
     CATALOG_LIMIT,
+    DISCONNECTED,
     MAX_KEYWORDS,
+    MAX_LINKS,
     MAX_OBSERVATIONS,
     MAX_PROP_CHOICES,
     MAX_PROPERTIES,
@@ -36,7 +38,9 @@ from .action_inputs import (
     MODELING_GN_PROPERTY,
     MODELING_GN_SAMPLE,
     MODELING_GN_VALUE,
+    NODE_STATE,
     READ_ACTIONS,
+    REMOVED,
     SHARED_WRITE_ACTIONS,
     WRITE_ACTIONS,
     is_gn_action,
@@ -46,7 +50,9 @@ from .action_inputs import (
 )
 from .action_results import (
     _artifact,
+    _binding_page,
     _bounded_controls,
+    _changed_bindings,
     _clip,
     _compact_added_node,
     _compact_graph,
@@ -55,6 +61,7 @@ from .action_results import (
     _compact_node_detail,
     _failure,
     _operator_observation,
+    _owner_stamp,
     _read_ok,
     _sample_report,
     _targets_of,
@@ -295,7 +302,30 @@ def _read_catalog(params, scene):
             "hits": hits,
         },
     }
+    if summary.get("available"):
+        gn["edits"] = {
+            "op": MODELING_GN_PROPERTY,
+            "inspect": MODELING_GN_INSPECT,
+            "properties": [
+                {"property": NODE_STATE, "choice": REMOVED},
+                {"property_from": "inputs.handle", "choice": DISCONNECTED},
+            ],
+        }
     return _read_ok([], gn)
+
+
+def _editable_properties(tree, nodes):
+    """Enumerate graph state choices separately from Blender's native RNA properties."""
+    handles = {node["handle"] for node in nodes}
+    choices = [
+        {"node": node["handle"], "property": NODE_STATE, "choice": REMOVED}
+        for node in nodes if node["type"] not in graph.SYSTEM_NODE_TYPES
+    ]
+    for destination, sources in edit_links.input_sources(tree).items():
+        owner, _, _ = graph._split_socket_handle(destination)
+        if owner in handles and len(sources) == 1:
+            choices.append({"node": owner, "property": destination, "choice": DISCONNECTED})
+    return {"op": MODELING_GN_PROPERTY, "properties": choices[:MAX_LINKS], "truncated": len(choices) > MAX_LINKS}
 
 
 def _read_inspect(params, scene):
@@ -304,11 +334,19 @@ def _read_inspect(params, scene):
     tree = resolved.block
     tree_ref = resolved.ref
     node_handle = params.get("node")
-    if node_handle is not None:
+    if node_handle is not None and ":" not in node_handle:
         detail = edit_nodes.query_node(tree_ref, node_handle, scene=scene_obj)
         gn = {"tree": _tree_brief(tree_ref, tree), "node": _compact_node_detail(detail)}
+        if node_handle == graph.GROUP_INPUT_HANDLE:
+            page, cursor = _binding_page(tree, controls_only=True)
+            gn["interfaces"] = list(page.values())
+            if cursor:
+                gn["next_inspect"] = cursor
+        nodes = [gn["node"]]
     else:
-        gn = _compact_graph(tree, tree_ref, scene_obj)
+        gn = _compact_graph(tree, tree_ref, scene_obj, start=node_handle)
+        nodes = gn["nodes"]
+    gn["edits"] = _editable_properties(tree, nodes)
     return _read_ok([tree_ref], gn)
 
 
@@ -351,13 +389,15 @@ def _read_sample(params, scene):
         controls = graph.instance_controls(tree_ref, ob, scene=scene_obj)
     except Exception:
         controls = {}
+    page, cursor = _binding_page(tree, controls_only=True, owner=_owner_stamp(obj_ref))
     gn = {
+        **({"next_inspect": cursor} if cursor else {}),
         "tree": {"id": tree_ref["id"], "revision": tree_ref["revision"], "generation": tree_ref["generation"]},
         "sample": {
             "view": compact["view"],
             "digest": compact["digest"],
             "coverage": compact["coverage"],
-            "controls": _bounded_controls(controls),
+            "controls": _bounded_controls(controls, page),
             "report": report_data,
         },
     }
@@ -532,19 +572,31 @@ def _apply_property(op, params, scene):
     tree_ref = resolved.ref
     users = _check_shared_write(tree, tree_ref, scene_obj, params.get("shared") is True, "set_node_prop")
     node = graph._find_node(tree, params["node"])
-    _validate_enum_choice(node, params["property"], params["choice"])
+    prop, choice = params["property"], params["choice"]
+    gn = {"node": params["node"], "property": prop, "choice": choice}
     before = _probe_state(op, params, scene_obj)
     try:
-        result = edit_controls.set_node_prop(
-            tree_ref, params["node"], params["property"], params["choice"], scene=scene_obj
-        )
+        if choice == REMOVED:
+            result = edit_nodes.remove_node(tree_ref, params["node"], scene=scene_obj)
+        elif choice == DISCONNECTED:
+            sources = edit_links.input_sources(tree).get(prop, [])
+            if len(sources) != 1:
+                raise graph._fail("invalid_params", "input must have exactly one incoming link",
+                                  reason="ambiguous_link" if sources else "link_not_found", handle=prop)
+            result = edit_links.disconnect(tree_ref, sources[0], prop, scene=scene_obj)
+            gn.update({"from": result["from"], "to": result["to"]})
+        else:
+            _validate_enum_choice(node, prop, choice)
+            result = edit_controls.set_node_prop(tree_ref, params["node"], prop, choice, scene=scene_obj)
+            gn["choice"] = result["value"]
         new_tree_ref = _require_advance(tree_ref, result.get("tree_ref"))
+        if choice in (REMOVED, DISCONNECTED):
+            gn.update(_changed_bindings(tree))
     except resources.ModelingError as error:
         return _failure_after(op, error, params, before, scene_obj)
     except Exception as error:
         return _failure_after(op, resources.ModelingError("unsupported", str(error)), params, before, scene_obj)
     observations, artifacts = _observe_objects(_user_object_refs(users), scene_obj)
-    gn = {"node": params["node"], "property": params["property"], "choice": result.get("value")}
     return _write_ok([tree_ref], [new_tree_ref], gn, observations, artifacts)
 
 
@@ -591,7 +643,7 @@ def _apply_connect(op, params, scene):
     except Exception as error:
         return _failure_after(op, resources.ModelingError("unsupported", str(error)), params, before, scene_obj)
     observations, artifacts = _observe_objects(_user_object_refs(users), scene_obj)
-    gn = {"from": result.get("from"), "to": result.get("to"), "link": result.get("link")}
+    gn = {"from": result.get("from"), "to": result.get("to"), "link": result.get("link"), **_changed_bindings(tree)}
     return _write_ok([tree_ref], [new_tree_ref], gn, observations, artifacts)
 
 
@@ -684,7 +736,8 @@ def _apply_value(op, params, scene):
         )
     before = _probe_state(op, params, scene_obj)
     try:
-        result = edit_controls.set_control(tree_ref, ob, params["identifier"], params["value"], scene=scene_obj)
+        entry = interface.resolve_binding(tree, params["identifier"])
+        result = edit_controls.set_control(tree_ref, ob, entry["key"], params["value"], scene=scene_obj)
         new_modifier_ref = _require_advance(old_modifier_ref, result.get("modifier_ref"))
         receipt = revisions.commit_change(obj_ref, ["gn_input:" + params["identifier"]], scene=scene_obj)
         new_obj_ref = _require_advance(obj_ref, receipt.get("target"))
@@ -699,7 +752,7 @@ def _apply_value(op, params, scene):
         return _failure_after(op, resources.ModelingError("unsupported", str(error)), params, before, scene_obj)
     observations, artifacts = _observe_objects([new_obj_ref], scene_obj)
     gn = {
-        "identifier": result.get("identifier"),
+        "identifier": params["identifier"],
         "value": result.get("value"),
         "object_id": result.get("object_id"),
         "modifier_ref": new_modifier_ref,

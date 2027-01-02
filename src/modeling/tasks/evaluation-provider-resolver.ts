@@ -13,16 +13,17 @@ import {
   type RecordedEvaluationEvidence,
 } from './evaluation-evidence.js'
 import type { DeliveryProjectionContext } from './delivery-gate-types.js'
-import type { RevisionProvider } from './freshness.js'
 import type { RecoveryProvider } from './rollup.js'
+import type { RecoveryLedgerLocator } from './types.js'
 
 export interface EvaluationProviderResolver {
   invalidateScene?(): void
-  providerFor(scope: EvaluationEvidenceScope): RevisionProvider | undefined
+  bindRecoveryLedger?(locate: RecoveryLedgerLocator): void
+  providerFor(scope: EvaluationEvidenceScope): RecoveryProvider | undefined
   resolveForCall?(
     scope: EvaluationEvidenceScope,
     exec: unknown,
-  ): Promise<RevisionProvider | undefined>
+  ): Promise<RecoveryProvider | undefined>
   deliveryFor?(scope: EvaluationEvidenceScope): DeliveryProjectionContext | undefined
   recordExecution(
     scope: EvaluationEvidenceScope,
@@ -236,7 +237,7 @@ export function createEvaluationProviderResolver(
     }
   }
 
-  function providerFor(scopeInput: EvaluationEvidenceScope): RevisionProvider | undefined {
+  function providerFor(scopeInput: EvaluationEvidenceScope): RecoveryProvider | undefined {
     const parsed = validateScope(scopeInput)
     if (!parsed.ok) return undefined
     const scope = parsed.scope

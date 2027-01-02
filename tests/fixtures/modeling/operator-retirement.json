@@ -22742,7 +22742,31 @@
                 "write_scope: 'exclusive'",
                 "withSupervisedModelingCall(",
                 "modeling: { version: 1, recipe, input }",
-                "workflow.recipeActions("
+                "workflow.recipeActions(",
+                "import { GENERATOR_PERSISTENCE, recipeReceiptValid } from './recipe-receipt.js'",
+                "const protectedNames = [...RECIPE_NAMES, ...Object.keys(GENERATOR_PERSISTENCE)]",
+                "protectedNames.includes(value)",
+                "recipes: [...protectedNames]",
+                "availableRecipes: () => [...protectedNames]",
+                "const resolved = resolveCaller(exec)",
+                "isLive: () => callLive(exec, resolved.caller, resolved.link)",
+                "sessionId: session.id",
+                "instanceId: session.instanceId",
+                "if (recipeReceiptValid(recipe, input, receipt)) return toolValue(recipe, receipt)"
+              ]
+            },
+            {
+              "link": "recipe_receipt",
+              "file": "src/modeling/operators/recipe-receipt.ts",
+              "verified": true,
+              "markers": [
+                "export const GENERATOR_PERSISTENCE = {",
+                "...GENERATOR_PERSISTENCE,",
+                "const allowed = WRITE_PERSISTENCE[recipe]",
+                "!allowed.includes(receipt.persistence)",
+                "if (receipt.op !== recipe || receipt.complete !== true) return false",
+                "return validCommittedWrite(recipe, receipt, domain)",
+                "if (receipt.ok === true) return validSuccess(recipe, input, receipt)"
               ]
             },
             {
@@ -22753,7 +22777,9 @@
                 "function routeRecipeOp(",
                 "const recipe = dispatch.modeling.recipe",
                 "recipe.recipes.includes(recipeOp)",
-                "recipe.invoke("
+                "recipe.invoke(",
+                "{ op: recipeOp, input, session_id: args.session_id.trim() }",
+                "dispatch.exec,"
               ]
             },
             {
@@ -22766,7 +22792,12 @@
                 "validateRecipeRequest(payload)",
                 "request.recipe === true",
                 "isLockedRecipe(request.op)",
-                "recipeInstruction("
+                "recipeInstruction(",
+                "op: recipe.request.recipe",
+                "input: recipe.request.input",
+                "caller: bound.caller",
+                "session: bound.session",
+                "scope: bound.scope"
               ]
             },
             {
@@ -22779,7 +22810,13 @@
                 "export function recipeInstruction(",
                 "from dsh_blender_runtime.modeling.recipes import entry as _dsh_recipe_entry",
                 "_dsh_recipe_entry.execute(",
-                "'recipe write requires py:true and write_scope:exclusive'"
+                "'recipe write requires py:true and write_scope:exclusive'",
+                "const protectedRecipes = [",
+                "...LOCKED_RECIPES,",
+                "(protectedRecipes as readonly string[]).includes(value)",
+                "if (!isLockedRecipe(recipe))",
+                "if (payload.py !== true || payload.write_scope !== 'exclusive')",
+                "_dsh_recipe_entry.execute(_dsh_recipe_payload[\"recipe\"], _dsh_recipe_payload[\"input\"], _dsh_recipe_context)"
               ]
             },
             {
@@ -22793,7 +22830,21 @@
                 "with bound_recipe_call(normalized):",
                 "normalized = common.normalize_context(context)",
                 "_call_actual_api(address, api_op, data)",
-                "if op not in _RECIPES:"
+                "if op not in _RECIPES:",
+                "_GENERATORS = {",
+                "if op not in _GENERATORS:",
+                "address, api_op = _GENERATORS[op] if op in _GENERATORS else _RECIPES[op]",
+                "data = _validate_input(op, payload)",
+                "_reject_trust_keys(checked, \"input\")",
+                "table = _kit.api_optional(address)",
+                "return dispatch(api_op, json.dumps(payload, ensure_ascii=False))",
+                "raw = _call_actual_api(address, api_op, data)",
+                "return _normalize(op, raw, data)",
+                "_REPAIRS = (\"asm_repair\", \"fix_clash\")",
+                "for _name in _GENERATORS:",
+                "_canonical = \"asm_repair\" if _name in _REPAIRS else _name.replace(\"shape_\", \"vehicle_\")",
+                "_INNER_OPS[_name] = _FAILURE_OPS[_name] = _canonical",
+                "if persistence not in _WRITE_PERSISTENCE[recipe]:"
               ]
             },
             {
@@ -22804,7 +22855,10 @@
                 "def bound_recipe_call(context):",
                 "def normalize_context(context):",
                 "contextvars.ContextVar",
-                "nested recipe calls are forbidden"
+                "nested recipe calls are forbidden",
+                "return immediate_common.validate_trusted_context(context)",
+                "self._token = _CURRENT.set(self)",
+                "_CURRENT.reset(self._token)"
               ]
             }
           ],
@@ -22878,6 +22932,174 @@
                 "tests/integration/js/modeling/recipe-transport.test.ts",
                 "tests/integration/blender/modeling/recipe_entry.py"
               ]
+            },
+            {
+              "name": "surface_loft",
+              "legacy_id": "plan.surface_loft",
+              "host_locked": true,
+              "entry_api": "geometry.surface.loft",
+              "entry_locked": true,
+              "bound": true,
+              "runtime_executed": false,
+              "tests": [
+                "tests/integration/js/modeling/recipe-transport.test.ts",
+                "tests/unit/python/test_modeling_no_private_bypass.py",
+                "tests/integration/blender/modeling/recipe_entry.py"
+              ]
+            },
+            {
+              "name": "vehicle_base",
+              "legacy_id": "plan.vehicle_base",
+              "host_locked": true,
+              "entry_api": "assembly.vehicle.base",
+              "entry_locked": true,
+              "bound": true,
+              "runtime_executed": false,
+              "tests": [
+                "tests/integration/js/modeling/recipe-transport.test.ts",
+                "tests/unit/python/test_modeling_no_private_bypass.py",
+                "tests/integration/blender/modeling/recipe_entry.py"
+              ]
+            },
+            {
+              "name": "vehicle_loft",
+              "legacy_id": "plan.vehicle_loft",
+              "host_locked": true,
+              "entry_api": "assembly.vehicle.loft",
+              "entry_locked": true,
+              "bound": true,
+              "runtime_executed": false,
+              "tests": [
+                "tests/integration/js/modeling/recipe-transport.test.ts",
+                "tests/unit/python/test_modeling_no_private_bypass.py",
+                "tests/integration/blender/modeling/recipe_entry.py"
+              ]
+            },
+            {
+              "name": "vehicle_panels",
+              "legacy_id": "plan.vehicle_panels",
+              "host_locked": true,
+              "entry_api": "assembly.vehicle.panels",
+              "entry_locked": true,
+              "bound": true,
+              "runtime_executed": false,
+              "tests": [
+                "tests/integration/js/modeling/recipe-transport.test.ts",
+                "tests/unit/python/test_modeling_no_private_bypass.py",
+                "tests/integration/blender/modeling/recipe_entry.py"
+              ]
+            },
+            {
+              "name": "vehicle_regions",
+              "legacy_id": "plan.vehicle_regions",
+              "host_locked": true,
+              "entry_api": "assembly.vehicle.regions",
+              "entry_locked": true,
+              "bound": true,
+              "runtime_executed": false,
+              "tests": [
+                "tests/integration/js/modeling/recipe-transport.test.ts",
+                "tests/unit/python/test_modeling_no_private_bypass.py",
+                "tests/integration/blender/modeling/recipe_entry.py"
+              ]
+            },
+            {
+              "name": "shape_loft",
+              "legacy_id": "plan.shape_loft",
+              "host_locked": true,
+              "entry_api": "geometry.shapegen.loft",
+              "entry_locked": true,
+              "bound": true,
+              "runtime_executed": false,
+              "tests": [
+                "tests/integration/js/modeling/recipe-transport.test.ts",
+                "tests/unit/python/test_modeling_no_private_bypass.py",
+                "tests/integration/blender/modeling/recipe_entry.py"
+              ]
+            },
+            {
+              "name": "shape_panels",
+              "legacy_id": "plan.shape_panels",
+              "host_locked": true,
+              "entry_api": "geometry.shapegen.panels",
+              "entry_locked": true,
+              "bound": true,
+              "runtime_executed": false,
+              "tests": [
+                "tests/integration/js/modeling/recipe-transport.test.ts",
+                "tests/unit/python/test_modeling_no_private_bypass.py",
+                "tests/integration/blender/modeling/recipe_entry.py"
+              ]
+            },
+            {
+              "name": "shape_regions",
+              "legacy_id": "plan.shape_regions",
+              "host_locked": true,
+              "entry_api": "geometry.shapegen.regions",
+              "entry_locked": true,
+              "bound": true,
+              "runtime_executed": false,
+              "tests": [
+                "tests/integration/js/modeling/recipe-transport.test.ts",
+                "tests/unit/python/test_modeling_no_private_bypass.py",
+                "tests/integration/blender/modeling/recipe_entry.py"
+              ]
+            },
+            {
+              "name": "human_base",
+              "legacy_id": "plan.human_base",
+              "host_locked": true,
+              "entry_api": "assembly.human.base",
+              "entry_locked": true,
+              "bound": true,
+              "runtime_executed": false,
+              "tests": [
+                "tests/integration/js/modeling/recipe-transport.test.ts",
+                "tests/unit/python/test_modeling_no_private_bypass.py",
+                "tests/integration/blender/modeling/recipe_entry.py"
+              ]
+            },
+            {
+              "name": "human_head",
+              "legacy_id": "plan.human_head",
+              "host_locked": true,
+              "entry_api": "assembly.human.head",
+              "entry_locked": true,
+              "bound": true,
+              "runtime_executed": false,
+              "tests": [
+                "tests/integration/js/modeling/recipe-transport.test.ts",
+                "tests/unit/python/test_modeling_no_private_bypass.py",
+                "tests/integration/blender/modeling/recipe_entry.py"
+              ]
+            },
+            {
+              "name": "asm_repair",
+              "legacy_id": "plan.asm_repair",
+              "host_locked": true,
+              "entry_api": "assembly.assembly.repair",
+              "entry_locked": true,
+              "bound": true,
+              "runtime_executed": false,
+              "tests": [
+                "tests/integration/js/modeling/recipe-transport.test.ts",
+                "tests/unit/python/test_modeling_no_private_bypass.py",
+                "tests/integration/blender/modeling/recipe_entry.py"
+              ]
+            },
+            {
+              "name": "fix_clash",
+              "legacy_id": "route.fix_clash",
+              "host_locked": true,
+              "entry_api": "assembly.assembly.fix_clash",
+              "entry_locked": true,
+              "bound": true,
+              "runtime_executed": false,
+              "tests": [
+                "tests/integration/js/modeling/recipe-transport.test.ts",
+                "tests/unit/python/test_modeling_no_private_bypass.py",
+                "tests/integration/blender/modeling/recipe_entry.py"
+              ]
             }
           ],
           "problems": []
@@ -22888,30 +23110,44 @@
       },
       "source_fingerprints": {
         "tests/fixtures/modeling/legacy-operator-inventory.json": "a3cb83630c5e409325c562c08388e247e5eee2cef49a42b127de3f598d1d6f84",
-        "contracts/source/modeling.json": "0a13ce72842131a525dd46e017a8fd9c702fd4bb316546aa0d843de3095acdca",
-        "shared/protocol/tool-surface.generated.ts": "58f6920ac6fedc005fb64fd5da05692c8030383fe59e4f1124f750b94c58fa37",
-        "blender/python/dsh_blender_runtime/generated/registry.py": "a1e842a765cdda23c6119a94788c549277ef5aea40c705f193c7539f57d5afd1",
-        "runtime/catalog/data.generated.ts": "a5e07a6e2e3a62c3a7c0915796252902df2062fcff195aaa96dbf6cbe642f7c0",
+        "contracts/source/modeling.json": "5e7cc1a8d54c465e79fb1dbc7609326b2fd529d3ff67c935a760fc7d673bff7b",
+        "shared/protocol/tool-surface.generated.ts": "570e697c40050f10e663b0d6c3987c939b52061b3749d3f97ce01a04c0e64e6e",
+        "blender/python/dsh_blender_runtime/generated/registry.py": "a8a621467384b0eb49ff720f60c60711ef7ec6f68dd44929ee4510134547a8fb",
+        "runtime/catalog/data.generated.ts": "439d6e03c2332ba71b6397846b59259281aefa09812e42289fcb80600bb6cafb",
         "contracts/derived/ops.json": "5a740affe035dbc8ae1a1031532c5577ebe45450a5aeed96ce47ce1916c76252",
         "contracts/source/dispatch.json": "646ae691274e3652bd5e020ad862bf5aa8402656ae6165c77cafe1a6e8d77923",
-        "blender/python/dsh_blender_runtime/modeling/actions/dispatch.py": "eb3918067a2d9365fcb8260b51a9d9e7505480f69db7e8878ccd318510de1e03",
+        "blender/python/dsh_blender_runtime/modeling/actions/dispatch.py": "2a7500837049ca06af6826a78edb9692675b60b02f3f1a5fc26ec5367685e73c",
         "src/modeling/tasks/actions.ts": "962fcbdcdbfc51cc20903fa4890758f5bad0f7a0a112e27e2b3e312665f7f0aa",
-        "src/modeling/operators/pure-transport.ts": "ee48f8407e29303741f619b4337e8d96ab40b97ef53369c39b3d854c5cb22b95",
+        "src/modeling/operators/pure-transport.ts": "22d14d2baa8feffeb195d166a88160cf0c7dabcda65b7fe33d71e50b5d206d89",
         "src/host/modeling-compute.ts": "af87ace8b245268f733b196d44da6d6a99c74516d629ed70c951169085c0369a",
         "blender/python/dsh_blender_runtime/modeling/recipes/__init__.py": "e8f78d34bf9bc3a6585e51a75129405fcc7c7d8647110475595c89ca23cad44a",
-        "tests/integration/blender/modeling/first_party_recipes.py": "fd85b0cf8dc1e86cfaeff0473101ec22902dbf866b7713069e2815803d34795c",
-        "tests/unit/python/test_modeling_no_private_bypass.py": "879cdf0bc94ac92f5629fa134b28012b1a0262b6e9461fa68b2fe454f57fedc3",
-        "src/plugin.ts": "384d6ce4e7f18a11b990f1dd801a8c3ef39cae0044dbd4a86dc7203dbf0fd5de",
-        "src/modeling/operators/discovery.ts": "51bf473d03ac8d6729671096596f3669967b80af31bed4758e90da5b90d8d1e8",
-        "src/modeling/operators/recipe-transport.ts": "0530824b1bdb0186694a3c14a1a67c825c6879b631c1045a0d1b1b75a9bc3419",
-        "src/tools/op/execute.ts": "5b125f31365ca635954418e6bc0bffdc40a66aad57342d400770cd243ebf4c4b",
-        "runtime/core/dispatcher/modeling.ts": "c509ac212122337ed1fcc42ff15a0782908dbcba9a667a98fc1cdafe3239e7e9",
-        "runtime/core/dispatcher/recipe.ts": "80776702f43c8c29922b8fe2a8733c5ae78e17c8ab6288ec277df328e7ff935b",
-        "blender/python/dsh_blender_runtime/modeling/recipes/entry.py": "728bdab342028c4e3075ca20f381a551a863a2a41352197aa6b8594eb3ff9814",
+        "tests/integration/blender/modeling/first_party_recipes.py": "3f822cd1e56020515914a2feab6a33cdbea7a7bd5f21f535e18094d27e3c19c4",
+        "tests/unit/python/test_modeling_no_private_bypass.py": "e1fc02b472bc3e53aa4b23665d8cd013c5f05da29bd8c2ae8b1307e5e7cf1643",
+        "src/plugin.ts": "0ba7f5451d9f279f06188fa2d6e4c35a30bd68cb7c6e5a960eb285263bd3af85",
+        "src/modeling/operators/discovery.ts": "c9559c57711dcc1ac1345eb89f07414a9b53a6b7c1ddf2f7804783f23ed4d0cf",
+        "src/modeling/operators/recipe-transport.ts": "18e1e46b7fda27c3b537651db74e4c7c860161cd54ef5fe6cb27c50da10be56b",
+        "src/modeling/operators/recipe-receipt.ts": "5cbd2bd62168df85c323d61a4cb2427c5bc5e7a3bce3a4cbf211e4d69a8a6b68",
+        "blender/python/dsh_blender_runtime/assembly/vehicle/api.py": "5e754f99c8c7c027edf4a356620465184ceaa04749094a4f633a73c2f9d793ca",
+        "blender/python/dsh_blender_runtime/assembly/vehicle/base.py": "3fe3294228cf308c9ed5bb759ecfd79b496544cb764a3cbd050bef87eae09b45",
+        "blender/python/dsh_blender_runtime/assembly/vehicle/loft.py": "bf5562569b1ff42c31c03a9eecb46f04be53632abfcdd20832114ecd199f0a80",
+        "blender/python/dsh_blender_runtime/assembly/vehicle/panels.py": "33270b62d8a6122e70b3cbf8963404e466805c1d2f521ef021cd310e8ccd74e8",
+        "blender/python/dsh_blender_runtime/assembly/human.py": "12a92719db085f2bb9af056841d4a54f89a5b033a92e8249de2b1d82b5bbb84d",
+        "blender/python/dsh_blender_runtime/geometry/shapegen.py": "4270bfa86a4ca93e73de634dbaf2c13f803bd9d7477ff513236a3f25f66466d1",
+        "blender/python/dsh_blender_runtime/assembly/assembly/dispatch.py": "119c4ec017da8c1f577a22e9d56afc7273110edda2477f7ef368019128562aba",
+        "blender/python/dsh_blender_runtime/assembly/assembly/repair.py": "57b8611e6abbc639fb9da55cb0b4c483c6e7047a2fc697ed0fa063de32bf5eeb",
+        "blender/python/dsh_blender_runtime/geometry/surface/api.py": "93a162f3b781b4f04baf0e0fb1c5dae0856ec096431f73a52ce041fc019efb7c",
+        "blender/python/dsh_blender_runtime/modeling/recipes/generators.py": "9bb89aef746b3d2d1d90132c5c0a3724f878e1842e3eeea8be91a892f4c0b0d3",
+        "blender/python/dsh_blender_runtime/modeling/recipes/cuts.py": "f1f867ddc00022234d3c38c8d10a6ebb51d05d440deeb060bbe4c6b618072ca3",
+        "blender/python/dsh_blender_runtime/modeling/recipes/repair.py": "d51237287b98f1290cc340964a1a41802fa9fe104b5e3de263e0f0bce0e611c5",
+        "blender/python/dsh_blender_runtime/modeling/recipes/surface.py": "7e6b3ccb5cfe83bdae7d75278abddcddaa6991d5bfbc7b09f5ecf6d553395580",
+        "src/tools/op/execute.ts": "8dc29bec11e364962373e82e53e47a422758983471cab6e145d30eed5b035950",
+        "runtime/core/dispatcher/modeling.ts": "076dccc6de5453312812f20f7f36b89949c0a745f6c13751015a6b934fdefb94",
+        "runtime/core/dispatcher/recipe.ts": "32ae426ba99f14e1449ef2f3682206f3a51cf7d773d9afbb5abd047387eb8b79",
+        "blender/python/dsh_blender_runtime/modeling/recipes/entry.py": "115e803f3d979b67cd8c11575e167b5ae84caecdc322c4889ff29b28cfe56d71",
         "blender/python/dsh_blender_runtime/modeling/recipes/common.py": "c37c86db6ef7914ffdfe9ab20ee39cd15b04ce1718ceabbf5994592886402bdf",
         "tests/integration/js/modeling/kernel-transport.test.ts": "0dfe6e7c2a5ddb3e03fbd79f3de030cfa69203a274c0bff670840b4f5d66171a",
-        "tests/integration/js/modeling/recipe-transport.test.ts": "3138624fec7b12925f05fa7a1f36267fc0aa82decb35d3a44914c23be8d6131c",
-        "tests/integration/blender/modeling/recipe_entry.py": "a44bab152b6ef1a25ad6137577e1b78f5c9b0b7a5b9790e33931f300f50ee4fc",
+        "tests/integration/js/modeling/recipe-transport.test.ts": "1b4c0e9046fe6363e9f22266bb138dbfb8085c6c5fb449153d0b5712aeb1a6d2",
+        "tests/integration/blender/modeling/recipe_entry.py": "642bb2972ebc2fd86bbd9fbaf85609a83910688828854b48c4691e8e8263571e",
         "tests/contract/modeling/catalog-usability.test.ts": "7f0abadd290a9c0a538efa2f96a64483485b83b9fb20de61054e563e689ad3e9",
         "tests/integration/blender/modeling/catalog_help_smoke.py": "ef64645d7b35f6198bcd186cba62eda823435ee89d80f6fabde71c720beb024e",
         "tests/fixtures/modeling/operator-retirement.json#operators": "4c185e3f3943ecfe7085db9f60c317311587f88b9a451ba01801183a6b635edc"
@@ -23178,12 +23414,16 @@
           "tests/contract/modeling/operators-contract.test.ts",
           "tests/contract/modeling/python-boundary.test.ts",
           "tests/integration/blender/modeling/catalog_help_smoke.py",
+          "tests/integration/blender/modeling/evaluation_action.py",
           "tests/integration/blender/modeling/guarded_dispatch.py",
           "tests/integration/blender/modeling/headless_batch.py",
           "tests/integration/blender/modeling/kernel_dispatch.py",
+          "tests/integration/blender/modeling/mesh_fix_adapters.py",
+          "tests/integration/js/modeling/batch-recovery.test.ts",
           "tests/integration/js/modeling/delivery-runtime.test.ts",
           "tests/integration/js/modeling/gn-kernel-transport.test.ts",
           "tests/integration/js/modeling/headless-batch.test.ts",
+          "tests/integration/js/modeling/human-decisions-host.test.ts",
           "tests/integration/js/modeling/kernel-authorization.test.ts",
           "tests/integration/js/modeling/kernel-bound-call.test.ts",
           "tests/integration/js/modeling/kernel-gateway.test.ts",
@@ -23259,6 +23499,7 @@
           "tests/integration/blender/modeling/headless_batch.py",
           "tests/integration/blender/modeling/immediate_geometry_family.py",
           "tests/integration/blender/modeling/kernel_dispatch.py",
+          "tests/integration/blender/modeling/view_evidence.py",
           "tests/integration/js/modeling/gn-kernel-transport.test.ts",
           "tests/integration/js/modeling/headless-batch.test.ts",
           "tests/integration/js/modeling/kernel-authorization.test.ts",
@@ -23614,10 +23855,12 @@
         "evidence_tests": [
           "tests/contract/modeling/contract-freeze.test.ts",
           "tests/contract/modeling/first-ops-surface.test.ts",
+          "tests/contract/modeling/gn-surface.test.ts",
           "tests/contract/modeling/kernel-binding.test.ts",
           "tests/contract/modeling/python-boundary.test.ts",
           "tests/integration/blender/modeling/gn_actions.py",
           "tests/integration/blender/modeling/gn_guard.py",
+          "tests/integration/js/modeling/gn-kernel-transport.test.ts",
           "tests/integration/js/modeling/gn-ptc.test.ts",
           "tests/unit/python/test_modeling_boundary.py",
           "tests/unit/python/test_modeling_gn_actions.py",
@@ -23645,6 +23888,7 @@
           "tests/contract/modeling/python-boundary.test.ts",
           "tests/integration/blender/modeling/gn_actions.py",
           "tests/integration/blender/modeling/gn_guard.py",
+          "tests/integration/js/modeling/gn-kernel-transport.test.ts",
           "tests/integration/js/modeling/gn-ptc.test.ts",
           "tests/unit/python/test_modeling_boundary.py",
           "tests/unit/python/test_modeling_gn_actions.py",
@@ -23670,6 +23914,7 @@
           "tests/contract/modeling/python-boundary.test.ts",
           "tests/integration/blender/modeling/gn_actions.py",
           "tests/integration/blender/modeling/gn_guard.py",
+          "tests/integration/js/modeling/gn-kernel-transport.test.ts",
           "tests/integration/js/modeling/gn-ptc.test.ts",
           "tests/unit/python/test_modeling_boundary.py",
           "tests/unit/python/test_modeling_gn_actions.py",
@@ -23750,6 +23995,7 @@
           "tests/contract/modeling/python-boundary.test.ts",
           "tests/integration/blender/modeling/gn_actions.py",
           "tests/integration/blender/modeling/gn_guard.py",
+          "tests/integration/js/modeling/gn-kernel-transport.test.ts",
           "tests/integration/js/modeling/gn-ptc.test.ts",
           "tests/unit/python/test_modeling_boundary.py",
           "tests/unit/python/test_modeling_gn_actions.py",
@@ -23774,10 +24020,13 @@
           "tests/contract/modeling/kernel-binding.test.ts",
           "tests/contract/modeling/python-boundary.test.ts",
           "tests/integration/blender/modeling/evaluation_action.py",
+          "tests/integration/blender/modeling/failure_taint.py",
           "tests/integration/js/modeling/delivery-runtime.test.ts",
+          "tests/integration/js/modeling/evaluation-host-wiring.test.ts",
           "tests/integration/js/modeling/evidence-reopen-e2e.test.ts",
           "tests/integration/js/modeling/gn-kernel-transport.test.ts",
           "tests/integration/js/modeling/headless-batch.test.ts",
+          "tests/integration/js/modeling/human-decisions-host.test.ts",
           "tests/integration/js/modeling/kernel-ptc-smoke.test.ts",
           "tests/integration/js/modeling/kernel-transport.test.ts",
           "tests/integration/js/modeling/migration-transport.test.ts",
@@ -23815,6 +24064,7 @@
           "tests/integration/blender/modeling/immediate_geometry_family.py",
           "tests/integration/blender/modeling/migrated_dispatch.py",
           "tests/integration/blender/modeling/migrated_geometry.py",
+          "tests/integration/blender/modeling/view_evidence.py",
           "tests/integration/js/modeling/gn-kernel-transport.test.ts",
           "tests/integration/js/modeling/headless-batch.test.ts",
           "tests/integration/js/modeling/kernel-ptc-smoke.test.ts",
@@ -23870,7 +24120,8 @@
         "implementation": [
           "blender/python/dsh_blender_runtime/modeling/actions/dispatch.py",
           "blender/python/dsh_blender_runtime/modeling/effects/spec.py",
-          "blender/python/dsh_blender_runtime/modeling/recipes/blockout.py"
+          "blender/python/dsh_blender_runtime/modeling/recipes/blockout.py",
+          "blender/python/dsh_blender_runtime/modeling/recipes/generators.py"
         ],
         "evidence_tests": [
           "tests/contract/modeling/catalog-usability.test.ts",
@@ -24156,7 +24407,8 @@
         "wired_public": true,
         "implementation": [
           "blender/python/dsh_blender_runtime/modeling/actions/dispatch.py",
-          "blender/python/dsh_blender_runtime/modeling/immediate/cut.py"
+          "blender/python/dsh_blender_runtime/modeling/immediate/cut.py",
+          "blender/python/dsh_blender_runtime/modeling/recipes/cuts.py"
         ],
         "evidence_tests": [
           "tests/contract/modeling/contract-freeze.test.ts",
@@ -24165,6 +24417,8 @@
           "tests/contract/modeling/python-boundary.test.ts",
           "tests/integration/blender/modeling/immediate_geometry_family.py",
           "tests/integration/blender/modeling/migrated_dispatch.py",
+          "tests/integration/blender/modeling/recipe_entry.py",
+          "tests/integration/blender/modeling/recipe_transactions.py",
           "tests/integration/js/modeling/migration-sdk.test.ts",
           "tests/integration/js/modeling/migration-transport.test.ts",
           "tests/unit/js/modeling/migration-receipt.test.ts",
@@ -24211,15 +24465,18 @@
         "wired_public": true,
         "implementation": [
           "blender/python/dsh_blender_runtime/modeling/actions/dispatch.py",
-          "blender/python/dsh_blender_runtime/modeling/immediate/cut.py"
+          "blender/python/dsh_blender_runtime/modeling/immediate/cut.py",
+          "blender/python/dsh_blender_runtime/modeling/recipes/cuts.py"
         ],
         "evidence_tests": [
           "tests/contract/modeling/contract-freeze.test.ts",
           "tests/contract/modeling/first-ops-surface.test.ts",
           "tests/contract/modeling/kernel-binding.test.ts",
           "tests/contract/modeling/python-boundary.test.ts",
+          "tests/integration/blender/modeling/first_party_recipes.py",
           "tests/integration/blender/modeling/immediate_geometry_family.py",
           "tests/integration/blender/modeling/migrated_dispatch.py",
+          "tests/integration/blender/modeling/recipe_cut_bindings.py",
           "tests/integration/js/modeling/migration-transport.test.ts",
           "tests/unit/js/modeling/migration-receipt.test.ts",
           "tests/unit/js/modeling/operators-core.test.ts",
@@ -24275,6 +24532,7 @@
           "tests/contract/modeling/kernel-binding.test.ts",
           "tests/contract/modeling/python-boundary.test.ts",
           "tests/integration/blender/modeling/immediate_geometry_family.py",
+          "tests/integration/blender/modeling/legacy_geometry_semantics.py",
           "tests/integration/blender/modeling/migrated_dispatch.py",
           "tests/integration/js/modeling/migration-sdk.test.ts",
           "tests/integration/js/modeling/migration-transport.test.ts",
@@ -24303,6 +24561,7 @@
           "tests/contract/modeling/kernel-binding.test.ts",
           "tests/contract/modeling/python-boundary.test.ts",
           "tests/integration/blender/modeling/immediate_geometry_family.py",
+          "tests/integration/blender/modeling/legacy_geometry_semantics.py",
           "tests/integration/blender/modeling/migrated_dispatch.py",
           "tests/integration/js/modeling/migration-sdk.test.ts",
           "tests/integration/js/modeling/migration-transport.test.ts",
@@ -24331,6 +24590,7 @@
           "tests/contract/modeling/kernel-binding.test.ts",
           "tests/contract/modeling/python-boundary.test.ts",
           "tests/integration/blender/modeling/immediate_geometry_family.py",
+          "tests/integration/blender/modeling/legacy_geometry_semantics.py",
           "tests/integration/blender/modeling/migrated_dispatch.py",
           "tests/integration/js/modeling/migration-sdk.test.ts",
           "tests/integration/js/modeling/migration-transport.test.ts",
@@ -24450,6 +24710,7 @@
           "tests/contract/modeling/python-boundary.test.ts",
           "tests/integration/blender/modeling/migrated_adapters.py",
           "tests/integration/blender/modeling/migrated_dispatch.py",
+          "tests/integration/js/modeling/batch-recovery.test.ts",
           "tests/integration/js/modeling/migration-roundtrip.test.ts",
           "tests/integration/js/modeling/migration-sdk.test.ts",
           "tests/integration/js/modeling/migration-transport.test.ts",
@@ -24614,6 +24875,7 @@
           "tests/contract/modeling/first-ops-surface.test.ts",
           "tests/contract/modeling/kernel-binding.test.ts",
           "tests/contract/modeling/python-boundary.test.ts",
+          "tests/integration/js/modeling/pure-transport.test.ts",
           "tests/unit/js/modeling/operators-core.test.ts",
           "tests/unit/python/test_modeling_migrated_dispatch.py"
         ]
@@ -24636,6 +24898,7 @@
           "tests/contract/modeling/python-boundary.test.ts",
           "tests/integration/js/modeling/catalog-discovery.test.ts",
           "tests/integration/js/modeling/migration-sdk.test.ts",
+          "tests/integration/js/modeling/pure-transport.test.ts",
           "tests/unit/js/modeling/operators-core.test.ts"
         ]
       },
@@ -24655,6 +24918,7 @@
           "tests/contract/modeling/first-ops-surface.test.ts",
           "tests/contract/modeling/kernel-binding.test.ts",
           "tests/contract/modeling/python-boundary.test.ts",
+          "tests/integration/js/modeling/catalog-discovery.test.ts",
           "tests/integration/js/modeling/migration-sdk.test.ts",
           "tests/integration/js/modeling/pure-transport.test.ts",
           "tests/unit/js/modeling/migration-receipt.test.ts",
@@ -24678,6 +24942,7 @@
           "tests/contract/modeling/first-ops-surface.test.ts",
           "tests/contract/modeling/kernel-binding.test.ts",
           "tests/contract/modeling/python-boundary.test.ts",
+          "tests/integration/js/modeling/catalog-discovery.test.ts",
           "tests/integration/js/modeling/pure-transport.test.ts",
           "tests/unit/js/modeling/migration-receipt.test.ts",
           "tests/unit/js/modeling/operators-core.test.ts"
@@ -24699,6 +24964,7 @@
           "tests/contract/modeling/first-ops-surface.test.ts",
           "tests/contract/modeling/kernel-binding.test.ts",
           "tests/contract/modeling/python-boundary.test.ts",
+          "tests/integration/js/modeling/catalog-discovery.test.ts",
           "tests/integration/js/modeling/kernel-transport.test.ts",
           "tests/integration/js/modeling/migration-sdk.test.ts",
           "tests/integration/js/modeling/pure-transport.test.ts",
@@ -24835,6 +25101,7 @@
           "tests/contract/modeling/python-boundary.test.ts",
           "tests/integration/blender/modeling/migrated_adapters.py",
           "tests/integration/blender/modeling/migrated_dispatch.py",
+          "tests/integration/js/modeling/batch-recovery.test.ts",
           "tests/integration/js/modeling/migration-roundtrip.test.ts",
           "tests/integration/js/modeling/migration-sdk.test.ts",
           "tests/integration/js/modeling/migration-transport.test.ts",
@@ -24918,6 +25185,7 @@
           "tests/contract/modeling/first-ops-surface.test.ts",
           "tests/contract/modeling/kernel-binding.test.ts",
           "tests/contract/modeling/python-boundary.test.ts",
+          "tests/integration/js/modeling/catalog-discovery.test.ts",
           "tests/integration/js/modeling/migration-sdk.test.ts",
           "tests/integration/js/modeling/pure-transport.test.ts",
           "tests/unit/js/modeling/migration-receipt.test.ts",
@@ -24954,6 +25222,7 @@
           "tests/contract/modeling/first-ops-surface.test.ts",
           "tests/contract/modeling/kernel-binding.test.ts",
           "tests/contract/modeling/python-boundary.test.ts",
+          "tests/integration/js/modeling/catalog-discovery.test.ts",
           "tests/integration/js/modeling/pure-transport.test.ts",
           "tests/unit/js/modeling/migration-receipt.test.ts",
           "tests/unit/js/modeling/operators-core.test.ts"
@@ -24990,6 +25259,7 @@
           "tests/contract/modeling/python-boundary.test.ts",
           "tests/integration/js/modeling/catalog-discovery.test.ts",
           "tests/integration/js/modeling/migration-sdk.test.ts",
+          "tests/integration/js/modeling/pure-transport.test.ts",
           "tests/unit/js/modeling/operators-core.test.ts"
         ],
         "missing_checks": [
@@ -25022,6 +25292,7 @@
           "tests/contract/modeling/first-ops-surface.test.ts",
           "tests/contract/modeling/kernel-binding.test.ts",
           "tests/contract/modeling/python-boundary.test.ts",
+          "tests/integration/js/modeling/catalog-discovery.test.ts",
           "tests/integration/js/modeling/kernel-transport.test.ts",
           "tests/integration/js/modeling/migration-sdk.test.ts",
           "tests/integration/js/modeling/pure-transport.test.ts",
@@ -25153,6 +25424,7 @@
           "tests/contract/modeling/kernel-binding.test.ts",
           "tests/contract/modeling/python-boundary.test.ts",
           "tests/integration/blender/modeling/immediate_geometry_family.py",
+          "tests/integration/blender/modeling/legacy_geometry_semantics.py",
           "tests/integration/blender/modeling/migrated_dispatch.py",
           "tests/integration/js/modeling/migration-sdk.test.ts",
           "tests/integration/js/modeling/migration-transport.test.ts",
@@ -25193,6 +25465,7 @@
           "tests/contract/modeling/kernel-binding.test.ts",
           "tests/contract/modeling/python-boundary.test.ts",
           "tests/integration/blender/modeling/immediate_geometry_family.py",
+          "tests/integration/blender/modeling/legacy_geometry_semantics.py",
           "tests/integration/blender/modeling/migrated_dispatch.py",
           "tests/integration/js/modeling/migration-sdk.test.ts",
           "tests/integration/js/modeling/migration-transport.test.ts",
@@ -25239,6 +25512,7 @@
           "tests/integration/blender/modeling/immediate_geometry_family.py",
           "tests/integration/blender/modeling/migrated_dispatch.py",
           "tests/integration/blender/modeling/migrated_geometry.py",
+          "tests/integration/blender/modeling/view_evidence.py",
           "tests/integration/js/modeling/gn-kernel-transport.test.ts",
           "tests/integration/js/modeling/headless-batch.test.ts",
           "tests/integration/js/modeling/kernel-ptc-smoke.test.ts",
@@ -25487,8 +25761,10 @@
           "tests/contract/modeling/first-ops-surface.test.ts",
           "tests/contract/modeling/kernel-binding.test.ts",
           "tests/contract/modeling/python-boundary.test.ts",
+          "tests/integration/blender/modeling/first_party_recipes.py",
           "tests/integration/blender/modeling/immediate_geometry_family.py",
           "tests/integration/blender/modeling/migrated_dispatch.py",
+          "tests/integration/blender/modeling/recipe_cut_bindings.py",
           "tests/integration/js/modeling/migration-transport.test.ts",
           "tests/unit/js/modeling/migration-receipt.test.ts",
           "tests/unit/js/modeling/operators-core.test.ts",
@@ -25604,6 +25880,7 @@
           "tests/contract/modeling/first-ops-surface.test.ts",
           "tests/contract/modeling/kernel-binding.test.ts",
           "tests/contract/modeling/python-boundary.test.ts",
+          "tests/integration/js/modeling/pure-transport.test.ts",
           "tests/unit/js/modeling/operators-core.test.ts",
           "tests/unit/python/test_modeling_migrated_dispatch.py"
         ],
@@ -25754,12 +26031,16 @@
           "tests/contract/modeling/operators-contract.test.ts",
           "tests/contract/modeling/python-boundary.test.ts",
           "tests/integration/blender/modeling/catalog_help_smoke.py",
+          "tests/integration/blender/modeling/evaluation_action.py",
           "tests/integration/blender/modeling/guarded_dispatch.py",
           "tests/integration/blender/modeling/headless_batch.py",
           "tests/integration/blender/modeling/kernel_dispatch.py",
+          "tests/integration/blender/modeling/mesh_fix_adapters.py",
+          "tests/integration/js/modeling/batch-recovery.test.ts",
           "tests/integration/js/modeling/delivery-runtime.test.ts",
           "tests/integration/js/modeling/gn-kernel-transport.test.ts",
           "tests/integration/js/modeling/headless-batch.test.ts",
+          "tests/integration/js/modeling/human-decisions-host.test.ts",
           "tests/integration/js/modeling/kernel-authorization.test.ts",
           "tests/integration/js/modeling/kernel-bound-call.test.ts",
           "tests/integration/js/modeling/kernel-gateway.test.ts",
@@ -26250,6 +26531,7 @@
           "tests/contract/modeling/python-boundary.test.ts",
           "tests/integration/blender/modeling/migrated_adapters.py",
           "tests/integration/blender/modeling/migrated_dispatch.py",
+          "tests/integration/js/modeling/batch-recovery.test.ts",
           "tests/integration/js/modeling/migration-roundtrip.test.ts",
           "tests/integration/js/modeling/migration-sdk.test.ts",
           "tests/integration/js/modeling/migration-transport.test.ts",
@@ -27323,13 +27605,18 @@
           "tests/contract/modeling/python-boundary.test.ts",
           "tests/integration/blender/modeling/catalog_help_smoke.py",
           "tests/integration/blender/modeling/evaluation_action.py",
+          "tests/integration/blender/modeling/failure_taint.py",
           "tests/integration/blender/modeling/guarded_dispatch.py",
           "tests/integration/blender/modeling/headless_batch.py",
           "tests/integration/blender/modeling/kernel_dispatch.py",
+          "tests/integration/blender/modeling/mesh_fix_adapters.py",
+          "tests/integration/js/modeling/batch-recovery.test.ts",
           "tests/integration/js/modeling/delivery-runtime.test.ts",
+          "tests/integration/js/modeling/evaluation-host-wiring.test.ts",
           "tests/integration/js/modeling/evidence-reopen-e2e.test.ts",
           "tests/integration/js/modeling/gn-kernel-transport.test.ts",
           "tests/integration/js/modeling/headless-batch.test.ts",
+          "tests/integration/js/modeling/human-decisions-host.test.ts",
           "tests/integration/js/modeling/kernel-authorization.test.ts",
           "tests/integration/js/modeling/kernel-bound-call.test.ts",
           "tests/integration/js/modeling/kernel-gateway.test.ts",
@@ -27429,13 +27716,18 @@
           "tests/contract/modeling/python-boundary.test.ts",
           "tests/integration/blender/modeling/catalog_help_smoke.py",
           "tests/integration/blender/modeling/evaluation_action.py",
+          "tests/integration/blender/modeling/failure_taint.py",
           "tests/integration/blender/modeling/guarded_dispatch.py",
           "tests/integration/blender/modeling/headless_batch.py",
           "tests/integration/blender/modeling/kernel_dispatch.py",
+          "tests/integration/blender/modeling/mesh_fix_adapters.py",
+          "tests/integration/js/modeling/batch-recovery.test.ts",
           "tests/integration/js/modeling/delivery-runtime.test.ts",
+          "tests/integration/js/modeling/evaluation-host-wiring.test.ts",
           "tests/integration/js/modeling/evidence-reopen-e2e.test.ts",
           "tests/integration/js/modeling/gn-kernel-transport.test.ts",
           "tests/integration/js/modeling/headless-batch.test.ts",
+          "tests/integration/js/modeling/human-decisions-host.test.ts",
           "tests/integration/js/modeling/kernel-authorization.test.ts",
           "tests/integration/js/modeling/kernel-bound-call.test.ts",
           "tests/integration/js/modeling/kernel-gateway.test.ts",
@@ -27572,10 +27864,13 @@
           "tests/contract/modeling/kernel-binding.test.ts",
           "tests/contract/modeling/python-boundary.test.ts",
           "tests/integration/blender/modeling/evaluation_action.py",
+          "tests/integration/blender/modeling/failure_taint.py",
           "tests/integration/js/modeling/delivery-runtime.test.ts",
+          "tests/integration/js/modeling/evaluation-host-wiring.test.ts",
           "tests/integration/js/modeling/evidence-reopen-e2e.test.ts",
           "tests/integration/js/modeling/gn-kernel-transport.test.ts",
           "tests/integration/js/modeling/headless-batch.test.ts",
+          "tests/integration/js/modeling/human-decisions-host.test.ts",
           "tests/integration/js/modeling/kernel-ptc-smoke.test.ts",
           "tests/integration/js/modeling/kernel-transport.test.ts",
           "tests/integration/js/modeling/migration-transport.test.ts",
@@ -27654,10 +27949,13 @@
           "tests/contract/modeling/kernel-binding.test.ts",
           "tests/contract/modeling/python-boundary.test.ts",
           "tests/integration/blender/modeling/evaluation_action.py",
+          "tests/integration/blender/modeling/failure_taint.py",
           "tests/integration/js/modeling/delivery-runtime.test.ts",
+          "tests/integration/js/modeling/evaluation-host-wiring.test.ts",
           "tests/integration/js/modeling/evidence-reopen-e2e.test.ts",
           "tests/integration/js/modeling/gn-kernel-transport.test.ts",
           "tests/integration/js/modeling/headless-batch.test.ts",
+          "tests/integration/js/modeling/human-decisions-host.test.ts",
           "tests/integration/js/modeling/kernel-ptc-smoke.test.ts",
           "tests/integration/js/modeling/kernel-transport.test.ts",
           "tests/integration/js/modeling/migration-transport.test.ts",
@@ -27785,12 +28083,16 @@
           "tests/contract/modeling/operators-contract.test.ts",
           "tests/contract/modeling/python-boundary.test.ts",
           "tests/integration/blender/modeling/catalog_help_smoke.py",
+          "tests/integration/blender/modeling/evaluation_action.py",
           "tests/integration/blender/modeling/guarded_dispatch.py",
           "tests/integration/blender/modeling/headless_batch.py",
           "tests/integration/blender/modeling/kernel_dispatch.py",
+          "tests/integration/blender/modeling/mesh_fix_adapters.py",
+          "tests/integration/js/modeling/batch-recovery.test.ts",
           "tests/integration/js/modeling/delivery-runtime.test.ts",
           "tests/integration/js/modeling/gn-kernel-transport.test.ts",
           "tests/integration/js/modeling/headless-batch.test.ts",
+          "tests/integration/js/modeling/human-decisions-host.test.ts",
           "tests/integration/js/modeling/kernel-authorization.test.ts",
           "tests/integration/js/modeling/kernel-bound-call.test.ts",
           "tests/integration/js/modeling/kernel-gateway.test.ts",
@@ -28229,9 +28531,12 @@
         "blockers": [
           "no_direct_new_action"
         ],
-        "missing_reason": "旧项 plan.pipe_run 缺少全部八项退役验收（semantic_comparison、result_equivalence、error_contract、side_effects、output_structure、caller_migration、user_approval、two_person_review）；无管线执行新动作；旧 recipe/管线保留。；阻塞标记：no_direct_new_action；受信 recipe 生产绑定静态链已覆盖五个已锁定首方计划名之一 pipe_run（固定入口 workflow.pipeline.run）；本审计未执行运行时证明，六项验收、调用者迁移与批准仍缺；真实调用者未迁移（12 个调用点），审批状态 pending_user 且无延期记录。",
+        "missing_reason": "旧项 plan.pipe_run 缺少全部八项退役验收（semantic_comparison、result_equivalence、error_contract、side_effects、output_structure、caller_migration、user_approval、two_person_review）；无管线执行新动作；旧 recipe/管线保留。；阻塞标记：no_direct_new_action；受信 recipe 生产绑定静态链已覆盖公开计划 pipe_run（固定入口 workflow.pipeline.run）；本审计未执行运行时证明，六项验收、调用者迁移与批准仍缺；真实调用者未迁移（12 个调用点），审批状态 pending_user 且无延期记录。",
         "evidence_refs": [
-          "tests/fixtures/modeling/legacy-operator-inventory.json"
+          "tests/fixtures/modeling/legacy-operator-inventory.json",
+          "tests/integration/blender/modeling/recipe_entry.py",
+          "tests/integration/js/modeling/kernel-transport.test.ts",
+          "tests/integration/js/modeling/recipe-transport.test.ts"
         ],
         "legacy_presence": {
           "present": true,
@@ -28590,6 +28895,7 @@
           "tests/contract/modeling/first-ops-surface.test.ts",
           "tests/contract/modeling/kernel-binding.test.ts",
           "tests/contract/modeling/python-boundary.test.ts",
+          "tests/integration/js/modeling/catalog-discovery.test.ts",
           "tests/integration/js/modeling/migration-sdk.test.ts",
           "tests/integration/js/modeling/pure-transport.test.ts",
           "tests/unit/js/modeling/migration-receipt.test.ts",
@@ -28651,6 +28957,7 @@
           "tests/contract/modeling/first-ops-surface.test.ts",
           "tests/contract/modeling/kernel-binding.test.ts",
           "tests/contract/modeling/python-boundary.test.ts",
+          "tests/integration/js/modeling/catalog-discovery.test.ts",
           "tests/integration/js/modeling/pure-transport.test.ts",
           "tests/unit/js/modeling/migration-receipt.test.ts",
           "tests/unit/js/modeling/operators-core.test.ts"
@@ -28712,6 +29019,7 @@
           "tests/contract/modeling/python-boundary.test.ts",
           "tests/integration/js/modeling/catalog-discovery.test.ts",
           "tests/integration/js/modeling/migration-sdk.test.ts",
+          "tests/integration/js/modeling/pure-transport.test.ts",
           "tests/unit/js/modeling/operators-core.test.ts"
         ],
         "legacy_presence": {
@@ -28819,7 +29127,7 @@
           "legacy_short_address_bug",
           "legacy_review_contains_failures"
         ],
-        "missing_reason": "旧项 plan.shape_loft 缺少全部八项退役验收（semantic_comparison、result_equivalence、error_contract、side_effects、output_structure、caller_migration、user_approval、two_person_review）；旧短地址缺陷未修，新 loft 参数/输出结构不同，仅为部分重叠。；阻塞标记：partial_coverage_only、legacy_short_address_bug、legacy_review_contains_failures；真实调用者未迁移（16 个调用点），审批状态 pending_user 且无延期记录。",
+        "missing_reason": "旧项 plan.shape_loft 缺少全部八项退役验收（semantic_comparison、result_equivalence、error_contract、side_effects、output_structure、caller_migration、user_approval、two_person_review）；旧复验记录有短地址缺陷；受保护委托仍需结果对照，新 loft 参数/输出结构不同，仅为部分重叠。；阻塞标记：partial_coverage_only、legacy_short_address_bug、legacy_review_contains_failures；受信 recipe 生产绑定静态链已覆盖公开计划 shape_loft（固定入口 geometry.shapegen.loft）；本审计未执行运行时证明，六项验收、调用者迁移与批准仍缺；真实调用者未迁移（16 个调用点），审批状态 pending_user 且无延期记录。",
         "evidence_refs": [
           "tests/contract/modeling/contract-freeze.test.ts",
           "tests/contract/modeling/contract-generation.test.ts",
@@ -28830,12 +29138,15 @@
           "tests/integration/blender/modeling/headless_batch.py",
           "tests/integration/blender/modeling/immediate_geometry_family.py",
           "tests/integration/blender/modeling/migrated_dispatch.py",
+          "tests/integration/blender/modeling/recipe_entry.py",
           "tests/integration/js/modeling/migration-transport.test.ts",
+          "tests/integration/js/modeling/recipe-transport.test.ts",
           "tests/unit/js/modeling/operators-core.test.ts",
           "tests/unit/python/test_modeling_batch.py",
           "tests/unit/python/test_modeling_boundary.py",
           "tests/unit/python/test_modeling_kernel_dispatch.py",
-          "tests/unit/python/test_modeling_migrated_geometry.py"
+          "tests/unit/python/test_modeling_migrated_geometry.py",
+          "tests/unit/python/test_modeling_no_private_bypass.py"
         ],
         "legacy_presence": {
           "present": true,
@@ -28994,9 +29305,12 @@
           "legacy_short_address_bug",
           "legacy_review_contains_failures"
         ],
-        "missing_reason": "旧项 plan.shape_regions 缺少全部八项退役验收（semantic_comparison、result_equivalence、error_contract、side_effects、output_structure、caller_migration、user_approval、two_person_review）；旧短地址缺陷未修且无对应新动作。；阻塞标记：no_direct_new_action、legacy_short_address_bug、legacy_review_contains_failures；真实调用者未迁移（10 个调用点），审批状态 pending_user 且无延期记录。",
+        "missing_reason": "旧项 plan.shape_regions 缺少全部八项退役验收（semantic_comparison、result_equivalence、error_contract、side_effects、output_structure、caller_migration、user_approval、two_person_review）；旧复验记录有短地址缺陷；受保护的分区委托仍缺逐项对照，无独立替代动作。；阻塞标记：no_direct_new_action、legacy_short_address_bug、legacy_review_contains_failures；受信 recipe 生产绑定静态链已覆盖公开计划 shape_regions（固定入口 geometry.shapegen.regions）；本审计未执行运行时证明，六项验收、调用者迁移与批准仍缺；真实调用者未迁移（10 个调用点），审批状态 pending_user 且无延期记录。",
         "evidence_refs": [
-          "tests/fixtures/modeling/legacy-operator-inventory.json"
+          "tests/fixtures/modeling/legacy-operator-inventory.json",
+          "tests/integration/blender/modeling/recipe_entry.py",
+          "tests/integration/js/modeling/recipe-transport.test.ts",
+          "tests/unit/python/test_modeling_no_private_bypass.py"
         ],
         "legacy_presence": {
           "present": true,
@@ -29047,9 +29361,12 @@
           "legacy_short_address_bug",
           "legacy_review_contains_failures"
         ],
-        "missing_reason": "旧项 plan.shape_panels 缺少全部八项退役验收（semantic_comparison、result_equivalence、error_contract、side_effects、output_structure、caller_migration、user_approval、two_person_review）；旧短地址缺陷未修且无对应新动作。；阻塞标记：no_direct_new_action、legacy_short_address_bug、legacy_review_contains_failures；真实调用者未迁移（6 个调用点），审批状态 pending_user 且无延期记录。",
+        "missing_reason": "旧项 plan.shape_panels 缺少全部八项退役验收（semantic_comparison、result_equivalence、error_contract、side_effects、output_structure、caller_migration、user_approval、two_person_review）；旧复验记录有短地址缺陷；受保护的面板委托仍缺逐项对照，无独立替代动作。；阻塞标记：no_direct_new_action、legacy_short_address_bug、legacy_review_contains_failures；受信 recipe 生产绑定静态链已覆盖公开计划 shape_panels（固定入口 geometry.shapegen.panels）；本审计未执行运行时证明，六项验收、调用者迁移与批准仍缺；真实调用者未迁移（6 个调用点），审批状态 pending_user 且无延期记录。",
         "evidence_refs": [
-          "tests/fixtures/modeling/legacy-operator-inventory.json"
+          "tests/fixtures/modeling/legacy-operator-inventory.json",
+          "tests/integration/blender/modeling/recipe_entry.py",
+          "tests/integration/js/modeling/recipe-transport.test.ts",
+          "tests/unit/python/test_modeling_no_private_bypass.py"
         ],
         "legacy_presence": {
           "present": true,
@@ -29098,9 +29415,12 @@
         "blockers": [
           "no_direct_new_action"
         ],
-        "missing_reason": "旧项 plan.shape_revolve 缺少全部八项退役验收（semantic_comparison、result_equivalence、error_contract、side_effects、output_structure、caller_migration、user_approval、two_person_review）；无旋转体新动作；旧实现保留。；阻塞标记：no_direct_new_action；受信 recipe 生产绑定静态链已覆盖五个已锁定首方计划名之一 shape_revolve（固定入口 geometry.shapegen.revolve）；本审计未执行运行时证明，六项验收、调用者迁移与批准仍缺；真实调用者未迁移（19 个调用点），审批状态 pending_user 且无延期记录。",
+        "missing_reason": "旧项 plan.shape_revolve 缺少全部八项退役验收（semantic_comparison、result_equivalence、error_contract、side_effects、output_structure、caller_migration、user_approval、two_person_review）；无旋转体新动作；旧实现保留。；阻塞标记：no_direct_new_action；受信 recipe 生产绑定静态链已覆盖公开计划 shape_revolve（固定入口 geometry.shapegen.revolve）；本审计未执行运行时证明，六项验收、调用者迁移与批准仍缺；真实调用者未迁移（19 个调用点），审批状态 pending_user 且无延期记录。",
         "evidence_refs": [
-          "blender/python/dsh_blender_runtime/geometry/shapegen.py"
+          "blender/python/dsh_blender_runtime/geometry/shapegen.py",
+          "tests/integration/blender/modeling/recipe_entry.py",
+          "tests/integration/js/modeling/kernel-transport.test.ts",
+          "tests/integration/js/modeling/recipe-transport.test.ts"
         ],
         "legacy_presence": {
           "present": true,
@@ -29208,6 +29528,7 @@
           "tests/contract/modeling/first-ops-surface.test.ts",
           "tests/contract/modeling/kernel-binding.test.ts",
           "tests/contract/modeling/python-boundary.test.ts",
+          "tests/integration/js/modeling/catalog-discovery.test.ts",
           "tests/integration/js/modeling/kernel-transport.test.ts",
           "tests/integration/js/modeling/migration-sdk.test.ts",
           "tests/integration/js/modeling/pure-transport.test.ts",
@@ -29417,7 +29738,7 @@
           "modeling_bevel_add"
         ],
         "relationship": "partial_or_composed",
-        "mapping_basis": "旧项 plan.vehicle_loft：旧 vehicle_loft 按站表建壳并添加/尝试应用倒角与细分；新动作可分别做 loft、bevel 与 effect，整段配方由 modeling/recipes 适配器承担，生产 caller 绑定与逐项验收未齐。",
+        "mapping_basis": "旧项 plan.vehicle_loft：旧 vehicle_loft 按站表建壳并添加/尝试应用倒角与细分；新动作可分别做 loft、bevel 与 effect，整段配方由 modeling/recipes 适配器承担，调用者迁移与逐项验收未齐。",
         "complementary_difference": null,
         "missing_checks": [
           "semantic_comparison",
@@ -29430,10 +29751,9 @@
           "two_person_review"
         ],
         "blockers": [
-          "partial_coverage_only",
-          "recipe_production_caller_binding_missing_8_8"
+          "partial_coverage_only"
         ],
-        "missing_reason": "旧项 plan.vehicle_loft 缺少全部八项退役验收（semantic_comparison、result_equivalence、error_contract、side_effects、output_structure、caller_migration、user_approval、two_person_review）；仅单步动作部分重叠；站表壳配方、apply 异常残留行为未迁移与对照。；阻塞标记：partial_coverage_only、recipe_production_caller_binding_missing_8_8；受信 recipe 生产绑定仅覆盖五个已锁定首方计划名（blockout_base、blockout_batch、shape_revolve、plan_build、pipe_run）；本项不在该五个绑定名内，车辆/装配/其它调用者的生产绑定仍未迁移；真实调用者未迁移（11 个调用点），审批状态 pending_user 且无延期记录。",
+        "missing_reason": "旧项 plan.vehicle_loft 缺少全部八项退役验收（semantic_comparison、result_equivalence、error_contract、side_effects、output_structure、caller_migration、user_approval、two_person_review）；仅单步动作部分重叠；站表壳配方、apply 异常残留行为仍需对照。；阻塞标记：partial_coverage_only；受信 recipe 生产绑定静态链已覆盖公开计划 vehicle_loft（固定入口 assembly.vehicle.loft）；本审计未执行运行时证明，六项验收、调用者迁移与批准仍缺；真实调用者未迁移（11 个调用点），审批状态 pending_user 且无延期记录。",
         "evidence_refs": [
           "tests/contract/modeling/catalog-usability.test.ts",
           "tests/contract/modeling/contract-freeze.test.ts",
@@ -29448,6 +29768,8 @@
           "tests/integration/blender/modeling/immediate_geometry_family.py",
           "tests/integration/blender/modeling/kernel_dispatch.py",
           "tests/integration/blender/modeling/migrated_dispatch.py",
+          "tests/integration/blender/modeling/recipe_entry.py",
+          "tests/integration/blender/modeling/view_evidence.py",
           "tests/integration/js/modeling/gn-kernel-transport.test.ts",
           "tests/integration/js/modeling/headless-batch.test.ts",
           "tests/integration/js/modeling/kernel-authorization.test.ts",
@@ -29461,6 +29783,7 @@
           "tests/integration/js/modeling/modeling-loop-golden.test.ts",
           "tests/integration/js/modeling/primitive-transport.test.ts",
           "tests/integration/js/modeling/real-multiagent-product.test.ts",
+          "tests/integration/js/modeling/recipe-transport.test.ts",
           "tests/integration/js/modeling/session-authority-regression.test.ts",
           "tests/unit/js/modeling/migration-receipt.test.ts",
           "tests/unit/js/modeling/operators-adapters.test.ts",
@@ -29530,20 +29853,23 @@
           "two_person_review"
         ],
         "blockers": [
-          "partial_coverage_only",
-          "recipe_production_caller_binding_missing_8_8"
+          "partial_coverage_only"
         ],
-        "missing_reason": "旧项 plan.vehicle_panels 缺少全部八项退役验收（semantic_comparison、result_equivalence、error_contract、side_effects、output_structure、caller_migration、user_approval、two_person_review）；仅切割步骤部分重叠；面板配方与异常残留未迁移。；阻塞标记：partial_coverage_only、recipe_production_caller_binding_missing_8_8；受信 recipe 生产绑定仅覆盖五个已锁定首方计划名（blockout_base、blockout_batch、shape_revolve、plan_build、pipe_run）；本项不在该五个绑定名内，车辆/装配/其它调用者的生产绑定仍未迁移；真实调用者未迁移（7 个调用点），审批状态 pending_user 且无延期记录。",
+        "missing_reason": "旧项 plan.vehicle_panels 缺少全部八项退役验收（semantic_comparison、result_equivalence、error_contract、side_effects、output_structure、caller_migration、user_approval、two_person_review）；仅切割步骤部分重叠；面板配方与异常残留仍需对照。；阻塞标记：partial_coverage_only；受信 recipe 生产绑定静态链已覆盖公开计划 vehicle_panels（固定入口 assembly.vehicle.panels）；本审计未执行运行时证明，六项验收、调用者迁移与批准仍缺；真实调用者未迁移（7 个调用点），审批状态 pending_user 且无延期记录。",
         "evidence_refs": [
           "tests/contract/modeling/contract-freeze.test.ts",
           "tests/contract/modeling/contract-generation.test.ts",
           "tests/contract/modeling/first-ops-surface.test.ts",
           "tests/contract/modeling/kernel-binding.test.ts",
           "tests/contract/modeling/python-boundary.test.ts",
+          "tests/integration/blender/modeling/first_party_recipes.py",
           "tests/integration/blender/modeling/guarded_dispatch.py",
           "tests/integration/blender/modeling/immediate_geometry_family.py",
           "tests/integration/blender/modeling/kernel_dispatch.py",
           "tests/integration/blender/modeling/migrated_dispatch.py",
+          "tests/integration/blender/modeling/recipe_cut_bindings.py",
+          "tests/integration/blender/modeling/recipe_entry.py",
+          "tests/integration/blender/modeling/recipe_transactions.py",
           "tests/integration/js/modeling/kernel-authorization.test.ts",
           "tests/integration/js/modeling/kernel-gateway.test.ts",
           "tests/integration/js/modeling/kernel-ptc-smoke.test.ts",
@@ -29551,12 +29877,14 @@
           "tests/integration/js/modeling/migration-sdk.test.ts",
           "tests/integration/js/modeling/migration-transport.test.ts",
           "tests/integration/js/modeling/real-multiagent-product.test.ts",
+          "tests/integration/js/modeling/recipe-transport.test.ts",
           "tests/unit/js/modeling/migration-receipt.test.ts",
           "tests/unit/js/modeling/operators-core.test.ts",
           "tests/unit/js/modeling/resource-coordination.test.ts",
           "tests/unit/python/test_modeling_boundary.py",
           "tests/unit/python/test_modeling_kernel_dispatch.py",
-          "tests/unit/python/test_modeling_migrated_geometry.py"
+          "tests/unit/python/test_modeling_migrated_geometry.py",
+          "tests/unit/python/test_modeling_no_private_bypass.py"
         ],
         "legacy_presence": {
           "present": true,
@@ -29609,10 +29937,9 @@
         "blockers": [
           "partial_coverage_only",
           "legacy_short_address_bug",
-          "legacy_review_contains_failures",
-          "recipe_production_caller_binding_missing_8_8"
+          "legacy_review_contains_failures"
         ],
-        "missing_reason": "旧项 plan.vehicle_regions 缺少全部八项退役验收（semantic_comparison、result_equivalence、error_contract、side_effects、output_structure、caller_migration、user_approval、two_person_review）；旧短地址失败与部分残留风险未解决；新 loft 仅部分重叠。；阻塞标记：partial_coverage_only、legacy_short_address_bug、legacy_review_contains_failures、recipe_production_caller_binding_missing_8_8；受信 recipe 生产绑定仅覆盖五个已锁定首方计划名（blockout_base、blockout_batch、shape_revolve、plan_build、pipe_run）；本项不在该五个绑定名内，车辆/装配/其它调用者的生产绑定仍未迁移；真实调用者未迁移（5 个调用点），审批状态 pending_user 且无延期记录。",
+        "missing_reason": "旧项 plan.vehicle_regions 缺少全部八项退役验收（semantic_comparison、result_equivalence、error_contract、side_effects、output_structure、caller_migration、user_approval、two_person_review）；旧短地址失败与部分残留风险未解决；新 loft 仅部分重叠。；阻塞标记：partial_coverage_only、legacy_short_address_bug、legacy_review_contains_failures；受信 recipe 生产绑定静态链已覆盖公开计划 vehicle_regions（固定入口 assembly.vehicle.regions）；本审计未执行运行时证明，六项验收、调用者迁移与批准仍缺；真实调用者未迁移（5 个调用点），审批状态 pending_user 且无延期记录。",
         "evidence_refs": [
           "tests/contract/modeling/contract-freeze.test.ts",
           "tests/contract/modeling/contract-generation.test.ts",
@@ -29623,12 +29950,15 @@
           "tests/integration/blender/modeling/headless_batch.py",
           "tests/integration/blender/modeling/immediate_geometry_family.py",
           "tests/integration/blender/modeling/migrated_dispatch.py",
+          "tests/integration/blender/modeling/recipe_entry.py",
           "tests/integration/js/modeling/migration-transport.test.ts",
+          "tests/integration/js/modeling/recipe-transport.test.ts",
           "tests/unit/js/modeling/operators-core.test.ts",
           "tests/unit/python/test_modeling_batch.py",
           "tests/unit/python/test_modeling_boundary.py",
           "tests/unit/python/test_modeling_kernel_dispatch.py",
-          "tests/unit/python/test_modeling_migrated_geometry.py"
+          "tests/unit/python/test_modeling_migrated_geometry.py",
+          "tests/unit/python/test_modeling_no_private_bypass.py"
         ],
         "legacy_presence": {
           "present": true,
@@ -29721,7 +30051,7 @@
           "modeling_effect_add"
         ],
         "relationship": "partial_or_composed",
-        "mapping_basis": "旧项 plan.vehicle_base：旧 vehicle_base 创建壳体、轮眉布尔后固化并删临时切具、可重建车轮；新动作可表达布尔/基体/效果，整段车辆壳体配方由 modeling/recipes 适配器承担，生产 caller 绑定与逐项验收未齐。",
+        "mapping_basis": "旧项 plan.vehicle_base：旧 vehicle_base 创建壳体、轮眉布尔后固化并删临时切具、可重建车轮；新动作可表达布尔/基体/效果，整段车辆壳体配方由 modeling/recipes 适配器承担，调用者迁移与逐项验收未齐。",
         "complementary_difference": null,
         "missing_checks": [
           "semantic_comparison",
@@ -29734,10 +30064,9 @@
           "two_person_review"
         ],
         "blockers": [
-          "partial_coverage_only",
-          "recipe_production_caller_binding_missing_8_8"
+          "partial_coverage_only"
         ],
-        "missing_reason": "旧项 plan.vehicle_base 缺少全部八项退役验收（semantic_comparison、result_equivalence、error_contract、side_effects、output_structure、caller_migration、user_approval、two_person_review）；仅几何步骤部分重叠；车辆配方与旧同名清理行为未迁移。；阻塞标记：partial_coverage_only、recipe_production_caller_binding_missing_8_8；受信 recipe 生产绑定仅覆盖五个已锁定首方计划名（blockout_base、blockout_batch、shape_revolve、plan_build、pipe_run）；本项不在该五个绑定名内，车辆/装配/其它调用者的生产绑定仍未迁移；真实调用者未迁移（8 个调用点），审批状态 pending_user 且无延期记录。",
+        "missing_reason": "旧项 plan.vehicle_base 缺少全部八项退役验收（semantic_comparison、result_equivalence、error_contract、side_effects、output_structure、caller_migration、user_approval、two_person_review）；仅几何步骤部分重叠；车辆配方与旧同名清理行为仍需对照。；阻塞标记：partial_coverage_only；受信 recipe 生产绑定静态链已覆盖公开计划 vehicle_base（固定入口 assembly.vehicle.base）；本审计未执行运行时证明，六项验收、调用者迁移与批准仍缺；真实调用者未迁移（8 个调用点），审批状态 pending_user 且无延期记录。",
         "evidence_refs": [
           "tests/contract/modeling/catalog-usability.test.ts",
           "tests/contract/modeling/contract-freeze.test.ts",
@@ -29753,6 +30082,8 @@
           "tests/integration/blender/modeling/kernel_dispatch.py",
           "tests/integration/blender/modeling/migrated_dispatch.py",
           "tests/integration/blender/modeling/migrated_geometry.py",
+          "tests/integration/blender/modeling/recipe_entry.py",
+          "tests/integration/blender/modeling/view_evidence.py",
           "tests/integration/js/modeling/gn-kernel-transport.test.ts",
           "tests/integration/js/modeling/headless-batch.test.ts",
           "tests/integration/js/modeling/kernel-authorization.test.ts",
@@ -29765,6 +30096,7 @@
           "tests/integration/js/modeling/modeling-loop-golden.test.ts",
           "tests/integration/js/modeling/primitive-transport.test.ts",
           "tests/integration/js/modeling/real-multiagent-product.test.ts",
+          "tests/integration/js/modeling/recipe-transport.test.ts",
           "tests/unit/js/modeling/headless-batch.test.ts",
           "tests/unit/js/modeling/migration-receipt.test.ts",
           "tests/unit/js/modeling/operators-core.test.ts",
@@ -30082,12 +30414,14 @@
           "two_person_review"
         ],
         "blockers": [
-          "no_direct_new_action",
-          "recipe_production_caller_binding_missing_8_8"
+          "no_direct_new_action"
         ],
-        "missing_reason": "旧项 plan.human_base 缺少全部八项退役验收（semantic_comparison、result_equivalence、error_contract、side_effects、output_structure、caller_migration、user_approval、two_person_review）；无人体配方新动作；旧实现保留。；阻塞标记：no_direct_new_action、recipe_production_caller_binding_missing_8_8；受信 recipe 生产绑定仅覆盖五个已锁定首方计划名（blockout_base、blockout_batch、shape_revolve、plan_build、pipe_run）；本项不在该五个绑定名内，车辆/装配/其它调用者的生产绑定仍未迁移；真实调用者未迁移（7 个调用点），审批状态 pending_user 且无延期记录。",
+        "missing_reason": "旧项 plan.human_base 缺少全部八项退役验收（semantic_comparison、result_equivalence、error_contract、side_effects、output_structure、caller_migration、user_approval、two_person_review）；无人体配方新动作；旧实现保留。；阻塞标记：no_direct_new_action；受信 recipe 生产绑定静态链已覆盖公开计划 human_base（固定入口 assembly.human.base）；本审计未执行运行时证明，六项验收、调用者迁移与批准仍缺；真实调用者未迁移（7 个调用点），审批状态 pending_user 且无延期记录。",
         "evidence_refs": [
-          "blender/python/dsh_blender_runtime/assembly/human.py"
+          "blender/python/dsh_blender_runtime/assembly/human.py",
+          "tests/integration/blender/modeling/recipe_entry.py",
+          "tests/integration/js/modeling/recipe-transport.test.ts",
+          "tests/unit/python/test_modeling_no_private_bypass.py"
         ],
         "legacy_presence": {
           "present": true,
@@ -30148,12 +30482,16 @@
           "tests/contract/modeling/operators-contract.test.ts",
           "tests/contract/modeling/python-boundary.test.ts",
           "tests/integration/blender/modeling/catalog_help_smoke.py",
+          "tests/integration/blender/modeling/evaluation_action.py",
           "tests/integration/blender/modeling/guarded_dispatch.py",
           "tests/integration/blender/modeling/headless_batch.py",
           "tests/integration/blender/modeling/kernel_dispatch.py",
+          "tests/integration/blender/modeling/mesh_fix_adapters.py",
+          "tests/integration/js/modeling/batch-recovery.test.ts",
           "tests/integration/js/modeling/delivery-runtime.test.ts",
           "tests/integration/js/modeling/gn-kernel-transport.test.ts",
           "tests/integration/js/modeling/headless-batch.test.ts",
+          "tests/integration/js/modeling/human-decisions-host.test.ts",
           "tests/integration/js/modeling/kernel-authorization.test.ts",
           "tests/integration/js/modeling/kernel-bound-call.test.ts",
           "tests/integration/js/modeling/kernel-gateway.test.ts",
@@ -30270,12 +30608,14 @@
           "two_person_review"
         ],
         "blockers": [
-          "no_direct_new_action",
-          "recipe_production_caller_binding_missing_8_8"
+          "no_direct_new_action"
         ],
-        "missing_reason": "旧项 plan.human_head 缺少全部八项退役验收（semantic_comparison、result_equivalence、error_contract、side_effects、output_structure、caller_migration、user_approval、two_person_review）；无头部配方新动作；旧实现保留。；阻塞标记：no_direct_new_action、recipe_production_caller_binding_missing_8_8；受信 recipe 生产绑定仅覆盖五个已锁定首方计划名（blockout_base、blockout_batch、shape_revolve、plan_build、pipe_run）；本项不在该五个绑定名内，车辆/装配/其它调用者的生产绑定仍未迁移；真实调用者未迁移（2 个调用点），审批状态 pending_user 且无延期记录。",
+        "missing_reason": "旧项 plan.human_head 缺少全部八项退役验收（semantic_comparison、result_equivalence、error_contract、side_effects、output_structure、caller_migration、user_approval、two_person_review）；无头部配方新动作；旧实现保留。；阻塞标记：no_direct_new_action；受信 recipe 生产绑定静态链已覆盖公开计划 human_head（固定入口 assembly.human.head）；本审计未执行运行时证明，六项验收、调用者迁移与批准仍缺；真实调用者未迁移（2 个调用点），审批状态 pending_user 且无延期记录。",
         "evidence_refs": [
-          "blender/python/dsh_blender_runtime/assembly/human.py"
+          "blender/python/dsh_blender_runtime/assembly/human.py",
+          "tests/integration/blender/modeling/recipe_entry.py",
+          "tests/integration/js/modeling/recipe-transport.test.ts",
+          "tests/unit/python/test_modeling_no_private_bypass.py"
         ],
         "legacy_presence": {
           "present": true,
@@ -30781,7 +31121,7 @@
           "modeling_boolean_cut"
         ],
         "relationship": "partial_or_composed",
-        "mapping_basis": "旧项 plan.asm_repair：旧 asm_repair 规划并执行平移整件/复扫，布尔分支复制切具交给 geo.boolean；新动作可表达布尔与切割，整段装配修复配方由 modeling/recipes 适配器承担，生产 caller 绑定与逐项验收未齐。",
+        "mapping_basis": "旧项 plan.asm_repair：旧 asm_repair 规划并执行平移整件/复扫，布尔分支复制切具交给 geo.boolean；新动作可表达布尔与切割，整段装配修复配方由 modeling/recipes 适配器承担，调用者迁移与逐项验收未齐。",
         "complementary_difference": null,
         "missing_checks": [
           "semantic_comparison",
@@ -30794,10 +31134,9 @@
           "two_person_review"
         ],
         "blockers": [
-          "partial_coverage_only",
-          "recipe_production_caller_binding_missing_8_8"
+          "partial_coverage_only"
         ],
-        "missing_reason": "旧项 plan.asm_repair 缺少全部八项退役验收（semantic_comparison、result_equivalence、error_contract、side_effects、output_structure、caller_migration、user_approval、two_person_review）；仅布尔步骤部分重叠；装配修复规划、快照与平移行为未迁移。；阻塞标记：partial_coverage_only、recipe_production_caller_binding_missing_8_8；受信 recipe 生产绑定仅覆盖五个已锁定首方计划名（blockout_base、blockout_batch、shape_revolve、plan_build、pipe_run）；本项不在该五个绑定名内，车辆/装配/其它调用者的生产绑定仍未迁移；真实调用者未迁移（14 个调用点），审批状态 pending_user 且无延期记录。",
+        "missing_reason": "旧项 plan.asm_repair 缺少全部八项退役验收（semantic_comparison、result_equivalence、error_contract、side_effects、output_structure、caller_migration、user_approval、two_person_review）；仅布尔步骤部分重叠；装配修复规划、快照与平移行为仍需对照。；阻塞标记：partial_coverage_only；受信 recipe 生产绑定静态链已覆盖公开计划 asm_repair（固定入口 assembly.assembly.repair）；本审计未执行运行时证明，六项验收、调用者迁移与批准仍缺；真实调用者未迁移（14 个调用点），审批状态 pending_user 且无延期记录。",
         "evidence_refs": [
           "tests/contract/modeling/contract-freeze.test.ts",
           "tests/contract/modeling/contract-generation.test.ts",
@@ -30808,6 +31147,8 @@
           "tests/integration/blender/modeling/immediate_geometry_family.py",
           "tests/integration/blender/modeling/kernel_dispatch.py",
           "tests/integration/blender/modeling/migrated_dispatch.py",
+          "tests/integration/blender/modeling/recipe_entry.py",
+          "tests/integration/blender/modeling/recipe_transactions.py",
           "tests/integration/js/modeling/kernel-authorization.test.ts",
           "tests/integration/js/modeling/kernel-gateway.test.ts",
           "tests/integration/js/modeling/kernel-ptc-smoke.test.ts",
@@ -30815,12 +31156,14 @@
           "tests/integration/js/modeling/migration-sdk.test.ts",
           "tests/integration/js/modeling/migration-transport.test.ts",
           "tests/integration/js/modeling/real-multiagent-product.test.ts",
+          "tests/integration/js/modeling/recipe-transport.test.ts",
           "tests/unit/js/modeling/migration-receipt.test.ts",
           "tests/unit/js/modeling/operators-core.test.ts",
           "tests/unit/js/modeling/resource-coordination.test.ts",
           "tests/unit/python/test_modeling_boundary.py",
           "tests/unit/python/test_modeling_kernel_dispatch.py",
-          "tests/unit/python/test_modeling_migrated_geometry.py"
+          "tests/unit/python/test_modeling_migrated_geometry.py",
+          "tests/unit/python/test_modeling_no_private_bypass.py"
         ],
         "legacy_presence": {
           "present": true,
@@ -30942,10 +31285,13 @@
           "tests/contract/modeling/kernel-binding.test.ts",
           "tests/contract/modeling/python-boundary.test.ts",
           "tests/integration/blender/modeling/evaluation_action.py",
+          "tests/integration/blender/modeling/failure_taint.py",
           "tests/integration/js/modeling/delivery-runtime.test.ts",
+          "tests/integration/js/modeling/evaluation-host-wiring.test.ts",
           "tests/integration/js/modeling/evidence-reopen-e2e.test.ts",
           "tests/integration/js/modeling/gn-kernel-transport.test.ts",
           "tests/integration/js/modeling/headless-batch.test.ts",
+          "tests/integration/js/modeling/human-decisions-host.test.ts",
           "tests/integration/js/modeling/kernel-ptc-smoke.test.ts",
           "tests/integration/js/modeling/kernel-transport.test.ts",
           "tests/integration/js/modeling/migration-transport.test.ts",
@@ -31100,7 +31446,7 @@
           "modeling_effect_add"
         ],
         "relationship": "partial_or_composed",
-        "mapping_basis": "旧项 plan.blockout_base：旧 blockout_base 是白模模板配方：直接创建布置原语、独立镜像对象、live Bevel、reset 清理并可渲染导出；新动作提供基体/镜像/效果/倒角单步，整段模板配方由 modeling/recipes blockout 适配器承担，生产 caller 绑定与逐项验收未齐。",
+        "mapping_basis": "旧项 plan.blockout_base：旧 blockout_base 是白模模板配方：直接创建布置原语、独立镜像对象、live Bevel、reset 清理并可渲染导出；新动作提供基体/镜像/效果/倒角单步，整段模板配方由 modeling/recipes blockout 适配器承担，调用者迁移与逐项验收未齐。",
         "complementary_difference": "互补保留：旧 blockout_base 是整套白模模板与集合清理/渲染配方，镜像为独立对象、正宽度倒角保留 live Bevel；新动作是逐个稳定引用的基体/效果/倒角步骤，输出结构与持久性由调用者组合决定。",
         "missing_checks": [
           "semantic_comparison",
@@ -31116,7 +31462,7 @@
           "partial_coverage_only",
           "complementary_retention"
         ],
-        "missing_reason": "旧项 plan.blockout_base 缺少全部八项退役验收（semantic_comparison、result_equivalence、error_contract、side_effects、output_structure、caller_migration、user_approval、two_person_review）；配方适配器与单步动作的模板/清理/渲染导出组合仍需逐项对照；新单步动作未覆盖完整模板组合。；阻塞标记：partial_coverage_only、complementary_retention；受信 recipe 生产绑定静态链已覆盖五个已锁定首方计划名之一 blockout_base（固定入口 geometry.blockout.base）；本审计未执行运行时证明，六项验收、调用者迁移与批准仍缺；真实调用者未迁移（4 个调用点），审批状态 pending_user 且无延期记录。",
+        "missing_reason": "旧项 plan.blockout_base 缺少全部八项退役验收（semantic_comparison、result_equivalence、error_contract、side_effects、output_structure、caller_migration、user_approval、two_person_review）；配方适配器与单步动作的模板/清理/渲染导出组合仍需逐项对照；新单步动作未覆盖完整模板组合。；阻塞标记：partial_coverage_only、complementary_retention；受信 recipe 生产绑定静态链已覆盖公开计划 blockout_base（固定入口 geometry.blockout.base）；本审计未执行运行时证明，六项验收、调用者迁移与批准仍缺；真实调用者未迁移（4 个调用点），审批状态 pending_user 且无延期记录。",
         "evidence_refs": [
           "tests/contract/modeling/catalog-usability.test.ts",
           "tests/contract/modeling/contract-freeze.test.ts",
@@ -31133,6 +31479,8 @@
           "tests/integration/blender/modeling/kernel_dispatch.py",
           "tests/integration/blender/modeling/migrated_dispatch.py",
           "tests/integration/blender/modeling/migrated_geometry.py",
+          "tests/integration/blender/modeling/recipe_entry.py",
+          "tests/integration/blender/modeling/view_evidence.py",
           "tests/integration/js/modeling/gn-kernel-transport.test.ts",
           "tests/integration/js/modeling/headless-batch.test.ts",
           "tests/integration/js/modeling/kernel-authorization.test.ts",
@@ -31147,6 +31495,7 @@
           "tests/integration/js/modeling/modeling-loop-golden.test.ts",
           "tests/integration/js/modeling/primitive-transport.test.ts",
           "tests/integration/js/modeling/real-multiagent-product.test.ts",
+          "tests/integration/js/modeling/recipe-transport.test.ts",
           "tests/integration/js/modeling/session-authority-regression.test.ts",
           "tests/unit/js/modeling/headless-batch.test.ts",
           "tests/unit/js/modeling/migration-receipt.test.ts",
@@ -31214,7 +31563,7 @@
         "blockers": [
           "partial_coverage_only"
         ],
-        "missing_reason": "旧项 plan.blockout_batch 缺少全部八项退役验收（semantic_comparison、result_equivalence、error_contract、side_effects、output_structure、caller_migration、user_approval、two_person_review）；无批处理新动作；仅单步部分重叠。；阻塞标记：partial_coverage_only；受信 recipe 生产绑定静态链已覆盖五个已锁定首方计划名之一 blockout_batch（固定入口 geometry.blockout.batch）；本审计未执行运行时证明，六项验收、调用者迁移与批准仍缺；真实调用者未迁移（2 个调用点），审批状态 pending_user 且无延期记录。",
+        "missing_reason": "旧项 plan.blockout_batch 缺少全部八项退役验收（semantic_comparison、result_equivalence、error_contract、side_effects、output_structure、caller_migration、user_approval、two_person_review）；无批处理新动作；仅单步部分重叠。；阻塞标记：partial_coverage_only；受信 recipe 生产绑定静态链已覆盖公开计划 blockout_batch（固定入口 geometry.blockout.batch）；本审计未执行运行时证明，六项验收、调用者迁移与批准仍缺；真实调用者未迁移（2 个调用点），审批状态 pending_user 且无延期记录。",
         "evidence_refs": [
           "tests/contract/modeling/catalog-usability.test.ts",
           "tests/contract/modeling/contract-freeze.test.ts",
@@ -31231,6 +31580,8 @@
           "tests/integration/blender/modeling/kernel_dispatch.py",
           "tests/integration/blender/modeling/migrated_dispatch.py",
           "tests/integration/blender/modeling/migrated_geometry.py",
+          "tests/integration/blender/modeling/recipe_entry.py",
+          "tests/integration/blender/modeling/view_evidence.py",
           "tests/integration/js/modeling/gn-kernel-transport.test.ts",
           "tests/integration/js/modeling/headless-batch.test.ts",
           "tests/integration/js/modeling/kernel-authorization.test.ts",
@@ -31244,6 +31595,7 @@
           "tests/integration/js/modeling/migration-transport.test.ts",
           "tests/integration/js/modeling/primitive-transport.test.ts",
           "tests/integration/js/modeling/real-multiagent-product.test.ts",
+          "tests/integration/js/modeling/recipe-transport.test.ts",
           "tests/integration/js/modeling/session-authority-regression.test.ts",
           "tests/unit/js/modeling/headless-batch.test.ts",
           "tests/unit/js/modeling/operators-adapters.test.ts",
@@ -31712,10 +32064,9 @@
           "two_person_review"
         ],
         "blockers": [
-          "partial_coverage_only",
-          "recipe_production_caller_binding_missing_8_8"
+          "partial_coverage_only"
         ],
-        "missing_reason": "旧项 plan.surface_loft 缺少全部八项退役验收（semantic_comparison、result_equivalence、error_contract、side_effects、output_structure、caller_migration、user_approval、two_person_review）；纯计算与立即放样未组合成原配方；旧 spec 到对象的输出结构未对照。；阻塞标记：partial_coverage_only、recipe_production_caller_binding_missing_8_8；受信 recipe 生产绑定仅覆盖五个已锁定首方计划名（blockout_base、blockout_batch、shape_revolve、plan_build、pipe_run）；本项不在该五个绑定名内，车辆/装配/其它调用者的生产绑定仍未迁移；真实调用者未迁移（9 个调用点），审批状态 pending_user 且无延期记录。",
+        "missing_reason": "旧项 plan.surface_loft 缺少全部八项退役验收（semantic_comparison、result_equivalence、error_contract、side_effects、output_structure、caller_migration、user_approval、two_person_review）；纯计算与立即放样只覆盖部分步骤；旧 spec 到对象的输出结构未对照。；阻塞标记：partial_coverage_only；受信 recipe 生产绑定静态链已覆盖公开计划 surface_loft（固定入口 geometry.surface.loft）；本审计未执行运行时证明，六项验收、调用者迁移与批准仍缺；真实调用者未迁移（9 个调用点），审批状态 pending_user 且无延期记录。",
         "evidence_refs": [
           "tests/contract/modeling/contract-freeze.test.ts",
           "tests/contract/modeling/contract-generation.test.ts",
@@ -31725,13 +32076,17 @@
           "tests/integration/blender/modeling/headless_batch.py",
           "tests/integration/blender/modeling/immediate_geometry_family.py",
           "tests/integration/blender/modeling/migrated_dispatch.py",
+          "tests/integration/blender/modeling/recipe_entry.py",
           "tests/integration/js/modeling/migration-transport.test.ts",
+          "tests/integration/js/modeling/pure-transport.test.ts",
+          "tests/integration/js/modeling/recipe-transport.test.ts",
           "tests/unit/js/modeling/operators-core.test.ts",
           "tests/unit/python/test_modeling_batch.py",
           "tests/unit/python/test_modeling_boundary.py",
           "tests/unit/python/test_modeling_kernel_dispatch.py",
           "tests/unit/python/test_modeling_migrated_dispatch.py",
           "tests/unit/python/test_modeling_migrated_geometry.py",
+          "tests/unit/python/test_modeling_no_private_bypass.py",
           "tests/unit/python/test_modeling_pure_adapters.py"
         ],
         "legacy_presence": {
@@ -31789,6 +32144,7 @@
           "tests/contract/modeling/first-ops-surface.test.ts",
           "tests/contract/modeling/kernel-binding.test.ts",
           "tests/contract/modeling/python-boundary.test.ts",
+          "tests/integration/js/modeling/pure-transport.test.ts",
           "tests/unit/js/modeling/operators-core.test.ts",
           "tests/unit/python/test_modeling_migrated_dispatch.py",
           "tests/unit/python/test_modeling_pure_adapters.py"
@@ -31848,6 +32204,7 @@
           "tests/contract/modeling/first-ops-surface.test.ts",
           "tests/contract/modeling/kernel-binding.test.ts",
           "tests/contract/modeling/python-boundary.test.ts",
+          "tests/integration/js/modeling/pure-transport.test.ts",
           "tests/unit/js/modeling/operators-core.test.ts",
           "tests/unit/python/test_modeling_migrated_dispatch.py",
           "tests/unit/python/test_modeling_pure_adapters.py"
@@ -31906,6 +32263,7 @@
           "tests/contract/modeling/first-ops-surface.test.ts",
           "tests/contract/modeling/kernel-binding.test.ts",
           "tests/contract/modeling/python-boundary.test.ts",
+          "tests/integration/js/modeling/pure-transport.test.ts",
           "tests/unit/js/modeling/operators-core.test.ts",
           "tests/unit/python/test_modeling_migrated_dispatch.py"
         ],
@@ -32371,10 +32729,13 @@
           "tests/contract/modeling/python-boundary.test.ts",
           "tests/fixtures/modeling/legacy-operator-inventory.json",
           "tests/integration/blender/modeling/evaluation_action.py",
+          "tests/integration/blender/modeling/failure_taint.py",
           "tests/integration/js/modeling/delivery-runtime.test.ts",
+          "tests/integration/js/modeling/evaluation-host-wiring.test.ts",
           "tests/integration/js/modeling/evidence-reopen-e2e.test.ts",
           "tests/integration/js/modeling/gn-kernel-transport.test.ts",
           "tests/integration/js/modeling/headless-batch.test.ts",
+          "tests/integration/js/modeling/human-decisions-host.test.ts",
           "tests/integration/js/modeling/kernel-ptc-smoke.test.ts",
           "tests/integration/js/modeling/kernel-transport.test.ts",
           "tests/integration/js/modeling/migration-transport.test.ts",
@@ -33492,7 +33853,7 @@
           "modeling_array_create"
         ],
         "relationship": "partial_or_composed",
-        "mapping_basis": "旧项 plan.plan_build：旧 plan_build 默认预演，执行时删同名 PLAN_ 件并创建原语/独立阵列/镜像副本、写构建状态；新动作可做基体/镜像/阵列单步，整段计划构建配方由 modeling/recipes plan_build 适配器承担，生产 caller 绑定与逐项验收未齐。",
+        "mapping_basis": "旧项 plan.plan_build：旧 plan_build 默认预演，执行时删同名 PLAN_ 件并创建原语/独立阵列/镜像副本、写构建状态；新动作可做基体/镜像/阵列单步，整段计划构建配方由 modeling/recipes plan_build 适配器承担，调用者迁移与逐项验收未齐。",
         "complementary_difference": null,
         "missing_checks": [
           "semantic_comparison",
@@ -33507,7 +33868,7 @@
         "blockers": [
           "partial_coverage_only"
         ],
-        "missing_reason": "旧项 plan.plan_build 缺少全部八项退役验收（semantic_comparison、result_equivalence、error_contract、side_effects、output_structure、caller_migration、user_approval、two_person_review）；仅单步部分重叠；计划解析、清理与构建状态未迁移。；阻塞标记：partial_coverage_only；受信 recipe 生产绑定静态链已覆盖五个已锁定首方计划名之一 plan_build（固定入口 workflow.plan.build）；本审计未执行运行时证明，六项验收、调用者迁移与批准仍缺；真实调用者未迁移（无代码/宿主调用点命中），审批状态 pending_user 且无延期记录。",
+        "missing_reason": "旧项 plan.plan_build 缺少全部八项退役验收（semantic_comparison、result_equivalence、error_contract、side_effects、output_structure、caller_migration、user_approval、two_person_review）；仅单步部分重叠；计划解析、清理与构建状态未迁移。；阻塞标记：partial_coverage_only；受信 recipe 生产绑定静态链已覆盖公开计划 plan_build（固定入口 workflow.plan.build）；本审计未执行运行时证明，六项验收、调用者迁移与批准仍缺；真实调用者未迁移（无代码/宿主调用点命中），审批状态 pending_user 且无延期记录。",
         "evidence_refs": [
           "tests/contract/modeling/catalog-usability.test.ts",
           "tests/contract/modeling/contract-freeze.test.ts",
@@ -33520,6 +33881,8 @@
           "tests/integration/blender/modeling/immediate_geometry_family.py",
           "tests/integration/blender/modeling/migrated_dispatch.py",
           "tests/integration/blender/modeling/migrated_geometry.py",
+          "tests/integration/blender/modeling/recipe_entry.py",
+          "tests/integration/blender/modeling/view_evidence.py",
           "tests/integration/js/modeling/gn-kernel-transport.test.ts",
           "tests/integration/js/modeling/headless-batch.test.ts",
           "tests/integration/js/modeling/kernel-ptc-smoke.test.ts",
@@ -33528,6 +33891,7 @@
           "tests/integration/js/modeling/migration-sdk.test.ts",
           "tests/integration/js/modeling/migration-transport.test.ts",
           "tests/integration/js/modeling/primitive-transport.test.ts",
+          "tests/integration/js/modeling/recipe-transport.test.ts",
           "tests/unit/js/modeling/headless-batch.test.ts",
           "tests/unit/js/modeling/migration-receipt.test.ts",
           "tests/unit/js/modeling/operators-core.test.ts",
@@ -34825,17 +35189,21 @@
           "tests/contract/modeling/operators-contract.test.ts",
           "tests/contract/modeling/python-boundary.test.ts",
           "tests/integration/blender/modeling/catalog_help_smoke.py",
+          "tests/integration/blender/modeling/evaluation_action.py",
           "tests/integration/blender/modeling/guarded_dispatch.py",
           "tests/integration/blender/modeling/headless_batch.py",
           "tests/integration/blender/modeling/immediate_geometry_family.py",
           "tests/integration/blender/modeling/join_world_space.py",
           "tests/integration/blender/modeling/kernel_dispatch.py",
+          "tests/integration/blender/modeling/mesh_fix_adapters.py",
           "tests/integration/blender/modeling/migrated_dispatch.py",
           "tests/integration/blender/modeling/migrated_geometry.py",
+          "tests/integration/js/modeling/batch-recovery.test.ts",
           "tests/integration/js/modeling/catalog-discovery.test.ts",
           "tests/integration/js/modeling/delivery-runtime.test.ts",
           "tests/integration/js/modeling/gn-kernel-transport.test.ts",
           "tests/integration/js/modeling/headless-batch.test.ts",
+          "tests/integration/js/modeling/human-decisions-host.test.ts",
           "tests/integration/js/modeling/kernel-authorization.test.ts",
           "tests/integration/js/modeling/kernel-bound-call.test.ts",
           "tests/integration/js/modeling/kernel-gateway.test.ts",
@@ -35080,10 +35448,9 @@
           "two_person_review"
         ],
         "blockers": [
-          "partial_coverage_only",
-          "recipe_production_caller_binding_missing_8_8"
+          "partial_coverage_only"
         ],
-        "missing_reason": "旧项 route.fix_clash 缺少全部八项退役验收（semantic_comparison、result_equivalence、error_contract、side_effects、output_structure、caller_migration、user_approval、two_person_review）；仅布尔步骤部分重叠；路由修复规划未迁移。；阻塞标记：partial_coverage_only、recipe_production_caller_binding_missing_8_8；受信 recipe 生产绑定仅覆盖五个已锁定首方计划名（blockout_base、blockout_batch、shape_revolve、plan_build、pipe_run）；本项不在该五个绑定名内，车辆/装配/其它调用者的生产绑定仍未迁移；真实调用者未迁移（15 个调用点），审批状态 pending_user 且无延期记录。",
+        "missing_reason": "旧项 route.fix_clash 缺少全部八项退役验收（semantic_comparison、result_equivalence、error_contract、side_effects、output_structure、caller_migration、user_approval、two_person_review）；仅布尔步骤部分重叠；路由修复规划仍需对照。；阻塞标记：partial_coverage_only；受信 recipe 生产绑定静态链已覆盖后端别名 fix_clash（固定入口 assembly.assembly.fix_clash）；本审计未执行运行时证明，六项验收、调用者迁移与批准仍缺；真实调用者未迁移（15 个调用点），审批状态 pending_user 且无延期记录。",
         "evidence_refs": [
           "tests/contract/modeling/contract-freeze.test.ts",
           "tests/contract/modeling/contract-generation.test.ts",
@@ -35094,6 +35461,8 @@
           "tests/integration/blender/modeling/immediate_geometry_family.py",
           "tests/integration/blender/modeling/kernel_dispatch.py",
           "tests/integration/blender/modeling/migrated_dispatch.py",
+          "tests/integration/blender/modeling/recipe_entry.py",
+          "tests/integration/blender/modeling/recipe_transactions.py",
           "tests/integration/js/modeling/kernel-authorization.test.ts",
           "tests/integration/js/modeling/kernel-gateway.test.ts",
           "tests/integration/js/modeling/kernel-ptc-smoke.test.ts",
@@ -35101,12 +35470,14 @@
           "tests/integration/js/modeling/migration-sdk.test.ts",
           "tests/integration/js/modeling/migration-transport.test.ts",
           "tests/integration/js/modeling/real-multiagent-product.test.ts",
+          "tests/integration/js/modeling/recipe-transport.test.ts",
           "tests/unit/js/modeling/migration-receipt.test.ts",
           "tests/unit/js/modeling/operators-core.test.ts",
           "tests/unit/js/modeling/resource-coordination.test.ts",
           "tests/unit/python/test_modeling_boundary.py",
           "tests/unit/python/test_modeling_kernel_dispatch.py",
-          "tests/unit/python/test_modeling_migrated_geometry.py"
+          "tests/unit/python/test_modeling_migrated_geometry.py",
+          "tests/unit/python/test_modeling_no_private_bypass.py"
         ],
         "legacy_presence": {
           "present": true,
@@ -35700,6 +36071,7 @@
           "tests/integration/blender/modeling/kernel_dispatch.py",
           "tests/integration/blender/modeling/legacy_geometry_semantics.py",
           "tests/integration/blender/modeling/migrated_dispatch.py",
+          "tests/integration/blender/modeling/view_evidence.py",
           "tests/integration/js/modeling/gn-kernel-transport.test.ts",
           "tests/integration/js/modeling/headless-batch.test.ts",
           "tests/integration/js/modeling/kernel-authorization.test.ts",
@@ -35849,6 +36221,7 @@
           "tests/contract/modeling/kernel-binding.test.ts",
           "tests/contract/modeling/python-boundary.test.ts",
           "tests/integration/blender/modeling/immediate_geometry_family.py",
+          "tests/integration/blender/modeling/legacy_geometry_semantics.py",
           "tests/integration/blender/modeling/migrated_dispatch.py",
           "tests/integration/js/modeling/migration-sdk.test.ts",
           "tests/integration/js/modeling/migration-transport.test.ts",
@@ -35911,6 +36284,7 @@
           "tests/contract/modeling/kernel-binding.test.ts",
           "tests/contract/modeling/python-boundary.test.ts",
           "tests/integration/blender/modeling/immediate_geometry_family.py",
+          "tests/integration/blender/modeling/legacy_geometry_semantics.py",
           "tests/integration/blender/modeling/migrated_dispatch.py",
           "tests/integration/js/modeling/migration-sdk.test.ts",
           "tests/integration/js/modeling/migration-transport.test.ts",
@@ -35976,12 +36350,16 @@
           "tests/contract/modeling/operators-contract.test.ts",
           "tests/contract/modeling/python-boundary.test.ts",
           "tests/integration/blender/modeling/catalog_help_smoke.py",
+          "tests/integration/blender/modeling/evaluation_action.py",
           "tests/integration/blender/modeling/guarded_dispatch.py",
           "tests/integration/blender/modeling/headless_batch.py",
           "tests/integration/blender/modeling/kernel_dispatch.py",
+          "tests/integration/blender/modeling/mesh_fix_adapters.py",
+          "tests/integration/js/modeling/batch-recovery.test.ts",
           "tests/integration/js/modeling/delivery-runtime.test.ts",
           "tests/integration/js/modeling/gn-kernel-transport.test.ts",
           "tests/integration/js/modeling/headless-batch.test.ts",
+          "tests/integration/js/modeling/human-decisions-host.test.ts",
           "tests/integration/js/modeling/kernel-authorization.test.ts",
           "tests/integration/js/modeling/kernel-bound-call.test.ts",
           "tests/integration/js/modeling/kernel-gateway.test.ts",
@@ -36264,6 +36642,7 @@
           "tests/integration/blender/modeling/immediate_geometry_family.py",
           "tests/integration/blender/modeling/migrated_dispatch.py",
           "tests/integration/blender/modeling/migrated_geometry.py",
+          "tests/integration/blender/modeling/view_evidence.py",
           "tests/integration/js/modeling/gn-kernel-transport.test.ts",
           "tests/integration/js/modeling/headless-batch.test.ts",
           "tests/integration/js/modeling/kernel-ptc-smoke.test.ts",
@@ -36342,6 +36721,7 @@
           "tests/integration/blender/modeling/immediate_geometry_family.py",
           "tests/integration/blender/modeling/migrated_dispatch.py",
           "tests/integration/blender/modeling/migrated_geometry.py",
+          "tests/integration/blender/modeling/view_evidence.py",
           "tests/integration/js/modeling/gn-kernel-transport.test.ts",
           "tests/integration/js/modeling/headless-batch.test.ts",
           "tests/integration/js/modeling/kernel-ptc-smoke.test.ts",
@@ -36485,6 +36865,8 @@
           "tests/integration/blender/modeling/immediate_geometry_family.py",
           "tests/integration/blender/modeling/kernel_dispatch.py",
           "tests/integration/blender/modeling/migrated_dispatch.py",
+          "tests/integration/blender/modeling/recipe_entry.py",
+          "tests/integration/blender/modeling/recipe_transactions.py",
           "tests/integration/js/modeling/kernel-authorization.test.ts",
           "tests/integration/js/modeling/kernel-gateway.test.ts",
           "tests/integration/js/modeling/kernel-ptc-smoke.test.ts",
@@ -36760,6 +37142,8 @@
           "tests/integration/blender/modeling/kernel_dispatch.py",
           "tests/integration/blender/modeling/legacy_geometry_semantics.py",
           "tests/integration/blender/modeling/migrated_dispatch.py",
+          "tests/integration/blender/modeling/recipe_entry.py",
+          "tests/integration/blender/modeling/recipe_transactions.py",
           "tests/integration/js/modeling/kernel-authorization.test.ts",
           "tests/integration/js/modeling/kernel-gateway.test.ts",
           "tests/integration/js/modeling/kernel-ptc-smoke.test.ts",
@@ -36893,8 +37277,10 @@
           "tests/contract/modeling/first-ops-surface.test.ts",
           "tests/contract/modeling/kernel-binding.test.ts",
           "tests/contract/modeling/python-boundary.test.ts",
+          "tests/integration/blender/modeling/first_party_recipes.py",
           "tests/integration/blender/modeling/immediate_geometry_family.py",
           "tests/integration/blender/modeling/migrated_dispatch.py",
+          "tests/integration/blender/modeling/recipe_cut_bindings.py",
           "tests/integration/js/modeling/migration-transport.test.ts",
           "tests/unit/js/modeling/migration-receipt.test.ts",
           "tests/unit/js/modeling/operators-core.test.ts",
@@ -37224,12 +37610,16 @@
           "tests/contract/modeling/operators-contract.test.ts",
           "tests/contract/modeling/python-boundary.test.ts",
           "tests/integration/blender/modeling/catalog_help_smoke.py",
+          "tests/integration/blender/modeling/evaluation_action.py",
           "tests/integration/blender/modeling/guarded_dispatch.py",
           "tests/integration/blender/modeling/headless_batch.py",
           "tests/integration/blender/modeling/kernel_dispatch.py",
+          "tests/integration/blender/modeling/mesh_fix_adapters.py",
+          "tests/integration/js/modeling/batch-recovery.test.ts",
           "tests/integration/js/modeling/delivery-runtime.test.ts",
           "tests/integration/js/modeling/gn-kernel-transport.test.ts",
           "tests/integration/js/modeling/headless-batch.test.ts",
+          "tests/integration/js/modeling/human-decisions-host.test.ts",
           "tests/integration/js/modeling/kernel-authorization.test.ts",
           "tests/integration/js/modeling/kernel-bound-call.test.ts",
           "tests/integration/js/modeling/kernel-gateway.test.ts",
@@ -37306,12 +37696,16 @@
           "tests/contract/modeling/operators-contract.test.ts",
           "tests/contract/modeling/python-boundary.test.ts",
           "tests/integration/blender/modeling/catalog_help_smoke.py",
+          "tests/integration/blender/modeling/evaluation_action.py",
           "tests/integration/blender/modeling/guarded_dispatch.py",
           "tests/integration/blender/modeling/headless_batch.py",
           "tests/integration/blender/modeling/kernel_dispatch.py",
+          "tests/integration/blender/modeling/mesh_fix_adapters.py",
+          "tests/integration/js/modeling/batch-recovery.test.ts",
           "tests/integration/js/modeling/delivery-runtime.test.ts",
           "tests/integration/js/modeling/gn-kernel-transport.test.ts",
           "tests/integration/js/modeling/headless-batch.test.ts",
+          "tests/integration/js/modeling/human-decisions-host.test.ts",
           "tests/integration/js/modeling/kernel-authorization.test.ts",
           "tests/integration/js/modeling/kernel-bound-call.test.ts",
           "tests/integration/js/modeling/kernel-gateway.test.ts",
@@ -37743,12 +38137,16 @@
           "tests/contract/modeling/operators-contract.test.ts",
           "tests/contract/modeling/python-boundary.test.ts",
           "tests/integration/blender/modeling/catalog_help_smoke.py",
+          "tests/integration/blender/modeling/evaluation_action.py",
           "tests/integration/blender/modeling/guarded_dispatch.py",
           "tests/integration/blender/modeling/headless_batch.py",
           "tests/integration/blender/modeling/kernel_dispatch.py",
+          "tests/integration/blender/modeling/mesh_fix_adapters.py",
+          "tests/integration/js/modeling/batch-recovery.test.ts",
           "tests/integration/js/modeling/delivery-runtime.test.ts",
           "tests/integration/js/modeling/gn-kernel-transport.test.ts",
           "tests/integration/js/modeling/headless-batch.test.ts",
+          "tests/integration/js/modeling/human-decisions-host.test.ts",
           "tests/integration/js/modeling/kernel-authorization.test.ts",
           "tests/integration/js/modeling/kernel-bound-call.test.ts",
           "tests/integration/js/modeling/kernel-gateway.test.ts",
@@ -37928,6 +38326,7 @@
           "tests/integration/blender/modeling/immediate_geometry_family.py",
           "tests/integration/blender/modeling/kernel_dispatch.py",
           "tests/integration/blender/modeling/migrated_dispatch.py",
+          "tests/integration/blender/modeling/view_evidence.py",
           "tests/integration/js/modeling/gn-kernel-transport.test.ts",
           "tests/integration/js/modeling/headless-batch.test.ts",
           "tests/integration/js/modeling/kernel-authorization.test.ts",
@@ -38140,6 +38539,7 @@
           "tests/contract/modeling/first-ops-surface.test.ts",
           "tests/contract/modeling/kernel-binding.test.ts",
           "tests/contract/modeling/python-boundary.test.ts",
+          "tests/integration/js/modeling/pure-transport.test.ts",
           "tests/unit/js/modeling/operators-core.test.ts",
           "tests/unit/python/test_modeling_migrated_dispatch.py"
         ],
@@ -38358,10 +38758,9 @@
           "two_person_review"
         ],
         "blockers": [
-          "partial_coverage_only",
-          "recipe_production_caller_binding_missing_8_8"
+          "partial_coverage_only"
         ],
-        "missing_reason": "旧项 assembly.assembly.fix_clash 缺少全部八项退役验收（semantic_comparison、result_equivalence、error_contract、side_effects、output_structure、caller_migration、user_approval、two_person_review）；仅布尔步骤部分重叠；装配修复规划未迁移。；阻塞标记：partial_coverage_only、recipe_production_caller_binding_missing_8_8；受信 recipe 生产绑定仅覆盖五个已锁定首方计划名（blockout_base、blockout_batch、shape_revolve、plan_build、pipe_run）；本项不在该五个绑定名内，车辆/装配/其它调用者的生产绑定仍未迁移；真实调用者未迁移（15 个调用点），审批状态 pending_user 且无延期记录。",
+        "missing_reason": "旧项 assembly.assembly.fix_clash 缺少全部八项退役验收（semantic_comparison、result_equivalence、error_contract、side_effects、output_structure、caller_migration、user_approval、two_person_review）；仅布尔步骤部分重叠；装配修复规划仍需对照。；阻塞标记：partial_coverage_only；受信 recipe 生产绑定静态链已覆盖内部 API fix_clash（固定入口 assembly.assembly.fix_clash）；本审计未执行运行时证明，六项验收、调用者迁移与批准仍缺；真实调用者未迁移（15 个调用点），审批状态 pending_user 且无延期记录。",
         "evidence_refs": [
           "tests/contract/modeling/contract-freeze.test.ts",
           "tests/contract/modeling/contract-generation.test.ts",
@@ -38372,6 +38771,8 @@
           "tests/integration/blender/modeling/immediate_geometry_family.py",
           "tests/integration/blender/modeling/kernel_dispatch.py",
           "tests/integration/blender/modeling/migrated_dispatch.py",
+          "tests/integration/blender/modeling/recipe_entry.py",
+          "tests/integration/blender/modeling/recipe_transactions.py",
           "tests/integration/js/modeling/kernel-authorization.test.ts",
           "tests/integration/js/modeling/kernel-gateway.test.ts",
           "tests/integration/js/modeling/kernel-ptc-smoke.test.ts",
@@ -38379,12 +38780,14 @@
           "tests/integration/js/modeling/migration-sdk.test.ts",
           "tests/integration/js/modeling/migration-transport.test.ts",
           "tests/integration/js/modeling/real-multiagent-product.test.ts",
+          "tests/integration/js/modeling/recipe-transport.test.ts",
           "tests/unit/js/modeling/migration-receipt.test.ts",
           "tests/unit/js/modeling/operators-core.test.ts",
           "tests/unit/js/modeling/resource-coordination.test.ts",
           "tests/unit/python/test_modeling_boundary.py",
           "tests/unit/python/test_modeling_kernel_dispatch.py",
-          "tests/unit/python/test_modeling_migrated_geometry.py"
+          "tests/unit/python/test_modeling_migrated_geometry.py",
+          "tests/unit/python/test_modeling_no_private_bypass.py"
         ],
         "legacy_presence": {
           "present": true,

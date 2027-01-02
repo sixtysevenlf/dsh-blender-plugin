@@ -118,6 +118,42 @@ def _validate_prism(args):
     }
 
 
+def _same_ring(first, other):
+    """Compare equal-width rings exactly, allowing a different start and winding."""
+    if first == other:
+        return True
+    if first[0] not in other:
+        return False
+    # KMP on a doubled cycle checks every offset in linear time, even with repeated points.
+    prefix = [0] * len(first)
+
+    def advance(matched, point):
+        while matched and first[matched] != point:
+            matched = prefix[matched - 1]
+        return matched + 1 if first[matched] == point else 0
+
+    for index in range(1, len(first)):
+        prefix[index] = advance(prefix[index - 1], first[index])
+    cycle = other + other[:-1]
+    for points in (cycle, reversed(cycle)):
+        matched = 0
+        for point in points:
+            matched = advance(matched, point)
+            if matched == len(first):
+                return True
+    return False
+
+
+def check_adjacent_rings(rings, label):
+    for index in range(1, len(rings)):
+        if _same_ring(rings[index - 1], rings[index]):
+            raise resources.ModelingError(
+                "invalid_params",
+                f"{label}[{index - 1}] and {label}[{index}] are duplicate consecutive rings",
+                {"indices": [index - 1, index]},
+            )
+
+
 def _rings_3d(value, label):
     if not isinstance(value, (list, tuple)) or len(value) < 2:
         raise resources.ModelingError("invalid_params", label + " must contain at least two rings")
@@ -135,6 +171,7 @@ def _rings_3d(value, label):
         rings.append(
             [common.vec3(point, label + "[%d][%d]" % (ring_index, point_index)) for point_index, point in enumerate(ring)]
         )
+    check_adjacent_rings(rings, label)
     return rings
 
 
@@ -148,11 +185,27 @@ def _validate_loft(args):
     }
 
 
+def check_stack_size(sections, label):
+    if not isinstance(sections, (list, tuple)) or not 2 <= len(sections) <= 512:
+        raise resources.ModelingError("invalid_params", label + " must contain between two and 512 sections")
+
+
+def check_stack_order(positions, label):
+    increasing = positions[1] > positions[0]
+    for index in range(1, len(positions)):
+        previous, current = positions[index - 1], positions[index]
+        if current == previous or (current > previous) != increasing:
+            raise resources.ModelingError(
+                "invalid_params",
+                f"{label}[{index - 1}] and {label}[{index}] violate strictly increasing or decreasing section order",
+                {"indices": [index - 1, index]},
+            )
+
+
 def _validate_stack(args):
     common.check_keys(args, ("sections",), ("axis", "cap", "name", "owner"))
     raw = args["sections"]
-    if not isinstance(raw, (list, tuple)) or len(raw) < 2:
-        raise resources.ModelingError("invalid_params", "sections must contain at least two sections")
+    check_stack_size(raw, "sections")
     sections = []
     width = None
     for index, section in enumerate(raw):
@@ -166,6 +219,7 @@ def _validate_stack(args):
                 "invalid_params", "sections must have the same point count", {"index": index}
             )
         sections.append([common.finite_number(section[0], "sections[%d][0]" % index), points])
+    check_stack_order([section[0] for section in sections], "sections")
     return {
         "sections": sections,
         "axis": _axis_name(args["axis"], "axis") if "axis" in args else "X",

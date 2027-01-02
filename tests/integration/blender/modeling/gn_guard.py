@@ -729,6 +729,157 @@ def partial_writes_compensate():
         restore_actions()
 
 
+def incremental_edits_compensate():
+    from dsh_blender_runtime.modeling.actions import dispatch
+    from dsh_blender_runtime.modeling.gn import actions
+
+    reset()
+    scene = bpy.context.scene
+    ob, mesh, _, _ = empty_object("PrivateEdits")
+    graph_handle = graph.create_private_graph(ob)
+    grid = edit_nodes.add_node(graph_handle, "GeometryNodeMeshGrid")["handle"]
+    control = interface.expose_control(graph_handle, name="Rows", socket_type="NodeSocketInt", default_value=4)
+    source = group_input_output(graph_handle, control["bpy_identifier"], scene)
+    destination = socket_by_name(graph_handle, grid, "input", "Vertices Y", scene)["handle"]
+    edit_links.connect(graph_handle, source, destination)
+    tree = ob.modifiers[0].node_group
+    op = intents.GN_PROPERTY
+    selections = [
+        {"node": grid, "property": destination, "choice": "DISCONNECTED"},
+        {"node": grid, "property": "node_state", "choice": "REMOVED"},
+    ]
+    original = actions.apply_write
+    attempted = []
+
+    def fail_after_edit(name, args, *, scene):
+        result = original(name, args, scene=scene)
+        assert result["committed"], result
+        attempted.append(result["gn"]["choice"])
+        raise RuntimeError("injected after graph state change")
+
+    before = tree_snapshot(tree, scene)
+    before_ob = object_snapshot(ob, mesh, scene)
+    with dispatch.bound_call(write_context()):
+        try:
+            actions.apply_write = fail_after_edit
+            for selection in selections:
+                failed = dispatch.execute(op, {"target": before["ref"], **selection})
+                assert selection["choice"] in attempted, failed
+                assert "gn" not in failed and failed["observations"] == []
+                expect_failure(failed, op, "modeling_recovery_required")
+                assert failed["failure"]["recovery"] == "compensated" and failed["failure"]["scene_changed"] is False, failed
+                assert_tree_equal(tree, before, scene)
+                assert object_snapshot(ob, mesh, scene) == before_ob
+                assert_clean(scene)
+        finally:
+            actions.apply_write = original
+        assert attempted == ["DISCONNECTED", "REMOVED"]
+        for selection in selections:
+            ref = resources.current_ref(tree, "node_tree")
+            result = expect_success(dispatch.execute(op, {"target": ref, **selection}), op)
+            assert result["gn"]["choice"] == selection["choice"]
+            assert resources.current_ref(tree, "node_tree")["revision"] > ref["revision"]
+            assert_clean(scene)
+    assert len(tree.links) == 0 and grid in graph.read_registry(tree)["retired_handles"]
+    # An imported multi-input connection cannot be selected by a destination alone.
+    join = edit_nodes.add_node(graph_handle, "GeometryNodeJoinGeometry")["handle"]
+    join_node = edit_nodes.resolve_node(graph_handle, join)
+    for _ in range(2):
+        handle = edit_nodes.add_node(graph_handle, "GeometryNodeMeshGrid")["handle"]
+        tree.links.new(edit_nodes.resolve_node(graph_handle, handle).outputs["Mesh"], join_node.inputs["Geometry"])
+    graph.commit_tree_write(tree, ["links"], scene=scene)
+    ambiguous = tree_snapshot(tree, scene)
+    socket = socket_by_name(graph_handle, join, "input", "Geometry", scene)["handle"]
+    selection = {"node": join, "property": socket, "choice": "DISCONNECTED"}
+    assert len(tree.links) == 2
+    with dispatch.bound_call(read_context()):
+        overview = dispatch.execute(intents.GN_INSPECT, {"target": ambiguous["ref"]})
+        assert selection not in overview["gn"]["edits"]["properties"]
+    with dispatch.bound_call(write_context()):
+        denied = dispatch.execute(op, {"target": ambiguous["ref"], **selection})
+        expect_failure(denied, op, "invalid_params")
+        assert denied["failure"]["recovery"] == "rejected_before_write"
+    assert_tree_equal(tree, ambiguous, scene)
+    assert_clean(scene)
+    return {"compensated": attempted, "private_replay": True, "ambiguous_rejected": True}
+
+
+def guarded_reconnection():
+    from dsh_blender_runtime.modeling.actions import dispatch
+
+    reset()
+    scene = bpy.context.scene
+    owners = [empty_object(f"CountOwner{i}")[0] for i in range(3)]
+    g = graph.create_shared_graph(owners)
+    tree = owners[0].modifiers[0].node_group
+    grid = edit_nodes.add_node(g, "GeometryNodeMeshGrid")["handle"]
+    out = interface.expose_control(g, name="Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry")
+    edit_links.connect(g, grid + ":output:Mesh", "group_output:input:" + out["bpy_identifier"])
+    ctrl = interface.expose_control(g, name="Columns", socket_type="NodeSocketInt", default_value=4)
+    src = group_input_output(g, ctrl["bpy_identifier"], scene)
+    dst = grid + ":input:Vertices X"
+
+    def invoke(op, **args):
+        with dispatch.bound_call(write_context()):
+            return dispatch.execute(op, args)
+
+    def set_value(ob, key, value):
+        return invoke(intents.GN_VALUE, target=resources.current_ref(ob, "object"),
+                      tree=resources.current_ref(tree, "node_tree"), identifier=key, value=value)
+
+    def connect(source):
+        return invoke(intents.GN_CONNECT, target=resources.current_ref(tree, "node_tree"),
+                      source=source, destination=dst, shared=True)
+
+    def reject(source):
+        before = tree_snapshot(tree, scene)
+        snapshots = [object_snapshot(ob, ob.data, scene) for ob in owners]
+        denied = connect(source)
+        expect_failure(denied, intents.GN_CONNECT, "invalid_params")
+        hint = denied["gn"]["error"]
+        args = {"target": before["ref"], "source": source, "destination": dst, "shared": True}
+        print("GN_REJECTION " + json.dumps([intents.GN_CONNECT, args, denied], allow_nan=False), flush=True)
+        assert hint["input"] in ("Columns", "Invalid") and hint["value"] in (-1, 2.5)
+        assert hint["source"] == source and hint["handle"] == dst
+        assert hint["expected"] == "integer" if hint["value"] == 2.5 else hint["domain"]["minimum"] == 1
+        if hint["input"] == "Columns":
+            observed, = denied["gn"]["rejection"]["observations"]
+            assert observed["target"] == resources.current_ref(owners[-1], "object")
+            assert observed["digest"] == graph.observe_object(owners[-1])["digest"]
+        assert denied["failure"]["scene_changed"] is False and denied["failure"]["recovery"] == "rejected_before_write"
+        assert denied["affected"] == denied["artifacts"] == denied["observations"] == []
+        try:
+            graph.connect(g, source, dst)
+        except resources.ModelingError as exc:
+            assert exc.code in ("out_of_range", "invalid_type") and exc.details["input"] in ("Columns", "Invalid")
+        else:
+            raise AssertionError("native graph connection accepted invalid input")
+        assert_tree_equal(tree, before, scene)
+        assert snapshots == [object_snapshot(ob, ob.data, scene) for ob in owners]
+        assert [graph.observe_object(ob)["data"]["counts"]["vertices"] for ob in owners] == [9, 9, 9]
+        assert_clean(scene)
+
+    expect_success(connect(src), intents.GN_CONNECT)
+    expect_failure(set_value(owners[-1], ctrl["identifier"], -1), intents.GN_VALUE, "out_of_range")
+    result = invoke(intents.GN_PROPERTY, target=resources.current_ref(tree, "node_tree"),
+                    node=grid, property=dst, choice="DISCONNECTED", shared=True)
+    expect_success(result, intents.GN_PROPERTY)
+    detached = graph.control_bindings(tree)[ctrl["identifier"]]
+    expect_success(set_value(owners[-1], detached, -1), intents.GN_VALUE)
+    reject(src)
+    expect_success(set_value(owners[-1], detached, 6), intents.GN_VALUE)
+    # A valid value on every current instance must not mask a bad default for the next instance.
+    for kind, bad in (("NodeSocketInt", -1), ("NodeSocketFloat", 2.5)):
+        invalid = interface.expose_control(g, name="Invalid", socket_type=kind, default_value=bad)
+        for ob in owners:
+            expect_success(set_value(ob, invalid["identifier"], 4), intents.GN_VALUE)
+        reject(group_input_output(g, invalid["bpy_identifier"], scene))
+    linked = expect_success(connect(src), intents.GN_CONNECT)
+    counts = [obs["data"]["counts"]["vertices"] for obs in linked["observations"]]
+    assert sorted(counts) == [12, 12, 18]
+    return {"after_repair": counts, "invalid_instance_and_defaults_rejected": True}
+
+
 def compensation_conflict_marks_needs_recovery():
     reset()
     scene = bpy.context.scene
@@ -795,6 +946,7 @@ def compensation_conflict_marks_needs_recovery():
         )
         expect_failure(blocked, "modeling_gn_add", "modeling_recovery_required")
         assert blocked["failure"]["recovery"] == "rejected_before_write"
+        assert "gn" not in blocked and not blocked["observations"] and not blocked["targets"]
         path = os.path.join(os.getcwd(), "gn_guard_taint.blend")
         bpy.ops.wm.save_as_mainfile(filepath=path)
         bpy.ops.wm.open_mainfile(filepath=path)
@@ -815,6 +967,8 @@ def main():
     cases = {
         "lifecycle_shared_and_rejections": lifecycle_shared_and_rejections,
         "partial_writes_compensate": partial_writes_compensate,
+        "incremental_edits_compensate": incremental_edits_compensate,
+        "guarded_reconnection": guarded_reconnection,
         "compensation_conflict_marks_needs_recovery": compensation_conflict_marks_needs_recovery,
     }
     snapshot = {}

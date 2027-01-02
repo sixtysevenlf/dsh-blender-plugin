@@ -185,6 +185,20 @@ def test_scope_sources_do_not_call_legacy_geo_auto_apply_or_private_helpers():
     assert "modeling_effect_add" in recipes_text
 
 
+@pytest.mark.parametrize("name", [
+    "vehicle_panels", "shape_panels", "vehicle_loft", "shape_loft", "vehicle_regions", "shape_regions",
+    "vehicle_base", "human_base", "human_head", "asm_repair", "fix_clash", "surface_loft",
+])
+def test_modeling_recipe_inputs_cannot_supply_trust_or_run_without_scope(name):
+    from dsh_blender_runtime.modeling.recipes import entry
+
+    missing = entry.execute(name, {}, None)
+    assert missing["failure"]["code"] == "caller_identity_required", missing
+    denied = entry.execute(name, {"args": {"caller": "forged"}}, write_context())
+    assert denied["failure"] == {"code": "invalid_params", "scene_changed": False,
+                                 "recovery": "rejected_before_write"}
+
+
 def test_pipeline_blocks_legacy_geo_auto_apply_only_inside_recipe_scope():
     from dsh_blender_runtime.workflow import pipeline
 

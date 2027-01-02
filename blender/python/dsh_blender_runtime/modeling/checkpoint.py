@@ -724,6 +724,48 @@ def _resolve_pointer(pointer, scene, kind_hint=None):
     if collection is None or not name:
         return None
     return collection.get(name)
+def _restore_slots(block, slots, scene):
+    if len(slots) != len(block.material_slots):
+        raise resources.ModelingError("scope_conflict", "checkpoint material slot count changed")
+    for slot, saved in zip(block.material_slots, slots):
+        if slot.link == saved["link"] and _material_ref(slot.material, scene) == saved["material"]:
+            continue
+        source = saved["material"] or {}
+        material = _resolve_pointer({"managed": bool(source.get("managed_id")), "id": source.get("managed_id"),
+                                     "kind": "material", "name": source.get("name")}, scene, "MATERIAL")
+        if material is None and source:
+            raise resources.ModelingError("modeling_resource_missing", "checkpoint material is missing", source)
+        if slot.link != saved["link"]:
+            slot.link = saved["link"]
+        if slot.material != material:
+            if slot.link == "DATA" and block.data.users > 1:
+                raise resources.ModelingError("scope_conflict", "cannot overwrite a shared material slot")
+            slot.material = material
+
+def _restore_modifiers(block, snapshots, scene):
+    mapping = resources._read_modifier_map(block)
+    if [_modifier_snapshot(mod, block, mapping, scene) for mod in block.modifiers] == snapshots:
+        return mapping, {}  # A transform-only rollback must keep existing modifier pointers and UIDs.
+    while block.modifiers:
+        block.modifiers.remove(block.modifiers[-1])
+    mapping = {}
+    uid_map = {}
+    for snap in snapshots:
+        modifier = block.modifiers.new(snap["name"], snap["type"])
+        _set_props(modifier, snap.get("props", {}))
+        _set_props(modifier, {key: _resolve_pointer(pointer, scene) for key, pointer in snap.get("pointers", {}).items()})
+        modifier.name = snap["name"]
+        checkpoint_graph.restore_custom_props_exact(modifier, snap.get("custom"))
+        old_key = snap.get("uid_key")
+        new_key = str(modifier.persistent_uid)
+        if old_key is not None and str(old_key) != new_key:
+            uid_map[str(old_key)] = new_key
+        resource_ref = snap.get("resource_ref")
+        if resource_ref is not None:
+            mapping[new_key] = resources.validate_ref(resource_ref)
+    resources._write_modifier_map(block, mapping)
+    return mapping, uid_map
+
 def _restore_object(entry, scene):
     resolved = _resolve_restore_block(entry, scene)
     block = resolved.block
@@ -747,24 +789,7 @@ def _restore_object(entry, scene):
         data_block = _bpy().data.meshes.get(data_state["name"])
         if data_block is not None:
             block.data = data_block
-    while block.modifiers:
-        block.modifiers.remove(block.modifiers[-1])
-    mapping = {}
-    uid_map = {}
-    for snap in state.get("modifiers", []):
-        modifier = block.modifiers.new(snap["name"], snap["type"])
-        _set_props(modifier, snap.get("props", {}))
-        _set_props(modifier, {key: _resolve_pointer(pointer, scene) for key, pointer in snap.get("pointers", {}).items()})
-        modifier.name = snap["name"]
-        checkpoint_graph.restore_custom_props_exact(modifier, snap.get("custom"))
-        old_key = snap.get("uid_key")
-        new_key = str(modifier.persistent_uid)
-        if old_key is not None and str(old_key) != new_key:
-            uid_map[str(old_key)] = new_key
-        resource_ref = snap.get("resource_ref")
-        if resource_ref is not None:
-            mapping[new_key] = resources.validate_ref(resource_ref)
-    resources._write_modifier_map(block, mapping)
+    mapping, uid_map = _restore_modifiers(block, state.get("modifiers", []), scene)
     resources._write_namespace(block, entry["ref"])
     checkpoint_raw = (state.get("managed") or {}).get("checkpoint")
     if checkpoint_raw is None:
@@ -772,15 +797,7 @@ def _restore_object(entry, scene):
     else:
         block[resources.CHECKPOINT_NAMESPACE] = checkpoint_raw
     checkpoint_graph.restore_object_custom(block, state, uid_map)
-    for slot_state in state.get("material_slots", []):
-        mat_state = slot_state.get("material") or {}
-        material = _resolve_pointer({"managed": bool(mat_state.get("managed_id")), "id": mat_state.get("managed_id"), "kind": "material", "name": mat_state.get("name"), "id_type": "MATERIAL"}, scene)
-        if material is None:
-            continue
-        for slot in block.material_slots:
-            if slot.link == slot_state.get("link"):
-                slot.material = material
-                break
+    _restore_slots(block, state.get("material_slots", []), scene)
     index = resources._load_index(scene)
     index.register(entry["ref"]["id"], "object", entry["ref"]["generation"], name=block.name)
     for modifier in block.modifiers:

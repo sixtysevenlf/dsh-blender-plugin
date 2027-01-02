@@ -1,6 +1,18 @@
 import { generateKeyPairSync } from 'node:crypto'
-import { readFileSync } from 'node:fs'
-import { afterEach, describe, expect, it } from 'vitest'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import path from 'node:path'
+import * as plugin from '../../../../src/index.js'
+import * as sources from '../../../../src/modeling/tasks/host-user-source.js'
+import { resetDnnHomeCache } from '../../../../src/features/dnn/home.js'
+import { createKernelTransportBinding } from '../../../../src/modeling/operators/kernel-transport.js'
+import { testGatewayBinding } from '../../../helpers/gateway-binding.js'
+import {
+  modelingBoundContext,
+  modelingInstruction,
+  validateModelingRequest,
+} from '../../../../runtime/core/dispatcher/modeling.js'
+import { freePort } from '../../../helpers/backend.js'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { validateJsonSchemaValue, type JsonSchemaNode } from '@deepseek-ai/dsh-tools'
 import { createFakeContext } from '../../../helpers/fake-context'
 import { pkgPath } from '../../../helpers/pkg'
@@ -12,11 +24,11 @@ import {
   readProtectedDecisionSidecar,
 } from '../../../../src/modeling/operators/invoker.js'
 import { createOperatorRegistry } from '../../../../src/modeling/operators/registry.js'
+import { snapshotContext } from '../../../../src/modeling/operators/invoker-snapshot.js'
 import type { OperatorContext } from '../../../../src/modeling/operators/types.js'
-import { operatorSelectors } from '../../../../src/modeling/rollout.js'
+import { operatorSelectors, workflowSelectors } from '../../../../src/modeling/rollout.js'
 import {
   DecisionSigningKey,
-  verifyDecisionGrant,
   type DecisionBinding,
   type DecisionEvaluationRequest,
   type DecisionPublicJwk,
@@ -52,6 +64,25 @@ interface IsolatedTestSource extends TrustedUserEventSource {
   readonly testOnly: true
   emit(event: unknown): void
 }
+
+it('keeps self-reported decisions outside the trusted snapshot without reading their values', () => {
+  const read = vi.fn(() => {
+    throw new Error('untrusted decision getter was evaluated')
+  })
+  for (const field of ['decision', 'trustedDecision']) {
+    const caller = { id: 'scope-main', role: 'main' }
+    const context = Object.defineProperty({ caller }, field, { get: read, enumerable: true })
+    expect(snapshotContext(context)).toStrictEqual({
+      caller,
+      session: null,
+      scope: null,
+      checkpoint: null,
+      verifyRestoration: null,
+      decision: null,
+    })
+  }
+  expect(read).not.toHaveBeenCalled()
+})
 
 const KEY = 'DSH_BLENDER_MODELING_ROLLOUT'
 const ENABLE = ['4.1', '4.2'] as const
@@ -233,7 +264,7 @@ const FORGED_ARGS = {
 }
 
 describe('真实注册入口的受保护决定 sidecar 接入', () => {
-  it('经真实 blender_op 注册入口剥除模型伪造字段并注入 Host 构造的受保护 sidecar', async () => {
+  it('注册入口剥除伪造字段，普通 exec 即使复制了匹配的决定也不能申请 Grant', async () => {
     const source = makeIsolatedTestSource('web')
     const decisions = makeService(source)
     source.emit(trustedEvent())
@@ -258,23 +289,13 @@ describe('真实注册入口的受保护决定 sidecar 接入', () => {
     const sidecar = readProtectedDecisionSidecar(seen.context)
     expect(sidecar).not.toBeNull()
     if (!sidecar) return
-    expect(sidecar.grant).not.toBeNull()
-    expect(sidecar.grant).not.toContain('forged')
-    expect(sidecar.public_keys).not.toHaveProperty('forged')
-    expect(sidecar.decision_id).toBe(vectors.reference.decision_id)
-    expect(sidecar.request_sha256).toBe(vectors.expected.request_sha256)
-    const serialized = JSON.stringify(sidecar)
-    expect(serialized).not.toContain('forged')
-    expect(serialized).not.toContain('PRIVATE KEY')
-    expect(serialized).not.toContain('"d"')
-    const verified = verifyDecisionGrant({
-      token: sidecar.grant,
-      trustedKeys: sidecar.public_keys,
-      request: vectors.request,
-      reference: vectors.reference,
-      now: vectors.now,
+    expect(sidecar.grant === null).toBe(true)
+    expect(sidecar.decision_id).toBeNull()
+    expect(sidecar.public_keys).toEqual({})
+    expect(decisions.audit().at(-1)).toMatchObject({
+      outcome: 'rejected',
+      reason: 'untrusted_context',
     })
-    expect(verified.ok).toBe(true)
     registered.dispose()
   })
 
@@ -315,18 +336,8 @@ describe('真实注册入口的受保护决定 sidecar 接入', () => {
     expect(withTrusted.ok).toBe(true)
     const trustedSeen = registered.seen()
     const trustedSidecar = readProtectedDecisionSidecar(trustedSeen.context)
-    expect(trustedSidecar?.grant).toBeTruthy()
-    expect(trustedSidecar?.grant).not.toBe('forged.sidecar.grant')
-    expect(trustedSidecar?.grant).not.toBe('forged.top.grant')
-    expect(
-      verifyDecisionGrant({
-        token: trustedSidecar?.grant,
-        trustedKeys: trustedSidecar?.public_keys ?? {},
-        request: vectors.request,
-        reference: vectors.reference,
-        now: vectors.now,
-      }).ok,
-    ).toBe(true)
+    expect(trustedSidecar?.grant === null).toBe(true)
+    expect(decisions.audit().some((row) => row.reason === 'issued')).toBe(false)
 
     const directRegistry = createOperatorRegistry()
     let directInvokerArgs: Record<string, unknown> | null = null
@@ -353,8 +364,8 @@ describe('真实注册入口的受保护决定 sidecar 接入', () => {
     expect(directInvokerReceipt.ok).toBe(true)
     expect(directInvokerArgs).toEqual({ task_id: 'test-task' })
     const directInvokerSidecar = readProtectedDecisionSidecar(directInvokerContext)
-    expect(directInvokerSidecar?.grant).toBeTruthy()
-    expect(directInvokerSidecar?.grant).not.toBe('forged.sidecar.grant')
+    expect(directInvokerSidecar?.grant === null).toBe(true)
+    expect(decisions.audit().at(-1)?.reason).toBe('untrusted_context')
     registered.dispose()
   })
 
@@ -377,7 +388,7 @@ describe('真实注册入口的受保护决定 sidecar 接入', () => {
     expect(decisions.audit().at(-1)).toMatchObject({
       action: 'issue',
       outcome: 'rejected',
-      reason: 'binding_mismatch',
+      reason: 'untrusted_context',
     })
     registered.dispose()
   })
@@ -413,9 +424,172 @@ describe('真实注册入口的受保护决定 sidecar 接入', () => {
       expect(decisions.audit().at(-1)).toMatchObject({
         action: 'issue',
         outcome: 'rejected',
-        reason: 'decision_unavailable',
+        reason: 'untrusted_context',
       })
       registered.dispose()
     },
   )
+})
+
+function isolatedHome() {
+  const root = pkgPath('temp', 'test-artifacts', 'decisions')
+  mkdirSync(root, { recursive: true })
+  const home = mkdtempSync(path.join(root, 'profile-'))
+  return { home, clear: () => rmSync(home, { recursive: true, force: true }) }
+}
+
+describe('protected decision installation', () => {
+  it.each(['web', 'desktop'] as const)(
+    'installs only the unavailable %s source on the opted-in product path',
+    async (profile) => {
+      const dir = isolatedHome()
+      const watch = vi.spyOn(sources, 'createHostUserSource')
+      const fake = createFakeContext()
+      try {
+        vi.stubEnv('DSH_HOME', undefined)
+        vi.stubEnv('DSH_BLENDER_HOME', undefined)
+        vi.stubEnv('DSH_BLENDER_PROFILE', profile)
+        vi.stubEnv('DSH_BLENDER_PROFILE_HOME', dir.home)
+        vi.stubEnv('DSH_BLENDER_SHARED_HOME', path.join(dir.home, 's'))
+        vi.stubEnv('DSH_BLENDER_WORKDIR', path.join(dir.home, 'w'))
+        vi.stubEnv(KEY, undefined)
+        resetDnnHomeCache()
+        ;(fake.ctx as HostContext).profileContext = { name: profile }
+        plugin.apply(fake.ctx, {
+          autoStart: false,
+          tui: false,
+          port: await freePort(),
+          modelingTrialVersion: '0.4.0-alpha.2',
+        })
+        expect(fake.tools).toHaveLength(6)
+        expect(watch).toHaveBeenCalledExactlyOnceWith(profile)
+        expect(watch.mock.results[0]?.value.capability()).toMatchObject({
+          target: profile,
+          status: 'unavailable',
+          highRiskExemption: 'blocked',
+          reason: 'no_dedicated_trusted_user_event',
+        })
+      } finally {
+        fake.dispose()
+        watch.mockRestore()
+        vi.unstubAllEnvs()
+        resetDnnHomeCache()
+        dir.clear()
+      }
+    },
+  )
+
+  it('requires the actual evaluation consumer and closes the route when disabled', () => {
+    const env = envFor('web')
+    const selectors = operatorSelectors('web', env)
+    const workflow = workflowSelectors('web', env)
+    const binding = testGatewayBinding(0)
+    expect(createKernelTransportBinding({ binding, selectors, workflow })).toBeUndefined()
+    env[KEY] = JSON.stringify({
+      web: { version: '0.4.0-alpha.2', enable: [...ENABLE, '3.6', '3.7', '4.9', '4.10', '6.9'] },
+    })
+    const kernel = createKernelTransportBinding({ binding, selectors, workflow })
+    expect(kernel?.kernel?.legalOps()).toContain('modeling_evaluate')
+    const incomplete = createKernelTransportBinding({
+      binding,
+      selectors,
+      workflow,
+      readiness: {
+        exists: (file) => !file.endsWith('decision_context.py') && existsSync(file),
+      },
+    })
+    expect(incomplete?.kernel?.legalOps()).not.toContain('modeling_evaluate')
+    env[KEY] = envFor('web')[KEY]
+    expect(kernel?.kernel?.legalOps()).not.toContain('modeling_evaluate')
+  })
+})
+
+describe('Host-only decision selection from a live observation', () => {
+  it('selects the matching source event only, invalidates it on rejection and disposal', () => {
+    const source = makeIsolatedTestSource()
+    const service = makeService(source)
+    const { user_id: user, ...observation } = bindingOf(vectors.reference)
+    source.emit(trustedEvent())
+    const match = service.matchObservation(observation)
+    expect(match?.reference).toEqual(vectors.reference)
+    expect(match?.reference.user_id).toBe(user)
+    for (const key of Object.keys(observation)) {
+      expect(service.matchObservation({ ...observation, [key]: 'mismatch' })).toBeUndefined()
+    }
+    source.emit(
+      trustedEvent({ decision_id: 'later', origin_event: 'later-refusal', outcome: 'rejected' }),
+    )
+    expect(service.matchObservation(observation)).toBeUndefined()
+    service.dispose()
+    expect(service.capability().status).toBe('unavailable')
+    expect(
+      service.issueGrant({
+        request: vectors.request,
+        observation: bindingOf(vectors.reference),
+        now: vectors.now,
+      }).ok,
+    ).toBe(false)
+  })
+
+  it('does not choose a user by guessing when the same session has multiple principals', () => {
+    const source = makeIsolatedTestSource()
+    const service = makeService(source)
+    source.emit(trustedEvent())
+    source.emit(
+      trustedEvent({ decision_id: 'another', origin_event: 'other-user', user_id: 'other' }),
+    )
+    const { user_id: _user, ...observation } = bindingOf(vectors.reference)
+    expect(service.matchObservation(observation)).toBeUndefined()
+    expect(service.audit().at(-1)?.outcome).toBe('rejected')
+  })
+})
+
+it('keeps trusted evaluation data out of ordinary input and refuses other actions and roles', () => {
+  const request = {
+    op: 'modeling_evaluate',
+    input: { task_id: 'test-task' },
+    sessionId: 'gui',
+    instanceId: 'instance',
+  }
+  const bound = modelingBoundContext({
+    callerId: 'root-1',
+    role: 'main',
+    sessionId: 'gui',
+    effect: 'read',
+  })
+  if (!bound) throw new Error('main read context missing')
+  const unavailable = { target: 'web', user_id: null, attempts: [] }
+  const body = {
+    modeling: { version: 1, op: request.op, input: request.input },
+    sessionId: request.sessionId,
+    instanceId: request.instanceId,
+    decision_context: unavailable,
+  }
+  expect(validateModelingRequest(body, 'plan').ok).toBe(true)
+  expect(
+    validateModelingRequest(
+      { ...body, decision_context: { ...unavailable, user_accepted: true } },
+      'plan',
+    ).ok,
+  ).toBe(false)
+  expect(
+    validateModelingRequest(
+      { ...body, modeling: { ...body.modeling, op: 'modeling_observe' } },
+      'plan',
+    ).ok,
+  ).toBe(false)
+  const code = modelingInstruction(request, bound, unavailable)
+  expect(code).toContain('bound_call(_dsh_modeling_context, evaluation=')
+  expect(code.split('\n').find((line) => line.startsWith('_dsh_modeling_payload ='))).not.toContain(
+    'attempts',
+  )
+  expect(() =>
+    modelingInstruction({ ...request, op: 'modeling_observe' }, bound, unavailable),
+  ).toThrow()
+  expect(() =>
+    modelingInstruction(request, { ...bound, caller: { id: 'sub', role: 'sub' } }, unavailable),
+  ).toThrow()
+  expect(() =>
+    modelingInstruction(request, bound, { ...unavailable, user_accepted: true }),
+  ).toThrow()
 })

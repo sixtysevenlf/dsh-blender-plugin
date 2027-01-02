@@ -28,8 +28,10 @@
 - [参考图配准](../methods/registration.md) · 分开拟合点和检查点，决定何时调相机、何时改模型。
 - [接触与支承](../methods/contact-and-support.md) · 测量有限支承、多个接头、贯通口和运动间隙。
 - [拓扑、预算与例外](../methods/topology-intent-and-exceptions.md) · 依据实际用途解释开放边、局部加密与交付风险。
+- [怎样校准建模预算并记录不确定性](../rules/budget-calibration.md)
 - [几何节点](../methods/procedural-geometry-nodes.md) · 确认场的求值域、实例所有权、接口和失效范围。
 - [任务与证据](../methods/modeling-task-hygiene.md) · 确认谁能提交、何时重查、怎样从部分失败中恢复。
+- [判断可调依赖的影响与恢复范围](../methods/live-dependencies-and-recovery.md)
 - [高风险缺陷分类](../rules/high-risk-v1.md) · 按明确用途与可观察求值证据识别五类高风险缺陷、反例与降级边界。
 
 ## 任务配方 · 组合可用能力

@@ -37,7 +37,22 @@ const READ_ONLY_PIPE_STEPS = new Set([
   'workflow.plan:diag',
   'workflow.plan:help',
 ])
+export const GENERATOR_PERSISTENCE = {
+  surface_loft: ['bake'],
+  vehicle_base: ['bake'],
+  vehicle_loft: ['keep_live', 'bake'],
+  vehicle_panels: ['bake'],
+  vehicle_regions: ['keep_live', 'bake'],
+  shape_loft: ['keep_live', 'bake'],
+  shape_panels: ['bake'],
+  shape_regions: ['keep_live', 'bake'],
+  human_base: ['bake'],
+  human_head: ['keep_live', 'bake'],
+  asm_repair: ['bake'],
+  fix_clash: ['bake'],
+} as const
 const WRITE_PERSISTENCE: Record<string, readonly string[]> = {
+  ...GENERATOR_PERSISTENCE,
   blockout_base: ['keep_live', 'bake'],
   blockout_batch: ['keep_live', 'bake'],
   shape_revolve: ['bake'],
@@ -261,6 +276,30 @@ function validSuccess(
   if (typeof receipt.committed !== 'boolean') return false
   const domain = receipt.domain
   if (!isPlainRecord(domain)) return false
+  if (recipe === 'asm_repair' || recipe === 'fix_clash') {
+    const preview = input.dry_run !== false || input.policy === 'manual'
+    if (!preview) {
+      for (const result of [receipt, domain, domain.domain]) {
+        if (!isPlainRecord(result)) continue
+        if (result.ok === false || result.verdict === 'fail' || result.verdict === 'degraded') {
+          return false
+        }
+      }
+    }
+    if (receipt.committed === false) {
+      if (
+        !validEmptySuccess(recipe, receipt) ||
+        domain.ok !== true ||
+        domain.method !== 'asm_repair'
+      ) {
+        return false
+      }
+      return preview
+        ? domain.dry_run === true || (input.policy === 'manual' && domain.stage === 'manual_policy')
+        : domain.dry_run === false && Array.isArray(domain.applied) && domain.applied.length === 0
+    }
+    if (preview) return false
+  }
   const dryRun = recipe === 'plan_build' ? input.dry_run !== false : input.dry_run === true
   if (dryRun) {
     if (recipe !== 'plan_build' && recipe !== 'pipe_run') return false

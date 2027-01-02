@@ -536,6 +536,70 @@ def test_catalog_read_is_bounded_honest_and_strict_json(monkeypatch):
     assert sys.modules.get("bpy") is bpy_before
 
 
+def test_graph_state_properties_are_discoverable_and_require_unambiguous_selectors(monkeypatch):
+    monkeypatch.setattr(actions.catalog, "get_catalog", lambda: _fake_catalog())
+    edits = actions.execute_read("modeling_gn_catalog", {})["gn"]["edits"]
+    assert edits == {
+        "op": "modeling_gn_property",
+        "inspect": "modeling_gn_inspect",
+        "properties": [
+            {"property": "node_state", "choice": "REMOVED"},
+            {"property_from": "inputs.handle", "choice": "DISCONNECTED"},
+        ],
+    }
+    target = ref("node_tree")
+    args = {"target": target, "node": "n1", "property": "n1:input:Value_001", "choice": "DISCONNECTED"}
+    assert actions.validate(edits["op"], args) == args
+    remove = {**args, "property": "node_state", "choice": "REMOVED"}
+    assert actions.validate(edits["op"], remove) == remove
+    for change in (
+        {"property": "n2:input:Value_001"}, {"property": "n1:output:Value"}, {"property": "n1:input:"},
+        {"property": "Value"}, {"property": "node_state"}, {"choice": "REMOVED"},
+        {"source": "n2:output:Value"}, {"shared": 1},
+    ):
+        expect_validation_error(edits["op"], {**args, **change})
+    for change in ({"choice": "DISCONNECTED"}, {"node": "n1:input:Value"}, {"property": "operation"}):
+        expect_validation_error(edits["op"], {**remove, **change})
+
+
+def test_binding_pages_recover_every_changed_interface_once():
+    from dsh_blender_runtime.modeling.gn import action_inputs, action_results, graph
+
+    entries = {}
+    for index in range(2 * action_inputs.MAX_INTERFACES + 1):
+        key = f"Socket_{index}"
+        entries[key] = {"bpy_id": key, "in_out": "INPUT", "key": key, "binding": resources.new_resource_id()}
+    registry = {"interfaces": entries, "binding_changes": list(entries)}
+    tree = {graph.GN_NAMESPACE: json.dumps(registry)}
+    cursor, seen = None, {}
+    while True:
+        page, cursor = action_results._binding_page(tree, cursor and cursor["node"], changed_only=not seen)
+        assert 0 < len(page) <= action_inputs.MAX_INTERFACES
+        assert not (seen.keys() & page.keys())
+        assert all(row["binding_changed"] for row in page.values())
+        seen.update(page)
+        if cursor is None:
+            break
+        assert cursor["op"] == actions.MODELING_GN_INSPECT
+    assert {key: item["identifier"] for key, item in seen.items()} == graph.control_bindings(tree)
+    assert all(key == item["bpy_identifier"] for key, item in seen.items())
+
+
+def test_graph_state_write_plan_cannot_be_reused_for_another_selection():
+    from dsh_blender_runtime.modeling import writesets
+    from dsh_blender_runtime.modeling.gn import guard
+
+    op = actions.MODELING_GN_PROPERTY
+    args = {"target": ref("node_tree"), "node": "n1", "property": "n1:input:Value_001", "choice": "DISCONNECTED"}
+    plan = writesets.derive_write_plan(op, args)
+    assert guard._plan_matches(op, args, plan)
+    for change in (
+        {"property": "n1:input:Value"}, {"property": "node_state", "choice": "REMOVED"},
+        {"node": "n2", "property": "n2:input:Value_001"}, {"shared": True},
+    ):
+        assert not guard._plan_matches(op, {**args, **change}, plan)
+
+
 def test_shared_tree_write_requires_explicit_shared_and_returns_unified_receipt(monkeypatch):
     old_tree = ref("node_tree", 4)
     new_tree = resources.make_ref(old_tree["id"], "node_tree", 5, old_tree["generation"])

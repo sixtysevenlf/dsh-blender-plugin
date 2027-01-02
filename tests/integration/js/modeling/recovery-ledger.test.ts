@@ -232,8 +232,10 @@ describe('persistent recovery taint in the SQLite task ledger', () => {
     expect(ledger.tasks.wheel).toMatchObject({
       done: false,
       staleDone: true,
-      needsRecovery: false,
+      needsRecovery: true,
     })
+    expect(ledger.tasks.wheel.staleReasons).toContain('needs-recovery')
+    expect(ledger.tasks.car.needsRecovery).toBe(false)
     expect(ledger.tasks.wheel.completion).not.toBeNull()
     expect(ledger.tasks.wheel.evidence.find((item) => item.id === 'ev-wheel')).toMatchObject({
       fresh: false,
@@ -347,6 +349,47 @@ describe('persistent recovery taint in the SQLite task ledger', () => {
       persisted.tasks.wheel.history.filter((event) => event.type === 'task/accepted'),
     ).toHaveLength(2)
     expect(persisted.events.some((event) => event.type === 'task/needs-recovery')).toBe(true)
+  })
+
+  it('does not accept provider-declared aliases for two independent incidents', () => {
+    const { service, store, state } = setup(tempDir())
+    createTask(service, 'car', null, 0)
+    for (const suffix of ['1', '2'])
+      store.append({
+        type: 'task/needs-recovery',
+        actor: main,
+        taskId: 'car',
+        at: 1,
+        seq: store.read().length,
+        id: 'kernel.' + suffix.repeat(64),
+        reason: 'independent incident',
+      })
+    state.verifiedRecovery = (taskId, failureEventId) => ({
+      taskId,
+      failureEventId,
+      receiptId: 'same-proof',
+      incidentId: 'kernel.' + 'a'.repeat(64),
+    })
+    const current = createEvidenceLedger(store, makeProvider(state))
+    current.reopen(main, { taskId: 'car', reason: 'untrusted alias' })
+    expect(current.read().tasks.car.needsRecovery).toBe(true)
+    expect(store.read().at(-1)).not.toHaveProperty('recovery')
+    current.reportNeedsRecovery(main, { taskId: 'car', reason: 'manual incident' })
+    state.verifiedRecovery = (taskId, failureEventId) => ({
+      taskId,
+      failureEventId,
+      receiptId: 'proof.' + failureEventId,
+    })
+    current.reopen(main, { taskId: 'car', reason: 'three independent proofs' })
+    expect(current.read().tasks.car.needsRecovery).toBe(false)
+    expect(store.read().at(-1)).toMatchObject({
+      recovery: {
+        prior: [
+          { receiptId: 'proof.kernel.' + '1'.repeat(64) },
+          { receiptId: 'proof.kernel.' + '2'.repeat(64) },
+        ],
+      },
+    })
   })
 
   it('fails closed when persistent recovery state is unavailable or malformed', () => {

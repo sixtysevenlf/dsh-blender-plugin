@@ -18,6 +18,7 @@ import {
 } from './migration-input.js'
 import { migratedSceneWriteCovered, pureComputeReceiptCovered } from './migration-receipt.js'
 import { verifyCompensation, type OperatorTrustedContext } from './receipt-recovery.js'
+import { checkedGraphHint } from './graph-rejection.js'
 import type {
   OperatorArtifact,
   OperatorDomainResult,
@@ -333,6 +334,7 @@ function failureReceipt(
   op: string,
   failure: OperatorFailure,
   domain: OperatorDomainResult | null,
+  current?: OperatorReceiptArrays,
 ): OperatorReceipt {
   const clean: OperatorFailure = {
     code: failure.code,
@@ -343,21 +345,21 @@ function failureReceipt(
     ok: false,
     op,
     persistence: null,
-    targets: 0,
+    targets: current?.targets.length ?? 0,
     affected: 0,
-    observations: 0,
-    artifacts: 0,
+    observations: current?.observations.length ?? 0,
+    artifacts: current?.artifacts.length ?? 0,
     failure: clean,
   }
   return {
     version: OPERATOR_RECEIPT_VERSION,
     ok: false,
     op,
-    targets: [],
+    targets: current?.targets ?? [],
     affected: [],
     persistence: null,
-    observations: [],
-    artifacts: [],
+    observations: current?.observations ?? [],
+    artifacts: current?.artifacts ?? [],
     failure: clean,
     domain,
     summary,
@@ -415,7 +417,26 @@ function writeFailure(
       recovery = 'rejected_before_write'
     }
   }
-  return failureReceipt(op, { code, scene_changed: scene, recovery }, domain)
+  const failure = { code, scene_changed: scene, recovery }
+  if (tier === 'blender-session' && op.startsWith('modeling_gn_') && isRecord(domain.gn)) {
+    const proof = domain.gn.rejection
+    if (
+      recovery === 'rejected_before_write' &&
+      rawFailure?.code === code &&
+      isRecord(proof) &&
+      proof.op === op
+    ) {
+      const arrays = readArrays(proof as OperatorDomainResult, tier)
+      const modifier = readResourceRef(proof.modifier)
+      const error = checkedGraphHint(op, code, domain, context, arrays, modifier)
+      if (error && arrays) {
+        const clean = { ok: false, committed: false, complete: false, failure, gn: { error } }
+        return failureReceipt(op, failure, clean, arrays)
+      }
+    }
+    return failureReceipt(op, failure, null)
+  }
+  return failureReceipt(op, failure, domain)
 }
 
 function writeAccepted(

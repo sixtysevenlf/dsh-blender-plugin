@@ -12,6 +12,7 @@ import {
   requiresExclusiveScope,
 } from './migration-input.js'
 import type { PrimitiveCreationFacts } from './migration-input.js'
+import { validReduction } from './section-validation.js'
 import type {
   OperatorArtifact,
   OperatorDomainResult,
@@ -518,7 +519,7 @@ function meshFixReceiptCovered(
   if (affected.length !== 2 || !sameRef(affected[1], primary)) return false
   const mesh = isRecord(domain.mesh) ? domain.mesh : null
   const plan = isRecord(domain.plan) ? domain.plan : null
-  if (!mesh || !plan) return false
+  if (!mesh || !plan || (op === 'modeling_mesh_decimate' && !validReduction(mesh))) return false
   const previous = mesh.previous
   const ref = mesh.ref
   if (!isResourceRef(previous) || !isResourceRef(ref) || !sameIdentity(previous, ref)) return false

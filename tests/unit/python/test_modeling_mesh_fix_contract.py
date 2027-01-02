@@ -248,6 +248,37 @@ def test_decimate_schema_rejects_ambiguous_or_out_of_range_inputs():
     expect_error("invalid_params", lambda: mesh_fix.validate_args("modeling_unknown", {"target": ref}))
 
 
+@pytest.mark.parametrize(
+    ("code", "recovery", "changed", "after"),
+    [("unsupported", "compensated", False, 20), ("modeling_recovery_required", "needs_recovery", True, 24)],
+)
+def test_decimation_attempt_survives_failure_normalization(code, recovery, changed, after):
+    ref = object_ref()
+    failure = {"code": code, "recovery": recovery, "scene_changed": changed}
+    attempt = {"status": "not_reduced", "before_triangles": 20, "after_triangles": after}
+    outcome = {"failure": failure, "decimation": attempt}
+    result = mesh_fix._outcome_failure(mesh_fix.MESH_DECIMATE, [ref], outcome)
+    assert result["ok"] is False and result["committed"] is False and result["complete"] is False
+    assert result["targets"] == [ref] and result["affected"] == []
+    assert result["failure"] == failure and result["decimation"] == attempt
+    assert "decimation" not in mesh_fix._outcome_failure(mesh_fix.MESH_REPAIR, [ref], outcome)
+
+
+def test_invalid_or_unattempted_decimation_is_not_reported_as_not_reduced():
+    ref = object_ref()
+    failure = {"code": "unsupported", "recovery": "compensated", "scene_changed": False}
+    attempt = {"status": "not_reduced", "before_triangles": 20, "after_triangles": 20}
+    for invalid in (
+        None, {}, dict(attempt, status="ok"), dict(attempt, before_triangles=True), dict(attempt, before_triangles=0),
+        dict(attempt, after_triangles=19), dict(attempt, after_triangles=20.0), dict(attempt, after_triangles="20"),
+    ):
+        outcome = {"failure": failure, "decimation": invalid}
+        result = mesh_fix._outcome_failure(mesh_fix.MESH_DECIMATE, [ref], outcome)
+        assert "decimation" not in result and result["failure"] == failure
+    rejected = {"failure": dict(failure, recovery="rejected_before_write"), "decimation": attempt}
+    assert "decimation" not in mesh_fix._outcome_failure(mesh_fix.MESH_DECIMATE, [ref], rejected)
+
+
 def test_edit_intent_is_bake_only_and_declares_topology_effects():
     ref = object_ref()
     repair = mesh_fix.build_edit_intent(

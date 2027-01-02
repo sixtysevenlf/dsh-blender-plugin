@@ -442,11 +442,36 @@ function buildAccepted(base: EventBase, taskId: string, raw: Raw): TaskEvent {
 
 /** 解析恢复回执：精确字段形状与不透明 id，拒绝空白、路径或多余字段。 */
 function parseRecovery(value: unknown, path: string): RecoveryReceipt {
-  const raw = object(value, path, ['failureEventId', 'receiptId'])
-  return {
-    failureEventId: opaqueId(raw.failureEventId, path + '.failureEventId'),
-    receiptId: opaqueId(raw.receiptId, path + '.receiptId'),
+  const keys = ['failureEventId', 'receiptId']
+  const raw = object(value, path, keys, ['prior', 'incidentId'])
+  const match = (item: Raw, at: string) => {
+    const failureEventId = opaqueId(item.failureEventId, at + '.failureEventId')
+    const receiptId = opaqueId(item.receiptId, at + '.receiptId')
+    if (!Object.hasOwn(item, 'incidentId')) return { failureEventId, receiptId }
+    const incidentId = opaqueId(item.incidentId, at + '.incidentId')
+    if (![failureEventId, incidentId].every((id) => /^kernel\.[a-f0-9]{64}$/.test(id)))
+      fail('invalid-value', at, 'invalid kernel incident')
+    return { failureEventId, receiptId, incidentId }
   }
+  const current = match(raw, path)
+  if (!Object.hasOwn(raw, 'prior')) return current
+  if (!Array.isArray(raw.prior) || !raw.prior.length)
+    fail('invalid-value', path, 'missing prior proofs')
+  const prior = raw.prior.map((item, index) => {
+    const at = path + '.prior[' + index + ']'
+    return match(object(item, at, keys, ['incidentId']), at)
+  })
+  const proofs = [...prior, current]
+  const claims = new Map<string, string>()
+  if (new Set(proofs.map((p) => p.failureEventId)).size !== proofs.length)
+    fail('invalid-value', path, 'duplicate failure event')
+  for (const proof of proofs) {
+    const incident = proof.incidentId ?? proof.failureEventId
+    if (claims.has(proof.receiptId) && claims.get(proof.receiptId) !== incident)
+      fail('invalid-value', path, 'duplicate recovery proof')
+    claims.set(proof.receiptId, incident)
+  }
+  return { ...current, prior }
 }
 
 function buildReopened(base: EventBase, taskId: string, raw: Raw): TaskEvent {

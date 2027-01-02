@@ -3,6 +3,7 @@
  * 账本及工具受信调用作用域；仅模拟受监督只读动作 modeling_evaluate 的后端输入。
  * 本测试是本地集成夹具，不构成正式双端产品验收或真实 Blender 证据。
  */
+import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import path from 'node:path'
@@ -10,6 +11,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { createFakeContext } from '../../../helpers/fake-context'
 import { pkgPath } from '../../../helpers/pkg'
 import type { HostContext } from '../../../../src/host/context.js'
+import { callerFromExec, EXEC_CTX } from '../../../../src/host/exec-context.js'
 import type { GatewayBinding } from '../../../../src/host/gateway-binding.js'
 import { installNativeDelegation } from '../../../../src/host/native-delegation.js'
 import { mergeModelingOpBindings } from '../../../../src/modeling/operators/kernel-transport.js'
@@ -27,6 +29,7 @@ import { createTaskInvokerBridge } from '../../../../src/modeling/tasks/invoker-
 import { resolveLedgerFile } from '../../../../src/modeling/tasks/ledger-path.js'
 import type { ProjectionTaskNode } from '../../../../src/modeling/tasks/projection.js'
 import { readTaskProjection } from '../../../../src/modeling/tasks/read-api.js'
+import { deriveLedger } from '../../../../src/modeling/tasks/reducer.js'
 import { openLedgerStore } from '../../../../src/modeling/tasks/store.js'
 import type { EvidenceRecord } from '../../../../src/modeling/tasks/types.js'
 import type { ModelingOpBinding } from '../../../../src/tools/op/index.js'
@@ -293,11 +296,11 @@ function makeObservationBundle(
   acceptanceVersion: number,
   revision: number,
   content: string,
+  entries = entriesFor(revision),
 ): EvaluationEvidenceBundle {
-  const entries = entriesFor(revision)
   const payload = {
     observation_id: id,
-    target: targetRef(revision),
+    target: entries[0],
     view: 'evaluated',
     revisions: { entries },
     digest: content,
@@ -325,8 +328,8 @@ function makeVerdictBundle(
   id: string,
   acceptanceVersion: number,
   revision: number,
+  entries = entriesFor(revision),
 ): EvaluationEvidenceBundle {
-  const entries = entriesFor(revision)
   const payload = {
     state: 'pass',
     rule_version: PACK,
@@ -356,13 +359,20 @@ function makeVerdictBundle(
 }
 
 interface BackendState {
+  response?: (value: ReturnType<typeof buildEvaluationReceipt>) => unknown
   revision: number
   calls: Array<{ args: Record<string, unknown>; exec: unknown }>
 }
 
-function buildEvaluationReceipt(taskId: string, acceptanceVersion: number, revision: number) {
+function buildEvaluationReceipt(
+  taskId: string,
+  acceptanceVersion: number,
+  revision: number,
+  entries = entriesFor(revision),
+  salt = '',
+) {
   const taskTag = createHash('sha256').update(taskId).digest('hex').slice(0, 8)
-  const prefix = 'eval-' + taskTag + '-a' + acceptanceVersion + '-r' + revision
+  const prefix = 'eval-' + taskTag + '-a' + acceptanceVersion + '-r' + revision + salt
   const content = sha256Text(
     JSON.stringify(['evaluated-geometry', revision, taskTag, acceptanceVersion]),
   )
@@ -371,9 +381,10 @@ function buildEvaluationReceipt(taskId: string, acceptanceVersion: number, revis
     acceptanceVersion,
     revision,
     content,
+    entries,
   )
-  const verdict = makeVerdictBundle(prefix + '-verdict', acceptanceVersion, revision)
-  const target = targetRef(revision)
+  const verdict = makeVerdictBundle(prefix + '-verdict', acceptanceVersion, revision, entries)
+  const target = entries[0]
   return {
     version: 1,
     op: 'modeling_evaluate',
@@ -387,7 +398,7 @@ function buildEvaluationReceipt(taskId: string, acceptanceVersion: number, revis
         target,
         view: 'evaluated',
         coverage: 'complete',
-        revisions: { [RID_OBJ]: revision, [RID_MESH]: revision },
+        revisions: Object.fromEntries(entries.map((ref) => [ref.id, ref.revision])),
         digest: content,
         data: {},
       },
@@ -445,7 +456,8 @@ function createReadBackend(state: BackendState): ModelingOpBinding {
           domain: null,
         }
       }
-      return buildEvaluationReceipt(taskId, acceptanceVersion, state.revision)
+      const result = buildEvaluationReceipt(taskId, acceptanceVersion, state.revision)
+      return state.response ? state.response(result) : result
     },
   }
 }
@@ -665,6 +677,823 @@ function findProjectionNode(
 function ledgerBytes(home: string, profile: Profile, rootId: string): Buffer {
   return readFileSync(resolveLedgerFile(home, profile, rootId))
 }
+
+const origin = '23232323-2323-4323-8323-232323232323'
+const meshFault = { source: entriesFor(1)[1], failure_id: '34343434-3434-4343-8343-343434343434' }
+const repairedMesh = { ...meshFault, receipt_id: '56565656-5656-4565-8565-565656565656' }
+
+function recoveryStack(home: string) {
+  const fixture = createHostFixture('web')
+  const root = fixture.addMain(ROOT_ID)
+  const stack = createStack(fixture, home)
+  const { backendState, tool } = stack
+  const target = targetRef(1)
+  const evaluate = (task_id: string, session_id = SESSION) => {
+    const exec = { agent: root, signal: new AbortController().signal, callId: 'supervised' }
+    return EXEC_CTX.run({ caller: callerFromExec(exec), signal: exec.signal }, async () =>
+      asRecord(
+        await stack.merged.invoke(
+          {
+            op: 'modeling_evaluate',
+            session_id,
+            modeling: { target, task_id, acceptance_version: 1 },
+          },
+          exec,
+        ),
+      ),
+    )
+  }
+  const fail = (pending: unknown[] = [meshFault]) => {
+    const failure = { code: 'unsupported', scene_changed: false, recovery: 'needs_recovery' }
+    backendState.response = () => ({
+      version: 1,
+      op: 'modeling_evaluate',
+      ok: false,
+      failure: { ...failure, scene_changed: 'unknown' },
+      domain: {
+        ok: false,
+        committed: false,
+        complete: false,
+        failure,
+        targets: [target],
+        recovery_state: { scene_id: origin, session_id: SESSION, target, pending, resolved: [] },
+      },
+    })
+  }
+  const repair = (session_id = SESSION, scene_id = origin) => {
+    backendState.response = (value) => ({
+      ...value,
+      domain: {
+        ...value.domain,
+        recovery_state: { scene_id, session_id, target, pending: [], resolved: [repairedMesh] },
+      },
+    })
+  }
+  const events = () => {
+    const store = openLedgerStore(resolveLedgerFile(home, 'web', ROOT_ID))
+    try {
+      return store.read()
+    } finally {
+      store.close()
+    }
+  }
+  const reopen = async (task_id: string) =>
+    stateOf(
+      taskOf(
+        await callTask(
+          tool,
+          'modeling_task_reopen',
+          { task_id, acceptance_version: 1, reason: '重新验收' },
+          root,
+        ),
+      ),
+    )
+  const read = async (task: string) => stateOf(await readTask(tool, task, root))
+  return { root, tool, evaluate, read, reopen, fail, repair, events, runtime: stack.runtime }
+}
+
+async function acceptedRecoveryTask() {
+  const home = tempHome()
+  const h = recoveryStack(home)
+  const task = await createRootTask(h.tool, h.root, '车轮')
+  const ids = await submitEvaluation(
+    h.tool,
+    task,
+    1,
+    expectEvaluation(await h.evaluate(task)),
+    h.root,
+  )
+  expectOk(
+    await callTask(
+      h.tool,
+      'modeling_task_complete',
+      { task_id: task, acceptance_version: 1, evidence_ids: [ids.observationId, ids.verdictId] },
+      h.root,
+    ),
+    'modeling_task_complete',
+  )
+  return { h, home, task }
+}
+
+it('keeps a detached archive readable without making stale records current or reusing a replaced provider', async () => {
+  const { home, h, task } = await acceptedRecoveryTask()
+  const scope = { profile: 'web' as const, sessionId: ROOT_ID, rootId: ROOT_ID }
+  const { resolver } = h.runtime
+  const old = resolver.providerFor(scope)!
+  const submitted = h.events().find((e) => e.type === 'evidence/submitted')!
+  const id = submitted.evidence.id
+  expect(old.resolveEvidence(task, id)).toEqual(submitted.evidence)
+  resolver.invalidateScene()
+  const archived = old.resolveEvidence(task, id)
+  expect(archived).toEqual(submitted.evidence)
+  expect(old.currentResource(RID_OBJ)).toBeUndefined()
+  expect(old.currentRuleVersion(task, 'observation')).toBeUndefined()
+  archived!.resources[0].revision = 500
+  expect(old.resolveEvidence(task, id)).toEqual(submitted.evidence)
+  expect((await h.evaluate('second-task')).ok).toBe(true)
+  const current = resolver.providerFor(scope)!
+  expect(current.resolveEvidence(task, id)).toEqual(submitted.evidence)
+  expect(current.resolveEvidence('second-task', id)).toBeUndefined()
+  expect(current.currentRuleVersion(task, 'observation')).toBeUndefined()
+  expect(old.resolveEvidence(task, id)).toBeUndefined()
+  const projected = readTaskProjection({ home, scope, provider: current })
+  expect(projected.ok && projected.snapshot.tree[0].status).toBe('stale_done')
+  expect(
+    resolver.providerFor({ ...scope, rootId: 'unrelated', sessionId: 'unrelated' }),
+  ).toBeUndefined()
+  resolver.invalidateScene()
+  expect(old.resolveEvidence(task, id)).toBeUndefined()
+  expect(current.resolveEvidence(task, id)).toEqual(submitted.evidence)
+  resolver.clear()
+  expect(current.resolveEvidence(task, id)).toBeUndefined()
+  expect(resolver.providerFor(scope)).toBeUndefined()
+})
+
+it('requires independent proof of the earlier manual incident even after kernel recovery', async () => {
+  const { h, task } = await acceptedRecoveryTask()
+  expectOk(
+    await callTask(
+      h.tool,
+      'modeling_task_progress',
+      { task_id: task, acceptance_version: 1, state: 'needs_recovery', note: '独立事故' },
+      h.root,
+    ),
+    'modeling_task_progress',
+  )
+  h.fail()
+  await h.read(task)
+  expect(h.events().filter((e) => e.type === 'task/needs-recovery')).toHaveLength(2)
+  h.repair()
+  expect((await h.reopen(task)).needs_recovery).toBe(true)
+  expect(h.events().at(-1)).not.toHaveProperty('recovery')
+  // An old database may contain the previously emitted, incomplete main receipt and an acceptance.
+  const history = h.events()
+  const latest = history.findLast((e) => e.type === 'task/needs-recovery')!
+  const reopen = history.pop()!
+  const accepted = history.find((e) => e.type === 'task/accepted')!
+  const restored = deriveLedger([
+    ...history,
+    {
+      ...reopen,
+      type: 'task/reopened',
+      taskId: task,
+      reason: 'legacy',
+      recovery: { failureEventId: latest.id, receiptId: repairedMesh.receipt_id },
+    },
+    { ...accepted, id: 'legacy-accepted', seq: history.length + 1 },
+  ])
+  expect(restored.tasks[task].needsRecovery).toBe(true)
+})
+
+it.each([false, true])(
+  'persists the supervised failure before the next ledger call, cold runtime %s',
+  async (cold) => {
+    const { h, home, task } = await acceptedRecoveryTask()
+    const active = cold ? recoveryStack(home) : h
+    active.fail()
+    expect((await active.evaluate(task)).ok).toBe(false)
+    expect(active.events().filter((e) => e.type === 'task/needs-recovery')).toHaveLength(1)
+    active.runtime.resolver.clear()
+    const restarted = recoveryStack(home)
+    expect((await restarted.evaluate(task)).ok).toBe(true)
+    expect(await restarted.read(task)).toMatchObject({
+      needs_recovery: true,
+      done: false,
+      stale_done: true,
+    })
+    expect((await restarted.reopen(task)).needs_recovery).toBe(true)
+  },
+)
+
+it('validates scene lineage on authorized Blender session replacement', async () => {
+  const { h, home, task } = await acceptedRecoveryTask()
+  h.fail()
+  expect((await h.read(task)).needs_recovery).toBe(true)
+  const second = recoveryStack(home)
+  second.repair('scene-B')
+  expect((await second.evaluate(task, 'scene-B')).ok).toBe(true)
+  expect((await second.reopen(task)).needs_recovery).toBe(false)
+  expect(second.events().at(-1)).toMatchObject({ recovery: { receiptId: repairedMesh.receipt_id } })
+})
+
+it('rejects a matching incident from another scene even on the original session', async () => {
+  const { h, task } = await acceptedRecoveryTask()
+  h.fail()
+  expect((await h.read(task)).needs_recovery).toBe(true)
+  h.repair(SESSION, '98989898-9898-4898-8898-989898989898')
+  expect((await h.reopen(task)).needs_recovery).toBe(true)
+})
+
+it('keeps the known incidents when a new dependency is also tainted', async () => {
+  const { h, task } = await acceptedRecoveryTask()
+  const modifier = {
+    id: '67676767-6767-4767-8767-676767676767',
+    kind: 'modifier',
+    revision: 1,
+    generation: 0,
+  }
+  h.fail([
+    meshFault,
+    { source: targetRef(1), failure_id: '89898989-8989-4989-8989-898989898989' },
+    { source: modifier, failure_id: '12121212-1212-4121-8121-121212121212' },
+  ])
+  expect((await h.read(task)).needs_recovery).toBe(true)
+  const flags = h.events().filter((e) => e.type === 'task/needs-recovery')
+  expect(flags.length).toBeGreaterThanOrEqual(2)
+  const scope = { profile: 'web' as const, sessionId: ROOT_ID, rootId: ROOT_ID }
+  expect(h.runtime.resolver.providerFor(scope)?.recoveryState?.(modifier.id)?.status).toBe(
+    'needs_recovery',
+  )
+  h.repair()
+  expect((await h.reopen(task)).needs_recovery).toBe(true)
+})
+
+it('ignores the superseded object after a clean reopen', async () => {
+  const { h, task } = await acceptedRecoveryTask()
+  expect((await h.reopen(task)).needs_recovery).toBe(false)
+  h.fail()
+  expect((await h.read(task)).needs_recovery).toBe(false)
+  expect(h.events().filter((e) => e.type === 'task/needs-recovery')).toHaveLength(0)
+})
+
+it('records supervised dependency failures once and only reopens against the matching kernel proof', async () => {
+  const home = tempHome()
+  const fixture = createHostFixture('web')
+  const root = fixture.addMain(ROOT_ID)
+  const stack = createStack(fixture, home)
+  const { tool, backendState, runtime } = stack
+  const task = await createRootTask(tool, root, '车轮')
+  const evidence = expectEvaluation(await evaluateTask(stack, task, root))
+  const ids = await submitEvaluation(tool, task, 1, evidence, root)
+  const target = { task_id: task, acceptance_version: 1 }
+  const complete = { ...target, evidence_ids: [ids.observationId, ids.verdictId] }
+  expectOk(await callTask(tool, 'modeling_task_complete', complete, root), 'modeling_task_complete')
+  const incident = { source: entriesFor(1)[1], failure_id: '12121212-1212-4121-8121-121212121212' }
+  const other = { ...incident, failure_id: '34343434-3434-4343-8343-343434343434' }
+  const binding = { session_id: SESSION, target: targetRef(1) }
+  const failure = { code: 'unsupported', scene_changed: false, recovery: 'needs_recovery' }
+  const fail = (pending: (typeof incident)[]) => ({
+    version: 1,
+    op: 'modeling_evaluate',
+    ok: false,
+    failure: { ...failure, scene_changed: 'unknown' },
+    domain: {
+      ok: false,
+      committed: false,
+      complete: false,
+      failure,
+      targets: [binding.target],
+      recovery_state: { ...binding, pending, resolved: [] },
+    },
+  })
+  const read = async () => stateOf(await readTask(tool, task, root))
+  const reopen = async () =>
+    stateOf(
+      taskOf(await callTask(tool, 'modeling_task_reopen', { ...target, reason: '复核' }, root)),
+    )
+  const events = () => {
+    const store = openLedgerStore(resolveLedgerFile(home, 'web', ROOT_ID))
+    try {
+      return store.read()
+    } finally {
+      store.close()
+    }
+  }
+  const scope = { profile: 'web' as const, sessionId: ROOT_ID, rootId: ROOT_ID }
+  backendState.response = () =>
+    fail([{ ...incident, source: { ...incident.source, generation: 4 } }])
+  expect(await read()).toMatchObject({ needs_recovery: false, done: false })
+  expect(events().some((e) => e.type === 'task/needs-recovery')).toBe(false)
+  backendState.response = () => fail([incident])
+  const failed = await evaluateTask(stack, task, root)
+  expect(failed.ok).toBe(false)
+  expect(asRecord(failed.domain).recovery_state).toBeUndefined()
+  const projected = readTaskProjection({
+    home,
+    scope,
+    provider: runtime.resolver.providerFor(scope),
+  })
+  expect(projected.ok && projected.snapshot.tree[0].status).toBe('needs_recovery')
+  expect(await read()).toMatchObject({ needs_recovery: true, done: false, stale_done: true })
+  expect((await read()).needs_recovery).toBe(true)
+  const failures = () => events().filter((e) => e.type === 'task/needs-recovery')
+  expect(failures()).toHaveLength(1)
+  expect(runtime.resolver.providerFor(scope)?.recoveryState?.(RID_MESH)?.status).toBe(
+    'needs_recovery',
+  )
+  expect(runtime.resolver.providerFor({ ...scope, profile: 'desktop' })).toBeUndefined()
+  // Both incidents must be recorded while the original evidence is still active.
+  backendState.response = () => fail([incident, other])
+  expect((await read()).needs_recovery).toBe(true)
+  expect(failures()).toHaveLength(2)
+  backendState.response = undefined
+  expect((await reopen()).needs_recovery).toBe(true)
+  const proof = { ...incident, receipt_id: '56565656-5656-4565-8565-565656565656' }
+  const repaired =
+    (resolved: (typeof proof)[], session = SESSION) =>
+    (value: ReturnType<typeof buildEvaluationReceipt>) => ({
+      ...value,
+      domain: {
+        ...value.domain,
+        recovery_state: { ...binding, session_id: session, pending: [], resolved },
+      },
+    })
+  backendState.response = repaired([proof], 'another-session')
+  expect((await reopen()).needs_recovery).toBe(true)
+  backendState.response = () => fail([incident, other])
+  expect((await read()).needs_recovery).toBe(true)
+  expect(failures()).toHaveLength(2)
+  backendState.response = repaired([proof])
+  expect((await reopen()).needs_recovery).toBe(true)
+  const second = { ...other, receipt_id: '78787878-7878-4787-8787-787878787878' }
+  backendState.response = repaired([second])
+  expect((await reopen()).needs_recovery).toBe(true)
+  backendState.response = repaired([proof, second])
+  expect(await reopen()).toMatchObject({ needs_recovery: false, done: false, stale_done: true })
+  expect(events().at(-1)).toMatchObject({
+    type: 'task/reopened',
+    recovery: {
+      failureEventId: failures()[1].id,
+      receiptId: second.receipt_id,
+      prior: [{ failureEventId: failures()[0].id, receiptId: proof.receipt_id }],
+    },
+  })
+  const held = runtime.resolver.providerFor(scope)
+  const firstId = failures()[0].id
+  expect(held?.verifiedRecovery?.(task, firstId)?.receiptId).toBe(proof.receipt_id)
+  expect(held?.verifiedRecovery?.('other', firstId)).toBeUndefined()
+  expect((await callTask(tool, 'modeling_task_complete', complete, root)).ok).toBe(false)
+  expect(held?.verifiedRecovery?.(task, firstId)).toBeUndefined()
+  backendState.response = undefined
+  backendState.revision = 2
+  binding.target = targetRef(2)
+  await submitEvaluation(
+    tool,
+    task,
+    1,
+    expectEvaluation(await evaluateTask(stack, task, root)),
+    root,
+  )
+  backendState.response = () =>
+    fail([{ source: entriesFor(2)[1], failure_id: '90909090-9090-4090-8090-909090909090' }])
+  expect((await read()).needs_recovery).toBe(true)
+  backendState.response = repaired([proof, second])
+  expect((await reopen()).needs_recovery).toBe(true)
+  runtime.resolver.clear()
+  expect((await read()).needs_recovery).toBe(true)
+})
+
+// Same two real Node processes for the portable fixture and the captured Blender domains.
+function processDomains(): Record<string, unknown> {
+  if (process.env.MODELING_RECOVERY_WIRE === '1') {
+    const result = spawnSync(
+      process.execPath,
+      ['scripts/modeling-bpy-fixture.mjs', 'tests/integration/blender/modeling/failure_taint.py'],
+      {
+        cwd: pkgPath(),
+        encoding: 'utf8',
+        windowsHide: true,
+        timeout: 45000,
+        maxBuffer: 8 * 1024 * 1024,
+      },
+    )
+    expect(result.status, result.error?.message ?? result.stderr).toBe(0)
+    expect(result.stdout).toContain('PASS failure_taint.py (Blender 4.2.23)')
+    const marker = 'RECOVERY_WIRE '
+    const lines = result.stdout.split(/\r?\n/).filter((line) => line.startsWith(marker))
+    expect(lines).toHaveLength(1)
+    const domains = asRecord(JSON.parse(lines[0].slice(marker.length)))
+    expect(Object.keys(domains)).toHaveLength(17)
+    return domains
+  }
+  const refs = (name: string, revision = 1) => {
+    const entries = entriesFor(1)
+    entries[0].id =
+      name === 'A'
+        ? RID_OBJ
+        : name === 'B'
+          ? '12121212-2222-4333-8444-555555555555'
+          : '13131313-2222-4333-8444-555555555555'
+    if (name === 'C') entries[1].id = '23232323-3333-4444-8555-666666666666'
+    entries[1].revision = revision
+    return entries
+  }
+  const wire: Record<string, unknown> = {}
+  const clean = (tag: string, name: string, task = 'wheel', version = 1, mesh = 1) => {
+    const r = buildEvaluationReceipt(task, version, 1, refs(name, mesh), '-' + tag)
+    const domain = {
+      ...r.domain,
+      targets: r.targets,
+      observations: r.observations,
+      failure: null,
+      affected: [],
+      artifacts: [],
+    }
+    wire[tag] = domain
+    return domain
+  }
+  for (const key of 'ABC') clean('clean' + key, key)
+  clean('spare', 'B', 'spare')
+  clean('otherVersion', 'A', 'wheel', 2)
+  clean('advanced', 'A', 'wheel', 1, 2)
+  const issue = (
+    tag: string,
+    name: string,
+    source: ReturnType<typeof refs>[number],
+    failure_id: string,
+    repair: string,
+    receipt_id: string,
+  ) => {
+    const target = refs(name)[0]
+    const incident = { source, failure_id }
+    const scope = { scene_id: origin, target }
+    const failure = { code: 'unsupported', scene_changed: false, recovery: 'needs_recovery' }
+    wire[tag] = {
+      ok: false,
+      committed: false,
+      complete: false,
+      targets: [target],
+      failure,
+      recovery_state: { ...scope, session_id: 'scene-A', pending: [incident], resolved: [] },
+    }
+    wire[repair] = {
+      ...clean(repair, name),
+      recovery_state: {
+        ...scope,
+        session_id: 'scene-B',
+        pending: [],
+        resolved: [{ ...incident, receipt_id }],
+      },
+    }
+  }
+  for (const key of 'AB')
+    issue(
+      'shared' + key,
+      key,
+      refs(key)[1],
+      meshFault.failure_id,
+      'fixed' + key,
+      repairedMesh.receipt_id,
+    )
+  issue(
+    'advancedFail',
+    'A',
+    refs('A', 2)[1],
+    meshFault.failure_id,
+    'advancedFixed',
+    repairedMesh.receipt_id,
+  )
+  issue(
+    'splitA',
+    'A',
+    refs('A')[0],
+    'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    'repairA',
+    'aaaa1111-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  )
+  issue(
+    'splitC',
+    'C',
+    refs('C')[0],
+    'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+    'repairC',
+    'cccc1111-cccc-4ccc-8ccc-cccccccccccc',
+  )
+  wire.fixedSpare = {
+    ...clean('fixedSpare', 'B', 'spare'),
+    recovery_state: asRecord(wire.fixedB).recovery_state,
+  }
+  return wire
+}
+
+const ledgerProcess = String.raw`
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { readFileSync, mkdirSync } from 'node:fs'
+import path from 'node:path'
+import { pathToFileURL } from 'node:url'
+const load = (m) => import(pathToFileURL(path.resolve('lib', m + '.js')))
+const { createEvaluationRuntime } = await load('modeling/tasks/evaluation-runtime')
+const { createTaskInvokerBridge } = await load('modeling/tasks/invoker-bridge')
+const { openLedgerStore } = await load('modeling/tasks/store')
+const { createTaskLedgerService } = await load('modeling/tasks/service')
+const { resolveLedgerFile } = await load('modeling/tasks/ledger-path')
+const { deriveLedger } = await load('modeling/tasks/reducer')
+const { classifyOutcome } = await load('modeling/operators/receipt')
+const { EXEC_CTX, callerFromExec } = await load('host/exec-context')
+const { workflowSelectors, operatorSelectors } = await load('modeling/rollout')
+const wire = JSON.parse(readFileSync(0, 'utf8')),
+  op = 'modeling_evaluate',
+  id = 'root'
+const agent = { id, session: { id, header: { id } } },
+  exec = { agent, signal: new AbortController().signal }
+const env = {
+  DSH_BLENDER_MODELING_ROLLOUT: JSON.stringify({
+    web: { version: '0.4.0-alpha.2', enable: ['4.1', '4.2', '3.6', '3.7', '4.9', '4.10', '6.9'] },
+  }),
+}
+
+const run = (fn) => EXEC_CTX.run({ caller: callerFromExec(exec), signal: exec.signal }, fn)
+function connect(name) {
+  const home = path.join(process.argv[1], name),
+    file = resolveLedgerFile(home, 'web', id),
+    records = new Map()
+  let session = 'scene-A',
+    allowed = true
+  const ctx = {
+    profileContext: { name: 'web' },
+    inject: (_, register) =>
+      register({
+        agents: { get: (key) => (allowed && key === id ? agent : undefined) },
+        subagents: { rootOf: (a) => a },
+      }),
+  }
+  const use = (...tags) => {
+    for (const tag of tags) {
+      const d = structuredClone(wire[tag])
+      session = d.recovery_state?.session_id ?? 'scene-A'
+      records.set(d.targets[0].id, d)
+    }
+  }
+  const transport = {
+    ops: [op],
+    invoke: async (args) => {
+      const target = args.modeling.target,
+        domain = records.get(target.id)
+      assert.equal(args.session_id, session)
+      assert.deepEqual(domain.targets, [target])
+      if (name === 'revoked' && !domain.ok)
+        queueMicrotask(() =>
+          queueMicrotask(() => {
+            allowed = false
+          }),
+        )
+      return classifyOutcome({
+        op,
+        tier: 'blender-session',
+        effect: 'read',
+        request: { read: { targets: [target], view: 'evaluated' } },
+        context: {},
+        domain,
+      })
+    },
+  }
+  const runtime = createEvaluationRuntime('web', workflowSelectors('web', env), transport)
+  const bridge = createTaskInvokerBridge(ctx, home, operatorSelectors('web', env), runtime.resolver)
+  const ev = (key, task_id = 'wheel', acceptance_version = 1) =>
+    run(() =>
+      runtime.kernel.invoke(
+        {
+          op,
+          session_id: session,
+          modeling: { task_id, acceptance_version, target: wire['clean' + key].targets[0] },
+        },
+        exec,
+      ),
+    )
+  const act = (action, extra = {}, task_id = 'wheel') =>
+    run(() =>
+      bridge.invoke(
+        {
+          op: 'modeling_task_' + action,
+          modeling: action === 'read' ? { task_id } : { task_id, acceptance_version: 1, ...extra },
+        },
+        exec,
+      ),
+    )
+  async function submit(keys, task = 'wheel') {
+    const ids = []
+    for (const key of keys) {
+      const result = await ev(key, task)
+      assert.ok(result.ok)
+      const evidence = result.domain.evaluation.evidence
+      const saved = await act('evidence', { evidence }, task)
+      if (!saved.ok) return false
+      ids.push(evidence.id)
+    }
+    return (await act('complete', { evidence_ids: ids }, task)).ok
+  }
+  async function init(keys) {
+    mkdirSync(path.dirname(file), { recursive: true })
+    const store = openLedgerStore(file)
+    try {
+      const service = createTaskLedgerService(store)
+      for (const taskId of ['wheel', 'spare'])
+        service.createTask(
+          { id, role: 'main' },
+          {
+            taskId,
+            title: taskId,
+            parentTaskId: taskId === 'wheel' ? null : 'wheel',
+            required: false,
+            order: 0,
+            acceptance: {
+              version: 1,
+              parentVersion: null,
+              source: 'user-request',
+              reason: 'fixture',
+              criteria: ['mesh'],
+            },
+          },
+        )
+    } finally {
+      store.close()
+    }
+    use(...[...keys].map((k) => 'clean' + k))
+    assert.ok(await submit(keys))
+  }
+  function legacy() {
+    // Recreate the previous on-disk per-target IDs for a single authentic incident.
+    const store = openLedgerStore(file)
+    try {
+      for (const key of 'AB') {
+        const state = wire['shared' + key].recovery_state,
+          incident = state.pending[0],
+          s = incident.source
+        const tuple = [
+          'web',
+          id,
+          ['scene', state.scene_id],
+          'wheel',
+          state.target.id,
+          s.id,
+          s.kind,
+          s.generation,
+          s.revision,
+          incident.failure_id,
+        ]
+        const event = 'kernel.' + createHash('sha256').update(JSON.stringify(tuple)).digest('hex')
+        store.append({
+          seq: store.read().length,
+          id: event,
+          at: Date.now(),
+          actor: { id, role: 'main' },
+          taskId: 'wheel',
+          type: 'task/needs-recovery',
+          reason: 'previous target row',
+        })
+      }
+    } finally {
+      store.close()
+    }
+  }
+  function state(task = 'wheel') {
+    const store = openLedgerStore(file)
+    try {
+      const all = store.read(),
+        t = deriveLedger(all).tasks[task],
+        hits = t.history.filter((e) => e.type === 'task/needs-recovery')
+      return {
+        pending: t.needsRecovery,
+        hits: hits.length,
+        reasons: hits.map((e) => e.reason),
+        ids: hits.map((e) => e.id),
+      }
+    } finally {
+      store.close()
+    }
+  }
+  return {
+    use,
+    ev,
+    act,
+    submit,
+    init,
+    state,
+    records,
+    legacy,
+    reopen: async (task = 'wheel') => {
+      const r = await act('reopen', { reason: 'review' }, task)
+      assert.ok(r.ok)
+      return r.domain.task.state.needs_recovery
+    },
+  }
+}
+const report = { pid: process.pid }
+for (const [name, keys] of Object.entries({
+  race: 'AC',
+  sequence: 'AC',
+  reused: 'AC',
+  hot: 'A',
+  cold: 'A',
+  version: 'A',
+  shared: 'AB',
+  separate: 'A',
+  manual: 'A',
+  legacy: 'AB',
+  revoked: 'A',
+})) {
+  let h = connect(name)
+  if (process.argv[2] === 'publish') {
+    await h.init(keys)
+    if (name === 'legacy') h.legacy()
+    if (name === 'manual')
+      assert.ok((await h.act('progress', { state: 'needs_recovery', note: 'manual' })).ok)
+    if (name === 'separate') {
+      h.use('spare')
+      assert.ok(await h.submit('B', 'spare'))
+    }
+    if (keys === 'AC') {
+      h.use('splitA', 'splitC')
+      const pair =
+        name === 'race' ? await Promise.all([h.ev('A'), h.ev('C')]) : [await h.ev('A'), await h.ev('C')]
+      for (const r of pair) assert.equal(r.failure.recovery, 'needs_recovery')
+    } else if (name === 'hot' || name === 'cold') {
+      h.use('advanced')
+      assert.ok((await h.ev('A')).ok)
+      if (name === 'cold') h = connect(name)
+      h.use('advancedFail')
+      assert.equal((await h.ev('A')).failure.recovery, 'needs_recovery')
+    } else {
+      if (name === 'version') {
+        h.use('otherVersion')
+        assert.ok((await h.ev('A', 'wheel', 2)).ok)
+      }
+      h.use('sharedA', 'sharedB')
+      if (name === 'shared' || name === 'separate' || name === 'legacy')
+        assert.ok((await h.act('read')).ok)
+      else assert.equal((await h.ev('A')).failure.recovery, 'needs_recovery')
+    }
+    report[name] = h.state()
+    if (name === 'separate') report.spare = h.state('spare')
+  } else {
+    if (name === 'revoked') {
+      report[name] = h.state().pending
+      continue
+    }
+    if (name === 'hot' || name === 'cold' || name === 'version') {
+      h.use('cleanA')
+      assert.ok((await h.ev('A')).ok)
+      report[name] = h.state().pending
+      continue
+    }
+    const check = name === 'race' ? 'C' : keys
+    h.use(...[...check].map((k) => (keys === 'AC' ? 'repair' : 'fixed') + k))
+    if (name === 'reused')
+      h.records.get(wire.cleanC.targets[0].id).recovery_state.resolved[0].receipt_id =
+        wire.repairA.recovery_state.resolved[0].receipt_id
+    for (const key of check) assert.ok((await h.ev(key)).ok)
+    const pending = await h.reopen()
+    const done = await h.submit(check)
+    report[name] = { pending, done }
+    if (name === 'separate') {
+      assert.equal(h.state('spare').pending, true)
+      h.use('fixedSpare')
+      assert.ok((await h.ev('B', 'spare')).ok)
+      report.spare = { pending: await h.reopen('spare'), done: await h.submit('B', 'spare') }
+    }
+  }
+}
+console.log(JSON.stringify(report))
+`
+
+it('persists concurrent independent failures, shares only the same incident, and survives a real Node restart', () => {
+  const home = tempHome(),
+    domains = processDomains()
+  const run = (stage: string) => {
+    const p = spawnSync(
+      process.execPath,
+      ['--input-type=module', '--eval', ledgerProcess, home, stage],
+      {
+        cwd: pkgPath(),
+        input: JSON.stringify(domains),
+        encoding: 'utf8',
+        windowsHide: true,
+        timeout: 30000,
+      },
+    )
+    expect(p.status, p.error?.message ?? p.stderr).toBe(0)
+    return asRecord(JSON.parse(p.stdout))
+  }
+  const published = run('publish'),
+    checked = run('restart')
+  expect(published.pid).not.toEqual(checked.pid)
+  if (process.env.MODELING_RECOVERY_WIRE === '1')
+    console.info('Blender 4.2.23 supervised ledger', {
+      domains: Object.keys(domains).length,
+      processes: [published.pid, checked.pid],
+      race: checked.race,
+      shared: checked.shared,
+      legacy: checked.legacy,
+      revoked: published.revoked,
+    })
+  expect(published.revoked).toMatchObject({ pending: false, hits: 0 })
+  expect(checked.revoked).toBe(false)
+  for (const name of ['race', 'sequence', 'reused', 'manual', 'legacy'])
+    expect.soft(published[name], name).toMatchObject({ pending: true, hits: 2 })
+  for (const name of ['hot', 'cold', 'version', 'shared', 'separate', 'spare'])
+    expect.soft(published[name], name).toMatchObject({ pending: true, hits: 1 })
+  for (const name of ['cleanA', 'cleanB'])
+    expect
+      .soft(JSON.stringify(published.shared))
+      .toContain(String(asRecord((asRecord(domains[name]).targets as unknown[])[0]).id))
+  expect.soft(asRecord(published.separate).ids).not.toEqual(asRecord(published.spare).ids)
+  for (const name of ['race', 'reused', 'manual'])
+    expect.soft(checked[name], name).toEqual({ pending: true, done: false })
+  for (const name of ['hot', 'cold', 'version']) expect.soft(checked[name], name).toBe(true)
+  for (const name of ['sequence', 'shared', 'separate', 'spare', 'legacy'])
+    expect.soft(checked[name], name).toEqual({ pending: false, done: true })
+}, 60000)
 
 afterEach(() => {
   for (const fixture of fixtures.splice(0)) fixture.dispose()

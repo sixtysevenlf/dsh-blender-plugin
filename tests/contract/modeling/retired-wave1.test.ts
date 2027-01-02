@@ -6,9 +6,11 @@ import {
   MODELING_ACTION_ENUM,
   MODELING_ACTION_SCHEMAS,
   MODELING_ACTION_VALIDATION,
+  TOOL_OP_PLAN_OPS,
 } from '../../../shared/protocol/tool-surface.generated.js'
 import { MODELING_OP_POLICY } from '../../../shared/protocol/op-policy.generated.js'
 import { MODELING_CATALOG } from '../../../runtime/catalog/data.generated.js'
+import { projectPureReceipt } from '../../../src/modeling/operators/pure-projection.js'
 import { pkgPath } from '../../helpers/pkg.js'
 
 type InventoryRow = {
@@ -230,10 +232,29 @@ const RECIPE_ENTRY_APIS: Record<string, string> = {
   plan_build: 'workflow.plan.build',
   pipe_run: 'workflow.pipeline.run',
 }
+const GENERATOR_APIS: Record<string, string> = {
+  surface_loft: 'geometry.surface.loft',
+  vehicle_base: 'assembly.vehicle.base',
+  vehicle_loft: 'assembly.vehicle.loft',
+  vehicle_panels: 'assembly.vehicle.panels',
+  vehicle_regions: 'assembly.vehicle.regions',
+  shape_loft: 'geometry.shapegen.loft',
+  shape_panels: 'geometry.shapegen.panels',
+  shape_regions: 'geometry.shapegen.regions',
+  human_base: 'assembly.human.base',
+  human_head: 'assembly.human.head',
+  asm_repair: 'assembly.assembly.repair',
+  fix_clash: 'assembly.assembly.fix_clash',
+}
+const GENERATOR_NAMES = Object.keys(GENERATOR_APIS)
+const GENERATOR_IDS = GENERATOR_NAMES.map((name) =>
+  name === 'fix_clash' ? 'route.fix_clash' : 'plan.' + name,
+)
 const RECIPE_CHAIN_LINKS = [
   'plugin_apply',
   'compose_operator_surface',
   'recipe_transport',
+  'recipe_receipt',
   'tool_execute_route',
   'gateway_modeling_recipe',
   'gateway_recipe_envelope',
@@ -245,7 +266,28 @@ const RECIPE_TEST_FILES = [
   'tests/integration/js/modeling/recipe-transport.test.ts',
   'tests/integration/blender/modeling/recipe_entry.py',
 ]
-const REMAINING_RECIPE_BLOCKED_IDS = [
+const GENERATOR_TEST_FILES = [
+  'tests/integration/js/modeling/recipe-transport.test.ts',
+  'tests/unit/python/test_modeling_no_private_bypass.py',
+  'tests/integration/blender/modeling/recipe_entry.py',
+]
+const PY_RUNTIME = 'blender/python/dsh_blender_runtime/'
+const GENERATOR_SOURCES = [
+  'assembly/vehicle/api.py',
+  'assembly/vehicle/base.py',
+  'assembly/vehicle/loft.py',
+  'assembly/vehicle/panels.py',
+  'assembly/human.py',
+  'geometry/shapegen.py',
+  'assembly/assembly/dispatch.py',
+  'assembly/assembly/repair.py',
+  'geometry/surface/api.py',
+  'modeling/recipes/generators.py',
+  'modeling/recipes/cuts.py',
+  'modeling/recipes/repair.py',
+  'modeling/recipes/surface.py',
+].map((file) => PY_RUNTIME + file)
+const FORMER_RECIPE_BLOCKED_IDS = [
   'plan.vehicle_loft',
   'plan.vehicle_panels',
   'plan.vehicle_regions',
@@ -325,6 +367,30 @@ function expectedRecipeProductionBinding(): RecipeProductionBinding {
           'withSupervisedModelingCall(',
           'modeling: { version: 1, recipe, input }',
           'workflow.recipeActions(',
+          "import { GENERATOR_PERSISTENCE, recipeReceiptValid } from './recipe-receipt.js'",
+          'const protectedNames = [...RECIPE_NAMES, ...Object.keys(GENERATOR_PERSISTENCE)]',
+          'protectedNames.includes(value)',
+          'recipes: [...protectedNames]',
+          'availableRecipes: () => [...protectedNames]',
+          'const resolved = resolveCaller(exec)',
+          'isLive: () => callLive(exec, resolved.caller, resolved.link)',
+          'sessionId: session.id',
+          'instanceId: session.instanceId',
+          'if (recipeReceiptValid(recipe, input, receipt)) return toolValue(recipe, receipt)',
+        ],
+      },
+      {
+        link: 'recipe_receipt',
+        file: 'src/modeling/operators/recipe-receipt.ts',
+        verified: true,
+        markers: [
+          'export const GENERATOR_PERSISTENCE = {',
+          '...GENERATOR_PERSISTENCE,',
+          'const allowed = WRITE_PERSISTENCE[recipe]',
+          '!allowed.includes(receipt.persistence)',
+          'if (receipt.op !== recipe || receipt.complete !== true) return false',
+          'return validCommittedWrite(recipe, receipt, domain)',
+          'if (receipt.ok === true) return validSuccess(recipe, input, receipt)',
         ],
       },
       {
@@ -336,6 +402,8 @@ function expectedRecipeProductionBinding(): RecipeProductionBinding {
           'const recipe = dispatch.modeling.recipe',
           'recipe.recipes.includes(recipeOp)',
           'recipe.invoke(',
+          '{ op: recipeOp, input, session_id: args.session_id.trim() }',
+          'dispatch.exec,',
         ],
       },
       {
@@ -349,6 +417,11 @@ function expectedRecipeProductionBinding(): RecipeProductionBinding {
           'request.recipe === true',
           'isLockedRecipe(request.op)',
           'recipeInstruction(',
+          'op: recipe.request.recipe',
+          'input: recipe.request.input',
+          'caller: bound.caller',
+          'session: bound.session',
+          'scope: bound.scope',
         ],
       },
       {
@@ -362,6 +435,12 @@ function expectedRecipeProductionBinding(): RecipeProductionBinding {
           'from dsh_blender_runtime.modeling.recipes import entry as _dsh_recipe_entry',
           '_dsh_recipe_entry.execute(',
           "'recipe write requires py:true and write_scope:exclusive'",
+          'const protectedRecipes = [',
+          '...LOCKED_RECIPES,',
+          '(protectedRecipes as readonly string[]).includes(value)',
+          'if (!isLockedRecipe(recipe))',
+          "if (payload.py !== true || payload.write_scope !== 'exclusive')",
+          '_dsh_recipe_entry.execute(_dsh_recipe_payload["recipe"], _dsh_recipe_payload["input"], _dsh_recipe_context)',
         ],
       },
       {
@@ -376,6 +455,20 @@ function expectedRecipeProductionBinding(): RecipeProductionBinding {
           'normalized = common.normalize_context(context)',
           '_call_actual_api(address, api_op, data)',
           'if op not in _RECIPES:',
+          '_GENERATORS = {',
+          'if op not in _GENERATORS:',
+          'address, api_op = _GENERATORS[op] if op in _GENERATORS else _RECIPES[op]',
+          'data = _validate_input(op, payload)',
+          '_reject_trust_keys(checked, "input")',
+          'table = _kit.api_optional(address)',
+          'return dispatch(api_op, json.dumps(payload, ensure_ascii=False))',
+          'raw = _call_actual_api(address, api_op, data)',
+          'return _normalize(op, raw, data)',
+          '_REPAIRS = ("asm_repair", "fix_clash")',
+          'for _name in _GENERATORS:',
+          '_canonical = "asm_repair" if _name in _REPAIRS else _name.replace("shape_", "vehicle_")',
+          '_INNER_OPS[_name] = _FAILURE_OPS[_name] = _canonical',
+          'if persistence not in _WRITE_PERSISTENCE[recipe]:',
         ],
       },
       {
@@ -387,18 +480,21 @@ function expectedRecipeProductionBinding(): RecipeProductionBinding {
           'def normalize_context(context):',
           'contextvars.ContextVar',
           'nested recipe calls are forbidden',
+          'return immediate_common.validate_trusted_context(context)',
+          'self._token = _CURRENT.set(self)',
+          '_CURRENT.reset(self._token)',
         ],
       },
     ],
-    names: LOCKED_RECIPE_NAMES.map((name) => ({
+    names: [...LOCKED_RECIPE_NAMES, ...GENERATOR_NAMES].map((name) => ({
       name,
-      legacy_id: RECIPE_LEGACY_IDS[name],
+      legacy_id: RECIPE_LEGACY_IDS[name] ?? GENERATOR_IDS[GENERATOR_NAMES.indexOf(name)],
       host_locked: true,
-      entry_api: RECIPE_ENTRY_APIS[name],
+      entry_api: RECIPE_ENTRY_APIS[name] ?? GENERATOR_APIS[name],
       entry_locked: true,
       bound: true,
       runtime_executed: false,
-      tests: [...RECIPE_TEST_FILES],
+      tests: LOCKED_RECIPE_NAMES.includes(name) ? RECIPE_TEST_FILES : GENERATOR_TEST_FILES,
     })),
     problems: [],
   }
@@ -550,6 +646,123 @@ function assertWave1Gate(ledgerValue: Ledger): void {
     throw new Error('deferral summary disagrees with recorded deferrals')
   }
 }
+
+function projectCandidate(op: string, fields: Record<string, unknown>) {
+  return projectPureReceipt({
+    version: 1,
+    ok: true,
+    op,
+    domain: { ok: true, complete: true, op, ...fields },
+  })
+}
+
+const surfaceOp = 'modeling_surface_mesh_data'
+const helpOp = 'modeling_shape_help'
+const triangle = {
+  verts: 3,
+  verts_mm: [
+    [0, 0, 0],
+    [1, 0, 0],
+    [0, 1, 0],
+  ],
+  faces: [[0, 1, 2]],
+  tris: 1,
+}
+
+describe('8.10 pure replacement output contracts', () => {
+  it('preserves the full 100 × 100 patch with every face index in range', () => {
+    const verts_mm = Array.from({ length: 10000 }, (_, i) => [i % 100, Math.floor(i / 100), 0])
+    const faces = Array.from({ length: 9801 }, (_, i) => {
+      const a = i + Math.floor(i / 99)
+      return [a, a + 1, a + 101, a + 100]
+    })
+    const mesh = { verts: verts_mm.length, tris: faces.length * 2, verts_mm, faces }
+    const pure = projectCandidate(surfaceOp, mesh).pure as typeof mesh
+    expect(pure.faces.every((face) => face.every((i) => i < pure.verts_mm.length))).toBe(true)
+    expect(pure.verts_mm).toHaveLength(10000)
+    expect(pure.faces).toHaveLength(9801)
+    expect(isDeepStrictEqual(pure, mesh)).toBe(true)
+  })
+
+  it('keeps the shape help domain version separate from the receipt version', () => {
+    const receipt = projectCandidate(helpOp, { version: 2, module: 'shapegen.py' })
+    expect(receipt.version).toBe(1)
+    expect(receipt.pure).toEqual({ version: 2, module: 'shapegen.py' })
+    for (const version of ['2', -1, 1.2, Infinity, '/private']) {
+      expect(projectCandidate(helpOp, { version }).pure).not.toHaveProperty('version')
+    }
+    expect(projectCandidate(helpOp, { version: 2, op: surfaceOp }).pure).not.toHaveProperty(
+      'version',
+    )
+    expect(projectCandidate('modeling_shape_plan', { version: 2 }).pure).not.toHaveProperty(
+      'version',
+    )
+  })
+
+  it('omits both geometry arrays if either is incomplete, unsafe or outside the worker budget', () => {
+    const tooMany = Array.from({ length: 32769 }, () => [0, 0, 0])
+    for (const bad of [
+      { verts: 4 },
+      { tris: 2 },
+      { verts_mm: undefined },
+      {
+        verts_mm: [
+          [0, 0, 0],
+          [0, 1],
+          [1, 0, 0],
+        ],
+      },
+      {
+        verts_mm: [
+          [0, 0, 0],
+          [1, NaN, 0],
+          [0, 1, 0],
+        ],
+      },
+      {
+        verts_mm: [
+          [0, 0, 0],
+          ['/private', 0, 0],
+          [0, 1, 0],
+        ],
+      },
+      { verts: tooMany.length, verts_mm: tooMany },
+      { tris: 65537, faces: Array.from({ length: 65537 }, () => [0, 1, 2]) },
+      { faces: [[0, 1, 3]] },
+      { faces: [[0, 1, -1]] },
+      { faces: [[0, 1, 1.5]] },
+      { faces: [[0, 1, 1]] },
+      { faces: [[0, 1, 'token=private']] },
+      { faces: [[0, 1]] },
+      { faces: undefined },
+      { truncated: true },
+      { complete: false },
+      { op: helpOp },
+    ]) {
+      const pure = projectCandidate(surfaceOp, { ...triangle, ...bad }).pure
+      expect(pure).toHaveProperty('truncated', true)
+      expect(pure).not.toHaveProperty('verts_mm')
+      expect(pure).not.toHaveProperty('faces')
+    }
+  })
+
+  it('retains the inclusive mesh limit without relaxing metadata or general array safeguards', () => {
+    const verts_mm = Array.from({ length: 32768 }, (_, i) => [i, 0, 0])
+    const fields = { ...triangle, verts: verts_mm.length, verts_mm, faces: [[0, 1, 32767]] }
+    const pure = projectCandidate(surfaceOp, {
+      ...fields,
+      meta: { path: '/private', token: 'private', label: 'safe', items: verts_mm },
+    }).pure
+    expect(pure).toHaveProperty('verts_mm.length', 32768)
+    expect(pure).toHaveProperty('faces', fields.faces)
+    expect(pure).toHaveProperty('meta.label', 'safe')
+    expect(pure).not.toHaveProperty('meta.token')
+    expect(pure).not.toHaveProperty('meta.path')
+    expect(pure).toHaveProperty('meta.items.length', 8192)
+    expect(pure).toHaveProperty('truncated', true)
+    expect(projectCandidate(helpOp, { items: verts_mm }).pure).toHaveProperty('items.length', 8192)
+  })
+})
 
 describe('8.10 retired wave1 gate — approval is empty, so no old name may be retired', () => {
   it('keeps retirement, approval, deferral and wave1 sets empty', () => {
@@ -809,8 +1022,9 @@ describe('8.10 retired wave1 gate — approval is empty, so no old name may be r
       const text = readText(row.file)
       for (const marker of row.markers) expect(text, row.link + ' ' + marker).toContain(marker)
     }
-    expect(binding.names.map((row) => row.name)).toEqual(LOCKED_RECIPE_NAMES)
-    for (const row of binding.names) {
+    const originals = binding.names.slice(0, LOCKED_RECIPE_NAMES.length)
+    expect(originals.map((row) => row.name)).toEqual(LOCKED_RECIPE_NAMES)
+    for (const row of originals) {
       expect(row.legacy_id).toBe(RECIPE_LEGACY_IDS[row.name])
       expect(row.entry_api).toBe(RECIPE_ENTRY_APIS[row.name])
       expect(row.host_locked, row.name).toBe(true)
@@ -823,6 +1037,17 @@ describe('8.10 retired wave1 gate — approval is empty, so no old name may be r
         expect(readText(file), row.name + ' in ' + file).toContain(row.name)
       }
     }
+    const generators = binding.names.slice(LOCKED_RECIPE_NAMES.length)
+    expect(generators.map((row) => row.name)).toEqual(GENERATOR_NAMES)
+    expect(generators.map((row) => row.legacy_id)).toEqual(GENERATOR_IDS)
+    for (const row of generators) {
+      expect(row.entry_api).toBe(GENERATOR_APIS[row.name])
+      expect(row.host_locked && row.entry_locked && row.bound, row.name).toBe(true)
+      expect(row.runtime_executed).toBe(false)
+      expect(row.tests).toEqual(GENERATOR_TEST_FILES)
+      expect(TOOL_OP_PLAN_OPS.includes(row.name)).toBe(row.name !== 'fix_clash')
+    }
+    expect(generators.filter((row) => TOOL_OP_PLAN_OPS.includes(row.name))).toHaveLength(11)
     const hostNames = readText('src/modeling/operators/recipe-transport.ts')
     const gatewayNames = readText('runtime/core/dispatcher/recipe.ts')
     const entry = readText('blender/python/dsh_blender_runtime/modeling/recipes/entry.py')
@@ -840,20 +1065,26 @@ describe('8.10 retired wave1 gate — approval is empty, so no old name may be r
       )
       .map((entryRow) => entryRow.id)
       .sort()
-    expect(blocked).toEqual([...REMAINING_RECIPE_BLOCKED_IDS].sort())
-    for (const id of Object.values(RECIPE_LEGACY_IDS)) {
+    expect(blocked).toEqual([])
+    const boundIds = [
+      ...Object.values(RECIPE_LEGACY_IDS),
+      ...GENERATOR_IDS,
+      'assembly.assembly.fix_clash',
+    ]
+    expect(boundIds).toEqual(expect.arrayContaining(FORMER_RECIPE_BLOCKED_IDS))
+    for (const id of boundIds) {
       const row = byId.get(id)
       expect(row, id).toBeDefined()
       expect(row?.blockers, id).not.toContain('recipe_production_caller_binding_missing_8_8')
       expect(row?.missing_reason, id).toContain('受信 recipe 生产绑定静态链已覆盖')
       expect(row?.missing_reason, id).toContain('本审计未执行运行时证明')
     }
-    for (const id of REMAINING_RECIPE_BLOCKED_IDS) {
-      const row = byId.get(id)
-      expect(row, id).toBeDefined()
-      expect(row?.blockers, id).toContain('recipe_production_caller_binding_missing_8_8')
-      expect(row?.missing_reason, id).toContain('五个已锁定首方计划名')
-      expect(row?.missing_reason, id).toContain('不在该五个绑定名内')
+    expect(byId.get('route.fix_clash')?.missing_reason).toContain('后端别名')
+    expect(byId.get('assembly.assembly.fix_clash')?.missing_reason).toContain('内部 API')
+    for (const id of ['plan.shape_loft', 'plan.shape_panels', 'plan.shape_regions']) {
+      expect(byId.get(id)?.blockers).toEqual(
+        expect.arrayContaining(['legacy_short_address_bug', 'legacy_review_contains_failures']),
+      )
     }
     for (const entryRow of audit.entries) {
       expect(entryRow.missing_reason, entryRow.id).not.toContain('bound_recipe_call 仅在测试中出现')
@@ -870,11 +1101,15 @@ describe('8.10 retired wave1 gate — approval is empty, so no old name may be r
     expect(doc).toContain('静态绑定不代表实际实跑')
     expect(doc).not.toContain('bound_recipe_call 仅在测试中出现')
     expect(doc).not.toContain('生产入口仍回退旧路径')
-    for (const name of LOCKED_RECIPE_NAMES) expect(doc, name).toContain(name)
+    for (const name of [...LOCKED_RECIPE_NAMES, ...GENERATOR_NAMES])
+      expect(doc, name).toContain(name)
+    expect(doc).not.toContain('不在该五个绑定名内')
+    expect(doc).not.toContain('生产 caller 绑定与逐项验收未齐')
   })
 
   it('detects broken production recipe binding links in mutated copies', async () => {
     const mod = (await import('../../../scripts/modeling-migration-audit.mjs')) as {
+      computeAudit: (texts: Record<string, string>) => Audit
       inspectRecipeProductionBinding?: (
         texts: Record<string, string | undefined>,
       ) => RecipeProductionBinding
@@ -892,16 +1127,104 @@ describe('8.10 retired wave1 gate — approval is empty, so no old name may be r
       'runtime/core/dispatcher/recipe.ts',
       'blender/python/dsh_blender_runtime/modeling/recipes/entry.py',
       'blender/python/dsh_blender_runtime/modeling/recipes/common.py',
+      'src/modeling/operators/recipe-receipt.ts',
+      'shared/protocol/tool-surface.generated.ts',
+      'contracts/source/dispatch.json',
+      ...GENERATOR_SOURCES,
       ...RECIPE_TEST_FILES,
+      ...GENERATOR_TEST_FILES,
     ]
     const base = Object.fromEntries(files.map((file) => [file, readText(file)]))
     const baseline = inspect({ ...base })
     expect(baseline.verified).toBe(true)
     expect(baseline.problems).toEqual([])
+    expect(baseline).toEqual(expectedRecipeProductionBinding())
     const mutate = (file: string, change: (text: string) => string) => ({
       ...base,
       [file]: change(base[file]),
     })
+    for (const { link, file, markers } of baseline.chain) {
+      for (const marker of markers) {
+        const result = inspect(mutate(file, (text) => text.replaceAll(marker, '')))
+        expect(result.verified, marker).toBe(false)
+        expect(result.chain.find((row) => row.link === link)?.verified, marker).toBe(false)
+        expect(
+          result.names.some((row) => row.bound),
+          marker,
+        ).toBe(false)
+      }
+    }
+    const entry = PY_RUNTIME + 'modeling/recipes/entry.py'
+    const receipt = 'src/modeling/operators/recipe-receipt.ts'
+    const surface = 'shared/protocol/tool-surface.generated.ts'
+    const invalid = (file: string, marker: string, name: string, replacement = '') => {
+      const texts = mutate(file, (text) => text.replace(marker, replacement))
+      expect(texts[file], marker).not.toBe(base[file])
+      const result = inspect(texts)
+      expect(result.verified, marker).toBe(false)
+      expect(result.problems.length, marker).toBeGreaterThan(0)
+      expect(result.names.find((row) => row.name === name)?.bound, marker).toBe(false)
+      return texts
+    }
+    for (const name of GENERATOR_NAMES) {
+      invalid(receipt, `  ${name}: [`, name, `  ${name}: ['invalid', `)
+      invalid('runtime/core/dispatcher/recipe.ts', `  '${name}',`, name, `  // '${name}',`)
+      invalid(entry, `    "${name}": (`, name, `    # "${name}": (`)
+      invalid(GENERATOR_TEST_FILES[1], `"${name}"`, name, `"${name}_unused"`)
+      if (name !== 'fix_clash') {
+        invalid(surface, `  '${name}',`, name)
+        invalid(GENERATOR_TEST_FILES[0], `  '${name}',`, name)
+      }
+    }
+    invalid(surface, "  'asm_repair',", 'fix_clash', "  'asm_repair',\n  'fix_clash',")
+    invalid('contracts/source/dispatch.json', '"op": "fix_clash"', 'fix_clash', '"op": "other"')
+    invalid(GENERATOR_TEST_FILES[0], "not.toContain('fix_clash')", 'fix_clash')
+    invalid(GENERATOR_TEST_FILES[0], 'recipeArgs(name, input)', 'vehicle_base')
+    invalid(GENERATOR_TEST_FILES[1], 'missing = entry.execute(name, {}, None)', 'human_base')
+    invalid(GENERATOR_TEST_FILES[2], 'for prefix in ("vehicle", "shape"):', 'shape_loft')
+    invalid(GENERATOR_TEST_FILES[2], 'panels = prefix + "_panels"', 'vehicle_panels')
+    invalid(GENERATOR_TEST_FILES[2], 'expect_ok(parts, regions, "keep_live")', 'shape_regions')
+    invalid(GENERATOR_TEST_FILES[2], 'expect_ok(changed, op, "bake")', 'fix_clash')
+    invalid(GENERATOR_TEST_FILES[2], 'expect_ok(receipt, "surface_loft", "bake")', 'surface_loft')
+    invalid(GENERATOR_TEST_FILES[2], '("human_head", "keep_live")', 'human_head')
+    invalid(
+      entry,
+      'raw = loft(data, lambda: _call_actual_api(address, api_op, data))',
+      'surface_loft',
+    )
+    invalid(
+      entry,
+      '"shape_loft": ("geometry.shapegen", "loft")',
+      'shape_loft',
+      '"shape_loft": ("assembly.vehicle", "loft")',
+    )
+    invalid(PY_RUNTIME + 'geometry/shapegen.py', 'out = api("panels", kw)', 'shape_panels')
+    invalid(PY_RUNTIME + 'assembly/assembly/dispatch.py', '"fix_clash": "repair"', 'fix_clash')
+    invalid(PY_RUNTIME + 'assembly/assembly/repair.py', '@_recipe_repair.protected', 'asm_repair')
+    invalid(
+      PY_RUNTIME + 'assembly/vehicle/panels.py',
+      '_cuts.cut(ob, slots=slots',
+      'vehicle_panels',
+    )
+    invalid(PY_RUNTIME + 'assembly/human.py', '@_generators.generator("human_head")', 'human_head')
+    for (const file of files) {
+      const missing = inspect({ ...base, [file]: undefined })
+      expect(missing.verified, file).toBe(false)
+      expect(missing.problems.length, file).toBeGreaterThan(0)
+    }
+    const broken = invalid(
+      PY_RUNTIME + 'assembly/vehicle/base.py',
+      '@_generators.generator("vehicle_base")',
+      'vehicle_base',
+    )
+    const audit = mod.computeAudit(broken)
+    const blocked = audit.entries.filter((row) =>
+      row.blockers.includes('recipe_production_caller_binding_missing_8_8'),
+    )
+    expect(blocked.map((row) => row.id)).toEqual(['plan.vehicle_base'])
+    expect(blocked[0].missing_reason).toContain('生产 recipe 绑定链未通过逐环核对')
+    expect(audit.baseline.production_gaps.recipe_production_caller_binding_missing).toBe(true)
+    expect(audit.summary).toEqual(auditOrThrow().summary)
     const cases: Array<[string, Record<string, string>, string, string?]> = [
       [
         'plugin wiring',

@@ -36,7 +36,7 @@
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.2.3"
+__version__ = "2.2.4"
 import math
 import sys
 
@@ -95,7 +95,7 @@ def mix_rgb(nt, loc=(0.0, 0.0)):
 
 
 def apply_mods(ob):
-    """把对象上的 modifier **用求值器**落进网格。
+    """显式固化整条修改器栈，用求值网格替换基础网格。
 
     不用 bpy.ops.object.modifier_apply：它依赖 active/选中/上下文，无头下时好时坏。
     """
@@ -126,34 +126,66 @@ def bevel(ob, width_mm=0.0, segments=2, angle_deg=40.0):
     return apply_mods(ob)
 
 
-def shade_auto(ob, angle_deg=35.0):
-    """自动平滑 —— **不改拓扑**的正解。
-
-    Blender 4.1+/5.x 已移除 mesh.use_auto_smooth；而 EDGE_SPLIT 会把边**真正劈开**、
-    制造边界边，直接顶穿"0 非流形边"的门。正确做法：面全平滑 + set_sharp_from_angle 标锐边。
-    实测（5.2.2）：8 顶点正方体 → 顶点数不变、标出 12 条锐边。
-    """
+def _single_user_mesh(ob, operation):
     me = ob.data
+    if me.users != 1:
+        raise RuntimeError(f"geo.{operation}: shared mesh，请先明确分离目标的网格数据")
+    return me
+
+
+def shade_auto(ob, angle_deg=35.0):
+    """按角度标锐边，不改变拓扑或修改器栈。失败时原位恢复着色属性并报告。"""
+    invalid = "geo.shade_auto: angle_deg 必须是 [0, 180] 内的有限角度"
+    try:
+        degrees = float(angle_deg)
+    except (TypeError, ValueError, OverflowError) as error:
+        raise ValueError(invalid) from error
+    if isinstance(angle_deg, bool) or not 0.0 <= degrees <= 180.0:
+        raise ValueError(invalid)
+    me = _single_user_mesh(ob, "shade_auto")
     if not len(me.polygons):
         return ob
-    me.polygons.foreach_set("use_smooth", [True] * len(me.polygons))
+    if not callable(getattr(me, "set_sharp_from_angle", None)) or me.is_editmode or not me.is_editable:
+        raise RuntimeError("geo.shade_auto: 需要可写的对象模式网格和 set_sharp_from_angle")
+    attrs = me.attributes
+    active_index = attrs.active_index
+    active_name = getattr(attrs.active, "name", None)
+    saved = {}
     try:
-        me.set_sharp_from_angle(angle=math.radians(float(angle_deg)))
-    except Exception:
-        m = ob.modifiers.new("geosplit", "EDGE_SPLIT")
-        m.split_angle = math.radians(float(angle_deg))
-        m.use_edge_angle = True
-        apply_mods(ob)
-    try:
+        # Blender 会删除 sharp_face、重建 sharp_edge。暂存原层可同时保留值、顺序和缺席状态。
+        for name in ("sharp_face", "sharp_edge"):
+            layer = attrs.get(name)
+            if layer is not None:
+                layer.name = "__geo_saved_" + name
+                if layer.name == name:
+                    raise RuntimeError(f"无法暂存 {name}")
+            saved[name] = layer.name if layer is not None else None
+        me.polygons.foreach_set("use_smooth", [True] * len(me.polygons))
+        me.set_sharp_from_angle(angle=math.radians(degrees))
         me.update()
-    except Exception:
-        pass
+    except Exception as error:
+        try:
+            for name, backup in saved.items():
+                if name in attrs:
+                    attrs.remove(attrs[name])
+                if backup is not None:
+                    attrs[backup].name = name
+            attrs.active_index = active_index
+            me.update()
+        except Exception as restore_error:
+            raise RuntimeError(f"geo.shade_auto: {error}，恢复失败：{restore_error}") from error
+        raise RuntimeError(f"geo.shade_auto: 已恢复原着色，{error}") from error
+    for backup in saved.values():
+        if backup is not None:
+            attrs.remove(attrs[backup])
+    if active_name and active_name in attrs:
+        attrs.active = attrs[active_name]
     return ob
 
 
 def shade_flat(ob):
     """全部平直着色（硬表面块件的默认观感）。"""
-    me = ob.data
+    me = _single_user_mesh(ob, "shade_flat")
     me.polygons.foreach_set("use_smooth", [False] * len(me.polygons))
     try:
         me.update()
@@ -164,12 +196,15 @@ def shade_flat(ob):
 
 def recalc_normals(ob):
     """法线一律朝外 —— **这是后面所有互穿/间隙判据的前提**。"""
+    me = _single_user_mesh(ob, "recalc_normals")
     bm = bmesh.new()
-    bm.from_mesh(ob.data)
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    bm.to_mesh(ob.data)
-    bm.free()
-    ob.data.update()
+    try:
+        bm.from_mesh(me)
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        bm.to_mesh(me)
+    finally:
+        bm.free()
+    me.update()
     return ob
 
 
@@ -499,6 +534,8 @@ def hole_cut(target, holes, name="GEO_holes", coll="COL_tmp", verify=True):
 
 def slots_cut(target, slots, name="GEO_slots", coll="COL_tmp", verify=True):
     """批量开槽，一次布尔。slots 每项 = ((x0,x1),(y0,y1),(z0,z1)) 的盒子。"""
+    if target.modifiers:
+        raise RuntimeError("geo.slots_cut: 目标已有修改器，请先移除或显式调用 geo.apply_mods(target) 固化整栈")
     cutters = [box("__geoslot%d" % i, s[0], s[1], s[2], coll=coll, smooth_angle=None)
                for i, s in enumerate(slots)]
     return boolean(target, _merge(cutters, name + "_cutter", coll), "DIFFERENCE", verify=verify)

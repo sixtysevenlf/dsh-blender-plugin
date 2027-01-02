@@ -5,9 +5,27 @@ from . import common as _common_mod
 globals().update({_k: _v for _k, _v in vars(_common_mod).items() if not _k.startswith('__')})
 from .base import vehicle_sections
 from .loft import vehicle_loft
+from dsh_blender_runtime.modeling.recipes import common as _recipe, cuts as _cuts, generators as _generators
 
 def vehicle_panels(object_name=None, cuts_mm=None, gap_mm=3.0, separate=True, names=None):
     """按缝切分件（外表面还原第 4 步）：在给定 x 处**减去薄板**（缝宽 gap_mm）⇒ 真实缝；可选分离成多件。"""
+    if _recipe.active_context() is not None:
+        try:
+            ob = bpy.data.objects.get(str(object_name)) if object_name else bpy.context.view_layer.objects.active
+            if not isinstance(cuts_mm, (list, tuple)) or not 1 <= len(cuts_mm) <= 256 or not isinstance(separate, bool):
+                raise ValueError("provide 1–256 cuts_mm and a boolean separate")
+            gap = _recipe.finite_number(gap_mm, "gap_mm")
+            if gap <= 0:
+                raise ValueError("gap_mm must be positive")
+            xs = [_recipe.finite_number(x, "cut") for x in cuts_mm]
+            if ob is None or ob.type != "MESH":
+                return _dump(_recipe.failure("vehicle_panels", "modeling_resource_missing"))
+            bpy.context.view_layer.update()
+            span = max(ob.dimensions) * _KIT.units()
+            slots = [[[x - gap / 2, x + gap / 2], [-span, span], [-span, span]] for x in xs]
+        except (TypeError, ValueError, _recipe.resources.ModelingError) as error:
+            return _dump(_recipe.failure("vehicle_panels", "invalid_params", detail=error))
+        return _dump(_cuts.cut(ob, slots=slots, separate=separate, domain={"cuts_mm": xs, "gap_mm": gap}))
     try:
         import bmesh as _bm
         ob = bpy.data.objects.get(str(object_name)) if object_name else bpy.context.view_layer.objects.active
@@ -30,15 +48,17 @@ def vehicle_panels(object_name=None, cuts_mm=None, gap_mm=3.0, separate=True, na
             cob.location = (float(x) / mmu, float(ob.dimensions.y) * 0.0, float(ob.dimensions.z) * 0.0)
             bpy.context.scene.collection.objects.link(cob)
             cutters.append(cob)
+        owned = []
         for cob in cutters:
             md = ob.modifiers.new("panel_cut", "BOOLEAN")
+            owned.append(md)
             md.operation = "DIFFERENCE"
             md.object = cob
         for o in bpy.context.selected_objects:
             o.select_set(False)
         ob.select_set(True)
         bpy.context.view_layer.objects.active = ob
-        for md in list(ob.modifiers):
+        for md in owned:
             try:
                 bpy.ops.object.modifier_apply(modifier=md.name)
             except Exception:
@@ -69,6 +89,7 @@ def vehicle_panels(object_name=None, cuts_mm=None, gap_mm=3.0, separate=True, na
 
 
 
+@_generators.generator("vehicle_regions")
 def vehicle_regions(stations=None, regions=None, side=None, mm_per_px=None, known_len_mm=None,
                     name="Region", loft_kw=None, invert_side=False, wheel_r_px=None):
     """多区域装配（第 2 件）：把参考图按 x 区间切成几块，**每块单独放样成一个体量**。

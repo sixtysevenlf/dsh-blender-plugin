@@ -29,7 +29,7 @@ import {
   type TaskProviderInput,
 } from './evaluation-provider-resolver.js'
 import { isValidLedgerHome, resolveLedgerFile } from './ledger-path.js'
-import { LedgerServiceError, type LedgerCaller } from './service.js'
+import { LedgerServiceError, syncKernelRecovery, type LedgerCaller } from './service.js'
 import type { RecoveryProvider } from './rollup.js'
 import type { LedgerStore } from './store.js'
 import type { TaskEvent } from './types.js'
@@ -350,6 +350,7 @@ function runWithStore(
       provider: state.provider,
       canAssign: (id) => state.canAssign(id),
     }
+    syncKernelRecovery(session.store, session.caller, session.provider)
     const result = run(session)
     state.serviceAudited = countAttempts(store.read()) > before
     return result
@@ -572,6 +573,12 @@ function buildBridge(
     loadStore: () => (storePromise ??= import('./store.js')),
   }
   holder.runtime = active
+  selected.resolver?.bindRecoveryLedger?.((exec, origin) => {
+    const found = resolveIdentity(active, exec)
+    if (!found.ok || origin !== profile) return undefined
+    const { rootId, ledgerCaller } = found.identity
+    return { file: active.storeFile(rootId), caller: ledgerCaller }
+  })
   return createOperatorAdapter(selectors, registry, (op, input, exec) =>
     invokeTask(active, op, input, exec),
   )

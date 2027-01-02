@@ -80,4 +80,8 @@ def _fallback_note(s, readback=None):
 
 
 def _merge_warning(fallback, diagnostic):
-    return "；".join([p for p in (fallback, diagnostic) if p]) or None
+    if not fallback:
+        return diagnostic or None
+    if isinstance(diagnostic, dict):
+        diagnostic = diagnostic.get("why")
+    return "；".join([p for p in (fallback, diagnostic) if p])

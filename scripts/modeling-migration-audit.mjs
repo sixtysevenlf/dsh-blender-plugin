@@ -47,6 +47,7 @@ const FILES = {
   recipePlugin: 'src/plugin.ts',
   recipeDiscovery: 'src/modeling/operators/discovery.ts',
   recipeTransport: 'src/modeling/operators/recipe-transport.ts',
+  recipeReceipt: 'src/modeling/operators/recipe-receipt.ts',
   recipeToolExecute: 'src/tools/op/execute.ts',
   recipeDispatcherModeling: 'runtime/core/dispatcher/modeling.ts',
   recipeDispatcherRecipe: 'runtime/core/dispatcher/recipe.ts',
@@ -136,6 +137,37 @@ const RECIPE_BINDING_TEST_FILES = [
   'tests/integration/js/modeling/recipe-transport.test.ts',
   'tests/integration/blender/modeling/recipe_entry.py',
 ]
+const GENERATOR_APIS = {
+  surface_loft: 'geometry.surface.loft',
+  vehicle_base: 'assembly.vehicle.base',
+  vehicle_loft: 'assembly.vehicle.loft',
+  vehicle_panels: 'assembly.vehicle.panels',
+  vehicle_regions: 'assembly.vehicle.regions',
+  shape_loft: 'geometry.shapegen.loft',
+  shape_panels: 'geometry.shapegen.panels',
+  shape_regions: 'geometry.shapegen.regions',
+  human_base: 'assembly.human.base',
+  human_head: 'assembly.human.head',
+  asm_repair: 'assembly.assembly.repair',
+  fix_clash: 'assembly.assembly.fix_clash',
+}
+const GENERATOR_NAMES = Object.keys(GENERATOR_APIS)
+const PY_RUNTIME = 'blender/python/dsh_blender_runtime/'
+const GENERATOR_FILES = [
+  'assembly/vehicle/api.py',
+  'assembly/vehicle/base.py',
+  'assembly/vehicle/loft.py',
+  'assembly/vehicle/panels.py',
+  'assembly/human.py',
+  'geometry/shapegen.py',
+  'assembly/assembly/dispatch.py',
+  'assembly/assembly/repair.py',
+  'geometry/surface/api.py',
+  'modeling/recipes/generators.py',
+  'modeling/recipes/cuts.py',
+  'modeling/recipes/repair.py',
+  'modeling/recipes/surface.py',
+].map((file) => PY_RUNTIME + file)
 const RECIPE_BINDING_LINK_SPECS = [
   {
     link: 'plugin_apply',
@@ -174,12 +206,35 @@ const RECIPE_BINDING_LINK_SPECS = [
       'withSupervisedModelingCall(',
       'modeling: { version: 1, recipe, input }',
       'workflow.recipeActions(',
+      "import { GENERATOR_PERSISTENCE, recipeReceiptValid } from './recipe-receipt.js'",
+      'const protectedNames = [...RECIPE_NAMES, ...Object.keys(GENERATOR_PERSISTENCE)]',
+      'protectedNames.includes(value)',
+      'recipes: [...protectedNames]',
+      'availableRecipes: () => [...protectedNames]',
+      'const resolved = resolveCaller(exec)',
+      'isLive: () => callLive(exec, resolved.caller, resolved.link)',
+      'sessionId: session.id',
+      'instanceId: session.instanceId',
+      'if (recipeReceiptValid(recipe, input, receipt)) return toolValue(recipe, receipt)',
     ],
     extra: (text) =>
       JSON.stringify(parseQuotedList(text, /export const RECIPE_NAMES = \[([\s\S]*?)\]/)) ===
       JSON.stringify(LOCKED_RECIPE_NAMES)
         ? true
         : 'RECIPE_NAMES does not match the five locked plan names',
+  },
+  {
+    link: 'recipe_receipt',
+    file: FILES.recipeReceipt,
+    markers: [
+      'export const GENERATOR_PERSISTENCE = {',
+      '...GENERATOR_PERSISTENCE,',
+      'const allowed = WRITE_PERSISTENCE[recipe]',
+      '!allowed.includes(receipt.persistence)',
+      'if (receipt.op !== recipe || receipt.complete !== true) return false',
+      'return validCommittedWrite(recipe, receipt, domain)',
+      'if (receipt.ok === true) return validSuccess(recipe, input, receipt)',
+    ],
   },
   {
     link: 'tool_execute_route',
@@ -189,6 +244,8 @@ const RECIPE_BINDING_LINK_SPECS = [
       'const recipe = dispatch.modeling.recipe',
       'recipe.recipes.includes(recipeOp)',
       'recipe.invoke(',
+      '{ op: recipeOp, input, session_id: args.session_id.trim() }',
+      'dispatch.exec,',
     ],
   },
   {
@@ -201,6 +258,11 @@ const RECIPE_BINDING_LINK_SPECS = [
       'request.recipe === true',
       'isLockedRecipe(request.op)',
       'recipeInstruction(',
+      'op: recipe.request.recipe',
+      'input: recipe.request.input',
+      'caller: bound.caller',
+      'session: bound.session',
+      'scope: bound.scope',
     ],
   },
   {
@@ -213,6 +275,12 @@ const RECIPE_BINDING_LINK_SPECS = [
       'from dsh_blender_runtime.modeling.recipes import entry as _dsh_recipe_entry',
       '_dsh_recipe_entry.execute(',
       "'recipe write requires py:true and write_scope:exclusive'",
+      'const protectedRecipes = [',
+      '...LOCKED_RECIPES,',
+      '(protectedRecipes as readonly string[]).includes(value)',
+      'if (!isLockedRecipe(recipe))',
+      "if (payload.py !== true || payload.write_scope !== 'exclusive')",
+      '_dsh_recipe_entry.execute(_dsh_recipe_payload["recipe"], _dsh_recipe_payload["input"], _dsh_recipe_context)',
     ],
     extra: (text) =>
       JSON.stringify(parseQuotedList(text, /export const LOCKED_RECIPES = \[([\s\S]*?)\]/)) ===
@@ -231,6 +299,20 @@ const RECIPE_BINDING_LINK_SPECS = [
       'normalized = common.normalize_context(context)',
       '_call_actual_api(address, api_op, data)',
       'if op not in _RECIPES:',
+      '_GENERATORS = {',
+      'if op not in _GENERATORS:',
+      'address, api_op = _GENERATORS[op] if op in _GENERATORS else _RECIPES[op]',
+      'data = _validate_input(op, payload)',
+      '_reject_trust_keys(checked, "input")',
+      'table = _kit.api_optional(address)',
+      'return dispatch(api_op, json.dumps(payload, ensure_ascii=False))',
+      'raw = _call_actual_api(address, api_op, data)',
+      'return _normalize(op, raw, data)',
+      '_REPAIRS = ("asm_repair", "fix_clash")',
+      'for _name in _GENERATORS:',
+      '_canonical = "asm_repair" if _name in _REPAIRS else _name.replace("shape_", "vehicle_")',
+      '_INNER_OPS[_name] = _FAILURE_OPS[_name] = _canonical',
+      'if persistence not in _WRITE_PERSISTENCE[recipe]:',
     ],
     extra: (text) => {
       const locked = parseQuotedList(text, /LOCKED_RECIPES = \(([\s\S]*?)\)/)
@@ -256,6 +338,9 @@ const RECIPE_BINDING_LINK_SPECS = [
       'def normalize_context(context):',
       'contextvars.ContextVar',
       'nested recipe calls are forbidden',
+      'return immediate_common.validate_trusted_context(context)',
+      'self._token = _CURRENT.set(self)',
+      '_CURRENT.reset(self._token)',
     ],
   },
 ]
@@ -712,7 +797,7 @@ const MAPPING = {
     '旧 shape_loft 经短地址 vehicle 委托 loft 且解析失败；新 modeling_loft_create 接受毫米截面环列表做放样，输入语义不同于 vehicle 站表。',
     null,
     ['legacy_short_address_bug', 'legacy_review_contains_failures'],
-    '旧短地址缺陷未修，新 loft 参数/输出结构不同，仅为部分重叠。',
+    '旧复验记录有短地址缺陷；受保护委托仍需结果对照，新 loft 参数/输出结构不同，仅为部分重叠。',
   ),
   'plan.shape_fit': M(
     [],
@@ -736,7 +821,7 @@ const MAPPING = {
     '旧 shape_regions 经短地址 vehicle 委托 regions 且解析失败；新动作无分区放样动作。',
     null,
     ['legacy_short_address_bug', 'legacy_review_contains_failures'],
-    '旧短地址缺陷未修且无对应新动作。',
+    '旧复验记录有短地址缺陷；受保护的分区委托仍缺逐项对照，无独立替代动作。',
   ),
   'plan.shape_panels': M(
     [],
@@ -744,7 +829,7 @@ const MAPPING = {
     '旧 shape_panels 经短地址 vehicle 委托 panels 且解析失败；新动作无面板切分动作。',
     null,
     ['legacy_short_address_bug', 'legacy_review_contains_failures'],
-    '旧短地址缺陷未修且无对应新动作。',
+    '旧复验记录有短地址缺陷；受保护的面板委托仍缺逐项对照，无独立替代动作。',
   ),
   'plan.shape_revolve': M(
     [],
@@ -797,10 +882,10 @@ const MAPPING = {
   'plan.vehicle_loft': M(
     ['modeling_loft_create', 'modeling_effect_add', 'modeling_bevel_add'],
     'partial_or_composed',
-    '旧 vehicle_loft 按站表建壳并添加/尝试应用倒角与细分；新动作可分别做 loft、bevel 与 effect，整段配方由 modeling/recipes 适配器承担，生产 caller 绑定与逐项验收未齐。',
+    '旧 vehicle_loft 按站表建壳并添加/尝试应用倒角与细分；新动作可分别做 loft、bevel 与 effect，整段配方由 modeling/recipes 适配器承担，调用者迁移与逐项验收未齐。',
     null,
     ['recipe_production_caller_binding_missing_8_8'],
-    '仅单步动作部分重叠；站表壳配方、apply 异常残留行为未迁移与对照。',
+    '仅单步动作部分重叠；站表壳配方、apply 异常残留行为仍需对照。',
   ),
   'plan.vehicle_panels': M(
     ['modeling_boolean_add', 'modeling_boolean_cut', 'modeling_hole_cut', 'modeling_slots_cut'],
@@ -808,7 +893,7 @@ const MAPPING = {
     '旧 vehicle_panels 建薄板切具、apply 修改器并删切具/分离松散件；新动作提供布尔/切孔/切槽但无车辆面板配方与修改器 apply 流程。',
     null,
     ['recipe_production_caller_binding_missing_8_8'],
-    '仅切割步骤部分重叠；面板配方与异常残留未迁移。',
+    '仅切割步骤部分重叠；面板配方与异常残留仍需对照。',
   ),
   'plan.vehicle_regions': M(
     ['modeling_loft_create'],
@@ -833,10 +918,10 @@ const MAPPING = {
   'plan.vehicle_base': M(
     ['modeling_boolean_add', 'modeling_box_create', 'modeling_effect_add'],
     'partial_or_composed',
-    '旧 vehicle_base 创建壳体、轮眉布尔后固化并删临时切具、可重建车轮；新动作可表达布尔/基体/效果，整段车辆壳体配方由 modeling/recipes 适配器承担，生产 caller 绑定与逐项验收未齐。',
+    '旧 vehicle_base 创建壳体、轮眉布尔后固化并删临时切具、可重建车轮；新动作可表达布尔/基体/效果，整段车辆壳体配方由 modeling/recipes 适配器承担，调用者迁移与逐项验收未齐。',
     null,
     ['recipe_production_caller_binding_missing_8_8'],
-    '仅几何步骤部分重叠；车辆配方与旧同名清理行为未迁移。',
+    '仅几何步骤部分重叠；车辆配方与旧同名清理行为仍需对照。',
   ),
   'plan.vehicle_selftest': M(
     [],
@@ -985,10 +1070,10 @@ const MAPPING = {
   'plan.asm_repair': M(
     ['modeling_boolean_add', 'modeling_boolean_cut'],
     'partial_or_composed',
-    '旧 asm_repair 规划并执行平移整件/复扫，布尔分支复制切具交给 geo.boolean；新动作可表达布尔与切割，整段装配修复配方由 modeling/recipes 适配器承担，生产 caller 绑定与逐项验收未齐。',
+    '旧 asm_repair 规划并执行平移整件/复扫，布尔分支复制切具交给 geo.boolean；新动作可表达布尔与切割，整段装配修复配方由 modeling/recipes 适配器承担，调用者迁移与逐项验收未齐。',
     null,
     ['recipe_production_caller_binding_missing_8_8'],
-    '仅布尔步骤部分重叠；装配修复规划、快照与平移行为未迁移。',
+    '仅布尔步骤部分重叠；装配修复规划、快照与平移行为仍需对照。',
   ),
   'plan.asm_export': M(
     [],
@@ -1031,7 +1116,7 @@ const MAPPING = {
       'modeling_effect_add',
     ],
     'partial_or_composed',
-    '旧 blockout_base 是白模模板配方：直接创建布置原语、独立镜像对象、live Bevel、reset 清理并可渲染导出；新动作提供基体/镜像/效果/倒角单步，整段模板配方由 modeling/recipes blockout 适配器承担，生产 caller 绑定与逐项验收未齐。',
+    '旧 blockout_base 是白模模板配方：直接创建布置原语、独立镜像对象、live Bevel、reset 清理并可渲染导出；新动作提供基体/镜像/效果/倒角单步，整段模板配方由 modeling/recipes blockout 适配器承担，调用者迁移与逐项验收未齐。',
     '互补保留：旧 blockout_base 是整套白模模板与集合清理/渲染配方，镜像为独立对象、正宽度倒角保留 live Bevel；新动作是逐个稳定引用的基体/效果/倒角步骤，输出结构与持久性由调用者组合决定。',
     ['complementary_retention', 'recipe_production_caller_binding_missing_8_8'],
     '配方适配器与单步动作的模板/清理/渲染导出组合仍需逐项对照；新单步动作未覆盖完整模板组合。',
@@ -1114,7 +1199,7 @@ const MAPPING = {
     '旧 surface_loft 归一化截面规格、内存放样并创建网格对象；新 modeling_surface_spec_normalize/mesh_data 只做纯计算，modeling_loft_create 直接按 rings_mm 创建，无同一 spec 配方。',
     null,
     ['recipe_production_caller_binding_missing_8_8'],
-    '纯计算与立即放样未组合成原配方；旧 spec 到对象的输出结构未对照。',
+    '纯计算与立即放样只覆盖部分步骤；旧 spec 到对象的输出结构未对照。',
   ),
   'plan.surface_sweep': M(
     ['modeling_surface_spec_normalize', 'modeling_surface_mesh_data'],
@@ -1388,7 +1473,7 @@ const MAPPING = {
       'modeling_array_create',
     ],
     'partial_or_composed',
-    '旧 plan_build 默认预演，执行时删同名 PLAN_ 件并创建原语/独立阵列/镜像副本、写构建状态；新动作可做基体/镜像/阵列单步，整段计划构建配方由 modeling/recipes plan_build 适配器承担，生产 caller 绑定与逐项验收未齐。',
+    '旧 plan_build 默认预演，执行时删同名 PLAN_ 件并创建原语/独立阵列/镜像副本、写构建状态；新动作可做基体/镜像/阵列单步，整段计划构建配方由 modeling/recipes plan_build 适配器承担，调用者迁移与逐项验收未齐。',
     null,
     ['recipe_production_caller_binding_missing_8_8'],
     '仅单步部分重叠；计划解析、清理与构建状态未迁移。',
@@ -1615,7 +1700,7 @@ const MAPPING = {
     '旧 route.fix_clash 是后端精确路由，等价 asm_repair（规划/平移/布尔修复）；新动作只提供布尔步骤，无装配修复配方。',
     null,
     ['recipe_production_caller_binding_missing_8_8'],
-    '仅布尔步骤部分重叠；路由修复规划未迁移。',
+    '仅布尔步骤部分重叠；路由修复规划仍需对照。',
   ),
   'route.fix_interference': M(
     [],
@@ -2050,7 +2135,7 @@ const MAPPING = {
     '旧 fix_clash 是 extra API 入口，等价 plan.asm_repair 的规划/平移/布尔修复；新动作只提供布尔步骤，无装配修复配方。',
     null,
     ['recipe_production_caller_binding_missing_8_8'],
-    '仅布尔步骤部分重叠；装配修复规划未迁移。',
+    '仅布尔步骤部分重叠；装配修复规划仍需对照。',
   ),
 }
 
@@ -2087,21 +2172,297 @@ function parsePlanCatalog(text) {
 function parseQuotedList(text, pattern) {
   const match = pattern.exec(text || '')
   if (!match) return null
-  return [...match[1].matchAll(/["']([a-z0-9_]+)["']/g)].map((row) => row[1])
+  const items = match[1].trim().replace(/,$/, '').split(',')
+  const names = items.map((item) => /^(["'])([a-z0-9_]+)\1$/.exec(item.trim())?.[2])
+  return names.every(Boolean) && new Set(names).size === names.length ? names : null
 }
-function parsePythonRecipeMap(text) {
-  const match = /_RECIPES = \{([\s\S]*?)\n\}/.exec(text || '')
+function parsePythonRecipeMap(text, pattern = /^_RECIPES = \{([\s\S]*?)\n\}/m) {
+  const match = pattern.exec(text || '')
   if (!match) return null
   const map = {}
-  for (const row of match[1].matchAll(/"([a-z0-9_]+)":\s*\("([^"]+)",\s*"([^"]+)"\)/g))
+  for (const line of match[1].trim().split('\n')) {
+    const row = /^"([a-z0-9_]+)": \("([a-z_.]+)", "([a-z_]+)"\),$/.exec(line.trim())
+    if (!row || Object.hasOwn(map, row[1])) return null
     map[row[1]] = row[2] + '.' + row[3]
+  }
   return map
+}
+
+const hasAll = (text, ...markers) => markers.every((marker) => Boolean(text?.includes(marker)))
+
+// Verify the selected implementation, including shape's delegation and both repair keys.
+function generatorAdapter(source, name) {
+  const py = (file) => source[PY_RUNTIME + file] || ''
+  const canonical = name.replace(/^shape_/, 'vehicle_')
+  const [family, op] = canonical.split('_')
+  if (family === 'surface') {
+    return (
+      hasAll(
+        source[FILES.recipeEntry],
+        'if op == "surface_loft":',
+        'from .surface import loft',
+        'raw = loft(data, lambda: _call_actual_api(address, api_op, data))',
+      ) &&
+      hasAll(py('geometry/surface/api.py'), '"ops": {"loft": surface_loft,') &&
+      hasAll(
+        py('modeling/recipes/surface.py'),
+        'OP = "surface_loft"',
+        'common.normalize_context(common.active_context())',
+        'raw = invoke()',
+        'return common.success(OP,',
+      )
+    )
+  }
+  if (family === 'asm' || family === 'fix') {
+    const dispatch = py('assembly/assembly/dispatch.py')
+    return (
+      (family !== 'fix' ||
+        hasAll(
+          dispatch,
+          '"fix_clash": "repair"',
+          '"fix_clash": asm_repair',
+          'key = _ALIASES.get(name, name)',
+        )) &&
+      hasAll(
+        dispatch,
+        '"repair": asm_repair',
+        'fn = _OPS.get(key)',
+        '"dispatch": _asm_dispatch, **_OPS',
+      ) &&
+      hasAll(py('assembly/assembly/repair.py'), '@_recipe_repair.protected\ndef asm_repair(') &&
+      hasAll(
+        py('modeling/recipes/repair.py'),
+        'def protected(fn):',
+        'context = common.active_context()',
+        'repair = _Repair(context)',
+        'repair.finish(json.loads(fn(*args, **kwargs)))',
+      )
+    )
+  }
+  if (name !== canonical) {
+    const shape = py('geometry/shapegen.py')
+    const body = shape.split(`def ${name}(**kw):`)[1]?.split('\ndef ')[0]
+    if (
+      !hasAll(body, 'api = _api("assembly.vehicle")', `out = api("${op}", kw)`) ||
+      !hasAll(shape, '"dispatch": shape_dispatch', 'fn = ops.get(str(op))', 'return fn(**kw)') ||
+      !hasAll(
+        shape.split('def shape_dispatch(')[1]?.split('fn = ops.get(str(op))')[0],
+        `"${op}": ${name}`,
+      )
+    )
+      return false
+  }
+  const human = family === 'human'
+  const fn = name === 'human_head' ? 'head_base' : canonical
+  const api = py(human ? 'assembly/human.py' : 'assembly/vehicle/api.py')
+  const dispatch = api.split(`def ${family}_dispatch(`)[1]?.split('fn = ops.get(str(op))')[0]
+  if (
+    !hasAll(api, `"dispatch": ${family}_dispatch`, 'fn = ops.get(str(op))', 'return fn(**kw)') ||
+    !hasAll(dispatch, `"${op}": ${fn}`)
+  )
+    return false
+  const implementation = human ? api : py(`assembly/vehicle/${op === 'regions' ? 'panels' : op}.py`)
+  if (op === 'panels') {
+    return (
+      hasAll(
+        implementation,
+        'if _recipe.active_context() is not None:',
+        'return _dump(_cuts.cut(ob, slots=slots, separate=separate,',
+      ) &&
+      hasAll(
+        py('modeling/recipes/cuts.py'),
+        'common.normalize_context(common.active_context())',
+        'op = "vehicle_panels" if cutter is None else "asm_repair"',
+        'return _publish(ob, original, bm, separate, context, op, domain or {})',
+      )
+    )
+  }
+  return (
+    hasAll(implementation, `@_generators.generator("${canonical}")\ndef ${fn}(`) &&
+    hasAll(
+      py('modeling/recipes/generators.py'),
+      'def generator(op):',
+      'context = common.active_context()',
+      'batch = GeneratorBatch(context)',
+      'batch.receipt(op, domain)',
+    )
+  )
+}
+
+// Blender's factory test builds six names in a prefix loop. A bare mention is not evidence.
+function factoryTest(text, name) {
+  const assembly = name === 'asm_repair' || name === 'fix_clash'
+  const test = assembly
+    ? 'test_protected_assembly_preview_and_translation'
+    : name === 'surface_loft'
+      ? 'test_surface_loft_preserves_spec_metadata_and_compensates'
+      : 'test_generated_model_entry_and_shape_delegation'
+  const body = text?.split(`def ${test}():`)[1]?.split(/\n(?:def |if __name__)/)[0]
+  if (!text?.split('if __name__ == "__main__":')[1]?.includes(`\n    ${test}()`)) return false
+  if (assembly)
+    return hasAll(
+      body,
+      'for op in ("asm_repair", "fix_clash"):',
+      'changed = entry.execute(op, dict(args, dry_run=False), ctx())',
+      'expect_ok(changed, op, "bake")',
+    )
+  if (name === 'surface_loft')
+    return hasAll(
+      body,
+      'receipt = entry.execute("surface_loft", args, ctx())',
+      'expect_ok(receipt, "surface_loft", "bake")',
+    )
+  const op = name.split('_')[1]
+  const result = { loft: 'initial', panels: 'result', regions: 'parts' }[op]
+  if (result)
+    return hasAll(
+      body,
+      'for prefix in ("vehicle", "shape"):',
+      `${op} = prefix + "_${op}"`,
+      `${result} = entry.execute(${op},`,
+      `expect_ok(${result}, ${op}, "${op === 'panels' ? 'bake' : 'keep_live'}")`,
+    )
+  return hasAll(
+    body,
+    'for op, persistence in (',
+    `("${name}", "${name === 'human_head' ? 'keep_live' : 'bake'}")`,
+    'expect_ok(entry.execute(op, {"markers": False}, ctx()), op, persistence)',
+  )
+}
+
+function inspectGenerators(source, publicNames, chainVerified, problems) {
+  const gateway =
+    parseQuotedList(
+      source[FILES.recipeDispatcherRecipe],
+      /^const protectedRecipes = \[\s*\.\.\.LOCKED_RECIPES,([\s\S]*?)\]/m,
+    ) || []
+  const receipt =
+    /^export const GENERATOR_PERSISTENCE = \{([\s\S]*?)\n\} as const/m
+      .exec(source[FILES.recipeReceipt])?.[1]
+      .trim()
+      .split('\n')
+      .map((line) => line.trim()) || []
+  const entry =
+    parsePythonRecipeMap(source[FILES.recipeEntry], /^_GENERATORS = \{([\s\S]*?)\n\}/m) || {}
+  const liveOps = parseQuotedList(
+    source[FILES.recipeEntry],
+    /_WRITE_PERSISTENCE\[_name\] = \(\("bake", "keep_live"\) if _canonical in \(([^)]*)\) else \("bake",\)\)/,
+  )
+  const transportTest = source[FILES.recipeTransportTest]
+  const plans = parseQuotedList(transportTest, /^const GENERATORS = \[([\s\S]*?)\]/m) || []
+  const transport = transportTest
+    ?.split(
+      "it('protects the generator and repair names on the same exclusive route', async () => {",
+    )[1]
+    ?.split('\n  })')[0]
+  const identityTest = source[FILES.recipeUnitTest]
+  const identity = identityTest
+    ?.split('def test_modeling_recipe_inputs_cannot_supply_trust_or_run_without_scope(name):')[1]
+    ?.split('\ndef ')[0]
+  const identities =
+    parseQuotedList(
+      identityTest,
+      /@pytest\.mark\.parametrize\("name", \[([^\]]*)\]\)\s*def test_modeling_recipe_inputs_cannot_supply_trust_or_run_without_scope\(name\):/,
+    ) || []
+  let routes = []
+  try {
+    routes = JSON.parse(source[FILES.dispatchSource]).routes.filter((row) => row.op === 'fix_clash')
+  } catch {
+    // Missing or malformed dispatch data cannot establish the backend alias.
+  }
+  for (const [key, keys] of Object.entries({
+    protectedRecipes: gateway,
+    GENERATOR_PERSISTENCE: receipt.map((line) => line.split(':')[0]),
+    _GENERATORS: Object.keys(entry),
+  })) {
+    if (JSON.stringify(keys) !== JSON.stringify(GENERATOR_NAMES))
+      problems.push(`${key}: protected names drifted`)
+  }
+  return GENERATOR_NAMES.map((name) => {
+    const alias = name === 'fix_clash'
+    const live = [
+      'vehicle_loft',
+      'vehicle_regions',
+      'shape_loft',
+      'shape_regions',
+      'human_head',
+    ].includes(name)
+    const policy = `${name}: [${live ? "'keep_live', " : ''}'bake'],`
+    const exposed = alias
+      ? publicNames.includes('asm_repair') &&
+        !publicNames.includes(name) &&
+        routes.length === 1 &&
+        routes[0].kind === 'dispatch' &&
+        routes[0].match === 'exact' &&
+        routes[0].addr === 'assembly.assembly' &&
+        routes[0].sub === 'repair'
+      : publicNames.includes(name)
+    const hostLocked =
+      exposed &&
+      gateway.includes(name) &&
+      receipt.includes(policy) &&
+      receipt.filter((row) => row.startsWith(name + ':')).length === 1
+    const entryLocked =
+      entry[name] === GENERATOR_APIS[name] &&
+      liveOps?.includes(name.replace(/^shape_/, 'vehicle_')) === live &&
+      generatorAdapter(source, name)
+    const tests = []
+    const invoked = alias
+      ? hasAll(
+          transport,
+          "parameters.properties.op.enum).not.toContain('fix_clash')",
+          'surface.recipe!.invoke(',
+          "{ op: 'fix_clash', input: { dry_run: false }, session_id: SESSION_ID }",
+          "expect(receiptOf(asRecord(alias))).toMatchObject({ ok: true, committed: true, op: 'fix_clash' })",
+          "expect(recipePayloadOf(gateway.actCalls.at(-1)!.code).recipe).toBe('fix_clash')",
+        )
+      : plans.includes(name) &&
+        hasAll(
+          transport,
+          'for (const name of GENERATORS)',
+          "surface.run('blender_op', recipeArgs(name, input), execMain())",
+          'expect(receiptOf(out)).toMatchObject({ ok: true, committed: true, op: name })',
+          'expect(recipePayloadOf(gateway.actCalls.at(-1)!.code)).toEqual({ recipe: name, input })',
+        )
+    if (invoked) tests.push(FILES.recipeTransportTest)
+    if (
+      identities.includes(name) &&
+      hasAll(
+        identity,
+        'missing = entry.execute(name, {}, None)',
+        'assert missing["failure"]["code"] == "caller_identity_required"',
+        'denied = entry.execute(name, {"args": {"caller": "forged"}}, write_context())',
+        'assert denied["failure"] == {"code": "invalid_params"',
+      )
+    )
+      tests.push(FILES.recipeUnitTest)
+    if (factoryTest(source[FILES.recipeEntryTest], name)) tests.push(FILES.recipeEntryTest)
+    if (!hostLocked)
+      problems.push(name + ': plan/alias, Host persistence or Gateway binding missing')
+    if (!entryLocked) problems.push(name + ': fixed Python entry or adapter missing')
+    if (tests.length !== 3)
+      problems.push(name + ': missing transport, identity or factory test reference')
+    return {
+      name,
+      legacy_id: (alias ? 'route.' : 'plan.') + name,
+      host_locked: hostLocked,
+      entry_api: GENERATOR_APIS[name],
+      entry_locked: entryLocked,
+      bound: chainVerified && hostLocked && entryLocked && tests.length === 3,
+      runtime_executed: false,
+      tests,
+    }
+  })
 }
 function readRecipeBindingTexts() {
   const files = [
     ...new Set([
       ...RECIPE_BINDING_LINK_SPECS.map((spec) => spec.file),
       ...RECIPE_BINDING_TEST_FILES,
+      FILES.recipeUnitTest,
+      FILES.toolSurface,
+      FILES.dispatchSource,
+      ...GENERATOR_FILES,
     ]),
   ]
   const texts = {}
@@ -2110,7 +2471,11 @@ function readRecipeBindingTexts() {
 }
 /** Static per-link and per-name check of the real recipe production binding chain. */
 export function inspectRecipeProductionBinding(texts = {}) {
-  const source = texts && typeof texts === 'object' ? texts : {}
+  const source = {}
+  for (const [file, text] of Object.entries(texts || {})) {
+    if (typeof text === 'string')
+      source[file] = text.replace(/\r\n/g, '\n').replace(/^[ \t]*(?:#|\/\/).*$/gm, '')
+  }
   const problems = []
   const chain = []
   for (const spec of RECIPE_BINDING_LINK_SPECS) {
@@ -2144,15 +2509,20 @@ export function inspectRecipeProductionBinding(texts = {}) {
   const gatewayNames = parseQuotedList(gatewayText, /export const LOCKED_RECIPES = \[([\s\S]*?)\]/)
   const pythonLocked = parseQuotedList(entryText, /LOCKED_RECIPES = \(([\s\S]*?)\)/)
   const pythonMap = parsePythonRecipeMap(entryText)
+  const publicNames =
+    parseQuotedList(
+      source[FILES.toolSurface],
+      /^export const TOOL_OP_PLAN_OPS: readonly string\[\] = \[([\s\S]*?)\]/m,
+    ) || []
   const names = LOCKED_RECIPE_NAMES.map((name) => {
-    const tests = RECIPE_BINDING_TEST_FILES.filter(
-      (file) => typeof source[file] === 'string' && source[file].includes(name),
+    const tests = RECIPE_BINDING_TEST_FILES.filter((file) =>
+      source[file]?.includes(file.endsWith('.py') ? `"${name}"` : `'${name}'`),
     )
     const testsOk = RECIPE_BINDING_TEST_FILES.every((file) => tests.includes(file))
     if (!testsOk)
       problems.push('test evidence for ' + name + ' must appear in all three recipe test files')
     const hostLocked = Boolean(
-      hostNames && gatewayNames && hostNames.includes(name) && gatewayNames.includes(name),
+      hostNames?.includes(name) && gatewayNames?.includes(name) && publicNames.includes(name),
     )
     const entryLocked = Boolean(
       pythonLocked &&
@@ -2171,6 +2541,9 @@ export function inspectRecipeProductionBinding(texts = {}) {
       tests,
     }
   })
+  for (const row of names)
+    if (!row.host_locked) problems.push(row.name + ': missing protected public plan')
+  names.push(...inspectGenerators(source, publicNames, chainVerified, problems))
   const verified = problems.length === 0 && chainVerified && names.every((row) => row.bound)
   return {
     verified,
@@ -2198,7 +2571,7 @@ function behaviorTestFiles() {
 
 /* --------------------------------------------------- audit builder */
 
-export function computeAudit() {
+export function computeAudit(recipeTexts = readRecipeBindingTexts()) {
   const inventory = readJson(FILES.inventory)
   const ledger = readJson(FILES.ledger)
   const declarations = readJson(FILES.declarations)
@@ -2222,11 +2595,12 @@ export function computeAudit() {
     recipesInit.includes('OP_PLAN_BUILD')
   const recipeTestsPresent =
     fs.existsSync(abs(FILES.recipeIntegrationTest)) && fs.existsSync(abs(FILES.recipeUnitTest))
-  const recipeProductionBinding = inspectRecipeProductionBinding(readRecipeBindingTexts())
+  const recipeProductionBinding = inspectRecipeProductionBinding(recipeTexts)
   const recipeProductionBindingPresent = recipeProductionBinding.verified
-  const boundRecipeLegacyIds = new Set(
-    recipeProductionBinding.names.filter((row) => row.bound).map((row) => row.legacy_id),
-  )
+  const recipeById = new Map(recipeProductionBinding.names.map((row) => [row.legacy_id, row]))
+  // The backend alias reaches an additional Python API key, never a public plan.fix_clash.
+  const alias = recipeById.get('route.fix_clash')
+  recipeById.set(alias.entry_api, alias)
   const catalogUsabilityPresent = fs.existsSync(abs(FILES.catalogUsabilityTest))
   const helpSmokePresent = fs.existsSync(abs(FILES.catalogHelpSmoke))
   const productionGaps = {
@@ -2435,13 +2809,12 @@ export function computeAudit() {
       if (pure) blockers.push('pure_compute_adapter_unwired', 'public_channel_unwired')
       else blockers.push('public_dispatch_unwired', 'isolated_kernel_only')
     }
+    const recipe = recipeById.get(id)
+    const recipeBlocker = 'recipe_production_caller_binding_missing_8_8'
+    if (recipe && !recipe.bound) blockers.push(recipeBlocker)
     for (const extra of mapping.extra) {
       if (!BLOCKERS.has(extra)) throw new Error(id + ' uses unknown blocker ' + extra)
-      if (extra === 'recipe_production_caller_binding_missing_8_8') {
-        if (boundRecipeLegacyIds.has(id)) continue
-        if (!blockers.includes(extra)) blockers.push(extra)
-        continue
-      }
+      if (extra === recipeBlocker && recipe?.bound) continue
       if (extra === 'help_actual_smoke_missing_8_9' && !productionGaps.help_actual_smoke_missing)
         continue
       if (!blockers.includes(extra)) blockers.push(extra)
@@ -2488,25 +2861,29 @@ export function computeAudit() {
             .join('、'),
       )
     }
-    const boundRecipe = recipeProductionBinding.names.find(
-      (row) => row.legacy_id === id && row.bound,
-    )
-    if (boundRecipe) {
+    if (recipe?.bound) {
+      const channel =
+        record.channel === 'route'
+          ? '后端别名'
+          : record.channel === 'python'
+            ? '内部 API'
+            : '公开计划'
+      for (const test of recipe.tests) evidenceRefs.add(test)
       gapNotes.push(
-        '受信 recipe 生产绑定静态链已覆盖五个已锁定首方计划名之一 ' +
-          boundRecipe.name +
+        '受信 recipe 生产绑定静态链已覆盖' +
+          channel +
+          ' ' +
+          recipe.name +
           '（固定入口 ' +
-          boundRecipe.entry_api +
+          recipe.entry_api +
           '）；本审计未执行运行时证明，六项验收、调用者迁移与批准仍缺',
       )
     }
-    if (blockers.includes('recipe_production_caller_binding_missing_8_8')) {
+    if (blockers.includes(recipeBlocker)) {
       gapNotes.push(
-        recipeProductionBinding.verified
-          ? '受信 recipe 生产绑定仅覆盖五个已锁定首方计划名（blockout_base、blockout_batch、shape_revolve、plan_build、pipe_run）；本项不在该五个绑定名内，车辆/装配/其它调用者的生产绑定仍未迁移'
-          : '生产 recipe 绑定链未通过逐环核对（' +
-              recipeProductionBinding.problems.join('；') +
-              '）',
+        '生产 recipe 绑定链未通过逐环核对（' +
+          (recipeProductionBinding.problems.join('；') || '未找到本项绑定') +
+          '）',
       )
     }
     if (blockers.includes('help_actual_smoke_missing_8_9')) {
@@ -2622,6 +2999,8 @@ export function computeAudit() {
     FILES.recipePlugin,
     FILES.recipeDiscovery,
     FILES.recipeTransport,
+    FILES.recipeReceipt,
+    ...GENERATOR_FILES,
     FILES.recipeToolExecute,
     FILES.recipeDispatcherModeling,
     FILES.recipeDispatcherRecipe,
@@ -2807,7 +3186,7 @@ function renderAuditDoc(audit) {
       (gaps.recipe_adapter_present ? '已存在' : '缺失') +
       '；配方测试 ' +
       (gaps.recipe_tests_present ? '已存在' : '缺失') +
-      '；生产 caller 绑定（五个锁定首方计划名静态接线）' +
+      '；生产 caller 绑定（原五名、扩展计划和后端别名的静态接线）' +
       (gaps.recipe_production_caller_binding_present ? '已存在' : '缺失') +
       '；8.9 catalog-usability 测试 ' +
       (gaps.catalog_usability_test_present ? '已存在' : '缺失') +
@@ -2819,7 +3198,7 @@ function renderAuditDoc(audit) {
   lines.push('### 受信 recipe 生产绑定（静态逐环核对）')
   lines.push('')
   lines.push(
-    '本审计只核对仓库内的固定生产接线与测试引用，不执行运行时、Blender、模型或网络调用；静态绑定不代表实际实跑或逐项替代验收通过。五个锁定首方计划名分别记录；未迁移车辆/装配/其它调用者仍保持阻断。',
+    '本审计只核对仓库内的固定生产接线与测试引用，不执行运行时、Blender、模型或网络调用；静态绑定不代表实际实跑或逐项替代验收通过。逐项核对五个历史固定计划、十一个新增受保护公开计划与后端别名 `fix_clash`。后者须经内部 API `assembly.assembly.fix_clash` 分派到 `asm_repair`，不计作公开计划。保护路径的接线不能证明其它调用者已迁移。',
   )
   lines.push('')
   lines.push('| 链路 | 文件 | 核对 | 标记数 |')
@@ -2839,7 +3218,7 @@ function renderAuditDoc(audit) {
   }
   lines.push('')
   lines.push(
-    '| 计划名 | 旧项 | Host 锁定 | 固定 API 入口 | 入口锁定 | 静态绑定 | 运行时执行 | 测试引用（仅引用，未在本审计执行） |',
+    '| 受保护名 | 旧项 | Host 锁定 | 固定 API 入口 | 入口锁定 | 静态绑定 | 运行时执行 | 测试引用（仅引用，未在本审计执行） |',
   )
   lines.push('| --- | --- | --- | --- | --- | --- | --- | --- |')
   for (const row of recipeBinding.names) {
@@ -3037,11 +3416,11 @@ function renderAuditDoc(audit) {
       (gaps.recipe_adapter_present && gaps.recipe_tests_present
         ? '与配方测试已存在'
         : '或配方测试缺失') +
-      '，生产 caller 绑定（五个已锁定首方计划名静态逐环核对）' +
+      '，生产 caller 绑定（原五名、扩展计划和后端别名静态逐环核对）' +
       (gaps.recipe_production_caller_binding_present
         ? '已存在，仅表示固定接线与测试引用齐备，不执行运行时实跑'
         : '缺失（' + recipeBinding.problems.join('；') + '）') +
-      '；未迁移车辆/装配/其它调用者仍保持阻断；' +
+      '；未迁移调用者仍保持阻断；' +
       code('catalog-usability.test.ts') +
       ' ' +
       (gaps.catalog_usability_test_present ? '已存在' : '缺失') +

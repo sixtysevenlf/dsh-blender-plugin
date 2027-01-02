@@ -6,15 +6,19 @@
  * real temporary child IPC supervised modeling proof. Only the Blender engine
  * is faked; the Python entry is covered by the real Blender factory fixture.
  */
+import { randomInt } from 'node:crypto'
 import { once } from 'node:events'
 import { spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { createServer } from 'node:net'
 import path from 'node:path'
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { validateJsonSchemaValue, type JsonSchemaNode } from '@deepseek-ai/dsh-tools'
 import { createApp } from '../../../../runtime/app.js'
 import { createRuntimeEnv } from '../../../../runtime/app-context.js'
+import { sharedEndpointPath } from '../../../../runtime/gateway/owner.js'
+import { resetHomeCache } from '../../../../runtime/home.js'
 import { SessionRegistry } from '../../../../runtime/core/sessions/registry.js'
 import { EXEC_CTX } from '../../../../src/contracts/exec-context.js'
 import type { CallerInfo } from '../../../../src/contracts/exec-context.js'
@@ -48,7 +52,27 @@ const HOST_ID = 'host-a'
 const INSTANCE_ID = 'inst-1'
 const SESSION_ID = 'user-gui:inst-1'
 const MARKER = 'MODELING_RESULT '
-const LOCKED = ['blockout_base', 'blockout_batch', 'shape_revolve', 'plan_build', 'pipe_run']
+const GENERATORS = [
+  'surface_loft',
+  'vehicle_base',
+  'vehicle_loft',
+  'vehicle_panels',
+  'vehicle_regions',
+  'shape_loft',
+  'shape_panels',
+  'shape_regions',
+  'human_base',
+  'human_head',
+  'asm_repair',
+]
+const LOCKED = [
+  'blockout_base',
+  'blockout_batch',
+  'shape_revolve',
+  'plan_build',
+  'pipe_run',
+  ...GENERATORS,
+]
 const KERNEL = ['4.1', '4.2', '4.9', '4.10']
 const RECIPE_PREREQS = [...KERNEL, '8.2', '8.3', '8.8']
 const RES = {
@@ -82,7 +106,7 @@ const BASELINE = new Map<string, string | undefined>(ENV_KEYS.map((key) => [key,
 const ARTIFACT_ROOT = pkgPath('temp', 'test-artifacts', 'recipe-transport')
 const roots: string[] = []
 const disposers: Array<() => void> = []
-const harnesses: GatewayHarness[] = []
+const shutdown: Array<() => void | Promise<void>> = []
 
 type Profile = 'web' | 'desktop'
 type ActImpl = (call: {
@@ -104,7 +128,6 @@ interface GatewayHarness {
     body: unknown,
     headers?: Record<string, string>,
   ): Promise<{ status: number; text: string; json: any }>
-  close(): Promise<void>
 }
 
 interface Surface {
@@ -135,17 +158,17 @@ function rolloutEnv(profile: Profile, enable: readonly string[], version = ALPHA
   return JSON.stringify({ [profile]: { version, enable: [...enable] } })
 }
 
-function configureEnv(home: string, profile: Profile, rollout: string | undefined): void {
+function configureEnv(home: string): void {
   delete process.env.DSH_BLENDER_HOME
   delete process.env.DSH_HOME
   delete process.env.DSH_BLENDER_GATEWAY_ENTRY
   process.env.DSH_BLENDER_PROFILE_HOME = home
-  process.env.DSH_BLENDER_PROFILE = profile
+  process.env.DSH_BLENDER_PROFILE = 'web'
   process.env.DSH_BLENDER_SHARED_HOME = path.join(home, 's')
   process.env.DSH_BLENDER_WORKDIR = path.join(home, 'w')
   process.env.DSH_HOST_ID = HOST_ID
-  if (rollout === undefined) delete process.env[KEY]
-  else process.env[KEY] = rollout
+  delete process.env[KEY]
+  resetHomeCache()
   resetDnnHomeCache()
 }
 
@@ -237,7 +260,18 @@ async function stopIpcEcho(child: ChildProcess): Promise<void> {
   await exited
 }
 
+// Some OS ephemeral ranges include ports blocked by Fetch (e.g. 5060).
+// Probe a dynamic/private port before startup. A bind conflict fails the test.
+async function recipePort(): Promise<number> {
+  const port = randomInt(49_152, 65_536)
+  const probe = createServer()
+  await once(probe.listen(port, HOST), 'listening')
+  await once(probe.close(), 'close')
+  return port
+}
+
 async function startGateway(): Promise<GatewayHarness> {
+  configureEnv(isolatedHome())
   let actImpl: ActImpl = async () => defaultActReply()
   const actCalls: Array<{ code: string; instanceId: string }> = []
   const planCalls: Array<{ op: string; args: unknown }> = []
@@ -265,22 +299,28 @@ async function startGateway(): Promise<GatewayHarness> {
     jobQueue: { close: () => {}, list: () => [], status: () => null } as never,
     addonGateway: { gatewayId: 'gw-recipe', attach: () => {}, close: () => {} } as never,
     addonClient: { instances: [], send: async () => ({}), onEvent: () => {} } as never,
-    port: 0,
+    port: await recipePort(),
     host: HOST,
     homeLayout: { ok: true } as never,
   })
+  shutdown.push(() => app.stop())
   const started = await app.start()
   if (!started.ok) throw new Error('app start failed: ' + JSON.stringify(started.error))
   const base = 'http://' + HOST + ':' + String(app.port)
   const client = createGatewayClient({ baseUrl: base })
   const child = await startIpcEcho()
-  delegationChannel.bindChildChannel(child, app.port, HOST_ID)
+  shutdown.push(() => stopIpcEcho(child))
   const receive = (msg: unknown) => app.delegation.receive(msg)
+  shutdown.push(() => {
+    child.off('message', receive)
+    app.delegation.close()
+  })
+  delegationChannel.bindChildChannel(child, app.port, HOST_ID)
   app.delegation.connect((data) => {
     if (child.connected) child.send(data)
   })
   child.on('message', receive)
-  const harness: GatewayHarness = {
+  return {
     app,
     sessions,
     client,
@@ -308,15 +348,7 @@ async function startGateway(): Promise<GatewayHarness> {
       }
       return { status: res.status, text, json }
     },
-    async close() {
-      child.off('message', receive)
-      app.delegation.close()
-      await stopIpcEcho(child)
-      await app.stop()
-    },
   }
-  harnesses.push(harness)
-  return harness
 }
 
 function gatewayBindingForTest(gateway: GatewayHarness): GatewayBinding {
@@ -338,8 +370,9 @@ function createSurface(
   profile: Profile,
   rollout: string | undefined,
 ): Surface {
-  const home = isolatedHome()
-  configureEnv(home, profile, rollout)
+  process.env.DSH_BLENDER_PROFILE = profile
+  if (rollout === undefined) delete process.env[KEY]
+  else process.env[KEY] = rollout
   const fake = createFakeContext()
   ;(fake.ctx as HostContext).profileContext = { name: profile }
   const binding = gatewayBindingForTest(gateway)
@@ -543,18 +576,19 @@ beforeAll(() => {
 })
 
 afterEach(async () => {
-  for (const harness of harnesses.splice(0).reverse()) {
+  const errors: unknown[] = []
+  for (const close of [...shutdown.splice(0).reverse(), ...disposers.splice(0).reverse()]) {
     try {
-      await harness.close()
-    } catch {
-      /* cleanup */
+      await close()
+    } catch (error) {
+      errors.push(error)
     }
   }
-  for (const dispose of disposers.splice(0).reverse()) {
+  for (const dir of roots.splice(0)) {
     try {
-      dispose()
-    } catch {
-      /* cleanup */
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
+    } catch (error) {
+      errors.push(error)
     }
   }
   for (const key of ENV_KEYS) {
@@ -562,24 +596,9 @@ afterEach(async () => {
     if (value === undefined) delete process.env[key]
     else process.env[key] = value
   }
+  resetHomeCache()
   resetDnnHomeCache()
-  for (const dir of roots.splice(0)) {
-    try {
-      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
-    } catch {
-      /* cleanup */
-    }
-  }
-})
-
-afterAll(async () => {
-  for (const harness of harnesses.splice(0)) {
-    try {
-      await harness.close()
-    } catch {
-      /* cleanup */
-    }
-  }
+  if (errors.length) throw new AggregateError(errors, 'recipe fixture cleanup failed')
 })
 
 describe('recipe transport rollout and surface', () => {
@@ -616,7 +635,7 @@ describe('recipe transport rollout and surface', () => {
     const binding = gatewayBindingForTest(gateway)
     const enabled = createRecipeTransport(binding, workflowSelectors('web', env))
     expect(enabled).toBeDefined()
-    expect([...enabled!.recipes].sort()).toEqual([...LOCKED].sort())
+    expect([...enabled!.recipes].sort()).toEqual([...LOCKED, 'fix_clash'].sort())
     const disabled = createRecipeTransport(
       binding,
       workflowSelectors('web', { [KEY]: rolloutEnv('web', ['8.8']) }),
@@ -688,6 +707,44 @@ describe('recipe transport rollout and surface', () => {
     expect(receiptOf(second)).toMatchObject({ ok: true, op: 'shape_revolve' })
     expect(gateway.actCalls).toHaveLength(2)
     expect(gateway.sessions.getSession(SESSION_ID)?.activePy).toBeFalsy()
+  })
+
+  it('protects the generator and repair names on the same exclusive route', async () => {
+    const gateway = await startGateway()
+    const surface = createSurface(gateway, 'web', rolloutEnv('web', RECIPE_PREREQS))
+    gateway.setActImpl(async (call) => {
+      const { recipe } = recipePayloadOf(call.code)
+      return markerReply(String(recipe), recipeDomain(String(recipe), 'bake'))
+    })
+    for (const name of GENERATORS) {
+      const input = name === 'asm_repair' ? { dry_run: false } : {}
+      const out = await surface.run('blender_op', recipeArgs(name, input), execMain())
+      expect(receiptOf(out)).toMatchObject({ ok: true, committed: true, op: name })
+      expect(gateway.planCalls).toHaveLength(0)
+      expect(recipePayloadOf(gateway.actCalls.at(-1)!.code)).toEqual({ recipe: name, input })
+    }
+    for (const args of [
+      { scope: { kind: 'exclusive', id: SESSION_ID } },
+      { dry_run: true, args: { dry_run: false } },
+    ]) {
+      const invalid = await surface.run('blender_op', recipeArgs('asm_repair', args), execMain())
+      expect(receiptOf(invalid)).toMatchObject({ ok: false, failure: { code: 'invalid_params' } })
+    }
+    expect(gateway.actCalls).toHaveLength(GENERATORS.length)
+    // fix_clash is a dispatcher alias, absent from the public plan enum.
+    expect(surface.tool('blender_op').parameters.properties.op.enum).not.toContain('fix_clash')
+    const alias = await EXEC_CTX.run({ caller: MAIN }, () =>
+      surface.recipe!.invoke(
+        { op: 'fix_clash', input: { dry_run: false }, session_id: SESSION_ID },
+        execMain(),
+      ),
+    )
+    expect(receiptOf(asRecord(alias))).toMatchObject({ ok: true, committed: true, op: 'fix_clash' })
+    expect(recipePayloadOf(gateway.actCalls.at(-1)!.code).recipe).toBe('fix_clash')
+    gateway.setActImpl(async () => markerReply('vehicle_panels', recipeDomain('vehicle_panels')))
+    const bad = await surface.run('blender_op', recipeArgs('vehicle_panels'), execMain())
+    expect(receiptOf(bad)).toMatchObject({ ok: false, failure: { recovery: 'needs_recovery' } })
+    expect(gateway.planCalls).toHaveLength(0)
   })
 
   it('keeps legacy /plan behavior when 8.8 is disabled', async () => {
@@ -972,6 +1029,17 @@ describe('recipe authorization, rejection and recovery', () => {
   })
 })
 
+function expectRecipeGateway(gateway: GatewayHarness, calls: number): void {
+  const { config, httpState } = gateway.app.context
+  expect(httpState.reqCounts.get('/lease')).toBe(calls)
+  expect(httpState.reqCounts.get('/act')).toBe(calls)
+  expect(gateway.actCalls).toHaveLength(calls)
+  expect(existsSync(sharedEndpointPath(HOST_ID))).toBe(true)
+  expect(config.source.home.home).toBe(process.env.DSH_BLENDER_PROFILE_HOME)
+  expect(config.workDirWsl).toBe(process.env.DSH_BLENDER_WORKDIR)
+  expect(gateway.app.port).toBeGreaterThan(10_080)
+}
+
 function expectConservative(receipt: Record<string, unknown>, recipe: string): void {
   expect(receipt.ok).toBe(false)
   expect(receipt.op).toBe(recipe)
@@ -992,6 +1060,29 @@ function baseInput(): Record<string, unknown> {
 }
 
 describe('recipe receipt integrity and bound input checks', () => {
+  it('rejects committed repair success when the rescan failed or still found a clash', async () => {
+    const gateway = await startGateway()
+    const surface = createSurface(gateway, 'web', rolloutEnv('web', RECIPE_PREREQS))
+    const input = { dry_run: false, max_rounds: 1 }
+    for (const verdict of ['fail', 'degraded']) {
+      const domain = { ok: false, method: 'asm_repair', stage: 'rechecked', verdict }
+      const inner = { ...recipeDomain('asm_repair', 'bake'), verdict, domain }
+      for (const receipt of [
+        { ...recipeDomain('asm_repair', 'bake'), verdict, domain: inner },
+        {
+          ...recipeDomain('asm_repair', 'bake'),
+          verdict: 'pass',
+          domain: { ...inner, verdict: 'pass' },
+        },
+      ]) {
+        gateway.setActImpl(async () => markerReply('asm_repair', receipt))
+        const out = await surface.run('blender_op', recipeArgs('asm_repair', input), execMain())
+        expectConservative(receiptOf(out), 'asm_repair')
+      }
+    }
+    expectRecipeGateway(gateway, 4)
+  })
+
   it('rejects unproven success, cross-op and missing evidence while preserving real evidence', async () => {
     const gateway = await startGateway()
     const surface = createSurface(gateway, 'web', rolloutEnv('web', RECIPE_PREREQS))
@@ -1383,5 +1474,6 @@ describe('recipe receipt integrity and bound input checks', () => {
         recovery: 'rejected_before_write',
       },
     })
+    expectRecipeGateway(gateway, 6)
   })
 })

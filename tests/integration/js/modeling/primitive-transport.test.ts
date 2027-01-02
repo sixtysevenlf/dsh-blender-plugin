@@ -231,7 +231,7 @@ function sampleDispatch(options: FakeKernelOptions = {}): string {
     'EXPECTED_EFFECTS = {',
     entries,
     '}',
-    'def bound_call(context):',
+    'def bound_call(context, *, evaluation=None):',
     '    pass',
     'def execute(op, value):',
     '    if effect == "read":',
@@ -239,7 +239,7 @@ function sampleDispatch(options: FakeKernelOptions = {}): string {
     '    else:',
     '        result = guard.execute_write(op, value, trusted)',
     '    if op == "modeling_evaluate":',
-    '        result = action.execute_read(value)',
+    '        result = action.execute_read(value, evaluation_context=bound)',
     '    result = migration.execute(op, value, trusted)',
     '    return value',
   )
@@ -277,7 +277,7 @@ function fakeReadiness(options: FakeKernelOptions = {}): KernelReadinessOptions 
         return 'def execute_write(op, value, trusted):\n    return {"ok": True}\n'
       }
       if (normalized.endsWith('/evaluation/action.py')) {
-        return 'def execute_read(value):\n    return {}\n'
+        return 'def execute_read(value, *, scene=None, evaluation_context=None):\n    return {}\n'
       }
       if (normalized.endsWith('actions/migration.py')) {
         return [
@@ -570,6 +570,12 @@ describe('primitive creation readiness', () => {
 
   it('requires every creation file and strict double-quoted dispatch declarations', () => {
     expect(resolveKernelReadiness(fakeReadiness()).ops).toEqual(P_OPS)
+    for (const component of ['decision_context', 'decision_grants', 'assess', 'action']) {
+      const missing = `evaluation/${component}.py`
+      expect(resolveKernelReadiness(fakeReadiness({ missing: [missing] })).ops, missing).toEqual(
+        P_OPS.filter((name) => name !== 'modeling_evaluate'),
+      )
+    }
     for (const missing of [
       'actions/create_primitive.py',
       'immediate/primitives.py',

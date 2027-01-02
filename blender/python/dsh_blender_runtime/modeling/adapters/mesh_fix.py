@@ -23,10 +23,12 @@ the integration owner wires declarations, descriptors and generators. Importing
 this module does not import bpy or bmesh.
 """
 
+import contextvars
 import json
 import math
+from contextlib import contextmanager
 
-from .. import dependencies, observe, recovery, resources, revisions, writesets
+from .. import checkpoint, dependencies, observe, recovery, resources, revisions, writesets
 from ..actions import guarded_write
 
 MESH_REPAIR = "modeling_mesh_repair"
@@ -63,14 +65,65 @@ _COUNT_KEYS = (
     "instances",
 )
 _RECOVERY_STATES = ("rejected_before_write", "compensated", "needs_recovery")
+_REPAIR_CAPTURE = contextvars.ContextVar("modeling_repair_capture", default=None)
+
+
+@contextmanager
+def capture_repair_checkpoint():
+    """Keep native evidence outside the algorithm result and public write envelope."""
+    evidence = {}
+    token = _REPAIR_CAPTURE.set(evidence)
+    try:
+        yield evidence
+    finally:
+        _REPAIR_CAPTURE.reset(token)
+
+
+def _record_restoration(tx, post, outcome, refs, before, scene):
+    capture = _REPAIR_CAPTURE.get()
+    if capture is None or before is None or not isinstance(post, dict):
+        return
+    if (post.get("checkpoint_id") != tx.checkpoint_id or post.get("post_recorded") is not True
+            or post.get("actor_id") != tx.scope["actor_id"] or post.get("task_id") != tx.scope["task_id"]
+            or outcome.get("compensated") is not True or outcome.get("checkpoint_removed") is not True
+            or outcome.get("committed") is not False or outcome.get("recovery") != "compensated"
+            or outcome.get("failure") != {"code": "unsupported", "scene_changed": False, "recovery": "compensated"}):
+        return
+    entries = [{"ref": item["ref"], "digest": item["digest"]} for item in post["resources"]]
+    if [entry["ref"] for entry in entries] != refs or outcome.get("restored") != entries:
+        return
+    target, mesh = refs
+    vector = before["revisions"]
+    if (before["target"] != target or before["view"] != "base" or not before["coverage"]["complete"]
+            or any(meta.get("status") != "live" for meta in vector.values())
+            or any(vector[ref["id"]][key] != ref[key] for ref in refs for key in ("revision", "generation", "kind"))):
+        return
+    capture.update(id=tx.checkpoint_id, mesh=mesh, before=_operator_observation(before, target),
+                   scene=scene.as_pointer(), entries=entries, vector=vector)
+
+
+def repair_checkpoint_readback(capture, observed):
+    """Read the actual live scope again after compensation on a separate protected call."""
+    scene = resources._scene(None)
+    before = capture["before"]
+    target = before["target"]
+    if (capture["scene"] != scene.as_pointer() or observed.get("ok") is not True
+            or observed.get("targets") != [target] or observed.get("observations") != [before]
+            or dependencies.dependency_vector(target, scene=scene) != capture["vector"]):
+        return None
+    for entry in capture["entries"]:
+        if checkpoint.resource_digest(entry["ref"], scene=scene) != entry["digest"]:
+            return None
+    return {"id": capture["id"], "mesh": capture["mesh"], "before": before}
 
 
 class _AlgorithmRejected(Exception):
-    """Trusted algorithm reported that the input is not effectively repairable."""
+    """The algorithm failed or its observed effect did not satisfy the requested action."""
 
-    def __init__(self, detail):
+    def __init__(self, detail, *, decimation=None):
         super().__init__(detail)
         self.detail = detail
+        self.decimation = decimation
 
 
 def _bpy():
@@ -242,8 +295,18 @@ def _resolve_target(op, params, scene):
     if getattr(mesh, "shape_keys", None) is not None:
         raise resources.ModelingError("unsupported", "mesh fix is not supported on shape-keyed meshes")
     if mesh.users != 1:
+        details = {}
+        if op == MESH_REPAIR and mesh.users > 1:
+            try:
+                mesh_ref = resources.current_ref(mesh, "mesh", scene=scene)
+                if resources.resolve(mesh_ref, scene=scene, check_revision=True).block is mesh:
+                    details["mesh_conflict"] = {
+                        "reason": "shared_mesh", "target": dict(resolved.ref), "mesh": mesh_ref, "users": mesh.users,
+                    }
+            except resources.ModelingError:
+                pass  # Still refuse the write, without evidence allowing the batch to continue.
         raise resources.ModelingError(
-            "scope_conflict", "mesh fix target mesh must be used only by its target object"
+            "scope_conflict", "mesh fix target mesh must be used only by its target object", details
         )
     try:
         mesh_ref = resources.current_ref(mesh, "mesh", scene=scene)
@@ -480,6 +543,11 @@ def _success_receipt(plan, target_ref, mesh_ref, new_mesh_ref, base_before, base
     return receipt
 
 
+def _not_reduced(before, after):
+    """Report the measured attempt, before any checkpoint restoration."""
+    return {"status": "not_reduced", "before_triangles": before, "after_triangles": after}
+
+
 def _apply_algorithm(op, call_params, apply, scene, resolved, mesh_ref, plan):
     ob = resolved.block
     original_mesh = ob.data
@@ -494,6 +562,14 @@ def _apply_algorithm(op, call_params, apply, scene, resolved, mesh_ref, plan):
     entry = _algorithm_entry(parsed, ob.name)
     _verify_postconditions(ob, original_mesh)
     base_after_algorithm = observe.observe(mesh_ref, "base", scene=scene)
+    if op == MESH_DECIMATE:
+        before = _mesh_stats(base_before)["counts"]["triangles"]
+        after = _mesh_stats(base_after_algorithm)["counts"]["triangles"]
+        if after >= before:
+            raise _AlgorithmRejected(
+                "mesh decimation did not reduce the base triangle count", decimation=_not_reduced(before, after)
+            )
+        entry = dict(entry, tris_before=before, tris_after=after)
     if base_after_algorithm["digest"] == base_before["digest"]:
         raise _AlgorithmRejected("mesh algorithm reported success without changing target geometry")
     commit = revisions.commit_change(mesh_ref, ["geometry", "topology"], scene=scene)
@@ -543,7 +619,7 @@ def _outcome_failure(op, requested, outcome):
     recovery_state = failure.get("recovery")
     if recovery_state not in _RECOVERY_STATES:
         recovery_state = "needs_recovery"
-    return _failure(
+    result = _failure(
         op,
         code,
         targets=requested,
@@ -551,6 +627,17 @@ def _outcome_failure(op, requested, outcome):
         scene_changed=scene_changed,
         recovery_state=recovery_state,
     )
+    attempt = outcome.get("decimation")
+    if (
+        op == MESH_DECIMATE
+        and failure.get("recovery") in ("compensated", "needs_recovery")
+        and isinstance(attempt, dict)
+        and attempt.get("status") == "not_reduced"
+    ):
+        before, after = attempt.get("before_triangles"), attempt.get("after_triangles")
+        if type(before) is int and type(after) is int and 0 < before <= after:
+            result["decimation"] = _not_reduced(before, after)
+    return result
 
 
 def _resync_baselines(refs, scene):
@@ -571,10 +658,12 @@ def _compensate(
     recorded=False,
     scene=None,
     refs=None,
+    before=None,
 ):
+    post = None
     if not recorded:
         try:
-            tx.record_post_write()
+            post = tx.record_post_write()
         except Exception:
             pass
     try:
@@ -583,6 +672,8 @@ def _compensate(
         outcome = None
     if isinstance(outcome, dict) and outcome.get("recovery") == "compensated" and scene is not None and refs:
         _resync_baselines(refs, scene)
+        if op == MESH_REPAIR and before is not None:
+            _record_restoration(tx, post, outcome, refs, before, scene)
     if not isinstance(outcome, dict) or not isinstance(outcome.get("failure"), dict):
         return _failure(
             op,
@@ -704,18 +795,26 @@ def _run_guarded(op, call_params, apply, scene, resolved, mesh_ref, plan, scope,
         return _failure(op, error.code, targets=requested, detail=error.message)
     except Exception as error:
         return _failure(op, "unsupported", targets=requested, detail=str(error))
+    before = None
     try:
+        if op == MESH_REPAIR and _REPAIR_CAPTURE.get() is not None:
+            before = observe.observe(resolved.ref, "base", scene=scene)
+            before["data"] = _compact_observation_data(before["data"])
         result = _apply_algorithm(op, call_params, apply, scene, resolved, mesh_ref, plan)
     except _AlgorithmRejected as error:
-        return _compensate(
+        result = _compensate(
             tx,
             op=op,
             targets=requested,
             failure_code="unsupported",
             detail=error.detail,
+            before=before,
             scene=scene,
             refs=scope_refs,
         )
+        if error.decimation is not None:
+            result["decimation"] = error.decimation
+        return result
     except resources.ModelingError as error:
         return _compensate(
             tx,
@@ -758,7 +857,10 @@ def _handle(op, args, context, apply, scene):
         recovery.assert_resource_writable(resolved.ref, scene=scene_obj)
         recovery.assert_resource_writable(mesh_ref, scene=scene_obj)
     except resources.ModelingError as error:
-        return _failure(op, error.code, targets=requested, detail=error.message)
+        result = _failure(op, error.code, targets=requested, detail=error.message)
+        if error.code == "scope_conflict" and "mesh_conflict" in error.details:
+            result["mesh_conflict"] = error.details["mesh_conflict"]
+        return result
     except Exception as error:
         return _failure(op, "unsupported", targets=requested, detail=str(error))
     tx_id = resources.new_resource_id()

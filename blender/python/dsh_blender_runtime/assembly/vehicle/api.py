@@ -7,9 +7,15 @@ from .base import vehicle_base, vehicle_sections
 from .loft import vehicle_loft
 from .panels import vehicle_panels, vehicle_regions
 from .fit import vehicle_fit
+from dsh_blender_runtime.modeling.recipes.generator_selftest import scratch as _scratch
 
 def vehicle_selftest():
     """自检：比例门该过/该挂 + 建壳 + 轮与壳**零互穿**（解析轮眉的硬承诺）+ 尺寸吻合。"""
+    with _scratch() as name:
+        return _vehicle_checks(name)
+
+
+def _vehicle_checks(name):
     ev = {}
     try:
         sp = vehicle_spec(type="sports", length_mm=4300.0, width_mm=1850.0, height_mm=1250.0,
@@ -19,7 +25,7 @@ def vehicle_selftest():
         ev["package"] = {"ok": pk.get("ok"), "failed": pk.get("failed")}
         bad = vehicle_spec(type="sports", wheel_r_mm=150.0)          # 轮太小 ⇒ WBR 挂
         ev["bad_wbr"] = json.loads(vehicle_package(spec=bad)).get("failed")
-        r = json.loads(vehicle_base(spec=sp, name="__dsh_veh_selftest", stations=24, section_pts=14))
+        r = json.loads(vehicle_base(spec=sp, name=name, stations=24, section_pts=14))
         ev["base"] = {k: r.get(k) for k in ("ok", "size_mm", "vertices", "polygons")}
         ev["wheels"] = len(r.get("wheels") or [])
         # 零互穿：车壳 vs 四个轮，用 assembly.clearance（同一进程里若已导入该模块）
@@ -45,18 +51,6 @@ def vehicle_selftest():
         return _dump({"ok": bool(ok), "evidence": ev})
     except Exception as e:
         return _dump({"ok": False, "evidence": ev, "error": "%s: %s" % (type(e).__name__, str(e)[:220])})
-    finally:
-        for o in [x for x in bpy.data.objects if x.name.startswith("__dsh_veh_selftest")]:
-            me = o.data if o.type == "MESH" else None
-            bpy.data.objects.remove(o, do_unlink=True)
-            if me is not None and me.users == 0:
-                try:
-                    bpy.data.meshes.remove(me, do_unlink=True)
-                except Exception:
-                    pass
-        c = bpy.data.collections.get("__dsh_veh_selftest_marks")
-        if c is not None:
-            bpy.data.collections.remove(c)
 
 
 def vehicle_help():

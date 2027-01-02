@@ -66,6 +66,20 @@ export interface EvidenceRecord {
   coverage?: EvidenceCoverage
 }
 
+export interface PendingRecovery {
+  taskId: string
+  eventId: string
+  source: ResourceStamp
+  targets: ResourceStamp[]
+  previousIds: string[]
+  sceneBound: boolean
+}
+
+export type RecoveryLedgerLocator = (
+  exec: unknown,
+  profile: string,
+) => { file: string; caller: Actor & { parentId?: string } } | undefined
+
 /** 宿主签发的人工决定引用；本任务只携带，不验签。 */
 export interface HumanDecisionRef {
   decisionId: string
@@ -83,10 +97,15 @@ interface EventEnvelope {
   actor: Actor
 }
 
-/** 重开时携带的恢复回执；仅 main 精确引用本任务最近未解决故障时生效。 */
-export interface RecoveryReceipt {
+/** 逐项保留独立证明。旧账本单故障回执无 prior。 */
+export interface RecoveryMatch {
+  /** Old per-target rows may refer to the same verified source incident. */
+  incidentId?: string
   failureEventId: string
   receiptId: string
+}
+export interface RecoveryReceipt extends RecoveryMatch {
+  prior?: RecoveryMatch[]
 }
 
 /** 12 类账本事件；resource/revised 的 taskId 固定为 null。 */

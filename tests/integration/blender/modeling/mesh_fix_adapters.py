@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT / "blender/python"))
 
 from dsh_blender_runtime.geometry import mesh_fix as legacy_mesh_fix  # noqa: E402
 from dsh_blender_runtime.modeling import observe, recovery, resources  # noqa: E402
+from dsh_blender_runtime.modeling.actions import dispatch  # noqa: E402
 from dsh_blender_runtime.modeling.adapters import mesh_fix as mesh_fix_kernel  # noqa: E402
 
 SESSION = "wf28-meshfix-session"
@@ -255,6 +256,62 @@ def decimate_bakes_new_revision_and_expires_evidence():
     assert_clean(scene)
 
 
+def changed_decimation_requires_fewer_triangles(*, add_cube=False, lose_backup=False):
+    reset()
+    scene = bpy.context.scene
+    ob, mesh, obj_ref, mesh_ref = make_ico("Unreduced", scene)
+    before = mesh_snapshot(mesh)
+    before_digest = base_digest(mesh_ref, scene)
+    evidence = observe.observe(obj_ref, "evaluated", scene=scene)
+    attempted = []
+
+    def misleading_decimate(target, params):
+        if add_cube:
+            bm = bmesh.new()
+            try:
+                bm.from_mesh(target.data)
+                bmesh.ops.create_cube(bm, size=1.0)
+                bm.to_mesh(target.data)
+            finally:
+                bm.free()
+        else:
+            target.data.vertices[0].co.x += 0.5
+        target.data.update()
+        attempted.append((triangles(target.data), base_digest(mesh_ref, scene), mesh_snapshot(target.data)))
+        if lose_backup:
+            backup, = backup_blocks()
+            bpy.data.meshes.remove(backup)
+        return {"ok": True, "objects": [{"name": target.name, "ok": True, "tris_before": 999, "tris_after": 1}]}
+
+    result = mesh_fix_kernel.handle_decimate(
+        {"target": obj_ref, "ratio": 0.25, "persistence": "bake"}, context(), apply=misleading_decimate, scene=scene
+    )
+    expected = 332 if add_cube else 320
+    assert len(attempted) == 1 and attempted[0][0] == expected and attempted[0][1] != before_digest, attempted
+    code, state = ("modeling_recovery_required", "needs_recovery") if lose_backup else ("unsupported", "compensated")
+    expect_failure(result, mesh_fix_kernel.MESH_DECIMATE, code, state)
+    assert result["targets"] == [obj_ref] and result["affected"] == []
+    assert result["observations"] == [] and result["artifacts"] == []
+    assert result["decimation"] == {"status": "not_reduced", "before_triangles": 320, "after_triangles": expected}
+    assert result["failure"]["scene_changed"] is lose_backup
+    assert ob.data is mesh and len(ob.modifiers) == 0
+    if lose_backup:
+        assert mesh_snapshot(mesh) == attempted[0][2] != before
+        try:
+            base_digest(mesh_ref, scene)
+        except resources.ModelingError as error:
+            assert error.code == "modeling_recovery_required"
+        else:
+            raise AssertionError("a tainted mesh must block observations until recovery")
+        assert recovery.is_resource_tainted(mesh_ref["id"], scene=scene) is True
+        assert recovery.list_recovery_states(scene=scene)["status"] == "needs_recovery"
+        return
+    assert mesh_snapshot(mesh) == before and base_digest(mesh_ref, scene) == before_digest
+    assert resources.resolve(mesh_ref, scene=scene, check_revision=True).ref == mesh_ref
+    assert observe.revalidate_observation(evidence, scene=scene)["current"] is True
+    assert_clean(scene)
+
+
 def noop_decimate_is_rejected_without_advancing_revision():
     reset()
     scene = bpy.context.scene
@@ -268,6 +325,7 @@ def noop_decimate_is_rejected_without_advancing_revision():
             {"target": obj_ref, "persistence": "bake", **args}, context(), apply=apply_decimate, scene=scene
         )
         expect_failure(result, mesh_fix_kernel.MESH_DECIMATE, "unsupported", "compensated")
+        assert result["decimation"] == {"status": "not_reduced", "before_triangles": 320, "after_triangles": 320}
         assert result["failure"]["scene_changed"] is False, result["failure"]
         assert mesh_snapshot(mesh) == before
         assert base_digest(mesh_ref, scene) == before_digest
@@ -345,6 +403,99 @@ def repair_actions_commit_and_noop_compensates():
     check = observe.revalidate_observation(fresh2, scene=scene)
     assert check["ok"] is True and check["current"] is True, check
     assert len(ob.modifiers) == 0
+    assert_clean(scene)
+
+
+def later_noop_repair_preserves_earlier_commit():
+    reset()
+    scene = bpy.context.scene
+    a, a_mesh, a_ref, a_before = make_broken("RepairA", scene)
+    b, b_mesh, b_ref, b_before = make_ico("RepairB", scene)
+    b_snapshot = mesh_snapshot(b_mesh)
+    b_evidence = observe.observe(b_ref, "evaluated", scene=scene)
+    assert triangles(a_mesh) == 11
+    first = mesh_fix_kernel.handle_repair(
+        {"target": a_ref, "persistence": "bake"}, context(), apply=apply_repair, scene=scene
+    )
+    expect_success(first, mesh_fix_kernel.MESH_REPAIR)
+    assert first["targets"] == [a_ref] and first["result"]["improved"] is True
+    a_after = first["mesh"]["ref"]
+    assert a_after == dict(a_before, revision=a_before["revision"] + 1)
+    assert first["affected"] == [a_after, a_ref] and triangles(a_mesh) == 10
+    a_snapshot = mesh_snapshot(a_mesh)
+    a_evidence = observe.observe(a_ref, "evaluated", scene=scene)
+
+    second = mesh_fix_kernel.handle_repair(
+        {"target": b_ref, "persistence": "bake"}, context(), apply=apply_repair, scene=scene
+    )
+    expect_failure(second, mesh_fix_kernel.MESH_REPAIR, "unsupported", "compensated")
+    assert second["targets"] == [b_ref] and second["affected"] == []
+    assert second["failure"]["scene_changed"] is False and "decimation" not in second
+    assert a.data is a_mesh and mesh_snapshot(a_mesh) == a_snapshot
+    assert b.data is b_mesh and mesh_snapshot(b_mesh) == b_snapshot
+    assert_revision_conflict(a_before, scene)
+    for ref in (a_ref, a_after, b_ref, b_before):
+        assert resources.resolve(ref, scene=scene, check_revision=True).ref == ref
+    for evidence in (a_evidence, b_evidence):
+        assert observe.revalidate_observation(evidence, scene=scene)["current"] is True
+    assert_clean(scene)
+
+
+def protected_repair_checkpoint_requires_fresh_readback():
+    from unittest.mock import patch
+
+    reset()
+    scene = bpy.context.scene
+    _, mesh, target, mesh_ref = make_ico("Readback", scene)
+    original = mesh_snapshot(mesh)
+    ids = []
+    begin = recovery.begin_scoped_transaction
+
+    def capture(*args, **kwargs):
+        tx = begin(*args, **kwargs)
+        ids.append(tx.checkpoint_id)
+        return tx
+
+    def read(**overrides):
+        trusted = dict(context(), **overrides)
+        del trusted["scope"]
+        with dispatch.bound_call(trusted):
+            result = dispatch.execute("modeling_observe", {"targets": [target], "view": "base"})
+        assert result["ok"] is True and result["committed"] is False, result
+        return result
+
+    def repair():
+        with patch.object(recovery, "begin_scoped_transaction", capture), dispatch.bound_call(context()):
+            result = dispatch.execute(mesh_fix_kernel.MESH_REPAIR, {"target": target, "persistence": "bake"})
+        expect_failure(result, mesh_fix_kernel.MESH_REPAIR, "unsupported", "compensated")
+        assert result["compensation"] == {
+            "checkpoint_id": ids[-1], "identity": target["id"], "digest": before["digest"],
+        }
+        assert "repair_checkpoint" not in result
+        assert mesh_snapshot(mesh) == original
+        assert_clean(scene)
+
+    before = read()["observations"][0]
+    repair()
+    restored = read()
+    assert restored["repair_checkpoint"] == {"id": ids[-1], "mesh": mesh_ref, "before": before}
+    assert restored["observations"] == [before]
+    assert "repair_checkpoint" not in read(), "native evidence must not be reusable"
+    for different in (
+        {"caller": {"id": "other", "role": "main"}},
+        {"caller": {"id": AGENT, "role": "sub"}},
+        {"session": dict(context()["session"], id="other")},
+    ):
+        repair()
+        assert "repair_checkpoint" not in read(**different)
+        assert "repair_checkpoint" not in read()
+    repair()
+    mesh.vertices[0].co.x += 0.25
+    mesh.update()
+    altered = read()
+    assert altered["observations"][0]["digest"] != before["digest"]
+    assert "repair_checkpoint" not in altered
+    assert len(set(ids)) == len(ids) == 5
     assert_clean(scene)
 
 
@@ -467,6 +618,11 @@ def write_plan_shape_and_shared_mesh_rejection():
             rejected = mesh_fix_kernel.handle_repair(args, context(), apply=spy_callback(calls), scene=scene)
         expect_failure(rejected, op, "scope_conflict")
         assert rejected["targets"] == [a_ref]
+        if op == mesh_fix_kernel.MESH_REPAIR:
+            assert rejected["mesh_conflict"] == {
+                "reason": "shared_mesh", "target": a_ref, "mesh": mesh_ref, "users": 2,
+            }
+            assert "compensation" not in rejected
     assert calls == []
     assert shared_mesh.users == 2 and mesh_snapshot(shared_mesh) == before
     assert base_digest(mesh_ref, scene) == before_digest
@@ -554,6 +710,10 @@ def unauthorized_and_inapplicable_rejections_keep_scene_intact():
     assert len(ob.modifiers) == 0 and len(mod_ob.modifiers) == 1
     assert_clean(scene)
 
+    check_stale_decimation_after_commit(ob, mesh, obj_ref, ratio_args, scene)
+
+
+def check_stale_decimation_after_commit(ob, mesh, obj_ref, ratio_args, scene):
     positive = mesh_fix_kernel.handle_decimate(ratio_args, context(), apply=apply_decimate, scene=scene)
     expect_success(positive, mesh_fix_kernel.MESH_DECIMATE)
     assert positive["mesh"]["ref"]["revision"] == 2 and triangles(mesh) < 320
@@ -610,6 +770,14 @@ def main():
     verify_source_contracts()
     decimate_bakes_new_revision_and_expires_evidence()
     print("PASS decimate_bakes_new_revision_and_expires_evidence")
+    later_noop_repair_preserves_earlier_commit()
+    print("PASS later_noop_repair_preserves_earlier_commit")
+    protected_repair_checkpoint_requires_fresh_readback()
+    print("PASS protected_repair_checkpoint_requires_fresh_readback")
+    changed_decimation_requires_fewer_triangles()
+    changed_decimation_requires_fewer_triangles(add_cube=True)
+    changed_decimation_requires_fewer_triangles(lose_backup=True)
+    print("PASS changed_decimation_requires_fewer_triangles")
     noop_decimate_is_rejected_without_advancing_revision()
     print("PASS noop_decimate_is_rejected_without_advancing_revision")
     repair_actions_commit_and_noop_compensates()

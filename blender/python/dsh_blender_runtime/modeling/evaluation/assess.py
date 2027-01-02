@@ -15,6 +15,7 @@ from .. import dependencies, observe as observe_module, resources
 from . import assessment_evidence, assessment_policy, assessment_rules, topology, topology_advanced
 from .assessment_result import ASSESSMENT_VERSION, AssessmentResult
 from .coverage import Coverage, CoverageGap, fail, opaque_id
+from .decision_context import EvaluationContext
 from .delivery_policy import DeliveryRequirements, DeliveryStage, evaluate_delivery
 from .types import (
     ExtractorVersion,
@@ -195,11 +196,29 @@ def assess_resource(
     scene: Any | None = None,
     evidence_prefix: str | None = None,
 ) -> AssessmentResult:
-    """Assess one live resource read-only; output binds approved rules and 6.9 evidence."""
+    """Assess a live resource without any caller-controlled exception or grant input."""
+    return _assess_resource(
+        ref, requirements=requirements, acceptance_version=acceptance_version,
+        scene=scene, evidence_prefix=evidence_prefix, evaluation_context=None,
+    )
+
+
+def _assess_resource(
+    ref: Any,
+    *,
+    requirements: DeliveryRequirements | None,
+    acceptance_version: int,
+    scene: Any | None,
+    evidence_prefix: str | None,
+    evaluation_context: EvaluationContext | None,
+) -> AssessmentResult:
+    """Only the supervised dispatcher supplies a bound evaluation context."""
     target = _normalize_ref(ref)
     active_requirements = requirements if requirements is not None else DeliveryRequirements()
     if not isinstance(active_requirements, DeliveryRequirements):
         fail("invalid-type", "requirements", "expected DeliveryRequirements")
+    if evaluation_context is not None and not isinstance(evaluation_context, EvaluationContext):
+        fail("invalid-type", "evaluation_context", "expected protected evaluation context")
     version = require_int(acceptance_version, "acceptance_version", 1)
     if evidence_prefix is not None:
         opaque_id(evidence_prefix, "evidence_prefix")
@@ -228,6 +247,10 @@ def assess_resource(
         requirements=active_requirements,
         declarations=(),
         stage=DeliveryStage.FINAL,
+        decision_source=evaluation_context.source if evaluation_context else None,
+        decisions=evaluation_context.for_findings({row.finding_id for row in verdict.findings})
+        if evaluation_context else None,
+        audit=evaluation_context.audit if evaluation_context else None,
     )
     layer = decision.exceptions
     observation_bundles, verdict_bundle, exceptions_bundle = assessment_evidence.build_evidence_bundles(

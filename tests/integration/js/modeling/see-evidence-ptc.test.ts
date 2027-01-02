@@ -2,12 +2,17 @@
  * 6.7 blender_see 视图证据关联集成夹具。
  *
  * 使用真实 plugin.apply 六工具注册链、真实 rollout 选择器与本地假 Gateway，
- * 不启动 Blender、不联网、不读取用户工程。受信来源通过 HostContext 的
- * modelingViewEvidence 服务接缝注入，用于验证同一实际捕获、真实附件内容哈希、
- * 会话实例与修订竞态；生产未接入来源时明确返回无可归属证据。
+ * 使用本地回环测试服务，不启动 Blender 或读取用户工程。原生链使用真实读路由与引擎，
+ * 仅替换会话记录与 addon。旧的 HostContext 服务接缝另测修订竞态。
  */
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import type { IncomingMessage } from 'node:http'
+import { createViewApi } from '../../../../runtime/core/engine-api/view.js'
+import { callerFromRequest } from '../../../../runtime/http/caller.js'
+import { callerFromExec } from '../../../../src/host/exec-context.js'
+import { createViewRoutes } from '../../../../runtime/http/routes/view.js'
+import type { RequestContext } from '../../../../runtime/http/context.js'
 import path from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { validateJsonSchemaValue, valueSchemaSpecToJsonSchema } from '@deepseek-ai/dsh-tools'
@@ -421,6 +426,138 @@ describe('blender_see view evidence associations through real plugin.apply', () 
       expect(attachments.saved).toHaveLength(1)
       expect(createHash('sha256').update(attachments.saved[0]).digest('hex')).toBe(PNG_SHA)
       expect(existsSync(path.join(on.home, 'modeling'))).toBe(false)
+    },
+  )
+
+  it.each(['web', 'desktop'] as const)(
+    'carries the same frame through the read route and engine without a Host service (%s)',
+    async (profile) => {
+      const attachments = makeAttachments()
+      const off = createSurface({ profile, attachments: attachments.service })
+      const [session] = readySessions([{ id: 'sess-1', instanceId: 'inst-1' }])
+      const exec = { agent: { id: 'main', session: { id: 'ds-1' } } }
+      session.owner = callerFromExec(exec)
+      let live = session
+      let fault = ''
+      const ids: unknown[] = []
+      const paths: string[] = []
+      const engine = createViewApi({
+        paths: { VIEW_PNG_WIN: path.join(off.home, 'view.png') },
+        metrics: { views: 0 },
+        addon: {
+          async send(
+            command: string,
+            { spec }: { spec: Record<string, unknown> },
+            _: number,
+            opts: unknown,
+          ) {
+            expect(command).toBe('get_viewport_screenshot')
+            expect(opts).toEqual({ instanceId: session.instanceId })
+            expect(spec).not.toHaveProperty('view_evidence')
+            expect(spec).not.toHaveProperty('revision')
+            ids.push(spec.capture_id)
+            paths.push(String(spec.path))
+            writeFileSync(String(spec.path), PNG)
+            if (fault === 'replaced') live = { ...session }
+            return JSON.stringify({
+              ok: true,
+              mode: spec.mode,
+              path: spec.path,
+              width: 8,
+              height: 4,
+              frame: 17,
+              camera: spec.mode === 'camera' ? 'CamA' : null,
+              matrix: { view: VIEW_META.view_matrix, proj: VIEW_META.proj_matrix },
+              spec: { ...VIEW_META, mode: spec.mode },
+              objects_in_frame: ['x'.repeat(7000)],
+              view_evidence: {
+                capture_id: fault === 'replay' ? ids[1] : spec.capture_id,
+                content_sha256: fault === 'swapped' ? '0'.repeat(64) : PNG_SHA,
+                target: fault === 'unmanaged' ? null : TARGET,
+              },
+            })
+          },
+        },
+      } as unknown as Parameters<typeof createViewApi>[0])
+      const routes = createViewRoutes({
+        engine,
+        sessionRegistry: { getSession: () => live },
+        pushRtt() {},
+        stats: { views: 0 },
+      } as unknown as Parameters<typeof createViewRoutes>[0])
+      backend.setHandler(
+        'POST /view',
+        async (payload: Record<string, unknown>, req: IncomingMessage) => {
+          let response: unknown
+          await routes.view({
+            payload,
+            caller: callerFromRequest(req),
+            query: new URL(req.url ?? '/', 'http://localhost').searchParams,
+            raw(status: number, headers: unknown, body: unknown) {
+              response = { status, headers, body }
+            },
+            json(status: number, body: unknown) {
+              response = jsonResponse(body, status)
+            },
+          } as RequestContext)
+          return response
+        },
+      )
+      const mark = backend.requests.length
+      const forged = {
+        capture_id: TARGET.id,
+        view_evidence: { target: { ...TARGET, revision: 42 } },
+        revision: 42,
+      }
+      const disabled = await off.run('blender_see', forged, exec)
+      expectAttachmentReturned(disabled)
+      expect(evidenceOf(disabled)).toBeNull()
+      expect(ids).toEqual([undefined])
+      const on = createSurface({
+        profile,
+        rollout: plan(profile),
+        attachments: attachments.service,
+      })
+      for (const args of [
+        { viewpoint: 'viewport' },
+        { viewpoint: 'camera', camera: 'CamA' },
+        { viewpoint: 'custom', from: '4,-4,3', look_at: '0,0,1' },
+      ]) {
+        const out = await on.run('blender_see', { ...args, ...forged }, exec)
+        acceptSee(out)
+        expectAttachmentReturned(out)
+        expect(evidenceOf(out)).toMatchObject({
+          attributed: true,
+          target: TARGET,
+          viewpoint: args.viewpoint,
+          frame: 17,
+          camera: args.camera ?? null,
+          pose: { from: VIEW_META.from, lens: 35 },
+          size: { width: 8, height: 4 },
+          attachment_id: attachmentIdOf(out),
+          content_sha256: PNG_SHA,
+        })
+        expect(evidenceOf(out)).not.toHaveProperty('verdict')
+        expect(attachments.saved.at(-1)).toStrictEqual(Uint8Array.from(PNG))
+      }
+      expect(evidenceOf(await on.run('blender_see', {}, exec))).toEqual({
+        attributed: false,
+        reason: 'deduplicated',
+      })
+      const forced = await on.run('blender_see', { force: true }, exec)
+      expectAttachmentReturned(forced)
+      expect(evidenceOf(forced)?.attributed).toBe(true)
+      for (fault of ['unmanaged', 'swapped', 'replay', 'replaced']) {
+        const out = await on.run('blender_see', { force: true }, exec)
+        expectAttachmentReturned(out)
+        expect(evidenceOf(out)?.attributed, fault).toBe(false)
+        expect(evidenceOf(out)).not.toHaveProperty('target')
+      }
+      expect(new Set(ids).size).toBe(ids.length)
+      expect(ids).not.toContain(TARGET.id)
+      expect(new Set(paths).size).toBe(paths.length)
+      expect(paths.slice(1).some((file) => existsSync(file))).toBe(false)
+      assertNoSceneMutation(mark)
     },
   )
 

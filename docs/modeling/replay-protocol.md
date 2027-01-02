@@ -1,6 +1,6 @@
 # 真实建模任务回放协议与已批准决策门（9.3）
 
-> **输入已冻结，尚无正式评分。** 用户于 2026-12-28 批准 `v1.0.0-proposed` 的全部阈值、样本策略和评者策略，批准引用为 `ask_9d5e2e67381583f2ca762dff`。门的内容摘要为 `c5afd5e7c5a25a0f5456a1a8141ea80caa48364249a16fe14f61eb454cb5735f`。2026-12-29 固定六项脱敏输入，首版任务集摘要为 `d18afe7ce78a1cc8af01ac189424a1af9ee4fd1af2e2c99926d5aebb0078a711`。正式首轮前按用户决定更新推理商，版本 `1.0.1` 摘要为 `eee1cf7288bac38091f5785c72e0321d484b0b77bb2f211273ae5343934a31e7`。每端六对，两端共二十四次正式执行。此前的一对 Web 试验均达步数上限，单独保留，不能冲抵正式样本。
+> **输入已冻结，尚无正式评分。** 用户于 2026-12-28 批准 `v1.0.0-proposed` 的全部阈值、样本策略和评者策略，批准引用为 `ask_9d5e2e67381583f2ca762dff`。门的内容摘要为 `c5afd5e7c5a25a0f5456a1a8141ea80caa48364249a16fe14f61eb454cb5735f`。2026-12-29 固定六项脱敏输入，首版任务集摘要为 `d18afe7ce78a1cc8af01ac189424a1af9ee4fd1af2e2c99926d5aebb0078a711`。保留历史任务集 `1.0.1`，摘要为 `eee1cf7288bac38091f5785c72e0321d484b0b77bb2f211273ae5343934a31e7`。正式回放开始前，用户指定改用 MiniMax 的 DeepSeek Flash。两端两组均使用 `1.0.2`，摘要为 `59d314c907285a30f48401f553237faf944f44304e1176a4e0c00c1f5f17f20e`。每端六对，两端共二十四次正式执行。此前的一对 Web 试验均达步数上限，单独保留，不能冲抵正式样本。
 
 本协议对应[任务 9.3](../../openspec/changes/rebuild-agent-modeling-workflow/tasks.md)。[持久证据目录](replay-evidence/v1/README.md)分别收录正式基线、候选和独立人评。输入冻结不代表运行、验收或推荐切换已经完成。
 
@@ -9,7 +9,7 @@
 | 对象 | 当前状态 | 说明 |
 | --- | --- | --- |
 | [已批准决策门](../../tests/fixtures/modeling/replay-decision-gate.json) | `approved` · `frozen: true` | 用户本人 2026-12-28 批准原方案并冻结；批准记录绑定内容哈希 `c5afd5e7…`，冻结后改阈值即失效 |
-| [正式回放集](../../tests/fixtures/modeling/replay-tasks.json) | `frozen` · 6 项 | 每类 2 项，适用 Web、Desktop。模型只接收选定的 `task.prompt` 和必要运行反馈 |
+| [冻结来源](../../tests/fixtures/modeling/replay-tasks.json) | `1.0.1` → `1.0.2` · 6 项 | 每类 2 项，适用 Web、Desktop。按第 2.7 节重建并校验 1.0.2，模型只接收选定的 `task.prompt` 和必要运行反馈 |
 | 初次征集的历史记录 | `original_intake` | 只用于检验未经授权的候选无法直接执行。该快照的缺失项与权限只描述当时状态 |
 | 正式执行 | 待独立封存 | 基线包、预算、主机构建和输入已固定，候选包须在候选首轮前核对。任何中止保留原始原因 |
 | 人评记录 | 无 | 单测只使用 OS 临时目录中的合成隔离样本，并标记 `synthetic: true` |
@@ -87,7 +87,10 @@
 - 任务为开放轮式赛车、深空天线、窗边静物、深海鲸群、山间瀑布和连续尺度缩放。原始素材全部排除，纹理、光照与环境用本地程序化方法构建。每项提示独立校验 UTF-8 摘要。旧回答、归档及评分字段不得进入模型提示。
 - `local-answer-sha256` 是本地会话标识、一个零字节、回答标识拼接后计算的 SHA-256。可用受控本地定位表复核，不提交会话标识或回答原文。旧回答只记录当时交付，不能证明本轮通过。
 - [重构前发布版](https://github.com/sixtysevenlf/dsh-blender-plugin/releases/tag/v3.1.0-alpha.2)指向 `235268de4e811d520290edaa566e19a8d2deb1c5`，官方包与本机归档 SHA-256 同为 `55b3ac5367724aeb44296a3da32cf2ce5ffe998b16915b54d63e4384d369aec9`。
-- 统一使用 DSH `0.4.0-alpha.2`、Blender `4.2.23` 构建 `d0cbe84903e8` 及最高推理档。`ask_40655b7a5a081964cce0fd85` 批准这六个任务跨推理商运行。优先 `fireworks-nexus/deepseek-v4p1-flash-1214-ultrafast`，仅在其额度耗尽时使用 `qoder/dfmodel`，恢复后回到首选。逐次记录实际路由，配对报告的 `providerPairs` 保留两侧路由并标明是否混用。推理商差异可能影响速度和结果解释。每次最多 60 个模型步骤、45 分钟、8 次全幅预览、6 次原生窗口预览。两端使用相同六工具，运行前检查真实宿主和隔离场景。
+- 保留 `ask_40655b7a5a081964cce0fd85` 对应的 `1.0.1` 历史策略和原始输入。原策略允许 Fireworks 额度耗尽时转用 Qoder。它只供核对旧资料，不能用于这轮正式执行。
+- 2026-12-30，用户在 `ask_89798b9a11c3fdeb8bf47842` 中指定“用minimax的deepseekflash”。用[聚合脚本](../../scripts/modeling-replay-summary.mjs)导出的 `miniMaxReplayTaskSet` 读取上表 `1.0.1` 文件解析后的对象。它先核对原摘要，复制后更新版本、提供方记录、授权范围与路由，再核对整份 `1.0.2` 摘要。用 `validateTaskSet` 和已批准决策门复核，封存清单引用派生结果。历史任务授权、六份提示与全部判定门保持原样。
+- 只使用 `minimax/DeepSeek-Flash`，按 MiniMax [官方模型矩阵](https://platform.minimaxi.com/docs/guides/text-models-matrix.md)以模型 ID `DeepSeek-Flash` 和 `reasoning_effort=max` 执行。只用已有额度，无法核实订阅来源、额度耗尽或无法维持该路由时停止。不得自动切换提供方或转用按量计费。逐次核对真实模型、推理档及两侧 `providerPairs`。
+- 统一使用 DSH `0.4.0-alpha.2` 和 Blender `4.2.23` 构建 `d0cbe84903e8`。每次最多 60 个模型步骤、45 分钟、8 次全幅预览、6 次原生窗口预览。两端使用相同六工具，运行前检查真实宿主和隔离场景。
 
 ## 3. 双端盲评与封存流程
 

@@ -162,6 +162,32 @@ def make_declaration(finding, verdict, *, geometry: str = GEOMETRY, **overrides)
     return ex.ExceptionDeclaration(**values)
 
 
+def test_public_assessor_does_not_accept_a_supervised_decision_context():
+    from dsh_blender_runtime.modeling.evaluation import assess
+
+    with pytest.raises(TypeError, match="evaluation_context"):
+        assess.assess_resource({}, evaluation_context={"user_accepted": True})
+
+
+def test_live_evaluation_rejects_replayed_public_vector_before_consumption():
+    from dsh_blender_runtime.modeling.evaluation import decision_context
+
+    data = fixture()
+    attempt = {
+        "sidecar": sidecar_dict_for_token(valid_token()),
+        "reference": data["reference"],
+        "request": data["request"],
+    }
+    raw = {"target": "web", "user_id": data["reference"]["user_id"], "attempts": [attempt]}
+    value = {"target": {}, "task_id": "test-task", "acceptance_version": 2}
+    for candidate in (raw, {**raw, "now": data["now"]}, {**raw, "attempts": [attempt, attempt]}):
+        bound = decision_context.bind_evaluation(candidate, "test-session", value)
+        assert bound.source.status.value == "unavailable"
+        assert not bound.attempts
+        assert bound.audit.entries[-1].outcome == "rejected"
+        assert bound.audit.entries[-1].reason == "invalid_context"
+
+
 def test_frozen_vectors_accept_only_valid_sample_and_audit_decisions():
     data = fixture()
     request = parsed_request()

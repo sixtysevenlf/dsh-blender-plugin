@@ -137,12 +137,25 @@ def audit_contract():
     assert gaps["recipe_production_caller_binding_present"] is True
     assert binding["verified"] is True and binding["problems"] == []
     assert binding["runtime_executed"] is False  # The audit itself only reads sources.
-    assert len(binding["chain"]) == 8 and all(link["verified"] for link in binding["chain"])
-    assert tuple(item["name"] for item in binding["names"]) == entry.LOCKED_RECIPES
+    assert tuple(link["link"] for link in binding["chain"]) == (
+        "plugin_apply", "compose_operator_surface", "recipe_transport", "recipe_receipt",
+        "tool_execute_route", "gateway_modeling_recipe", "gateway_recipe_envelope",
+        "python_recipe_entry", "python_bound_context",
+    )
+    assert all(link["verified"] for link in binding["chain"])
+    extra = (
+        "surface_loft", "vehicle_base", "vehicle_loft", "vehicle_panels", "vehicle_regions",
+        "shape_loft", "shape_panels", "shape_regions", "human_base", "human_head", "asm_repair", "fix_clash",
+    )
     assert len(entry.LOCKED_RECIPES) == 5
+    assert tuple(entry._RECIPES) == entry.LOCKED_RECIPES and tuple(entry._GENERATORS) == extra
+    assert tuple(item["name"] for item in binding["names"]) == entry.LOCKED_RECIPES + extra
+    routes = {**entry._RECIPES, **entry._GENERATORS}
     for item in binding["names"]:
         assert item["bound"] and item["entry_locked"] and item["host_locked"]
-        assert item["entry_api"] == ".".join(entry._RECIPES[item["name"]])
+        assert item["entry_api"] == ".".join(routes[item["name"]])
+        assert item["runtime_executed"] is False
+        assert item["legacy_id"] == ("route." if item["name"] == "fix_clash" else "plan.") + item["name"]
         before = scene_fingerprint()
         rejected = entry.execute(item["name"], {}, None)
         assert rejected["ok"] is False and rejected["failure"]["scene_changed"] is False

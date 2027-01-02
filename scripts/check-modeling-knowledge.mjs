@@ -54,6 +54,17 @@ function checkScope(name, value) {
   )
 }
 
+function mapRoute(files, entry, example) {
+  assert.equal(example.via, map, `unknown reading map: ${example.task}`)
+  const mapLinks = getLinks(files, fixture.entry, prose(fixture.entry, entry))
+  assert(mapLinks.includes(map), 'reading map is unreachable from the entry')
+  const matches = prose(map, files.get(map))
+    .split('\n')
+    .filter((line) => line.startsWith(`- [${example.route}](`))
+  assert.equal(matches.length, 1, `missing or ambiguous map route: ${example.task}`)
+  return getLinks(files, map, matches[0])
+}
+
 function checkRoutes(files, entry, ids) {
   const rows = new Map()
   for (const line of prose(fixture.entry, entry).split('\n')) {
@@ -65,22 +76,24 @@ function checkRoutes(files, entry, ids) {
     rows.set(label, targets)
   }
   const exercised = new Set()
+  const mapped = new Set()
   let checkedPaths = 0
   assert(fixture.version === 2 && fixture.cases.length, 'empty router fixture')
   for (const c of fixture.cases) {
     assert(c.task && c.review && Array.isArray(c.read) && c.read.length, `invalid case: ${c.task}`)
-    const row = rows.get(c.route)
+    const row = Object.hasOwn(c, 'via') ? mapRoute(files, entry, c) : rows.get(c.route)
     assert(row, `missing question: ${c.route}`)
     const expected = c.read.map((id) => {
       assert(ids.has(id), `missing article for ${c.task}: ${id}`)
       return ids.get(id).path
     })
     assert.deepEqual(row, expected, `wrong reading route: ${c.task}`)
-    exercised.add(c.route)
+    if (Object.hasOwn(c, 'via')) mapped.add(c.route)
+    else exercised.add(c.route)
     checkedPaths += row.length
   }
   assert.equal(exercised.size, rows.size, 'untested reading route')
-  return { checkedPaths, routes: rows.size }
+  return { checkedPaths, routes: rows.size, mapRoutes: mapped.size }
 }
 
 function inspect(files) {
@@ -125,6 +138,13 @@ function negativeChecks(files) {
     /duplicate id/,
   )
   check(first, (s) => s.replace('kind: foundation\n', ''), /missing kind/)
+  for (const example of fixture.cases.filter((item) => item.via === map)) {
+    check(
+      map,
+      (s) => s.replace(`[${example.route}]`, '[unrelated]'),
+      /missing or ambiguous map route/,
+    )
+  }
   check(first, (s) => s.replace('kind: foundation', 'kind: method'), /wrong kind/)
   check(first, (s) => s.replace(/^not_for: .*\n/m, ''), /missing not_for/)
   check(first, (s) => s + '\n[broken](absent.md)\n', /broken link/)

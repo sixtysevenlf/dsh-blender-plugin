@@ -136,7 +136,32 @@ function projectValue(value: unknown, depth: number): unknown {
 }
 
 export function projectMigrationData(value: unknown): Record<string, unknown> | null {
-  if (!isPlainRecord(value) || value.ok !== true) return null
+  if (!isPlainRecord(value)) return null
+  if (
+    value.ok === false &&
+    value.op === 'modeling_loft_create' &&
+    isPlainRecord(value.failure) &&
+    value.failure.code === 'invalid_params' &&
+    value.failure.recovery === 'rejected_before_write' &&
+    value.failure.scene_changed === false &&
+    isPlainRecord(value.domain)
+  ) {
+    const error = value.domain.section_error
+    if (
+      isPlainRecord(error) &&
+      error.reason === 'duplicate_section' &&
+      error.field === 'rings_mm' &&
+      Array.isArray(error.indices) &&
+      error.indices.length === 2
+    ) {
+      const [a, b] = error.indices
+      if (Number.isSafeInteger(a) && a >= 0 && a < 511 && b === a + 1)
+        return {
+          section_error: { field: 'rings_mm', reason: 'duplicate_section', indices: [a, b] },
+        }
+    }
+  }
+  if (value.ok !== true) return null
   const op = value.op
   if (typeof op !== 'string' || migrationCategoryOf(op) === null) return null
   const domain = isPlainRecord(value.domain) ? value.domain : null

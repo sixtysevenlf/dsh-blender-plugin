@@ -30,6 +30,22 @@ it('projects optional guidance only into the selected native entry, with balance
 
 const dir = pkgPath('skills', 'blender-modeling')
 const version = '0.4.0-alpha.1'
+const draftMethods = [
+  {
+    id: 'budget-calibration',
+    kind: 'method',
+    path: 'references/rules/budget-calibration.md',
+    stability: 'draft',
+    sha256: '1bdb5197d68880ae1f2b3ae4a78381bc578879b42c8acde1938d93e62fc66177',
+  },
+  {
+    id: 'live-dependencies-and-recovery',
+    kind: 'method',
+    path: 'references/methods/live-dependencies-and-recovery.md',
+    stability: 'draft',
+    sha256: 'c576bc98b5c63a0c0021189d62f519a847fd44cd6a4a1cc533af16bda4a9323e',
+  },
+]
 type NativeCandidate = { name: string; locator: string; path?: string }
 type NativeFactory = (context: { signal: AbortSignal; invalidate: () => void }) => {
   list(options?: { signal?: AbortSignal }): Promise<NativeCandidate[]>
@@ -105,9 +121,12 @@ it.each(['web', 'desktop'])(
       expect(existsSync(path.join(item.resourceBase.path, 'references/foundation/README.md'))).toBe(
         false,
       )
+      for (const article of draftMethods) {
+        expect(existsSync(path.join(item.resourceBase.path, article.path))).toBe(false)
+      }
     }
     const { provider, surface } = mount(target, ['2.2', '2.3'])
-    expect(surface.catalog?.modules).toHaveLength(17)
+    expect(surface.catalog?.modules).toHaveLength(19)
     const list = await provider.list({ signal: new AbortController().signal })
     expect(list).toHaveLength(1)
     const item = await provider.get(list[0], {})
@@ -115,6 +134,10 @@ it.each(['web', 'desktop'])(
     expect(item.content).toContain('眼前要解决什么')
     expect(item.content).not.toContain('## 附录 A.')
     expect(path.resolve(item.resourceBase.path)).toBe(path.resolve(dir))
+    for (const article of draftMethods) {
+      const bytes = readFileSync(path.join(item.resourceBase.path, article.path))
+      expect(createHash('sha256').update(bytes).digest('hex')).toBe(article.sha256)
+    }
     expect(
       readFileSync(
         path.join(item.resourceBase.path, 'references/foundation/projection-and-scale.md'),
@@ -122,7 +145,7 @@ it.each(['web', 'desktop'])(
       ),
     ).toContain('一把尺能量到哪里')
     expect(mount(target, []).surface.catalog).toBeUndefined()
-    expect(mount(target, ['2.2']).surface.catalog?.modules).toHaveLength(17)
+    expect(mount(target, ['2.2']).surface.catalog?.modules).toHaveLength(19)
   },
 )
 
@@ -226,7 +249,7 @@ const frozenResources: Record<string, string> = {
   'task-init-and-review': 'recipe',
 }
 
-it('keeps the 16 frozen 1.5 resources and registers only approved rule leaves', () => {
+it('keeps the 16 frozen 1.5 resources, reviewed high-risk rule and exact draft methods', () => {
   const catalog = loadCatalog(dir)
   if (!catalog.ok) throw Error(catalog.reason)
   const contract = JSON.parse(
@@ -235,10 +258,10 @@ it('keeps the 16 frozen 1.5 resources and registers only approved rule leaves', 
   expect([...contract.resources].sort()).toEqual(Object.keys(frozenResources).sort())
   const original = catalog.modules.filter((m) => m.id in frozenResources)
   expect(original.map((m) => [m.id, m.kind]).sort()).toEqual(Object.entries(frozenResources).sort())
-  const added = catalog.modules.filter((m) => !(m.id in frozenResources))
-  expect(
-    added.map((m) => ({ id: m.id, kind: m.kind, path: m.path, stability: m.stability })),
-  ).toEqual([
+  const added = catalog.modules
+    .filter((m) => !(m.id in frozenResources))
+    .map(({ id, kind, path, stability }) => ({ id, kind, path, stability }))
+  expect(added.filter((m) => m.id === 'high-risk-v1')).toEqual([
     {
       id: 'high-risk-v1',
       kind: 'method',
@@ -246,9 +269,12 @@ it('keeps the 16 frozen 1.5 resources and registers only approved rule leaves', 
       stability: 'reviewed',
     },
   ])
-  expect(catalog.modules).toHaveLength(17)
+  expect(added.filter((m) => m.id !== 'high-risk-v1')).toEqual(
+    draftMethods.map(({ id, kind, path, stability }) => ({ id, kind, path, stability })),
+  )
+  expect(catalog.modules).toHaveLength(19)
   expect(catalog.modules.filter((m) => m.kind === 'foundation')).toHaveLength(3)
-  expect(catalog.modules.filter((m) => m.kind === 'method')).toHaveLength(8)
+  expect(catalog.modules.filter((m) => m.kind === 'method')).toHaveLength(10)
   expect(catalog.modules.filter((m) => m.kind === 'recipe')).toHaveLength(6)
   expect(loadCatalog(path.join(dir, 'does-not-exist')).ok).toBe(false)
 })

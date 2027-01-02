@@ -25,6 +25,57 @@ function setup() {
   }
 }
 
+describe('active shape instructions in class, handoff and catalog results', () => {
+  it('uses only the currently available names for instructions and retains the real inventory', async () => {
+    const legal = [
+      'modeling_shape_draft',
+      'modeling_shape_draft_check',
+      'modeling_shape_plan',
+      'modeling_shape_help',
+    ]
+    let current = legal
+    const source = {
+      ok: true,
+      op: 'catalog',
+      text: 'blender_op(op="shape_draft", args={object_class:"vehicle"}) → shape_draft_check → shape_plan → shape_loft',
+      classes: 12,
+      provenance: { verdict: 'current' },
+      ops: ['shape_draft', 'shape_loft'],
+    }
+    const gateway = {
+      ensureReady: async () => ({ ok: true }),
+      client: { requestJson: async () => ({ ok: true, value: { ok: true, result: source } }) },
+    } as unknown as GatewayBinding
+    const dispatch: ModelingDispatch = {
+      legal,
+      modeling: { ops: legal, availableOps: () => current, invoke: vi.fn(), render: () => [] },
+    }
+    const lookup = async (args: Record<string, unknown>) => {
+      const response = (await executeOp(
+        {} as HostContext,
+        gateway,
+        { op: 'catalog', args },
+        dispatch,
+      )) as { text: string }
+      return JSON.parse(response.text.slice(response.text.indexOf('\n') + 1))
+    }
+    for (const args of [{ class: 'recon' }, { classes: true }, { handoff: true }]) {
+      const value = await lookup(args)
+      expect(value.text).toContain('op="modeling_shape_draft", modeling={')
+      expect(value.text).toContain('modeling_shape_draft_check → modeling_shape_plan → shape_loft')
+      expect(value.ops).toEqual(source.ops)
+      expect(value.provenance).toEqual(source.provenance)
+    }
+    current = ['modeling_shape_plan']
+    expect((await lookup({ class: 'recon' })).text).toContain(
+      'shape_draft_check → modeling_shape_plan → shape_loft',
+    )
+    current = []
+    expect(await lookup({ classes: true })).toEqual(source)
+    expect(source.text).toContain('op="shape_draft", args=')
+  })
+})
+
 describe('blender_op active modeling discovery', () => {
   it('does not acquire a session or call a handler for a directory lookup', async () => {
     const { run, change, ready, invoke } = setup()

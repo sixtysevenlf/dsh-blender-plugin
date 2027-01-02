@@ -13,7 +13,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { issueKernelRouteEvidence, type KernelRouteEvidence } from '../../contracts/modeling-op.js'
 import type { GatewayBinding } from '../../host/gateway-binding.js'
-import { callerFromExec } from '../../host/exec-context.js'
+import { callerFromExec, execCaller, execSignal } from '../../host/exec-context.js'
 import { activeDelegation, type Delegation } from '../../host/native-delegation.js'
 import {
   withSupervisedModelingCall,
@@ -33,7 +33,12 @@ import {
   type KernelOperatorContextProvider,
 } from './adapters.js'
 import { graphImplementationOps } from './graph-readiness.js'
-import { createOperatorInvoker, type OperatorCoordinationOptions } from './invoker.js'
+import {
+  createOperatorInvoker,
+  readProtectedEvaluation,
+  type OperatorCoordinationOptions,
+} from './invoker.js'
+import { evaluationReady, type DecisionTransport } from '../tasks/decision-transport.js'
 import {
   filterGatedKernelOps,
   migrationCategoryOf,
@@ -89,6 +94,7 @@ export interface KernelTransportOptions {
   readonly selectors: OperatorSelectors
   readonly workflow: WorkflowSelectors
   readonly coordination?: OperatorCoordinationOptions
+  readonly decisions?: DecisionTransport
   readonly readiness?: KernelReadinessOptions
 }
 interface KernelCallState {
@@ -216,38 +222,7 @@ export function resolveKernelReadiness(options: KernelReadinessOptions = {}): Ke
   const kernel = baseOps.length > 0
   return { ready: gateway && kernel, gateway, kernel, ops }
 }
-function evaluationReady(
-  dispatch: string,
-  exists: (file: string) => boolean,
-  read: (file: string) => string,
-) {
-  const root = path.resolve(path.dirname(dispatch), '../evaluation')
-  const required = [
-    'action',
-    'evidence',
-    'assess',
-    'assessment_result',
-    'assessment_policy',
-    'rulepacks',
-    'approved_policy',
-    'delivery_policy',
-    'assessment_evidence',
-    'assessment_rules',
-    'topology',
-    'topology_advanced',
-  ]
-  if (!required.every((name) => exists(path.join(root, name + '.py')))) return false
-  try {
-    const code = read(dispatch)
-    return (
-      /^def execute_read\(/m.test(read(path.join(root, 'action.py'))) &&
-      /^ {4}"modeling_evaluate": "read",$/m.test(code) &&
-      /^ {8}result = action\.execute_read\(value\)$/m.test(code)
-    )
-  } catch {
-    return false
-  }
-}
+
 export function resolveCaller(
   exec: unknown,
 ): { readonly caller: OperatorCaller; readonly link: Delegation | null } | null {
@@ -299,20 +274,22 @@ function kernelContextProvider(
     if (!state) return null
     const resolved = resolveCaller(state.exec)
     if (!resolved) return null
+    const prior = state.caller
+    if (prior && (prior.id !== resolved.caller.id || prior.role !== resolved.caller.role))
+      return null
+    if (prior && state.link !== resolved.link) return null
     state.caller = resolved.caller
     state.link = resolved.link
     const session = await resolveKernelSession(binding, request.sessionId)
+    if (!callLive(state)) return null
     if (!session.ok) {
-      if (request.sessionId) {
-        return {
-          caller: resolved.caller,
-          session: { id: request.sessionId, active: false, authorized: false },
-          scope: null,
-          checkpoint: null,
-        }
-      }
-      return { caller: resolved.caller, session: null, scope: null, checkpoint: null }
+      const inactive = request.sessionId
+        ? { id: request.sessionId, active: false, authorized: false }
+        : null
+      return { caller: resolved.caller, session: inactive, scope: null, checkpoint: null }
     }
+    if (state.sessionId && state.sessionId !== session.id) return null
+    if (state.instanceId && state.instanceId !== session.instanceId) return null
     state.sessionId = session.id
     state.instanceId = session.instanceId
     const descriptor = actionDescriptor(request.op)
@@ -327,11 +304,19 @@ function kernelContextProvider(
   }
 }
 function callLive(state: KernelCallState): boolean {
-  const exec = isPlainRecord(state.exec) ? state.exec : null
-  const signal = exec?.signal
-  if (signal instanceof AbortSignal && signal.aborted) return false
-  if (state.caller?.role === 'sub') return state.link !== null && state.link.live()
-  return state.link === null
+  const current = resolveCaller(state.exec)
+  const bound = execCaller()
+  return (
+    !!current &&
+    !execSignal()?.aborted &&
+    current.link === state.link &&
+    current.caller.id === state.caller?.id &&
+    current.caller.role === state.caller.role &&
+    (!bound ||
+      (bound.agentId === state.caller.id &&
+        bound.role === (state.link ? 'subagent' : 'main') &&
+        bound.dshSessionId === callerFromExec(state.exec).dshSessionId))
+  )
 }
 
 export function failureDomain(
@@ -435,25 +420,29 @@ function kernelHandler(
   binding: GatewayBinding,
   callScope: AsyncLocalStorage<KernelCallState>,
 ): OperatorHandler {
-  return async (input) => {
+  return async (input, context) => {
     const state = callScope.getStore()
     if (!state || !state.caller || !state.sessionId || !state.instanceId) {
       return failureDomain('session_required')
     }
+    const evaluation = readProtectedEvaluation(context)
+    if (evaluation) {
+      const caller = execCaller()
+      if (
+        op !== 'modeling_evaluate' ||
+        caller?.role !== 'main' ||
+        caller.agentId !== state.caller.id ||
+        caller.dshSessionId !== caller.agentId ||
+        !callLive(state)
+      )
+        return failureDomain('scope_forbidden')
+    }
+    const { sessionId, instanceId } = state
+    const request = { modeling: { version: 1, op, input }, sessionId, instanceId }
     const body =
       effect === 'read'
-        ? {
-            modeling: { version: 1, op, input },
-            sessionId: state.sessionId,
-            instanceId: state.instanceId,
-          }
-        : {
-            modeling: { version: 1, op, input },
-            sessionId: state.sessionId,
-            instanceId: state.instanceId,
-            py: true,
-            write_scope: 'exclusive',
-          }
+        ? { ...request, ...(evaluation ? { decision_context: evaluation } : {}) }
+        : { ...request, py: true, write_scope: 'exclusive' }
     const pathText = effect === 'read' ? '/plan' : '/act'
     const timeoutMs = effect === 'read' ? KERNEL_PLAN_TIMEOUT_MS : KERNEL_ACT_TIMEOUT_MS
     let reply: Record<string, unknown>
@@ -481,6 +470,7 @@ function kernelHandler(
         ? failureDomain('modeling_recovery_required', 'unknown', 'needs_recovery')
         : failureDomain('scope_forbidden')
     }
+    if (effect === 'read' && !callLive(state)) return failureDomain('scope_forbidden')
     if (reply.ok === true && reply.op === op && isPlainRecord(reply.result)) {
       return reply.result as unknown as OperatorDomainResult
     }
@@ -523,10 +513,10 @@ function buildKernelTransportBinding(
   if (evidence.length === 0) return undefined
   const callScope = new AsyncLocalStorage<KernelCallState>()
   const registry = createOperatorRegistry()
-  const invoker = createOperatorInvoker(
-    registry,
-    options.coordination ? { coordination: options.coordination } : {},
-  )
+  const invoker = createOperatorInvoker(registry, {
+    ...(options.coordination ? { coordination: options.coordination } : {}),
+    ...(options.decisions ? { evaluationDecisions: options.decisions } : {}),
+  })
   for (const item of evidence) {
     const descriptor = actionDescriptor(item.op)
     if (!descriptor || (descriptor.effect !== 'read' && descriptor.effect !== 'write')) continue
@@ -560,7 +550,13 @@ function buildKernelTransportBinding(
       }
       return callScope.run(state, () => base.invoke(args, exec))
     },
-    render: base.render,
+    render(value) {
+      const baseResult = base.render(value)
+      const text = options.decisions?.disclosure(value)
+      return text
+        ? [...(Array.isArray(baseResult) ? baseResult : [baseResult]), { type: 'text', text }]
+        : baseResult
+    },
   }
 }
 

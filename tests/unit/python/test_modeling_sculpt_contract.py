@@ -247,8 +247,7 @@ def test_sculpt_module_imports_without_bpy_or_reverse_app_domain_imports():
         assert row["effect"] == "write" and row["tier"] == "blender-session", row
 
 
-def test_sculpt_schema_is_closed_and_rejects_bad_parameters():
-    obj = ref("object")
+def _check_valid_sculpt_args(obj):
     valid = [
         (sculpt.SCULPT_REMESH, {"target": obj, "persistence": "bake"}),
         (sculpt.SCULPT_REMESH, {"target": obj, "persistence": "bake", "mode": "voxel", "voxel_size": 0.2, "max_cells": 8000}),
@@ -260,13 +259,10 @@ def test_sculpt_schema_is_closed_and_rejects_bad_parameters():
         (
             sculpt.SCULPT_DISPLACE,
             {
-                "target": obj,
-                "persistence": "bake",
-                "use_mask": False,
+                "target": obj, "persistence": "bake", "use_mask": False,
                 "strokes": [
                     {
-                        "brush": "crease",
-                        "points": [[0, 0, 0], [0.1, 0, 0.1]],
+                        "brush": "crease", "points": [[0, 0, 0], [0.1, 0, 0.1]],
                         "radius": 0.2,
                         "strength": 0.8,
                         "falloff": "sharp",
@@ -293,6 +289,10 @@ def test_sculpt_schema_is_closed_and_rejects_bad_parameters():
     stroke = sculpt.validate_sculpt_args(sculpt.SCULPT_DISPLACE, valid[-1][1])["strokes"][0]
     assert stroke["brush"] == "crease" and stroke["symmetry"] == ["x", "z"] and stroke["invert"] is True
 
+
+def test_sculpt_schema_is_closed_and_rejects_bad_parameters():
+    obj = ref("object")
+    _check_valid_sculpt_args(obj)
     bad_cases = [
         (sculpt.SCULPT_REMESH, {"target": obj}),
         (sculpt.SCULPT_REMESH, {"target": obj, "algorithm": "model-callback"}),
@@ -548,17 +548,8 @@ def test_sculpt_algorithm_callback_is_trusted_and_uses_mature_kwargs(monkeypatch
 
 
 def install_guard(
-    monkeypatch,
-    *,
-    op,
-    post_resources,
-    object_ref,
-    mesh_ref,
-    prestate=None,
-    apply_result=None,
-    apply_error=None,
-    tx=None,
-    observed=None,
+    monkeypatch, *, op, post_resources, object_ref, mesh_ref,
+    prestate=None, apply_result=None, apply_error=None, tx=None, observed=None,
 ):
     object_ref, mesh_ref, obj, mesh = install_target(monkeypatch, object_ref=object_ref, mesh_ref=mesh_ref)
     scene = object()
@@ -637,6 +628,10 @@ def remesh_post(object_ref, mesh_ref, new_object, new_mesh):
     ]
 
 
+def run_guarded(harness, op, args):
+    return sculpt.execute_write(op, args, trusted_context(), scene=harness["scene"], algorithm=harness["algorithm"])
+
+
 def test_guarded_remesh_success_verifies_scope_checkpoint_and_returns_receipt(monkeypatch):
     object_ref = ref("object")
     mesh_ref = ref("mesh")
@@ -656,20 +651,14 @@ def test_guarded_remesh_success_verifies_scope_checkpoint_and_returns_receipt(mo
         "primary": [object_ref["id"], mesh_ref["id"]],
     }
     harness = install_guard(
-        monkeypatch,
-        op=sculpt.SCULPT_REMESH,
-        post_resources=post,
-        object_ref=object_ref,
-        mesh_ref=mesh_ref,
+        monkeypatch, op=sculpt.SCULPT_REMESH, post_resources=post,
+        object_ref=object_ref, mesh_ref=mesh_ref,
         apply_result=info,
         observed=fake_observed(new_object, {object_ref["id"]: 2, mesh_ref["id"]: 2}),
     )
-    result = sculpt.execute_write(
-        sculpt.SCULPT_REMESH,
+    result = run_guarded(
+        harness, sculpt.SCULPT_REMESH,
         {"target": object_ref, "voxel_size": 0.25, "persistence": "bake"},
-        trusted_context(),
-        scene=harness["scene"],
-        algorithm=harness["algorithm"],
     )
     assert result["ok"] is True and result["committed"] is True and result["complete"] is True
     assert result["failure"] is None and result["persistence"] == "bake"
@@ -726,20 +715,14 @@ def test_guarded_multires_and_displace_success_receipts(monkeypatch):
         "primary": [object_ref["id"]],
     }
     harness = install_guard(
-        monkeypatch,
-        op=sculpt.SCULPT_MULTIRES,
-        post_resources=post,
-        object_ref=object_ref,
-        mesh_ref=mesh_ref,
+        monkeypatch, op=sculpt.SCULPT_MULTIRES, post_resources=post,
+        object_ref=object_ref, mesh_ref=mesh_ref,
         apply_result=info,
         observed=fake_observed(new_object, {object_ref["id"]: 2, mesh_ref["id"]: 1}),
     )
-    result = sculpt.execute_write(
-        sculpt.SCULPT_MULTIRES,
+    result = run_guarded(
+        harness, sculpt.SCULPT_MULTIRES,
         {"target": object_ref, "levels": 2, "persistence": "keep_live"},
-        trusted_context(),
-        scene=harness["scene"],
-        algorithm=harness["algorithm"],
     )
     assert result["ok"] is True and result["committed"] is True and result["complete"] is True
     assert result["persistence"] == "keep_live" and result["failure"] is None
@@ -767,20 +750,14 @@ def test_guarded_multires_and_displace_success_receipts(monkeypatch):
         "primary": [object_ref["id"], mesh_ref["id"]],
     }
     harness2 = install_guard(
-        monkeypatch,
-        op=sculpt.SCULPT_DISPLACE,
-        post_resources=post_displace,
-        object_ref=object_ref,
-        mesh_ref=mesh_ref,
+        monkeypatch, op=sculpt.SCULPT_DISPLACE, post_resources=post_displace,
+        object_ref=object_ref, mesh_ref=mesh_ref,
         apply_result=info_displace,
         observed=fake_observed(new_object, {object_ref["id"]: 2, mesh_ref["id"]: 2}),
     )
-    displaced = sculpt.execute_write(
-        sculpt.SCULPT_DISPLACE,
+    displaced = run_guarded(
+        harness2, sculpt.SCULPT_DISPLACE,
         {"target": object_ref, "strokes": [{"points": [[0, 0, 0]], "radius": 0.5}], "persistence": "bake"},
-        trusted_context(),
-        scene=harness2["scene"],
-        algorithm=harness2["algorithm"],
     )
     assert displaced["ok"] is True and displaced["persistence"] == "bake"
     assert displaced["sculpt"]["topology_preserved"] is True
@@ -795,12 +772,8 @@ def test_guarded_failures_release_compensate_or_flag_needs_recovery(monkeypatch)
     unchanged = [post_entry(object_ref), post_entry(mesh_ref)]
     error = resources.ModelingError("invalid_params", "stroke affected no vertices")
     harness = install_guard(
-        monkeypatch,
-        op=sculpt.SCULPT_DISPLACE,
-        post_resources=unchanged,
-        object_ref=object_ref,
-        mesh_ref=mesh_ref,
-        apply_error=error,
+        monkeypatch, op=sculpt.SCULPT_DISPLACE, post_resources=unchanged,
+        object_ref=object_ref, mesh_ref=mesh_ref, apply_error=error,
     )
     args = {"target": object_ref, "strokes": [{"points": [[0, 0, 0]], "radius": 0.5}], "persistence": "bake"}
     rejected = sculpt.execute_write(
@@ -816,20 +789,12 @@ def test_guarded_failures_release_compensate_or_flag_needs_recovery(monkeypatch)
     changed = remesh_post(object_ref, mesh_ref, new_object, new_mesh)
     tx = FakeTransaction(changed)
     harness2 = install_guard(
-        monkeypatch,
-        op=sculpt.SCULPT_REMESH,
-        post_resources=changed,
-        object_ref=object_ref,
-        mesh_ref=mesh_ref,
-        apply_error=RuntimeError("boom after mutation"),
-        tx=tx,
+        monkeypatch, op=sculpt.SCULPT_REMESH, post_resources=changed,
+        object_ref=object_ref, mesh_ref=mesh_ref, apply_error=RuntimeError("boom after mutation"), tx=tx,
     )
-    compensated = sculpt.execute_write(
-        sculpt.SCULPT_REMESH,
+    compensated = run_guarded(
+        harness2, sculpt.SCULPT_REMESH,
         {"target": object_ref, "voxel_size": 0.25, "persistence": "bake"},
-        trusted_context(),
-        scene=harness2["scene"],
-        algorithm=harness2["algorithm"],
     )
     assert compensated["ok"] is False and compensated["committed"] is False and compensated["complete"] is False
     assert compensated["failure"] == {
@@ -852,20 +817,12 @@ def test_guarded_failures_release_compensate_or_flag_needs_recovery(monkeypatch)
         },
     )
     harness3 = install_guard(
-        monkeypatch,
-        op=sculpt.SCULPT_REMESH,
-        post_resources=changed,
-        object_ref=object_ref,
-        mesh_ref=mesh_ref,
-        apply_error=RuntimeError("boom with conflict"),
-        tx=needs_tx,
+        monkeypatch, op=sculpt.SCULPT_REMESH, post_resources=changed,
+        object_ref=object_ref, mesh_ref=mesh_ref, apply_error=RuntimeError("boom with conflict"), tx=needs_tx,
     )
-    needs = sculpt.execute_write(
-        sculpt.SCULPT_REMESH,
+    needs = run_guarded(
+        harness3, sculpt.SCULPT_REMESH,
         {"target": object_ref, "voxel_size": 0.25, "persistence": "bake"},
-        trusted_context(),
-        scene=harness3["scene"],
-        algorithm=harness3["algorithm"],
     )
     assert needs["ok"] is False and needs["committed"] is False and needs["complete"] is False
     assert needs["failure"] == {
@@ -894,20 +851,12 @@ def test_guarded_progress_failure_compensates_before_verify(monkeypatch):
     }
     tx = FakeTransaction(post)
     harness = install_guard(
-        monkeypatch,
-        op=sculpt.SCULPT_REMESH,
-        post_resources=post,
-        object_ref=object_ref,
-        mesh_ref=mesh_ref,
-        apply_result=info,
-        tx=tx,
+        monkeypatch, op=sculpt.SCULPT_REMESH, post_resources=post,
+        object_ref=object_ref, mesh_ref=mesh_ref, apply_result=info, tx=tx,
     )
-    result = sculpt.execute_write(
-        sculpt.SCULPT_REMESH,
+    result = run_guarded(
+        harness, sculpt.SCULPT_REMESH,
         {"target": object_ref, "persistence": "bake"},
-        trusted_context(),
-        scene=harness["scene"],
-        algorithm=harness["algorithm"],
     )
     assert result["ok"] is False and result["failure"]["code"] == "modeling_recovery_required"
     assert result["failure"]["recovery"] == "compensated"
@@ -946,27 +895,21 @@ def test_sculpt_target_prechecks_and_stale_refs_reject_before_checkpoint(monkeyp
     wrong_kind = sculpt.execute_write(
         sculpt.SCULPT_REMESH,
         {"target": mesh_ref, "persistence": "bake"},
-        trusted_context(),
-        scene=object(),
-        algorithm=FakeAlgorithm(),
+        trusted_context(), scene=object(), algorithm=FakeAlgorithm(),
     )
     expect_failure("invalid_params", wrong_kind)
     stale = resources.make_ref(object_ref["id"], "object", 2, 0)
     stale_result = sculpt.execute_write(
         sculpt.SCULPT_REMESH,
         {"target": stale, "persistence": "bake"},
-        trusted_context(),
-        scene=object(),
-        algorithm=FakeAlgorithm(),
+        trusted_context(), scene=object(), algorithm=FakeAlgorithm(),
     )
     expect_failure("modeling_revision_conflict", stale_result)
     missing = resources.make_ref(resources.new_resource_id(), "object", 1, 0)
     missing_result = sculpt.execute_write(
         sculpt.SCULPT_REMESH,
         {"target": missing, "persistence": "bake"},
-        trusted_context(),
-        scene=object(),
-        algorithm=FakeAlgorithm(),
+        trusted_context(), scene=object(), algorithm=FakeAlgorithm(),
     )
     expect_failure("modeling_resource_missing", missing_result)
     assert never["begin"] == 0
@@ -977,11 +920,8 @@ def test_sculpt_coordination_rejects_when_exclusive_lease_is_held(monkeypatch):
     mesh_ref = ref("mesh")
     post = [post_entry(object_ref), post_entry(mesh_ref)]
     harness = install_guard(
-        monkeypatch,
-        op=sculpt.SCULPT_REMESH,
-        post_resources=post,
-        object_ref=object_ref,
-        mesh_ref=mesh_ref,
+        monkeypatch, op=sculpt.SCULPT_REMESH, post_resources=post,
+        object_ref=object_ref, mesh_ref=mesh_ref,
         apply_result={"operation": "remesh", "primary": [object_ref["id"], mesh_ref["id"]]},
     )
     holder_plan = sculpt.build_write_plan(
@@ -993,12 +933,9 @@ def test_sculpt_coordination_rejects_when_exclusive_lease_is_held(monkeypatch):
     lease = guarded_write._COORDINATOR.acquire({"id": "other-actor", "role": "main"}, holder_plan)
     assert lease["ok"] is True
     try:
-        result = sculpt.execute_write(
-            sculpt.SCULPT_REMESH,
+        result = run_guarded(
+            harness, sculpt.SCULPT_REMESH,
             {"target": object_ref, "persistence": "bake"},
-            trusted_context(),
-            scene=harness["scene"],
-            algorithm=harness["algorithm"],
         )
     finally:
         guarded_write._COORDINATOR.release(lease["token"])
@@ -1008,13 +945,48 @@ def test_sculpt_coordination_rejects_when_exclusive_lease_is_held(monkeypatch):
     assert harness["calls"]["apply"] == []
 
 
+def test_protected_direction_matches_intent_plan_and_algorithm_kwargs(monkeypatch):
+    from dsh_blender_runtime.modeling.actions import protected_adapters
+
+    obj, mesh, block, _ = install_target(monkeypatch)
+    op = sculpt.SCULPT_DISPLACE
+    stroke = {"points": [[0, 0, 0]], "radius": 0.5}
+    direction = [2**53 - 1, -0.25, 0]
+    args = {"target": obj, "persistence": "bake", "strokes": [stroke, {**stroke, "direction": direction}]}
+    params = protected_adapters._validate_args(op, args)
+    plan = sculpt.build_write_plan(op, args, trusted_context(), scene=object())
+    assert plan["intent"] == sculpt.build_edit_intent(op, args)
+    assert set(plan["writes"]) == {obj["id"], mesh["id"]} and plan["requires_checkpoint"]
+    strokes = plan["intent"]["parameters"]["strokes"]
+    assert strokes == params["strokes"] == sculpt._algorithm_kwargs(op, params, block)["strokes"]
+    assert "direction" not in strokes[0] and strokes[1]["direction"] == direction
+    direction[0] = 0
+    assert strokes[1]["direction"][0] == 2**53 - 1
+
+
+def test_protected_direction_invalid_later_stroke_and_injected_options_fail_closed(monkeypatch):
+    from dsh_blender_runtime.modeling.actions import protected_adapters
+
+    calls = []
+    monkeypatch.setattr(protected_adapters, "_default_provider", lambda: calls.append("provider"))
+    stroke = {"points": [[0, 0, 0]], "radius": 0.5}
+    args = {"target": ref(), "persistence": "bake", "strokes": [stroke, {**stroke, "direction": [1, 0, 0]}]}
+    invalid = [None, "normal", [], [1, 2], [1, 2, 3, 4], [0, 0, 0], [True, 0, 1], [0, "1", 2], [0, -0.0, 1],
+               [float("nan"), 0, 1], [0, 1, float("inf")], [0, 1, 2**53], [-2**53, 0, 1], [1, 0, 10**400]]
+    for bad in [{"direction": d} for d in invalid] + [{"radius": 1e-7}, {"provider": "fake"}, {"allow_direction": True}]:
+        value = {**args, "strokes": [stroke, {**stroke, **bad}]}
+        expect_failure("invalid_params", protected_adapters.execute(sculpt.SCULPT_DISPLACE, value, trusted_context()))
+    assert len(protected_adapters._validate_args(sculpt.SCULPT_DISPLACE, {**args, "strokes": [stroke]*64})["strokes"]) == 64
+    over = {**args, "strokes": [stroke] * 65}
+    expect_failure("invalid_params", protected_adapters.execute(sculpt.SCULPT_DISPLACE, over, trusted_context()))
+    for key in ("allow_direction", "provider", "algorithm", "targets"):
+        value = {**args, key: [args["target"]] if key == "targets" else True}
+        expect_failure("invalid_params", protected_adapters.execute(sculpt.SCULPT_DISPLACE, value, trusted_context()))
+    assert calls == []
+
+
 def test_public_sculpt_dispatch_requires_an_explicit_persistence_policy():
-    context = {
-        "caller": {"id": "actor-main", "role": "main"},
-        "session": {"id": "session-1", "active": True, "authorized": True},
-        "scope": {"id": "session-1", "kind": "exclusive"},
-    }
-    with kernel_dispatch.bound_call(context):
+    with kernel_dispatch.bound_call(trusted_context()):
         for op in ACTIONS:
             result = kernel_dispatch.execute(op, {"target": ref("object")})
             assert result["ok"] is False and result["committed"] is False

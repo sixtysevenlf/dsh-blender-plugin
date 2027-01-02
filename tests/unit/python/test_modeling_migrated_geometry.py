@@ -6,6 +6,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[3]
 PACKAGE_ROOT = ROOT / "blender" / "python"
 if str(PACKAGE_ROOT) not in sys.path:
@@ -358,6 +360,83 @@ def test_op_specific_invalid_values_are_rejected_before_scene_access():
             expect_invalid(op, value)
             rejected = protected_immediate.execute(op, value, context())
             expect_failure("invalid_params", rejected)
+
+
+@pytest.mark.parametrize("entry", ["model", "direct"])
+@pytest.mark.parametrize("order", [(0, 1, 2, 3), (2, 3, 0, 1), (3, 2, 1, 0), (1, 0, 3, 2)])
+def test_loft_rejects_equivalent_adjacent_rings_with_both_indices(entry, order):
+    op = primitives.LOFT_CREATE
+    lower = ((0, 0, 0), (2, 0, 0), (2, 3, 0), (0, 3, 0))
+    upper = [(x, y, 1) for x, y, _ in lower]
+    rings = (lower, upper, [list(upper[i]) for i in order])
+    if entry == "model":
+        args = {"rings_mm": rings, "cap": False, "persistence": "bake"}
+        validate = protected_immediate.validate_args
+    else:
+        args = {"rings": rings, "cap": False}
+        validate = primitives.validate_args
+    with pytest.raises(resources.ModelingError) as error:
+        validate(op, args)
+    assert error.value.code == "invalid_params"
+    if entry == "model":
+        result = protected_immediate.execute(op, args, context())
+    else:
+        result = primitives.create_loft(rings, cap=False, context=context())
+    expect_failure("invalid_params", result)
+    for message in (error.value.message, result["detail"]):
+        assert "[1]" in message and "[2]" in message, message
+
+
+def test_loft_preserves_close_distinct_and_nonadjacent_rings():
+    op = primitives.LOFT_CREATE
+    ring = [[0, 0, 1], [2, 0, 1], [0, 3, 1]]
+    near = [[x, y, z + 1e-10] for x, y, z in ring]
+    rings = [ring, near, ring]
+    args = protected_immediate.validate_args(op, {"rings_mm": rings, "persistence": "bake"})
+    assert args["rings_mm"] == rings
+    assert primitives.validate_args(op, {"rings": rings, "owner": "part"})["rings"] == rings
+    assert primitives.build_edit_intent(op, {"rings": rings})["parameters"]["rings"] == rings
+
+
+@pytest.mark.parametrize("entry", ["model", "direct"])
+@pytest.mark.parametrize("positions", [(0, 0), (0, 1, 1), (0, 2, 1), (2, 0, 1), range(513)])
+def test_stack_rejects_duplicate_reversing_and_excess_sections(entry, positions):
+    op = primitives.STACK_CREATE
+    points = ((0, 0), (2, 0), (0, 3))
+    sections = tuple((at, points) for at in positions)
+    if entry == "model":
+        args = {"sections_mm": [{"at": at, "points": points} for at in positions], "persistence": "bake"}
+        validate = protected_immediate.validate_args
+    else:
+        args = {"sections": sections}
+        validate = primitives.validate_args
+    with pytest.raises(resources.ModelingError) as error:
+        validate(op, args)
+    assert error.value.code == "invalid_params"
+    if entry == "model":
+        result = protected_immediate.execute(op, args, context())
+    else:
+        result = primitives.create_stack(sections, context=context())
+    expect_failure("invalid_params", result)
+    if len(positions) > 512:
+        assert "512" in result["detail"]
+    else:
+        assert f"[{len(positions) - 1}]" in result["detail"]
+
+
+@pytest.mark.parametrize("positions", [range(-256, 256), range(255, -257, -1)])
+def test_stack_preserves_512_ordered_mm_sections_and_direct_tuple_input(positions):
+    op = primitives.STACK_CREATE
+    points = ((0, 0), (10, 0), (0, 10))
+    sections = [{"at": at, "points": points} for at in positions]
+    params = protected_immediate.validate_args(op, {"sections_mm": sections, "axis": "Y", "persistence": "bake"})
+    internal = protected_immediate.convert_args(op, params, FakeScene(0.01))
+    assert [at for at, _ in internal["sections"]] == [at / 10 for at in positions]
+    assert internal["sections"][0][1] == [[0, 0], [1, 0], [0, 1]]
+    direct = {"sections": tuple((at, points) for at in positions), "axis": "y", "owner": "part"}
+    normalized = primitives.validate_args(op, direct)
+    assert normalized["axis"] == "Y" and normalized["owner"] == "part"
+    assert [at for at, _ in normalized["sections"]] == list(positions)
 
 
 def test_trusted_context_authorization_and_scope_are_enforced_before_write():

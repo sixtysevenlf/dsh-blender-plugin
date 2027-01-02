@@ -523,10 +523,124 @@ def registered_checkpoint_reports_stay_with_the_owner():
     return {"reports": 2, "resolutions": 1, "after_compensation": state["status"]}
 
 
+def supervised_recovery():
+    from dsh_blender_runtime.modeling.actions import dispatch
+
+    mesh, target, owner, checkpoint_id = failed_mesh_verification()
+    scene = save_reopen("supervised_pending")
+    other = link_object("Independent", cube_mesh("IndependentMesh"))
+    resources.adopt(other.data, "mesh", scene=scene)
+    unrelated = resources.adopt(other, "object", scene=scene)
+    trusted = {
+        "caller": {"id": "reader", "role": "main"},
+        "session": {"id": "scene-1", "active": True, "authorized": True},
+    }
+
+    def read(ref, session="scene-1"):
+        trusted["session"]["id"] = session
+        with dispatch.bound_call(trusted):
+            return dispatch.execute("modeling_evaluate", {"target": ref, "task_id": "wheel", "acceptance_version": 1})
+
+    failed = read(target)
+    assert not failed["ok"] and failed["failure"]["recovery"] == "needs_recovery", failed
+    pending = failed["recovery_state"]
+    assert pending["target"] == target and pending["session_id"] == "scene-1"
+    assert pending.get("scene_id"), "missing persisted recovery origin"
+    assert len(pending["pending"]) == 1 and pending["pending"][0]["source"] == mesh
+    assert "details" not in json.dumps(pending) and "actor-a" not in json.dumps(pending)
+    other_read = read(unrelated)
+    assert other_read["ok"] and "recovery_state" not in other_read
+    assert read(target)["recovery_state"] == pending
+    outcome = recovery.compensate_scoped_transaction(checkpoint_id, owner, scene=scene)
+    assert outcome["recovery"] == "compensated" and not outcome["ok"]
+    save_reopen("supervised_repaired")
+    restored = read(target)
+    assert restored["ok"] and not restored["recovery_state"]["pending"]
+    proof, = restored["recovery_state"]["resolved"]
+    assert proof["failure_id"] == pending["pending"][0]["failure_id"] and proof["receipt_id"]
+    assert proof["source"] == mesh and read(target)["recovery_state"] == restored["recovery_state"]
+    assert "recovery_state" not in read(unrelated)
+    transferred = read(target, "scene-2")["recovery_state"]
+    assert transferred["session_id"] == "scene-2" and transferred["scene_id"] == pending["scene_id"]
+    assert transferred["resolved"] == [proof]
+    _, other_target, _, _ = failed_mesh_verification()
+    assert read(other_target)["recovery_state"]["scene_id"] != pending["scene_id"]
+    return {"pending": 1, "resolved": 1, "unrelated": "clean"}
+
+
+def multi_target_recovery():
+    """Capture actual dispatch domains for the two-process ledger check (including identical shared incidents)."""
+    from dsh_blender_runtime.modeling.actions import dispatch
+
+    reset()
+    shared = cube_mesh("AB")
+    mesh = resources.adopt(shared, "mesh")
+    independent = cube_mesh("Independent")
+    resources.adopt(independent, "mesh")
+    targets = {key: resources.adopt(link_object(key, shared if key != "C" else independent), "object") for key in "ABC"}
+    wire = {}
+
+    def take(tag, name, session="scene-A", task="wheel", version=1):
+        ctx = {"caller": {"id": "root", "role": "main"}, "session": {"id": session, "active": True, "authorized": True}}
+        with dispatch.bound_call(ctx):
+            wire[tag] = dispatch.execute("modeling_evaluate", {
+                "target": targets[name], "task_id": task, "acceptance_version": version,
+            })
+        return wire[tag]
+
+    def mark(ref, label):
+        result = recovery.mark_resource_needs_recovery(scope_for("actor", label, [ref]), [ref], reason=label)
+        assert not result["ok"] and result["recovery"] == "needs_recovery"
+
+    def fix(ref, label):
+        digest = checkpoint.resource_digest(ref)
+        recovery.resolve_recovery(scope_for("actor", label, [ref]), [ref], mode="reevidenced", evidence_digests={ref["id"]: digest})
+
+    for key in targets:
+        assert take("clean" + key, key)["ok"]
+    assert take("spare", "B", task="spare")["ok"]
+    assert take("otherVersion", "A", version=2)["ok"]
+    save_reopen("ledger_clean")
+    shared = resources.resolve(mesh).block
+    shared.vertices[0].co.x = -0.025
+    shared.update()
+    advanced = revisions.commit_change(mesh, ["vertices"])["target"]
+    assert take("advanced", "A")["ok"] and advanced["revision"] > mesh["revision"]
+    mark(advanced, "advanced")
+    assert not take("advancedFail", "A")["ok"]
+    assert bpy.ops.wm.open_mainfile(filepath=os.path.abspath("ledger_clean.blend")) == {"FINISHED"}
+    resources.reset_session_cache()
+    mark(mesh, "shared")
+    for key in "AB":
+        assert not take("shared" + key, key)["ok"]
+    assert wire["sharedA"]["recovery_state"]["pending"] == wire["sharedB"]["recovery_state"]["pending"]
+    save_reopen("ledger_shared")
+    fix(mesh, "shared")
+    for key in "AB":
+        assert take("fixed" + key, key, "scene-B")["ok"]
+    assert take("fixedSpare", "B", "scene-B", task="spare")["ok"]
+    assert wire["fixedA"]["recovery_state"]["resolved"] == wire["fixedB"]["recovery_state"]["resolved"]
+    assert bpy.ops.wm.open_mainfile(filepath=os.path.abspath("ledger_clean.blend")) == {"FINISHED"}
+    resources.reset_session_cache()
+    for key in "AC":
+        mark(targets[key], key)
+    for key in "AC":
+        assert not take("split" + key, key)["ok"]
+    fix(targets["C"], "C")
+    assert take("repairC", "C", "scene-B")["ok"] and not take("stillA", "A", "scene-B")["ok"]
+    fix(targets["A"], "A")
+    assert take("repairA", "A", "scene-B")["ok"]
+    if os.environ.get("MODELING_RECOVERY_WIRE") == "1":
+        print("RECOVERY_WIRE " + json.dumps(wire, allow_nan=False), flush=True)
+    return {"domains": len(wire), "shared": 1, "independent": 2}
+
+
 def main():
     if not __debug__ or not bpy.app.background or bpy.data.filepath or bpy.app.version[:2] != (4, 2):
         raise RuntimeError("requires a fresh Blender 4.2 background process with assertions enabled")
     cases = {
+        "supervised_recovery": supervised_recovery,
+        "multi_target_recovery": multi_target_recovery,
         "forced_compensation_failure_persists_across_reopen": forced_compensation_failure_persists_across_reopen,
         "post_commit_verification_taint_explicit_evidence_recovery": post_commit_verification_taint_explicit_evidence_recovery,
         "dependency_closure_taint_and_unauthorized_clear": dependency_closure_taint_and_unauthorized_clear,

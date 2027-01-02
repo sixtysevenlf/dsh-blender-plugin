@@ -1,7 +1,7 @@
 /**
  * 1.35 Host transport for locked first-party recipe names on the supervised
  * /act write route. Slice 8.8 is an independent opt-in: disabled returns
- * undefined (legacy path preserved); enabled routes the five existing public
+ * undefined (legacy path preserved); enabled routes the existing protected public
  * names through the closed {version, recipe, input} envelope, reusing the real
  * Host caller proof, session resolution, lease/py lock and exclusive scope.
  * Degraded/missing runtime or transport failure fails closed and never falls
@@ -26,7 +26,7 @@ import {
   resolveKernelReadiness,
 } from './kernel-transport.js'
 import { isPlainRecord } from './registry.js'
-import { recipeReceiptValid } from './recipe-receipt.js'
+import { GENERATOR_PERSISTENCE, recipeReceiptValid } from './recipe-receipt.js'
 
 export const RECIPE_NAMES = [
   'blockout_base',
@@ -35,8 +35,9 @@ export const RECIPE_NAMES = [
   'plan_build',
   'pipe_run',
 ] as const
-type RecipeName = (typeof RECIPE_NAMES)[number]
-const DRY_RUN_ALLOWED = new Set<RecipeName>(['plan_build', 'pipe_run'])
+const protectedNames = [...RECIPE_NAMES, ...Object.keys(GENERATOR_PERSISTENCE)]
+type RecipeName = (typeof RECIPE_NAMES)[number] | keyof typeof GENERATOR_PERSISTENCE
+const DRY_RUN_ALLOWED = new Set<RecipeName>(['plan_build', 'pipe_run', 'asm_repair', 'fix_clash'])
 const FORBIDDEN_INPUT_KEYS = new Set([
   'caller',
   'session',
@@ -80,7 +81,7 @@ function hasForbiddenInputKey(value: unknown): boolean {
 }
 
 function isRecipeName(value: unknown): value is RecipeName {
-  return typeof value === 'string' && (RECIPE_NAMES as readonly string[]).includes(value)
+  return typeof value === 'string' && protectedNames.includes(value)
 }
 
 function recipeDisabled(): undefined {
@@ -103,6 +104,17 @@ function requiredRecipeFiles(): string[] {
     'recipes/entry.py',
     'recipes/__init__.py',
     'recipes/common.py',
+    'recipes/replacement.py',
+    'recipes/generators.py',
+    'recipes/cuts.py',
+    'recipes/repair.py',
+    'recipes/surface.py',
+    '../geometry/surface/objects.py',
+    '../assembly/vehicle/base.py',
+    '../assembly/vehicle/loft.py',
+    '../assembly/vehicle/panels.py',
+    '../assembly/human.py',
+    '../assembly/assembly/repair.py',
     'recipes/blockout.py',
     'recipes/revolve.py',
     'recipes/plan_build.py',
@@ -132,7 +144,9 @@ export function resolveRecipeReadiness(): boolean {
   if (
     !kernel.ready ||
     !kernel.ops.includes('modeling_box_create') ||
-    !kernel.ops.includes('modeling_effect_add')
+    !kernel.ops.includes('modeling_effect_add') ||
+    !kernel.ops.includes('modeling_boolean_cut') ||
+    !kernel.ops.includes('modeling_slots_cut')
   )
     return false
   if (!existsSync(recipeEntryPath())) return false
@@ -141,7 +155,7 @@ export function resolveRecipeReadiness(): boolean {
   if (!existsSync(dispatcher)) return false
   try {
     const text = readFileSync(dispatcher, 'utf8')
-    return text.includes('recipeInstruction') && text.includes('blockout_base')
+    return text.includes('recipeInstruction') && protectedNames.every((name) => text.includes(name))
   } catch {
     return false
   }
@@ -207,7 +221,15 @@ function validateInvocation(rawArgs: unknown): Invocation {
   const recipe = typeof args.op === 'string' ? args.op : ''
   if (!isRecipeName(recipe)) return { ok: false, value: rejected(recipe, 'unsupported') }
   if (!isPlainRecord(args.input)) return { ok: false, value: rejected(recipe, 'invalid_params') }
-  const input = args.input
+  let input = args.input
+  if (Object.hasOwn(GENERATOR_PERSISTENCE, recipe) && Object.hasOwn(input, 'args')) {
+    const nested = input.args
+    if (!isPlainRecord(nested) || Object.keys(nested).some((key) => Object.hasOwn(input, key))) {
+      return { ok: false, value: rejected(recipe, 'invalid_params') }
+    }
+    input = { ...input, ...nested }
+    delete input.args
+  }
   if (Object.hasOwn(input, 'dry_run')) {
     if (typeof input.dry_run !== 'boolean')
       return { ok: false, value: rejected(recipe, 'invalid_params') }
@@ -215,7 +237,15 @@ function validateInvocation(rawArgs: unknown): Invocation {
       return { ok: false, value: rejected(recipe, 'invalid_params') }
     }
   }
-  if (hasForbiddenInputKey(input)) return { ok: false, value: rejected(recipe, 'invalid_params') }
+  const checked = { ...input }
+  if ((recipe === 'asm_repair' || recipe === 'fix_clash') && Object.hasOwn(input, 'scope')) {
+    const names = Array.isArray(input.scope) ? input.scope : [input.scope]
+    if (!names.length || !names.every((item) => typeof item === 'string' && item.trim())) {
+      return { ok: false, value: rejected(recipe, 'invalid_params') }
+    }
+    delete checked.scope
+  }
+  if (hasForbiddenInputKey(checked)) return { ok: false, value: rejected(recipe, 'invalid_params') }
   if (recipe === 'blockout_batch' && input.cleanup !== false) {
     return { ok: false, value: rejected(recipe, 'invalid_params') }
   }
@@ -229,8 +259,8 @@ function buildRecipeBinding(
   workflow: WorkflowSelectors,
 ): RecipeModelingBinding {
   return {
-    recipes: [...RECIPE_NAMES],
-    availableRecipes: () => [...RECIPE_NAMES],
+    recipes: [...protectedNames],
+    availableRecipes: () => [...protectedNames],
     async invoke(rawArgs, exec) {
       // Capability loss takes precedence over per-recipe validation, including batch cleanup.
       const op = typeof rawArgs.op === 'string' ? rawArgs.op : ''

@@ -39,6 +39,10 @@ SHARED_WRITE_ACTIONS = frozenset(
     (MODELING_GN_ADD, MODELING_GN_PROPERTY, MODELING_GN_DEFAULT, MODELING_GN_CONNECT, MODELING_GN_EXPOSE)
 )
 
+NODE_STATE = "node_state"
+REMOVED = "REMOVED"
+DISCONNECTED = "DISCONNECTED"
+
 EXPOSE_SOCKET_TYPES = ("NodeSocketInt", "NodeSocketFloat", "NodeSocketGeometry")
 EXPOSE_DIRECTIONS = ("INPUT", "OUTPUT")
 
@@ -195,6 +199,17 @@ def _validate_property(args):
         "property": _expect_text(args["property"], "property"),
         "choice": _expect_text(args["choice"], "choice"),
     }
+    node, prop, choice = params["node"], params["property"], params["choice"]
+    if ":" in node:
+        raise resources.ModelingError("invalid_params", "node must be a node handle")
+    if prop == NODE_STATE or choice == REMOVED:
+        if prop != NODE_STATE or choice != REMOVED:
+            raise resources.ModelingError("invalid_params", "node_state accepts only REMOVED")
+    elif ":" in prop or choice == DISCONNECTED:
+        # Only the complete stable input handle identifies this graph property.
+        prefix = node + ":input:"
+        if choice != DISCONNECTED or not prop.startswith(prefix) or not prop[len(prefix):].strip():
+            raise resources.ModelingError("invalid_params", "DISCONNECTED requires this node's full input handle")
     return _optional_shared(args, params)
 
 

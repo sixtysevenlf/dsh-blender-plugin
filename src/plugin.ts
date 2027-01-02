@@ -18,6 +18,9 @@ import { createPureBinding } from './modeling/operators/pure-transport.js'
 import { createRecipeTransport } from './modeling/operators/recipe-transport.js'
 import { composeOperatorSurface } from './modeling/operators/discovery.js'
 import { createEvaluationRuntime } from './modeling/tasks/evaluation-runtime.js'
+import { createDecisionTransport } from './modeling/tasks/decision-transport.js'
+import { createHostUserSource } from './modeling/tasks/host-user-source.js'
+import { createHumanDecisionService } from './modeling/tasks/human-decisions.js'
 import type { EvaluationProviderResolver } from './modeling/tasks/evaluation-provider-resolver.js'
 import {
   createKernelTransportBinding,
@@ -280,12 +283,27 @@ function resolveModelingOp(
   }
   const selectors = operatorSelectors(profileName, env)
   const workflow = workflowSelectors(profileName, env)
-  const kernel = createKernelTransportBinding({ binding, selectors, workflow })
+  const decisions = workflow.evaluationEvidence(
+    () => undefined,
+    () =>
+      createDecisionTransport(
+        profileName,
+        hostProfile.home,
+        createHumanDecisionService({ source: createHostUserSource(profileName) }),
+      ),
+  )
+  if (decisions) ctx.effect(() => () => decisions.dispose(), 'dsh-blender-plugin: user decisions')
+  const kernel = createKernelTransportBinding({
+    binding,
+    selectors,
+    workflow,
+    ...(decisions ? { decisions } : {}),
+  })
   const runtime =
     kernel &&
     workflow.evaluationEvidence(
       () => undefined,
-      () => createEvaluationRuntime(profileName, workflow, kernel),
+      () => createEvaluationRuntime(profileName, workflow, kernel, decisions),
     )
   if (runtime)
     ctx.effect(() => () => runtime.resolver.clear(), 'dsh-blender-plugin: evaluation archive')

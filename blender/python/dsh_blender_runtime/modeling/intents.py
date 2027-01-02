@@ -501,14 +501,11 @@ def validate_gn_action_args(op, args):
             "shared": _gn_shared(args),
         }
     if op == GN_PROPERTY:
-        _check_keys(args, ("target", "node", "property", "choice"), ("shared",))
-        return {
-            "target": _gn_ref(args["target"], "target", "node_tree"),
-            "node": _gn_text(args["node"], "node"),
-            "property": _gn_text(args["property"], "property"),
-            "choice": _gn_text(args["choice"], "choice"),
-            "shared": _gn_shared(args),
-        }
+        from .gn.action_inputs import validate_inputs
+
+        params = validate_inputs(op, args)
+        params.setdefault("shared", False)
+        return params
     if op == GN_DEFAULT:
         _check_keys(args, ("target", "node", "socket", "value"), ("shared",))
         return {

@@ -381,12 +381,12 @@ def _rings_mm(value, label):
                 for point_index, point in enumerate(ring)
             ]
         )
+    primitives.check_adjacent_rings(rings, label)
     return rings
 
 
 def _sections_mm(value, label):
-    if not isinstance(value, (list, tuple)) or len(value) < 2 or len(value) > 512:
-        raise resources.ModelingError("invalid_params", label + " must contain between two and 512 sections")
+    primitives.check_stack_size(value, label)
     sections = []
     width = None
     for index, section in enumerate(value):
@@ -408,6 +408,7 @@ def _sections_mm(value, label):
                 "invalid_params", label + " sections must have the same point count", {"index": index}
             )
         sections.append({"at": common.finite_number(section["at"], item_label + ".at"), "points": points})
+    primitives.check_stack_order([section["at"] for section in sections], label)
     return sections
 
 

@@ -128,6 +128,7 @@ def _plan_matches(op, params, plan):
             target_ids == [params["target"]["id"]]
             and parameters.get("operation") == op
             and parameters.get("shared") is (params.get("shared") is True)
+            and (op != intents.GN_PROPERTY or all(parameters.get(k) == params[k] for k in ("node", "property", "choice")))
         )
     if op == GN_VALUE:
         return (
@@ -479,7 +480,7 @@ def _compensate(tx, detail=None, *, recorded=False):
     return out
 
 
-def _handle_failure(tx, code, detail):
+def _handle_failure(tx, code, detail, diagnostic=None):
     failure_code = _safe_code(code)
     try:
         post = tx.record_post_write()
@@ -489,7 +490,7 @@ def _handle_failure(tx, code, detail):
         try:
             tx.release()
         except Exception:
-            pass
+            diagnostic = None
         payload = {
             "ok": False,
             "failure": {"code": failure_code, "scene_changed": False, "recovery": "rejected_before_write"},
@@ -497,6 +498,13 @@ def _handle_failure(tx, code, detail):
         text = _detail(detail)
         if text:
             payload["detail"] = text
+        if diagnostic is not None:
+            try:
+                evidence = diagnostic(post)
+            except Exception:
+                evidence = None
+            if evidence:
+                payload["gn"] = evidence
         return _failure_payload(
             payload,
             fallback_code=failure_code,
@@ -523,6 +531,10 @@ def _run_guarded(op, value, params, scene, plan, refs, scope, tx_id, info, actio
         return _handle_failure(tx, "unsupported", "geometry nodes handler returned an invalid result")
     if domain.get("ok") is False:
         code, detail = _domain_failure(domain)
+        if code in ("input_is_linked", "out_of_range") or (op == intents.GN_CONNECT and code == "invalid_params"):
+            from .action_results import rejection_evidence
+
+            return _handle_failure(tx, code, detail, lambda post: rejection_evidence(op, params, domain, post, scene))
         return _handle_failure(tx, code, detail)
     try:
         post = tx.record_post_write()

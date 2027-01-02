@@ -282,6 +282,39 @@ def test_worker_surface_ops_match_real_legacy_formulas_without_bpy():
     )
 
 
+@pytest.mark.parametrize("number", [0, 5, -13, 2.5])
+def test_worker_legacy_numeric_shape_class_preserves_original_fields_and_hash(number):
+    import hashlib
+
+    legacy, _, adapter, _ = _legacy()
+    args = {"object_class": number, "hint": ""}
+    original = json.loads(legacy.shape_draft(**args))
+    result = _run_worker({"op": adapter.OP_DRAFT, "input": args})
+    _assert_pure_receipt(result, adapter.OP_DRAFT, success=True)
+    payload = {k: v for k, v in result.items() if k not in RECEIPT_KEYS}
+    assert payload == {k: v for k, v in original.items() if k not in RECEIPT_KEYS}
+    if number:
+        assert type(payload["unknown_class"]["object_class"]) is type(number)
+    encoded = json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    assert result["artifacts"][0]["reference"] == hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+
+
+def test_worker_shape_form_errors_match_the_legacy_unfilled_template_in_both_encodings():
+    legacy, _, adapter, _ = _legacy()
+    skeleton = json.loads(legacy.shape_draft("furniture"))["record"]
+    expected = json.loads(legacy.shape_draft_check(skeleton))
+    assert len(expected["errors"]) == 10 and not expected["ok"]
+    for record in (skeleton, json.dumps(skeleton)):
+        result = _run_worker({"op": adapter.OP_DRAFT_CHECK, "input": {"record": record}})
+        _assert_pure_receipt(result, adapter.OP_DRAFT_CHECK, success=False)
+        for key in ("stage", "errors", "warnings", "stats"):
+            assert result[key] == expected[key]
+    for args in ({"object_class": True}, {"object_class": 5, "hint": 2}, {"object_class": 2**53}):
+        result = _run_worker({"op": adapter.OP_DRAFT, "input": args})
+        _assert_pure_receipt(result, adapter.OP_DRAFT, success=False)
+        assert result["failure"]["code"] == "invalid_params"
+
+
 def test_worker_shape_ops_preserve_keys_real_objects_and_match_legacy():
     shapegen, _surface, shape_adapter, _surface_adapter = _legacy()
     for args in ({"object_class": "rotational"}, {"object_class": "hull", "family": "polyline"}, {}):

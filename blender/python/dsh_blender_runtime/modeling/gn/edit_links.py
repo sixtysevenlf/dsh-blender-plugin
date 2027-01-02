@@ -96,6 +96,23 @@ def list_links(graph_or_tree, *, scene=None) -> list[dict]:
     return links
 
 
+def validate_link_source(tree, source_node, from_socket_id, target_node, target, scene):
+    if source_node.bl_idname == "NodeGroupInput":
+        from . import edit_controls
+
+        edit_controls.validate_control_link(tree, from_socket_id, target_node, target, scene)
+
+
+def input_sources(tree) -> dict[str, list[str]]:
+    """Index all incoming links before choosing a unique source, even on multi-input sockets."""
+    result = {}
+    for link in tree.links:
+        destination = edit_nodes.socket_address(_node_id(link.to_node), INPUT, link.to_socket.identifier)
+        source = edit_nodes.socket_address(_node_id(link.from_node), OUTPUT, link.from_socket.identifier)
+        result.setdefault(destination, []).append(source)
+    return result
+
+
 def _tag_users(tree, scene) -> None:
     for user in graph.users_of_tree(tree, scene):
         graph._tag_instance(user["object"], tree)
@@ -108,7 +125,6 @@ def connect(graph_or_tree, from_address, to_address, *, scene=None, scope=None) 
     from_node_handle, _from_direction, from_socket_id = _endpoint(from_address, OUTPUT, "from")
     to_node_handle, _to_direction, to_socket_id = _endpoint(to_address, INPUT, "to")
     tree, _ref, scene = graph.resolve_graph(graph_or_tree, scene=scene)
-    intents.check_write_intent(graph_or_tree, "connect", allow_shared=True, scene=scene)
     source_node = _require_node(tree, from_node_handle, "from")
     target_node = _require_node(tree, to_node_handle, "to")
     source = _require_socket(source_node, OUTPUT, from_socket_id, "from")
@@ -140,9 +156,12 @@ def connect(graph_or_tree, from_address, to_address, *, scene=None, scope=None) 
     cycle = _cycle_path(tree, source_node, target_node)
     if cycle is not None:
         raise graph._fail("invalid_params", "link would create a cycle in the node graph", reason="cycle_detected", path=cycle, source=from_address, target=to_address)
+    validate_link_source(tree, source_node, from_socket_id, target_node, target, scene)
+    intents.check_write_intent(graph_or_tree, "connect", allow_shared=True, scene=scene)
     link = tree.links.new(source, target)
+    connected = [from_socket_id] if source_node.bl_idname == "NodeGroupInput" else []
     _tag_users(tree, scene)
-    receipt = graph.commit_tree_write(tree, ["links"], scene=scene)
+    receipt = graph.commit_tree_write(tree, ["links"], scene=scene, connected=connected)
     return {
         "from": from_address,
         "to": to_address,
@@ -171,7 +190,8 @@ def disconnect(graph_or_tree, from_address, to_address, *, scene=None, scope=Non
         raise graph._fail("invalid_params", "link does not exist", reason="link_not_found", source=from_address, target=to_address)
     tree.links.remove(match)
     _tag_users(tree, scene)
-    receipt = graph.commit_tree_write(tree, ["links"], scene=scene)
+    detached = [from_socket_id] if source_node.bl_idname == "NodeGroupInput" else []
+    receipt = graph.commit_tree_write(tree, ["links"], scene=scene, detached=detached)
     return {"from": from_address, "to": to_address, "removed": True, "tree_ref": receipt["target"], "receipt": receipt}
 
 

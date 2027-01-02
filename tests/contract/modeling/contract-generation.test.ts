@@ -55,7 +55,12 @@ type SignatureBaseline = {
   changes: SignatureChange[]
 }
 type Fixture = {
-  source: { sha256: string; tool: string; counts: Record<string, number> }
+  source: {
+    sha256: string
+    beforeSculptDirectionSha256: string
+    tool: string
+    counts: Record<string, number>
+  }
   baseline: Baseline & { sourceCommit: string; catalogAdditions: CatalogAddition[] }
   supervisedAct: {
     previousActSha256: string
@@ -519,6 +524,19 @@ describe('modeling contract generation', () => {
     delete source.errors.domain.unknown_graph_error
     source.errors.domain.input_is_linked = { ...descriptor, owner: 'H' }
     await expect(render(isolatedRoot, JSON.stringify(source))).rejects.toThrow(/owner/)
+  })
+
+  it('preserves the entire previous declaration apart from optional sculpt direction', () => {
+    const previous = structuredClone(realSource)
+    const stroke = obj(previous.types.sculpt_stroke, 'sculpt_stroke')
+    const fields = obj(stroke.$fields, 'sculpt_stroke.$fields')
+    eq(fields.direction, 'point_data')
+    eq(stroke.required, ['points', 'radius'])
+    delete fields.direction
+    eq(
+      sourceSha(JSON.stringify(previous, null, 2) + '\n'),
+      fixture.source.beforeSculptDirectionSha256,
+    )
   })
 
   it('projects every frozen declaration-only action into all five generated surfaces', async () => {

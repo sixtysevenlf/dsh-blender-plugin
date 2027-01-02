@@ -266,7 +266,11 @@ def _run_plan(args, trusted):
 
 def _run_draft(args, trusted):
     data = _args_object(args)
-    safe = _invoke("shape_draft", _kwargs(data, ("object_class", "hint")), trusted)
+    return _draft_payload(_kwargs(data, ("object_class", "hint")), trusted)
+
+
+def _draft_payload(kwargs, trusted):
+    safe = _invoke("shape_draft", kwargs, trusted)
     if safe.get("ok") is False:
         _rejected(safe, "shape draft rejected")
     if safe.get("ok") is not True:
@@ -318,6 +322,21 @@ def dispatch(op, args, *, trusted=None):
         return _failure(op, exc.code, exc.message, exc.details)
     except Exception as exc:
         return _failure(op, "unsupported", "%s: %s" % (type(exc).__name__, str(exc)[:200]))
+
+
+def dispatch_wire(op, args, *, trusted):
+    """Decode numeric draft categories at the public worker boundary only."""
+    category = args.get("object_class") if isinstance(args, dict) else None
+    if op != OP_DRAFT or type(category) not in (int, float):
+        return dispatch(op, args, trusted=trusted)
+    if abs(category) > 2**53 - 1 or not math.isfinite(category) or (category == 0 and math.copysign(1, category) < 0):
+        return _failure(op, "invalid_params", "draft category must be a lossless JSON number")
+    try:
+        rest = {k: v for k, v in args.items() if k != "object_class"}
+        kwargs = _kwargs(rest, ("hint",))
+        return _draft_payload({**kwargs, "object_class": category}, trusted)
+    except _Reject as exc:
+        return _failure(op, exc.code, exc.message, exc.details)
 
 
 execute = dispatch

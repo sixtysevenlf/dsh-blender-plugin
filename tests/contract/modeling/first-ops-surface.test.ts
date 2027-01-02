@@ -1581,6 +1581,29 @@ describe('4.10 first kernel ops surface', () => {
       persistence: 'bake',
     }
     expect(validateJsonSchemaValue(strict('modeling_sculpt_displace'), stroke)).toEqual([])
+    const directed = (direction: unknown) => ({
+      ...stroke,
+      strokes: [{ ...stroke.strokes[0], direction }],
+    })
+    expect(
+      validateJsonSchemaValue(strict('modeling_sculpt_displace'), directed([1, 0, -0.5])),
+    ).toEqual([])
+    for (const direction of ['x', true, [0, false, 1], { x: 1 }]) {
+      expect(
+        validateJsonSchemaValue(strict('modeling_sculpt_displace'), directed(direction)).length,
+      ).toBeGreaterThan(0)
+    }
+    expect(strict('modeling_sculpt_displace')).toMatchObject({
+      properties: {
+        strokes: {
+          items: {
+            properties: {
+              direction: { type: 'array', minItems: 3, maxItems: 3, items: { type: 'number' } },
+            },
+          },
+        },
+      },
+    })
     for (const bad of [
       { ...stroke, strokes: 'bad' },
       { ...stroke, strokes: [{ points: [[0, 0, 0]] }] },

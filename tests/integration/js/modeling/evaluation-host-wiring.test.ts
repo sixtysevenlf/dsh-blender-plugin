@@ -2,7 +2,21 @@
  * 1.23 评估作用域读写夹具：用真实临时 SQLite 账本与本地 RPC 夹具验证任务调用桥和只读传输
  * 共用受信作用域。该测试不构成正式产品使用证据，也不是真实双端或真实 Blender 验收。
  */
-import { createHash } from 'node:crypto'
+import { createHash, generateKeyPairSync } from 'node:crypto'
+import { Context } from '@deepseek-ai/cordis'
+import { ToolRegistry } from '@deepseek-ai/dsh-tools'
+import { createKernelTransportBinding } from '../../../../src/modeling/operators/kernel-transport.js'
+import { createEvaluationRuntime } from '../../../../src/modeling/tasks/evaluation-runtime.js'
+import { createHostUserSource } from '../../../../src/modeling/tasks/host-user-source.js'
+import type { OperatorReceipt } from '../../../../src/modeling/operators/types.js'
+import { createDecisionTransport } from '../../../../src/modeling/tasks/decision-transport.js'
+import {
+  DecisionSigningKey,
+  verifyDecisionGrant,
+} from '../../../../src/modeling/tasks/decision-grants.js'
+import { createHumanDecisionService } from '../../../../src/modeling/tasks/human-decisions.js'
+import { createTaskLedgerService } from '../../../../src/modeling/tasks/service.js'
+import { openLedgerStore } from '../../../../src/modeling/tasks/store.js'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -1163,4 +1177,320 @@ describe('evaluation scope host wiring (local fixture, not formal product eviden
     expect(readFileSync(ledger).equals(bytes)).toBe(true)
     expect(base.providerFor(SCOPE1)?.resolveEvidence(taskId, 'ev-obs-1')).toEqual(obs.record)
   })
+})
+
+function riskFixture() {
+  const code = 'evaluated_deliverable_empty'
+  const finding_id = 'unusable-evaluated-geometry:' + code
+  const rule_id = 'explicit-counterexample-dominates'
+  const finding = {
+    finding_id,
+    rule_id,
+    code,
+    message: 'empty',
+    locator: { kind: 'mesh', data: {} },
+  }
+  const observation = makeObservationBundle('obs-1')
+  const sample = JSON.parse(observation.payload_json)
+  sample.data = { counts: { vertices: 0, faces: 0, boundary_edges: 0 }, empty: true }
+  const geometry = finishBundle('observation', 'obs-1', sample, () => observation.binding)
+  const { binding } = makeVerdictBundle('verdict-1')
+  const verdict = finishBundle(
+    'verdict',
+    'verdict-1',
+    {
+      state: 'fail',
+      rule_version: PACK,
+      extractor_versions: extractors(),
+      revisions: binding.revisions,
+      coverage: sample.coverage,
+      required_rules: [rule_id],
+      required_coverage: ['geometry'],
+      findings: [finding],
+      results: [{ rule_id, outcome: 'fail', coverage: sample.coverage, findings: [finding] }],
+    },
+    (digest) => ({ ...binding, verdict_digest: digest }),
+  )
+  return { code, finding_id, geometry, sample, verdict }
+}
+
+it.each(['web', 'desktop'] as const)(
+  'renders blocked high risk alongside the original failing verdict through the real %s ToolRegistry',
+  async (profile) => {
+    const { code, finding_id, geometry, sample, verdict } = riskFixture()
+    const task_id = 'risk-task'
+    const op = 'modeling_evaluate'
+    const session = { id: 'user-gui:fixture', status: 'ready', instanceId: 'fixture' }
+    const finding = { code, finding_id, risk: 'high_risk', accepted: false, blocked: true }
+    const decision = {
+      target: profile,
+      status: 'unavailable',
+      highRiskExemption: 'blocked',
+      findings: [finding],
+    }
+    const gateway = {
+      client: {
+        async requestJson(req: { path: string }) {
+          if (req.path === '/lease') return { ok: true, value: { ok: true, sessions: [session] } }
+          if (req.path !== '/plan') throw Error('unexpected route')
+          const result = {
+            ok: true,
+            committed: false,
+            complete: true,
+            affected: [],
+            targets: [sample.target],
+            artifacts: [],
+            observations: [
+              {
+                target: sample.target,
+                view: 'evaluated',
+                coverage: 'complete',
+                digest: sample.digest,
+                revisions: { [RID_OBJ]: 1, [RID_MESH]: 1 },
+                data: sample.data,
+              },
+            ],
+            assessment: {
+              task_id,
+              acceptance_version: 1,
+              geometry,
+              verdict,
+              delivery: 'blocked',
+              decision: { findings: [finding] },
+            },
+          }
+          return { ok: true, value: { ok: true, op, result } }
+        },
+      },
+    } as unknown as GatewayBinding
+    const env = {
+      [KEY]: JSON.stringify({
+        [profile]: { version: ALPHA2, enable: [...ENABLE, '4.9', '4.10', '6.9'] },
+      }),
+    }
+    const workflow = workflowSelectors(profile, env)
+    const service = createHumanDecisionService({ source: createHostUserSource(profile) })
+    const decisions = createDecisionTransport(profile, tempHome(), service)
+    const kernel = createKernelTransportBinding({
+      binding: gateway,
+      selectors: operatorSelectors(profile, env),
+      workflow,
+      decisions,
+    })
+    if (!kernel) throw Error('kernel binding unavailable')
+    const runtime = createEvaluationRuntime(profile, workflow, kernel, decisions)
+    const root = new Context()
+    const agent = {
+      id: 'root-1',
+      ctx: root,
+      session: { id: 'root-1', header: { origin: 'main', id: 'root-1' }, append() {} },
+    }
+    ;(root as unknown as { provide(name: string, value: unknown): void }).provide('systemPrompt', {
+      tools() {},
+      section() {},
+    })
+    ;(root as HostContext).profileContext = { name: profile }
+    const tools = root.plugin(ToolRegistry as never, { mode: 'native' } as never)
+    await tools
+    let original: unknown
+    let rendered: unknown
+    const registration = root.plugin(
+      {
+        name: 'risk-projection',
+        inject: ['tools'],
+        apply(ctx: HostContext) {
+          registerOp(ctx, gateway, {
+            ...runtime.kernel,
+            async invoke(args, exec) {
+              original = await runtime.kernel.invoke(args, exec)
+              return original
+            },
+            render(value) {
+              rendered = value
+              return runtime.kernel.render(value)
+            },
+          })
+        },
+      } as never,
+      {} as never,
+    )
+    try {
+      await registration
+      const result = await root.tools.execute({
+        name: 'blender_op',
+        callId: 'render-risk' as never,
+        agent: agent as never,
+        arguments: {
+          op,
+          session_id: session.id,
+          modeling: { target: sample.target, task_id, acceptance_version: 1 },
+        },
+        signal: new AbortController().signal,
+      })
+      expect(result.isError).toBe(false)
+      expect(asRecord(asRecord(original).domain).decision).toEqual(decision)
+      expect(asRecord(asRecord(rendered).domain).decision).not.toBe(
+        asRecord(asRecord(original).domain).decision,
+      )
+      expect(asRecord(asRecord(rendered).domain).decision).toEqual(decision)
+      expect(decisions.disclosure(original)).toBe(
+        JSON.stringify({ decision: asRecord(asRecord(original).domain).decision }),
+      )
+      const visible = result.content.flatMap((part) =>
+        part.type === 'text' ? [JSON.parse(part.text)] : [],
+      )
+      expect(visible).toContainEqual(
+        expect.objectContaining({
+          evaluation: expect.objectContaining({ verdict: 'fail', delivery: 'blocked' }),
+        }),
+      )
+      const changed = structuredClone(asRecord(rendered))
+      const changedDecision = asRecord(asRecord(changed.domain).decision)
+      changedDecision.findings = [{ ...finding, accepted: true, blocked: false }]
+      expect(decisions.disclosure(changed)).toBeUndefined()
+      changedDecision.findings = [{ ...finding, user_id: 'private' }]
+      expect(decisions.disclosure(changed)).toBeUndefined()
+      expect(visible).toContainEqual({ decision })
+      expect(JSON.stringify(visible)).not.toMatch(
+        /public_keys|payload_json|origin_event|user_id|decision_id|sidecar/,
+      )
+    } finally {
+      await registration.dispose()
+      await tools.dispose()
+      runtime.resolver.clear()
+      decisions.dispose()
+    }
+  },
+)
+
+it('binds isolated Host grants to verified observations and records only the reference', async () => {
+  const home = tempHome()
+  const session = SCOPE1.rootId
+  const taskId = 'risk-task'
+  const file = resolveLedgerFile(home, 'web', session)
+  mkdirSync(path.dirname(file), { recursive: true })
+  const store = openLedgerStore(file)
+  const now = Math.floor(Date.now() / 1000)
+  const { code, finding_id, geometry, sample, verdict } = riskFixture()
+  const input = { target: sample.target, task_id: taskId, acceptance_version: 1 }
+  const event = {
+    kind: 'human-decision',
+    decision_id: 'fixture-id',
+    origin_event: 'isolated-only',
+    outcome: 'accepted',
+    user_id: 'fixture-user',
+    session_id: session,
+    task_id: taskId,
+    finding_id,
+    geometry_sha256: sample.digest,
+    rule_version: 'high-risk-v1',
+    scope: 'delivery:' + taskId,
+    expires_at: now + 300,
+  }
+  const service = createHumanDecisionService({
+    source: {
+      target: 'web',
+      testOnly: true,
+      capability: () => ({
+        target: 'web',
+        status: 'available',
+        reason: 'fixture',
+        highRiskExemption: 'allowed',
+      }),
+      install(handler) {
+        handler(event)
+        return () => {}
+      },
+    },
+    signingKey: DecisionSigningKey.fromPrivateKey({
+      kid: 'fixture',
+      privateKey: generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey,
+    }),
+  })
+  const transport = createDecisionTransport('web', home, service)
+  try {
+    createTaskLedgerService(store).createTask(
+      { id: session, role: 'main' },
+      {
+        taskId,
+        parentTaskId: null,
+        order: 0,
+        title: 'Test',
+        required: true,
+        acceptance: {
+          version: 1,
+          criteria: ['check'],
+          source: 'user-request',
+          reason: 'isolated',
+          parentVersion: null,
+        },
+      },
+    )
+    let calls = 0
+    const result = await transport.evaluate(session, input, async (wire) => {
+      calls++
+      const attempt = wire.attempts[0]
+      if (calls === 1) expect(wire.attempts).toHaveLength(0)
+      if (calls === 2) {
+        expect(attempt.request.input_sha256).toBe(sha256Text(JSON.stringify(input)))
+        expect(
+          verifyDecisionGrant({
+            token: attempt.sidecar.grant,
+            trustedKeys: attempt.sidecar.public_keys,
+            request: attempt.request,
+            reference: attempt.reference,
+            now: Math.floor(Date.now() / 1000),
+          }).ok,
+        ).toBe(true)
+        expect(JSON.stringify(wire)).not.toContain('PRIVATE KEY')
+      }
+      return {
+        version: 1,
+        op: 'modeling_evaluate',
+        ok: true,
+        failure: null,
+        affected: [],
+        targets: [sample.target],
+        observations: [
+          {
+            target: sample.target,
+            digest: sample.digest,
+            view: 'evaluated',
+            coverage: 'complete',
+            revisions: { [RID_OBJ]: 1, [RID_MESH]: 1 },
+          },
+        ],
+        domain: {
+          ok: true,
+          complete: true,
+          committed: false,
+          assessment: {
+            task_id: taskId,
+            acceptance_version: 1,
+            geometry,
+            verdict,
+            delivery: 'blocked',
+            decision: {
+              findings: [
+                { finding_id, code, risk: 'high_risk', blocked: !attempt, accepted: !!attempt },
+              ],
+            },
+          },
+        },
+      } as unknown as OperatorReceipt
+    })
+    expect(calls).toBe(2)
+    expect(store.read().filter((row) => row.type === 'decision/referenced')).toHaveLength(1)
+    expect(transport.decisions(SCOPE1)?.verifiedReferences).toHaveLength(1)
+    expect(transport.decisions(SCOPE2)?.verifiedReferences).toHaveLength(0)
+    expect(result.domain?.decision).toMatchObject({
+      target: 'web',
+      findings: [{ finding_id, code, risk: 'high_risk', accepted: true }],
+    })
+    expect(JSON.stringify(result.domain?.decision)).not.toContain('fixture-user')
+    expect(JSON.stringify(result)).not.toContain('public_keys')
+  } finally {
+    transport.dispose()
+    store.close()
+  }
 })

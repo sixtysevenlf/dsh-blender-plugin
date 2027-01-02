@@ -331,6 +331,128 @@ def test_protected_primitive_creations():
     return {"shapes": ["cylinder", "prism", "loft", "stack"]}
 
 
+def test_separate_finish_preserves_completed_primitives():
+    reset()
+    scene = bpy.context.scene
+    ctx = write_context()
+    box = make_box("BoxStep", 1000, 1000, 1000, ctx=ctx)
+    prism = protected_immediate.execute(
+        primitives.PRISM_CREATE,
+        {
+            "profile_mm": [[0, 0], [1000, 0], [1000, 1000], [0, 1000]],
+            "axis": "Y",
+            "a0_mm": 1000,
+            "a1_mm": 0,
+            "persistence": "bake",
+        },
+        ctx,
+        scene=scene,
+    )
+    expect_success(prism, primitives.PRISM_CREATE)
+    refs = [*box, *prism["affected"]]
+    digests = [checkpoint.resource_digest(ref, scene=scene) for ref in refs]
+    steps = ((box[0], finish.BEVEL_BAKE, {"width_mm": 20}), (prism["affected"][0], finish.SHADE_AUTO, {"angle_deg": 32}))
+    for target, op, options in steps:
+        args = {"target": target, "persistence": "bake", **options}
+        with failing_observe(resources.ModelingError("unsupported", "finish observation failed")):
+            failed = protected_immediate.execute(op, args, ctx, scene=scene)
+        expect_failure(failed, op, "unsupported", recovery="compensated")
+        assert "finish observation failed" in failed["detail"]
+        assert len(scene.objects) == len(bpy.data.meshes) == 2
+        assert [resources.resolve(ref, scene=scene).ref for ref in refs] == refs
+        assert [checkpoint.resource_digest(ref, scene=scene) for ref in refs] == digests
+    return {"preserved": ["box", "prism"]}
+
+
+def test_cylinder_and_frustum_shading():
+    reset()
+    scene = bpy.context.scene
+    ctx = write_context()
+    for extra in ({}, {"radius2_mm": 125}):
+        args = {
+            "p0_mm": [0, 0, 0], "p1_mm": [0, 0, 2000], "radius_mm": 250, "segments": 16,
+            "persistence": "bake", **extra,
+        }
+        created = protected_immediate.execute(primitives.CYLINDER_CREATE, args, ctx, scene=scene)
+        expect_success(created, primitives.CYLINDER_CREATE)
+        target = created["affected"][0]
+        ob = resources.resolve(target, scene=scene).block
+        assert topology(ob) == [32, 48, 18]
+        points = [tuple(v.co) for v in ob.data.vertices]
+        assert not any(p.use_smooth for p in ob.data.polygons)
+        assert not any(e.use_edge_sharp for e in ob.data.edges)
+        shaded = protected_immediate.execute(
+            finish.SHADE_AUTO, {"target": target, "angle_deg": 32, "persistence": "bake"}, ctx, scene=scene
+        )
+        expect_success(shaded, finish.SHADE_AUTO)
+        ob = resources.resolve(shaded["affected"][0], scene=scene).block
+        assert topology(ob) == [32, 48, 18] and [tuple(v.co) for v in ob.data.vertices] == points
+        assert shaded["shading"]["angle_deg"] == 32 and shaded["shading"]["mode"] == "auto"
+        assert sum(p.use_smooth for p in ob.data.polygons) == shaded["shading"]["smooth_faces"] == 18
+        assert sum(e.use_edge_sharp for e in ob.data.edges) == shaded["shading"]["sharp_edges"] == 32
+        for edge in ob.data.edges:
+            a, b = edge.vertices
+            assert edge.use_edge_sharp == (points[a][2] == points[b][2])
+    return {"flat_by_default": True, "explicit_angle_deg": 32}
+
+
+def test_ordered_and_distinct_sections():
+    reset()
+    scene = bpy.context.scene
+    ctx = write_context()
+    profile = [(0, 0), (1000, 0), (1000, 1000), (0, 1000)]
+    rings = [[(x, y, z) for x, y in profile] for z in (0, 0.001)]
+    loft = protected_immediate.execute(
+        primitives.LOFT_CREATE, {"rings_mm": rings, "cap": False, "persistence": "bake"}, ctx, scene=scene
+    )
+    expect_success(loft, primitives.LOFT_CREATE)
+    ob = resources.resolve(loft["affected"][0], scene=scene).block
+    assert topology(ob) == [8, 12, 4] and mesh_health(ob)["degenerate_faces"] == 0
+    sections = [{"at": at, "points": profile} for at in range(511, -1, -1)]
+    stack = protected_immediate.execute(
+        primitives.STACK_CREATE, {"sections_mm": sections, "axis": "Y", "persistence": "bake"}, ctx, scene=scene
+    )
+    expect_success(stack, primitives.STACK_CREATE)
+    ob = resources.resolve(stack["affected"][0], scene=scene).block
+    assert topology(ob) == [2048, 4092, 2046] and signed_volume(ob) == 0.511
+    assert [r6(ob.data.vertices[i * 4].co.y) for i in range(512)] == [at / 1000 for at in range(511, -1, -1)]
+    return {"descending_sections": 512, "open_loft_faces": 4}
+
+
+def test_section_rejections_before_write():
+    reset()
+    scene = bpy.context.scene
+    ctx = write_context()
+    keep = make_box("KeepSection", 10, 10, 10, ctx=ctx)
+    digests = [checkpoint.resource_digest(ref, scene=scene) for ref in keep]
+    points = ((0, 0), (2, 0), (2, 3), (0, 3))
+    lower, upper = [[(x, y, z) for x, y in points] for z in (0, 1)]
+    cases = []
+    shifted = upper[1:] + upper[:1]
+    for repeat in (upper, shifted, upper[::-1], shifted[::-1]):
+        rings = [lower, upper, repeat]
+        cases.append((primitives.LOFT_CREATE, {"rings_mm": rings}, {"rings": rings}))
+    for positions in ((0, 1, 1), (0, 2, 1), (2, 0, 1), range(513)):
+        sections = [{"at": at, "points": points} for at in positions]
+        direct = tuple((at, points) for at in positions)
+        cases.append((primitives.STACK_CREATE, {"sections_mm": sections}, {"sections": direct}))
+    attempts = []
+    for op, model, direct in cases:
+        for execute, args in ((protected_immediate.execute, dict(model, persistence="bake")), (primitives.dispatch, direct)):
+            before = scene_fingerprint()
+            result = execute(op, args, ctx, scene=scene)
+            attempts.append((op, result, before == scene_fingerprint()))
+    assert all(unchanged for _, _, unchanged in attempts), [
+        (op, result["ok"], result["failure"]) for op, result, unchanged in attempts if not unchanged
+    ]
+    for op, result, _ in attempts:
+        expect_failure(result, op, "invalid_params")
+        if op == primitives.LOFT_CREATE:
+            assert "[1]" in result["detail"] and "[2]" in result["detail"]
+    assert [checkpoint.resource_digest(ref, scene=scene) for ref in keep] == digests
+    return {"rejected_before_write": len(attempts)}
+
+
 def test_protected_cut_operations():
     reset()
     ctx = write_context()
@@ -891,6 +1013,10 @@ def main():
         raise RuntimeError("requires a fresh Blender 4.2 background process with assertions enabled")
     cases = [
         ("protected_primitive_creations", test_protected_primitive_creations),
+        ("separate_finish", test_separate_finish_preserves_completed_primitives),
+        ("cylinder_shading", test_cylinder_and_frustum_shading),
+        ("valid_sections", test_ordered_and_distinct_sections),
+        ("invalid_sections", test_section_rejections_before_write),
         ("protected_cut_operations", test_protected_cut_operations),
         ("protected_finish_operations", test_protected_finish_operations),
         ("protected_independent_copies", test_protected_independent_copies),

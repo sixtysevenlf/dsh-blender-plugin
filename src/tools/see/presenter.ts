@@ -212,6 +212,7 @@ export type ViewEvidenceOutcome =
   | { attributed: false; reason: ViewEvidenceUnattributedReason }
 
 export interface ViewEvidenceCaptureFacts {
+  captureId?: string
   viewpoint: ViewEvidenceViewpoint
   full: boolean
   png: Uint8Array
@@ -357,9 +358,17 @@ export async function resolveTrustedViewEvidence(
   if (!sameRef(stamp, binding.target)) {
     return { attributed: false, reason: 'revision_changed' }
   }
+  return attributedView(request, binding.target, attachmentId)
+}
+
+function attributedView(
+  request: ViewEvidenceCaptureRequest,
+  target: ViewEvidenceResourceRef,
+  attachmentId: string,
+): ViewEvidenceOutcome {
   return {
     attributed: true,
-    target: binding.target,
+    target,
     viewpoint: request.viewpoint,
     camera: request.camera,
     frame: request.frame,
@@ -441,6 +450,52 @@ function frameOf(meta: Record<string, unknown>, viewpoint: ViewEvidenceViewpoint
   return finiteNumber(meta.frame)
 }
 
+// The kernel compares the live committed state on both sides of draw_view3d.
+// Check the Gateway's reply against local facts, never an id supplied in tool args.
+function nativeView(
+  facts: ViewEvidenceCaptureFacts,
+  request: ViewEvidenceCaptureRequest,
+  attachment: AttachmentRef,
+): ViewEvidenceOutcome {
+  const { meta, png, captureId } = facts
+  if (meta.view_evidence === null) return { attributed: false, reason: 'not_attributed' }
+  const binding = readBinding(meta.view_evidence)
+  if (
+    !binding ||
+    !captureId ||
+    !UUID4.test(captureId) ||
+    binding.capture_id !== captureId ||
+    binding.session_id !== request.session_id ||
+    binding.instance_id !== request.instance_id ||
+    binding.content_sha256 !== request.content_sha256 ||
+    binding.target.kind !== 'object'
+  ) {
+    return { attributed: false, reason: 'source_rejected' }
+  }
+  const [width, height] = pngSize(png)
+  const mode = { viewport: 'current', custom: 'viewport', camera: 'camera' }[request.viewpoint]
+  if (
+    !width ||
+    !height ||
+    meta.width !== width ||
+    meta.height !== height ||
+    attachment.width !== width ||
+    attachment.height !== height ||
+    attachment.bytes !== png.length ||
+    attachment.mediaType !== 'image/png' ||
+    meta.mode !== mode ||
+    meta.viewpoint !== (request.viewpoint === 'viewport' ? 'current' : request.viewpoint) ||
+    meta.fallback_from ||
+    !request.pose.view_matrix ||
+    !request.pose.proj_matrix ||
+    !Number.isSafeInteger(request.frame) ||
+    (request.viewpoint === 'camera' && !request.camera)
+  ) {
+    return { attributed: false, reason: 'invalid_capture' }
+  }
+  return attributedView(request, binding.target, attachment.attachmentId)
+}
+
 export function createViewEvidenceHook(ctx: unknown): ViewEvidenceHook {
   return async (facts) => {
     if (facts.full) return formatViewEvidenceLine({ attributed: false, reason: 'unsupported_view' })
@@ -458,8 +513,9 @@ export function createViewEvidenceHook(ctx: unknown): ViewEvidenceHook {
     }
     const size = captureSize(facts.png, facts.meta)
     if (!size) return formatViewEvidenceLine({ attributed: false, reason: 'invalid_capture' })
+    const native = Object.hasOwn(facts.meta, 'view_evidence')
     const request: ViewEvidenceCaptureRequest = {
-      capture_id: randomUUID(),
+      capture_id: facts.captureId ?? randomUUID(),
       session_id: sessionId,
       instance_id: instanceId,
       content_sha256: viewContentSha256(facts.png),
@@ -467,10 +523,12 @@ export function createViewEvidenceHook(ctx: unknown): ViewEvidenceHook {
       width: size.width,
       height: size.height,
       camera: cameraOf(facts.meta, facts.viewpoint),
-      frame: frameOf(facts.meta, facts.viewpoint),
+      frame: native ? finiteNumber(facts.meta.frame) : frameOf(facts.meta, facts.viewpoint),
       pose: poseFromCapture(facts.meta),
     }
-    const outcome = await resolveTrustedViewEvidence(ctx, request, attachment.attachmentId)
+    const outcome = native
+      ? nativeView(facts, request, attachment)
+      : await resolveTrustedViewEvidence(ctx, request, attachment.attachmentId)
     return formatViewEvidenceLine(outcome)
   }
 }

@@ -582,7 +582,7 @@ export const PLAN_CATALOG: PlanFamily[] = [
 ]
 
 // Modeling-Source: contracts/source/modeling.json
-// modeling-source-sha256: 0a13ce72842131a525dd46e017a8fd9c702fd4bb316546aa0d843de3095acdca
+// modeling-source-sha256: 5e7cc1a8d54c465e79fb1dbc7609326b2fd529d3ff67c935a760fc7d673bff7b
 
 export const MODELING_CATALOG = [
   {

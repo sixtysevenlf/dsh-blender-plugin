@@ -8,6 +8,7 @@ advances, and exposes explicit recovery/evidence verification gates.
 """
 
 import json
+import uuid
 
 from . import checkpoint, dependencies, resources
 
@@ -382,6 +383,8 @@ def _same_checkpoint(entry, scope, checkpoint_id):
 
 def _mark_taints(normalized_scope, refs, *, reason, failure_code, checkpoint_id, details, scene):
     state = _load_state(scene)
+    if "scene_id" not in state:
+        state["scene_id"] = str(uuid.uuid4())
     for ref in refs:
         validated = resources.validate_ref(ref)
         try:
@@ -403,7 +406,11 @@ def _mark_taints(normalized_scope, refs, *, reason, failure_code, checkpoint_id,
             "status": "needs_recovery",
         }
         pending = _pending(state, validated["id"])
+        entry["failure_id"] = str(uuid.uuid4())
         if checkpoint_id is not None:
+            for item in pending:
+                if _same_checkpoint(item, normalized_scope, checkpoint_id):
+                    entry["failure_id"] = _failure_id(item)
             pending = [item for item in pending if not _same_checkpoint(item, normalized_scope, checkpoint_id)]
         _store_pending(state, validated["id"], [entry, *pending])
     affected = _state_tainted_ids(state, scene)
@@ -440,6 +447,7 @@ def _clear_checkpoint_taints(scene, checkpoint_id, scope):
                     "event": "resolved",
                     "sequence": len(state["history"]) + 1,
                     "mode": "compensated",
+                    "receipt_id": str(uuid.uuid4()),
                     "resource_id": resource_id,
                     "actor_id": entry.get("actor_id"),
                     "task_id": entry.get("task_id"),
@@ -509,6 +517,49 @@ def resource_recovery_state(resource_id, *, scene=None):
             "affected": affected,
         }
     return None
+
+
+def _failure_id(entry):
+    # Legacy v1 taints have no incident UUID. Keep repeated reads stable without mutating the file.
+    if entry.get("failure_id"):
+        return entry["failure_id"]
+    return str(uuid.uuid5(uuid.NAMESPACE_OID, json.dumps(entry, sort_keys=True)))
+
+
+def evaluation_recovery(ref, *, scene=None, revisions=None):
+    """Return only failures affecting this evaluated target, never scene-wide history or diagnostics."""
+    scene = resources._scene(scene)
+    state = _load_state(scene)
+    target = resources.validate_ref(ref)
+    pending, resolved = [], []
+    snapshot = {"target": target, "pending": pending, "resolved": resolved}
+    if "scene_id" in state:
+        snapshot["scene_id"] = state["scene_id"]
+
+    def affects(entry):
+        return (
+            target["id"] == entry["resource_id"]
+            or target["id"] in entry.get("dependents", ())
+            or (entry["resource_id"] in revisions if revisions is not None
+                else target["id"] in _dependents_for_ref(entry["ref"], scene))
+        )
+
+    for entry in _all_pending(state):
+        if affects(entry):
+            pending.append({"failure_id": _failure_id(entry), "source": entry["ref"]})
+    if pending or revisions is None:
+        return snapshot
+    for event in state["history"]:
+        if event.get("event") != "resolved" or not event.get("receipt_id"):
+            continue
+        previous = event["previous"]
+        if affects(previous):
+            resolved.append({
+                "failure_id": _failure_id(previous),
+                "source": previous["ref"],
+                "receipt_id": event["receipt_id"],
+            })
+    return snapshot
 
 
 def list_recovery_states(*, scope=None, scene=None):
@@ -701,6 +752,7 @@ def resolve_recovery(scope, refs, *, mode, evidence_digests=None, reason="explic
                 "event": "resolved",
                 "sequence": len(state["history"]) + 1,
                 "mode": mode,
+                "receipt_id": str(uuid.uuid4()),
                 "resource_id": ref["id"],
                 "actor_id": normalized.actor_id,
                 "task_id": normalized.task_id,
